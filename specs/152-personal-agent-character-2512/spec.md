@@ -72,7 +72,7 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 
 - **FR-001**: The character renders in the bottom-right of the Personal Agent chat pane, above the composer, 96 CSS px, never covering the composer or the transcript text (right gutter). Only Personal Agent Sessions show it.
 - **FR-002**: One animated instance app-wide: the focused Personal Agent pane.
-- **FR-003**: The bundled character is six 512 px transparent RGBA PNG frames bundled as renderer assets and loaded from `'self'`. The 14 emotions map to the frames by the kit's `emotionToFrame` table. The CSP, capabilities and dependencies do not change.
+- **FR-003**: *(Amended 2026-12-09, see FR-021 to FR-029.)* Each bundled character is six 512 px transparent RGBA PNG frames bundled as renderer assets and loaded from `'self'`. The 14 emotions map to the frames by the kit's `emotionToFrame` table, which every character shares. The CSP, capabilities and dependencies do not change.
 - **FR-004**: The animator is the kit's strip-warp animator (`SkippyAvatar.tsx`, `presets.ts`): 32 strips (12 at 64 px or less), per-emotion kinematic targets, damped springs, frame cross-fade, pop on emotion change, eye and mouth distortion, blink and glow. Any difference is listed in [plan.md](./plan.md#changes-from-the-kit) with its reason.
 - **FR-005**: A Rust state machine ported from the kit (`emotion.rs`, `state_machine.rs`, `manifest.rs`) lives in `src-tauri/src/avatar/`, not in a separate crate. It emits the kit's `avatar:state` payload `{ agentId, emotion, restEmotion, frameKey, ttlMs?, seq, reason? }` (camelCase); `seq` is monotonic per `agentId`.
 - **FR-006**: The machine is driven from the Personal Agent Session's lifecycle (status, thinking, turn error, approval, inactivity, composer activity) by the mapping in [plan.md](./plan.md#state-mapping). `agentId` is the Session id.
@@ -85,11 +85,20 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 - **FR-013**: The loop is paused (cancelled, not spinning) while `document.hidden`, the window is blurred, the canvas is out of view (`IntersectionObserver`), the pane is closed or the character is hidden, and it is capped at 30 frames a second.
 - **FR-014**: The canvas buffer is `size x min(devicePixelRatio, 2)` and follows DPR changes.
 - **FR-015**: Settings > Personal Agent gains "Show character" (`personalAgentCharacter`, default on). `personalAgentOrbChat`, its Settings row, its Rust field and `AssistantMessageOrb` are removed. The Session-row and composer orbs and their switches stay.
-- **FR-016**: The 1024 px kit frames are downscaled to 512 px keeping alpha, with no new runtime or build dependency; the six frames total under 2 MB.
+- **FR-016**: *(Amended 2026-12-09, see FR-027 and SC-009.)* Frames are 512 px PNG with alpha kept, with no new runtime or build dependency. The original kit frames were 1024 px and were downscaled; the six-character set is Stuart's own 512 px art.
 - **FR-017**: A new ADR records the switch and supersedes ADR 0020; ADR 0020 is marked superseded; `docs/PLAN.md` and `CONTEXT.md` follow.
 - **FR-018**: Tests are required (AGENTS.md "Testing"): every task names the tests it adds, co-located with the code. Files stay under 600 lines (`check:file-size`); comments are why-only (`check:comment-density`).
 - **FR-019**: The renderer lane needs no cargo and the Rust lane needs no renderer build; they meet only at [contracts/avatar-ipc.md](./contracts/avatar-ipc.md).
 - **FR-020**: Nothing the character shows or sends carries transcript, prompt, tool or approval text: `reason` is never set in v1 and the renderer never displays it.
+- **FR-021**: The bundle ships six characters, each with the same six frames (`idle`, `working`, `thinking`, `excited`, `surprised`, `concerned`). Character id to display name: `bot-1` Bolt (default), `bot-2` Cog, `bot-3` Pixel, `bot-4` Rivet, `girl-1` Juno, `holo-1` Halo. The art is Stuart's own.
+- **FR-022**: Settings > Personal Agent gains a **Character** picker under **Show character**. It is the shared `RadioGroup` with a new `tile` variant, one tile per character showing its `idle` frame and display name. The selection is stored as `personalAgentCharacterId` and applies to every Personal Agent pane.
+- **FR-023**: The picker is accessible: each option has an accessible name (the display name), a visible focus ring, and a selected state that survives forced colours (not colour alone). The whole picker is disabled while **Show character** is off.
+- **FR-024**: `bot-1` (Bolt) is the default when the setting is missing.
+- **FR-025**: An unknown or removed stored id resolves to `bot-1` in Rust (`resolve()`), without an error, a log of the stored value, or a settings rewrite. `settings.setPersonalAgentCharacterId` rejects an unknown id with `invalid-argument`.
+- **FR-026**: Rust serves `avatar.getCharacters` returning `{ defaultCharacterId, characters[] }` (id, display name per character) and `avatar.getManifest` for the selected character. `resources/character/manifest.json` becomes a catalog (`defaultCharacterId` plus six characters) and keeps the FR-009 validation per character.
+- **FR-027**: Character frames are loaded lazily, one character's six frames at a time, and are not part of the startup chunk. Total frame bytes across the six characters are at most 6 MB (actual 5,320,910 bytes), so the frames stay PNG and no WebP conversion is made.
+- **FR-028**: The About window credits the art: "Character art by Stuart Hopwood".
+- **FR-029**: The Skippy-likeness frames, their manifest entry and any preset or identifier naming them are removed from the bundle. The source survives only as the kit zip attached to [#2515 comment 7466304050](https://github.com/stuarthopwood/refract/issues/2515#issuecomment-7466304050), the source for Stuart's personal pack (#2514).
 
 ### Key Entities
 
@@ -104,15 +113,19 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 - **SC-002**: The Rust machine passes the kit's tests plus the tests in tasks.md; the manifest test rejects an unknown field, a missing emotion and a path in a frame name.
 - **SC-003**: Reduced motion and forced colours each leave no `requestAnimationFrame` pending (renderer test with a spy).
 - **SC-004**: A hidden document, a blurred window, an off-screen canvas and a hidden character each leave no `requestAnimationFrame` pending, and drawing resumes on return.
-- **SC-005**: The six frames are 512 x 512 RGBA with a non-opaque corner pixel and total under 2 MB (a test reads the files).
+- **SC-005**: *(Amended 2026-12-09, see SC-009.)* Each character's six frames are 512 x 512 RGBA with a non-opaque corner pixel (a test reads the files).
 - **SC-006**: `tauri.conf.json`, `capabilities/` and `package.json` dependencies are unchanged by the story (diff proof in the join task).
 - **SC-007**: Live check on a debug build: all seven rest poses are seen in the corner, minimise and Show character work, forced colours and reduced motion behave, and the idle main-thread cost in a focused pane is recorded (target at most 2% of one core, **[INFERENCE]** target, measured by T330).
 - **SC-008**: `pnpm ci:local` is green with no skipped step.
+- **SC-009**: The six characters' 36 frames total at most 6 MB (actual 5,320,910 bytes), asserted by a test that reads the files.
+- **SC-010**: An unknown stored id resolves to `bot-1` and a settings file carrying one loads without error (Rust unit test); `settings.setPersonalAgentCharacterId` rejects it.
+- **SC-011**: The Character picker has one named option per character, a visible focus ring, a selected state that is not colour alone and holds in forced colours, and is disabled while Show character is off (renderer tests; live check).
+- **SC-012**: The startup chunk contains no character frame (build-output check); frames load on demand.
 
 ## Assumptions
 
 - The Session lifecycle signals Rust already has (status watch channel, transcript `Thinking` and `TurnError` items) are enough; [GAP] where the transcript signals are tapped is settled by T325.
-- The kit's art is Stuart's to ship; its licence and About credit are an open question on #2512 (clarification 6).
+- *(Amended 2026-12-09.)* The art is Stuart's own and ships under the credit in FR-028; the Skippy-likeness art is not bundled (FR-029).
 - #2513 (reactions) and #2514 (user packs) build on this slice and are not part of it.
 
 ## Clarifications
@@ -131,3 +144,4 @@ Decided (Skippy, delegated by Stuart 2026-12-06), unattended; the grill outcomes
 10. **Settings migration.** Removing `personalAgentOrbChat` follows the existing unknown-key rule of the settings store; [GAP] T328 reads how the store drops removed keys and adds the test.
 11. **Lane split.** Renderer lane A (no cargo), Rust lane B (cargo, one cargo job at a time on the shared cache), join C. Settings is the only file family both touch: lane B owns the Rust field and wire, lane A owns the renderer model, both against the contract.
 12. **Tooling for the downscale.** Windows PowerShell with `System.Drawing` (bicubic, 32-bit ARGB): present on the dev machine, adds no dependency, and the script is committed with the source hashes so the step is repeatable.
+13. **Six-character catalog (converge, 2026-12-09).** Decided (Skippy, delegated by Stuart 2026-12-09) on #2512: the bundled Skippy-likeness frames are replaced by Stuart's six characters (FR-021); the picker is disabled while Show character is off (FR-023); frames stay PNG at 512 px because 5,320,910 bytes is under 6 MB (FR-027); an unknown id falls back to `bot-1` (FR-025). This supersedes clarification 6: the art-licence question closes with the About credit (FR-028) and the Skippy source moves to the personal pack (#2514, FR-029). Clarification 2's task ids continue at T332; FR-003, FR-016, SC-005 and the plan's "Changes from the kit" rows 1 and 2 are amended in place.

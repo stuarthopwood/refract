@@ -46,6 +46,31 @@ Lane A and lane B share no files except the two JSON fixtures (read-only) and th
 - [x] **T330** Live check and cost. On a debug build in an isolated profile (`skill://refract-tauri-live-check-isolation`; never Stuart's data or `refract-tauri.exe`): see all seven rest poses in the corner (idle, thinking, working, waiting, concerned, sleepy, listening) driven by a real Personal Agent Session; Hide character and Show character; Settings switch off and on; reduced motion (OS and app switch) and forced colours; hidden window draws nothing (DevTools rAF count or a performance recording); record the idle main-thread cost in a focused pane (target at most 2% of one core; if missed, apply plan risk 5). Screenshots of each pose into `%TEMP%\scratch\<task>\evidence\`, viewed, cited in the PR body (SC-007). Depends on: T311, T329.
 - [x] **T331** Diff proof and gate. `git diff origin/main...HEAD -- src-tauri/tauri.conf.json src-tauri/capabilities package.json pnpm-lock.yaml Cargo.toml Cargo.lock` is empty (SC-006); full `pnpm ci:local` with no skipped step (SC-008); update `docs/PLAN.md` to done with the PR numbers; remove scratch by literal path; note the open art-licence and About-credit question for Stuart (spec clarification 6). Depends on: T330.
 
+## Convergence (2026-12-09): six-character catalog
+
+Spec FR-021 to FR-029, SC-009 to SC-012, clarification 13. Rust lane first; renderer tasks depend on the contract only. All unchecked.
+
+### Rust and contract
+
+- [ ] **T332** Catalog. `resources/character/manifest.json` becomes a catalog (`defaultCharacterId`, six characters); `avatar/manifest.rs` adds `AvatarCatalog`, `bundled_catalog()`, `resolve(id)` with an unknown id mapping to `bot-1`; FR-009 validation runs per character. Tests: the catalog parses and validates; `resolve` of an unknown id returns `bot-1`. Depends on: none. FR-021, FR-025, FR-026.
+- [ ] **T333** Setting and fallback. `personalAgentCharacterId` with `parse_id` and `set_personal_agent_character_id`; missing or unknown stored id reads `bot-1` with no error. Tests: round trip, default, unknown id loads. Depends on: T332. FR-024, FR-025, SC-010.
+- [ ] **T334** IPC. `settings.setPersonalAgentCharacterId` (`invalid-argument` on an unknown id), `avatar.getCharacters` returning `{ defaultCharacterId, characters[] }`, and `avatar.getManifest` for the selected character; update `contracts/avatar-ipc.md`. Tests: each request's success and error shape. Depends on: T332, T333. FR-026.
+- [ ] **T335** Parity. Update `check:parity` for the new request names and the renderer-side bridge types. Depends on: T334. FR-026.
+
+### Renderer
+
+- [ ] **T336** Assets and lazy loading. Add the six character folders under `features/character/assets/<character-id>/` (copied from the source art, which is not modified); `frames.ts` becomes a per-character lazy loader; `CharacterCanvas` loads the selected character's frames on demand and keeps the previous frame until they load. Tests: the 36 frames are 512 x 512 RGBA and total at most 6 MB (SC-009); the loader requests only the selected character. Depends on: none. FR-027, SC-009, SC-012.
+- [ ] **T337** `RadioGroup` `tile` variant. Extend the shared `RadioGroup` in `src/renderer/components/` with a `tile` variant (visible focus ring, selected state that is not colour alone and holds in forced colours, disabled state). Tests: variant render, keyboard arrows, disabled. Depends on: none. FR-022, FR-023.
+- [ ] **T338** `CharacterPicker`. Add it to `PersonalAgentSection` under Show character using the `tile` variant, one option per character from `avatar.getCharacters` showing the `idle` frame and display name, calling `settings.setPersonalAgentCharacterId`; disabled while Show character is off; renderer model and store carry `personalAgentCharacterId`. Tests: six named options, selection calls the setter once, disabled when Show character is off (SC-011). Depends on: T334, T336, T337. FR-022, FR-023.
+- [ ] **T339** About credit. The About window shows "Character art by Stuart Hopwood". Test: the text renders. Depends on: none. FR-028.
+- [ ] **T340** Remove the Skippy art. Delete the Skippy-likeness frames, presets and any identifier naming them, and the single-set `frames.ts` table. Tests: no Skippy frame file remains and the bundle holds no reference to it. Depends on: T336. FR-029.
+- [ ] **T341** Update `verify-tauri-2512` for the Character picker and each character: pick every character, see its frame in the corner, confirm an unknown stored id shows `bot-1`, and the picker is disabled with Show character off. Depends on: T338. SC-010, SC-011.
+
+### Gate
+
+- [ ] **T342** Live check. Debug build in an isolated profile (`skill://refract-tauri-live-check-isolation`): all six characters selectable and drawn, the fallback to `bot-1`, the picker disabled while Show character is off, forced colours, the startup chunk free of frames (SC-012). Screenshots into `%TEMP%\scratch\<task>\evidence\`. Depends on: T335, T338-T341.
+- [ ] **T343** Gate. Full `pnpm ci:local` with no skipped step; the SC-006 diff proof still empty; `docs/PLAN.md` updated; scratch removed by literal path. Depends on: T342. SC-006, SC-008.
+
 ## Dependencies and order
 
 ```text
