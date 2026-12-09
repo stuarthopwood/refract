@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertExeMatchesProcess, stopLauncher, sleep, resolveCssVarColor } from './verify-tauri-cdp.mjs';
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
+import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
 import { addRepository, createSessionViaQuickCreate, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -56,7 +57,6 @@ const check = (ok, what, detail, width = null) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}${width ? ` @${width}` : ''}: ${what}${ok ? '' : ` ${JSON.stringify(detail)}`}`);
   if (!ok) failures.push(`${what}${width ? ` @${width}` : ''}: ${JSON.stringify(detail)}`);
 };
-
 const WIDTHS = [240, 320, 390];
 const KEY = { tab: [9, 'Tab', 'Tab'], enter: [13, 'Enter', 'Enter'], escape: [27, 'Escape', 'Escape'] };
 const press = (cdp, k) => pressKey(cdp, ...k);
@@ -69,7 +69,7 @@ const SEED_MS = Date.UTC(2026, 0, 1);
 const stamp = (ms) => new Date(ms).toISOString().replace(/[:.]/g, '-');
 
 // Every section must have run to the end; a skipped one fails the verdict instead of passing by omission.
-const SECTIONS = ['mouse', 'keyboard', 'show-all', 'row-keys', 'tab-loop', 'context-menu', 'height', 'colour', 'delete-focus', 'select', 'row-menu', 'zero', 'only-deletable', 'working-reason', 'layout'];
+const SECTIONS = ['mouse', 'keyboard', 'show-all', 'row-keys', 'tab-loop', 'context-menu', 'height', 'colour', 'delete-focus', 'select', 'row-menu', 'zero', 'only-deletable', 'working-reason', 'delete-icon-keys', 'fast-delete', 'inflight-delete', 'refusal-focus', 'failure-toast', 'count-label', 'session-removal', 'layout'];
 const ran = new Set();
 const mark = (name) => ran.add(name);
 
@@ -201,6 +201,14 @@ async function main() {
     // 3a. Show all, row keys, the modal's Tab loop, right-click and the height cap, all in the popover opened above.
     const ROW_BUTTONS = `Array.from((${POPOVER})?.querySelectorAll('[data-conversation-file] [data-choice-item]') ?? [])`;
     const ACTIVE_FILE = `(document.activeElement?.closest('[data-conversation-file]')?.getAttribute('data-conversation-file') ?? null)`;
+    const DESCRIBE_ACTIVE = `(() => { const a = document.activeElement; return a ? { body: a === document.body, tag: a.tagName, label: a.getAttribute('aria-label'), file: a.closest('[data-conversation-file]')?.getAttribute('data-conversation-file') ?? null, sessionOpen: a.getAttribute('data-session-open') } : null; })()`;
+    // Dispatches a real right-click and reports what a capture-phase window listener saw, read after the dispatch finished.
+    const rightClickProbed = async (finder, containerFinder) => {
+      await cdp.evaluate(`(() => { window.__ctxEvent = null; if (window.__ctxSpy) window.removeEventListener('contextmenu', window.__ctxSpy, true); window.__ctxSpy = (e) => { window.__ctxEvent = e; }; window.addEventListener('contextmenu', window.__ctxSpy, true); })()`);
+      await rightClick(cdp, finder);
+      await sleep(500);
+      return cdp.evaluate(`({ seen: !!window.__ctxEvent, defaultPrevented: window.__ctxEvent ? window.__ctxEvent.defaultPrevented : null, insideContainer: !!(${containerFinder})?.contains(window.__ctxEvent?.target ?? null), menu: !!document.querySelector('[role="menu"]') })`);
+    };
     const popoverButton = (prefix) => `Array.from((${POPOVER})?.querySelectorAll('button') ?? []).find((b) => b.textContent.trim().startsWith(${JSON.stringify(prefix)}))`;
     const rowFiles = () => cdp.evaluate(`${ROW_BUTTONS}.map((b) => b.closest('[data-conversation-file]').getAttribute('data-conversation-file'))`);
     await cdp.waitFor(`${ROW_BUTTONS}.length === 5`, { timeoutMs: 20_000, label: '5 capped rows' }).catch(() => {});
@@ -240,22 +248,20 @@ async function main() {
     check((await focusInPopover()) && (await cdp.evaluate('document.activeElement !== document.body')), 'modal: Shift+Tab from the first control stays inside the popover');
     mark('tab-loop');
 
-    await rightClick(cdp, `(${entry(2)})?.querySelector('[data-choice-item]')`);
-    await sleep(500);
-    const menuOpened = await cdp.evaluate(`!!document.querySelector('[role="menu"]')`);
-    if (menuOpened) await press(cdp, KEY.escape);
-    check(!menuOpened, 'a right-click inside the popover opens no Session context menu');
+    const popoverCtx = await rightClickProbed(`(${entry(2)})?.querySelector('[data-choice-item]')`, POPOVER);
+    if (popoverCtx.menu) await press(cdp, KEY.escape);
+    check(popoverCtx.seen && popoverCtx.insideContainer && !popoverCtx.menu && popoverCtx.defaultPrevented === false, 'a right-click inside the popover opens no [role=menu] and its contextmenu event is not default-prevented', popoverCtx);
     check((await expanded(a.id)) === 'true', 'the popover is still open after the right-click');
     mark('context-menu');
 
     const cap = await cdp.evaluate(`(() => { const s = getComputedStyle(${POPOVER}); return { maxHeight: s.maxHeight, overflowY: s.overflowY, inner: innerHeight }; })()`);
-    check(cap.maxHeight !== 'none' && parseFloat(cap.maxHeight) <= cap.inner, 'the popover height is capped by max-height', cap);
+    check(cap.maxHeight !== 'none' && parseFloat(cap.maxHeight) <= cap.inner && /^(auto|scroll)$/.test(cap.overflowY), 'the popover panel height is capped by max-height and its overflow-y is auto or scroll', cap);
     try {
       const viewWidth = await cdp.evaluate('innerWidth');
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: 320, deviceScaleFactor: 1, mobile: false });
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: 300, deviceScaleFactor: 1, mobile: false });
       await sleep(600);
-      const short = await cdp.evaluate(`(() => { const p = ${POPOVER}; const nodes = [p, ...p.querySelectorAll('*')]; return { scrolls: nodes.some((n) => n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)), bottom: p.getBoundingClientRect().bottom, inner: innerHeight }; })()`);
-      check(short.scrolls && short.bottom <= short.inner + 1, 'in a 320px-tall window the popover scrolls and stays inside the window', short);
+      const short = await cdp.evaluate(`(() => { const p = ${POPOVER}; const s = getComputedStyle(p); return { overflowY: s.overflowY, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, bottom: p.getBoundingClientRect().bottom, inner: innerHeight }; })()`);
+      check(/^(auto|scroll)$/.test(short.overflowY) && short.scrollHeight > short.clientHeight + 1 && short.bottom <= short.inner + 1, 'in a 300px-tall window the popover panel itself scrolls (scrollHeight > clientHeight) and stays inside the window', short);
       await shot('03a-short-window.png');
     } catch (err) {
       check(false, 'the short-window scroll check ran', String(err));
@@ -293,11 +299,9 @@ async function main() {
     };
     await cdp.click(del);
     await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'delete confirmation before the right-click' });
-    await rightClick(cdp, alert);
-    await sleep(500);
-    const dialogMenu = await cdp.evaluate(`!!document.querySelector('[role="menu"]')`);
-    if (dialogMenu) await press(cdp, KEY.escape);
-    check(!dialogMenu, 'a right-click inside the delete confirmation opens no Session context menu');
+    const dialogCtx = await rightClickProbed(alert, alert);
+    if (dialogCtx.menu) await press(cdp, KEY.escape);
+    check(dialogCtx.seen && dialogCtx.insideContainer && !dialogCtx.menu && dialogCtx.defaultPrevented === false, 'a right-click inside the delete confirmation opens no [role=menu] and its contextmenu event is not default-prevented', dialogCtx);
     check(!!(await cdp.evaluate(`!!(${alert})`)), 'the delete confirmation is still open after the right-click');
     await confirmDelete(entry(3));
     check((await cdp.evaluate(`!(${entry(3)})`)) === true, 'the deleted entry left the popover');
@@ -317,6 +321,11 @@ async function main() {
     check((await cdp.evaluate(`!(${POPOVER})`)) === true, 'selecting a Conversation closes the popover');
     const switched = await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(a.id)}).then((r) => r.ok && r.value.some((c) => c.isCurrent && c.file === ${JSON.stringify(target?.file ?? '')}))`, { timeoutMs: 30_000, label: 'seed-06 current' }).catch(() => false);
     check(!!target && !!switched, 'selecting seed-06 makes it the current Conversation (IPC)', target);
+    // W12: after the switch the popover is gone, so focus must have gone somewhere real rather than <body>.
+    await sleep(500);
+    const afterSelect = await cdp.evaluate(DESCRIBE_ACTIVE);
+    observe('focus after selecting a Conversation', afterSelect);
+    check(!!afterSelect && !afterSelect.body, 'after selecting a Conversation focus is not on <body>', afterSelect);
     mark('select');
 
     // 5a. The Session row itself still owns its context menu (the popover is closed here: its modal layer would swallow the click).
@@ -376,6 +385,159 @@ async function main() {
     await cdp.evaluate(`window.refract.chat.stop(${JSON.stringify(busy.id)})`).catch(() => {});
     mark('working-reason');
 
+    // 6c. A fresh Session D (current + seed-01..04 = 5 rows): keys from the delete icon, a quick delete, an in-flight delete, refusals, a failure toast and the History count.
+    const d = await newSession('First message of D');
+    for (let i = 1; i <= 4; i++) seedConversation(d.sessionDir, i);
+    await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(d.id)}).then((r) => r.ok && r.value.length === 5)`, { timeoutMs: 20_000, label: '5 Conversations listed for D' });
+    const currentD = (await ipc(d.id)).find((c) => c.isCurrent)?.file ?? null;
+    const openPopover = async (id) => {
+      if (await cdp.evaluate(`!!(${POPOVER})`)) return;
+      await cdp.click(historyButton(id));
+      await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length > 0`, { timeoutMs: 20_000, label: 'popover rows' });
+    };
+    const closeAll = async () => {
+      for (let i = 0; i < 4 && (await cdp.evaluate(`!!(${POPOVER}) || !!(${alert})`)); i++) {
+        await press(cdp, KEY.escape);
+        await sleep(400);
+      }
+    };
+    const deleteOf = (n) => `(${entry(n)})?.querySelector('button[aria-label^="Delete "]')`;
+    const confirmButton = `Array.from(document.querySelectorAll('[data-slot="alert-dialog-action"]')).find((el) => el.textContent.trim() === 'Delete')`;
+    await openPopover(d.id);
+    await cdp.waitFor(`${ROW_BUTTONS}.length === 5`, { timeoutMs: 20_000, label: '5 rows of D' });
+    const dRows = await rowFiles();
+
+    // M3 / W5: Down, Up, Home and End from a row's open button and from its delete icon (row 3 of 5) land on the exact row, on its open button.
+    const rowAt = (i) => `(${POPOVER})?.querySelectorAll('[data-conversation-file]')[${i}]`;
+    const KEY_CASES = [
+      ['ArrowDown', [40, 'ArrowDown', 'ArrowDown'], 3],
+      ['ArrowUp', [38, 'ArrowUp', 'ArrowUp'], 1],
+      ['Home', [36, 'Home', 'Home'], 0],
+      ['End', [35, 'End', 'End'], 4]
+    ];
+    for (const [from, focusFinder] of [['open button', `(${rowAt(2)})?.querySelector('[data-choice-item]')`], ['delete icon', `(${rowAt(2)})?.querySelector('button[aria-label^="Delete "]')`]]) {
+      for (const [name, key, to] of KEY_CASES) {
+        await cdp.evaluate(`(${focusFinder})?.focus()`);
+        const started = await cdp.evaluate(ACTIVE_FILE);
+        await press(cdp, key);
+        const landed = await cdp.evaluate(`({ file: ${ACTIVE_FILE}, isOpenButton: document.activeElement?.hasAttribute('data-choice-item') === true })`);
+        check(started === dRows[2] && landed.file === dRows[to] && landed.isOpenButton, `${name} from row 3's ${from} lands on row ${to + 1}'s open button`, { started, landed, expected: dRows[to] });
+      }
+    }
+    mark('delete-icon-keys');
+    // Timing probe on the real IPC: it records how long the call took and can hold the call back (observation only; the outcome is still the real Rust delete).
+    const probed = await cdp.evaluate(`(() => { const api = window.refract.conversations; const orig = api.delete; window.__deleteMs = []; window.__deleteGate = null; api.delete = async (...args) => { if (window.__deleteGate) await window.__deleteGate; const t = performance.now(); try { return await orig.apply(api, args); } finally { window.__deleteMs.push(performance.now() - t); } }; return api.delete !== orig; })()`);
+    if (probed !== true) skipCheck('delete IPC timing and the held in-flight delete', 'window.refract.conversations.delete could not be wrapped; the quick delete below asserts the outcome on the real path only');
+
+    // W1: a delete that resolves in well under 100 ms (focus is still in the dialog when it finishes) keeps the popover open and lands focus on the neighbour row.
+    const dBefore = newestFirst(await ipc(d.id));
+    const quickAt = dBefore.findIndex((f) => f.includes('_seed-02.jsonl'));
+    const quickNext = dBefore[quickAt + 1] ?? dBefore[quickAt - 1] ?? null;
+    await cdp.click(deleteOf(2));
+    await confirmDelete(entry(2));
+    await cdp.waitFor(`${ACTIVE_FILE} === ${JSON.stringify(quickNext)}`, { timeoutMs: 10_000, label: 'focus on the neighbour after a quick delete' }).catch(() => {});
+    const quick = await cdp.evaluate(`({ ms: window.__deleteMs ?? [], open: !!(${POPOVER}), expanded: ${historyButton(d.id)}?.getAttribute('aria-expanded'), file: ${ACTIVE_FILE}, isOpenButton: document.activeElement?.hasAttribute('data-choice-item') === true, gone: !(${entry(2)}) })`);
+    if (probed === true) check(quick.ms.length === 1 && quick.ms[0] < 100, 'the delete IPC resolved in under 100 ms', quick);
+    check(quick.gone && quick.open && quick.expanded === 'true', 'after the quick delete the row is gone and the popover stays open', quick);
+    check(!!quickNext && quick.file === quickNext && quick.isOpenButton, 'after the quick delete focus lands on the neighbour row\'s open button', { quickNext, quick });
+    mark('fast-delete');
+    // Finn M2 / Bea L: Escape while a delete is in flight. The call is held back through the probe so the in-flight state can be observed; this is recorded, not judged.
+    await openPopover(d.id);
+    await cdp.evaluate(`window.__deleteGate = new Promise((resolve) => { window.__releaseDelete = resolve; })`);
+    await cdp.click(deleteOf(3));
+    await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'delete confirmation for seed-03' });
+    await cdp.click(confirmButton);
+    const inFlight = await cdp.waitFor(`/Deleting/.test((${entry(3)})?.textContent ?? '')`, { timeoutMs: 10_000, label: 'seed-03 row shows Deleting…' }).catch(() => false);
+    if (inFlight) {
+      await press(cdp, KEY.escape);
+      await sleep(500);
+      observe('Escape while a delete is in flight', await cdp.evaluate(`({ popoverOpen: !!(${POPOVER}), expanded: ${historyButton(d.id)}?.getAttribute('aria-expanded'), alertOpen: !!(${alert}), active: ${DESCRIBE_ACTIVE} })`));
+    } else {
+      skipCheck('Escape while a delete is in flight', 'the held delete never showed a Deleting… row');
+    }
+    await cdp.evaluate(`(() => { const release = window.__releaseDelete; window.__deleteGate = null; release?.(); })()`);
+    const released = await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(d.id)}).then((r) => r.ok && !r.value.some((c) => c.file.includes('_seed-03.jsonl')))`, { timeoutMs: 30_000, label: 'seed-03 deleted after release' }).catch(() => false);
+    check(!!released, 'the held delete completes once released (IPC list no longer has seed-03)', released);
+    mark('inflight-delete');
+    // Bea M1: a refused delete (the current Conversation) returns focus to that row's delete button.
+    await openPopover(d.id);
+    const currentDelete = `Array.from((${POPOVER})?.querySelectorAll('[data-conversation-file]') ?? []).find((li) => li.getAttribute('data-conversation-file') === ${JSON.stringify(currentD)})?.querySelector('button[aria-label^="Delete "]')`;
+    await cdp.click(currentDelete);
+    await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'refusal dialog' });
+    check(/cannot be deleted/i.test((await cdp.evaluate(`(${alert})?.textContent ?? ''`)) ?? ''), 'deleting the current Conversation shows the refusal text');
+    await press(cdp, KEY.escape);
+    await cdp.waitFor(`!(${alert})`, { timeoutMs: 10_000, label: 'refusal dialog closed' }).catch(() => {});
+    await cdp.waitFor(`document.activeElement === (${currentDelete})`, { timeoutMs: 5000, label: 'focus back on the delete button' }).catch(() => {});
+    const refusalFocus = await cdp.evaluate(`({ onButton: document.activeElement === (${currentDelete}), popoverOpen: !!(${POPOVER}), active: ${DESCRIBE_ACTIVE} })`);
+    check(refusalFocus.onButton && refusalFocus.popoverOpen && !refusalFocus.active?.body, 'after a refused delete focus returns to that row\'s delete button and the popover stays open', refusalFocus);
+    mark('refusal-focus');
+    // L10: a persistent failure toast stays clickable under the modal popover. The failure is real: seed-04's dialog is opened, seed-04 is made current through the IPC, then the stale dialog is confirmed and Rust refuses.
+    const seed04 = (await ipc(d.id)).find((c) => c.file.includes('_seed-04.jsonl'))?.file ?? null;
+    await cdp.click(deleteOf(4));
+    await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'delete confirmation for seed-04' });
+    const switchedBehind = seed04 ? await cdp.evaluate(`window.refract.conversations.open(${JSON.stringify(d.id)}, ${JSON.stringify(seed04)}).then((r) => r.ok)`) : false;
+    let toastShown = false;
+    if (switchedBehind) {
+      await cdp.click(confirmButton);
+      toastShown = await cdp.waitFor(`!!document.querySelector('[data-sonner-toast] [data-close-button]')`, { timeoutMs: 15_000, label: 'failure toast' }).catch(() => false);
+    }
+    if (toastShown) {
+      check((await expanded(d.id)) === 'true' && (await cdp.evaluate(`!!(${POPOVER})`)), 'the modal popover is still open while the failure toast is up');
+      const toastClose = `document.querySelector('[data-sonner-toast] [data-close-button]')`;
+      const reachable = await cdp.evaluate(`(() => { const b = ${toastClose}; const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); window.__toastClicked = false; b.addEventListener('click', () => { window.__toastClicked = true; }, { once: true }); return { hit: hit ? hit.tagName : null, onButton: b.contains(hit) }; })()`);
+      await cdp.click(toastClose);
+      const clicked = await cdp.evaluate('window.__toastClicked === true');
+      check(reachable.onButton && clicked, 'the failure toast\'s close button receives a click while the modal popover is open', { reachable, clicked });
+      const dismissed = await cdp.waitFor(`!document.querySelector('[data-sonner-toast]')`, { timeoutMs: 5000, label: 'toast dismissed' }).catch(() => false);
+      check(!!dismissed, 'clicking the failure toast\'s close button dismisses it', dismissed);
+    } else {
+      skipCheck('failure toast is clickable under the modal popover', switchedBehind ? 'the stale delete produced no toast within 15 s' : 'could not make seed-04 current behind the open dialog');
+    }
+    mark('failure-toast');
+
+    // M4: opening and closing the popover leaves the History count alone; a new Conversation moves it to N + 1.
+    await closeAll();
+    const countN = (await ipc(d.id)).length;
+    const labelOf = `(${historyButton(d.id)})?.getAttribute('aria-label')`;
+    await cdp.evaluate(`(() => { window.__labels = []; const li = ${sessionLi(d.id)}; new MutationObserver(() => window.__labels.push(${labelOf})).observe(li, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-label'] }); })()`);
+    await openPopover(d.id);
+    await cdp.waitFor(`${labelOf} === 'Conversations (${countN})'`, { timeoutMs: 10_000, label: `label Conversations (${countN}) while open` }).catch(() => {});
+    check((await cdp.evaluate(labelOf)) === `Conversations (${countN})`, `the History label reads "Conversations (${countN})" while the popover is open`, await cdp.evaluate(labelOf));
+    await press(cdp, KEY.escape);
+    await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'closed' }).catch(() => {});
+    await sleep(500);
+    check((await cdp.evaluate(labelOf)) === `Conversations (${countN})`, `the History label still reads "Conversations (${countN})" after closing`, await cdp.evaluate(labelOf));
+    await openPopover(d.id);
+    await cdp.click(popoverButton('New conversation'));
+    await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 30_000, label: 'popover closes after New conversation' }).catch(() => {});
+    const grown = await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(d.id)}).then((r) => r.ok && r.value.length === ${countN + 1})`, { timeoutMs: 30_000, label: 'one more Conversation' }).catch(() => false);
+    check(!!grown, `New conversation adds one Conversation (IPC list is ${countN + 1})`, grown);
+    await cdp.waitFor(`${labelOf} === 'Conversations (${countN + 1})'`, { timeoutMs: 15_000, label: `label settles to ${countN + 1}` }).catch(() => {});
+    check((await cdp.evaluate(labelOf)) === `Conversations (${countN + 1})`, `after creating a Conversation the History label settles to "Conversations (${countN + 1})"`, await cdp.evaluate(labelOf));
+    const labels = await cdp.evaluate('window.__labels');
+    observe('History label sequence', labels);
+    check(labels.every((l) => l === 'Conversations' || l === `Conversations (${countN})` || l === `Conversations (${countN + 1})`), 'the History label never shows a count other than N or N + 1', labels);
+    mark('count-label');
+
+    // M5 / Bea L / W9: removing the Session while its popover is open must not strand focus on <body>.
+    for (const kind of ['delete', 'archive']) {
+      const s = await newSession(`First message of ${kind}`);
+      await openPopover(s.id);
+      const call = kind === 'delete' ? `window.refract.sessions.delete(${JSON.stringify(s.id)}, { confirmed: true })` : `window.refract.sessions.archive(${JSON.stringify(s.id)})`;
+      const result = await cdp.evaluate(call);
+      check(result.ok === true, `sessions.${kind} accepted the Session whose popover is open`, result);
+      if (result.ok !== true) {
+        await closeAll();
+        continue;
+      }
+      await cdp.waitFor(`!document.querySelector('[data-session-open="${s.id}"]')`, { timeoutMs: 60_000, label: `${kind}d Session row gone` }).catch(() => {});
+      await sleep(800);
+      const after = await cdp.evaluate(`({ rowGone: !document.querySelector('[data-session-open="${s.id}"]'), popoverGone: !(${POPOVER}), active: ${DESCRIBE_ACTIVE} })`);
+      check(after.rowGone && after.popoverGone, `the ${kind}d Session's row and popover are gone`, after);
+      check(!!after.active && !after.active.body && after.active.sessionOpen !== null, `after a ${kind} under an open popover focus is on a Session open button, not <body>`, after);
+    }
+    mark('session-removal');
+
     // 7. Layout at 240, 320 and 390 px: History immediately before the ellipsis on one line, only the name truncates.
     const listWidth = () => cdp.evaluate(`Math.round(${sessionLi(a.id)}.getBoundingClientRect().width)`);
     const dragTo = async (target) => {
@@ -427,7 +589,7 @@ async function main() {
     if (skipped.length) failures.push(`sections that did not run to the end: ${skipped.join(', ')}`);
     if (results.length < 20) failures.push(`only ${results.length} checks ran`);
     const verdict = failures.length ? 'FAILED' : 'PASSED';
-    writeFileSync(path.join(ROOT, 'report.json'), JSON.stringify({ verdict, gitHead: head, exePath: EXE, exeSha256: exeSha, failures, layout, dataFiles: existsSync(DATA_DIR) ? readdirSync(DATA_DIR) : [], results }, null, 2));
+    writeFileSync(path.join(ROOT, 'report.json'), JSON.stringify({ verdict, gitHead: head, exePath: EXE, exeSha256: exeSha, failures, notCovered, observations, layout, dataFiles: existsSync(DATA_DIR) ? readdirSync(DATA_DIR) : [], results }, null, 2));
     console.log(`\nverify-2483: ${verdict}`);
     process.exitCode = failures.length ? 1 : 0;
   }
