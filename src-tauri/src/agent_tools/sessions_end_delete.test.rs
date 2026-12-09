@@ -46,7 +46,10 @@ async fn a_clean_descendant_is_deleted_without_a_card_in_every_mode() {
             let out = delete(&h, target).await.unwrap();
             assert_eq!(out, json!({ "outcome": "deleting", "id": target }));
             assert_eq!(h.card_count(), 0, "{target} yolo={yolo}");
-            assert_eq!(h.calls(), [format!("precheck:{target}"), format!("delete:{target}")]);
+            assert_eq!(
+                h.calls(),
+                [format!("precheck:{target}"), format!("delete:{target}")]
+            );
             assert_eq!(
                 *h.deleted_with.lock().unwrap(),
                 [ConfirmedCounts {
@@ -175,7 +178,11 @@ async fn an_unasked_delete_is_cancelled_when_the_worktree_turns_dirty_or_unreada
             },
         )
         .await;
-        assert_eq!(result.unwrap_err().code, CANCELLED, "({uncommitted},{unpushed})");
+        assert_eq!(
+            result.unwrap_err().code,
+            CANCELLED,
+            "({uncommitted},{unpushed})"
+        );
         assert!(h.calls().is_empty(), "({uncommitted},{unpushed})");
     }
 }
@@ -236,5 +243,38 @@ async fn a_delete_with_live_children_warns_they_become_root_sessions() {
     set_counts(&h, 1, 0);
     let h = Arc::new(h);
     delete(&h, "kid").await.unwrap();
-    assert!(card_lines(&h).iter().any(|l| l.contains("become root Sessions")));
+    assert!(card_lines(&h)
+        .iter()
+        .any(|l| l.contains("become root Sessions")));
+}
+
+#[tokio::test]
+async fn a_missing_or_already_deleting_session_ends_the_call_without_a_card() {
+    // -2 and -3 make the fake host's `delete_counts` fail as the real one does for those cases.
+    for (marker, expected) in [(-2, NOT_FOUND), (-3, INVALID_STATE)] {
+        for target in ["kid", "other"] {
+            for yolo in [false, true] {
+                let mut h = fresh().await;
+                h.yolo = yolo;
+                set_counts(&h, marker, 0);
+                let h = Arc::new(h);
+                let error = delete(&h, target).await.unwrap_err();
+                assert_eq!(error.code, expected, "{target} yolo={yolo}");
+                assert_eq!(h.card_count(), 0, "{target} yolo={yolo}");
+                assert_eq!(h.calls(), [format!("precheck:{target}")]);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_unasked_delete_stops_when_the_re_read_finds_the_session_gone_or_already_deleting() {
+    for (marker, expected) in [(-2, CANCELLED), (-3, INVALID_STATE)] {
+        let repo = format!("repo-{}", uuid::Uuid::new_v4());
+        let h = Arc::new(host_in(&repo, tree(&repo)).await);
+        set_counts(&h, marker, 0);
+        let error = commit_unasked(&h, "kid", &repo).await.unwrap_err();
+        assert_eq!(error.code, expected, "marker {marker}");
+        assert!(h.calls().is_empty(), "marker {marker}");
+    }
 }

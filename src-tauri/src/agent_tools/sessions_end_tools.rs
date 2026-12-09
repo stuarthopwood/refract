@@ -165,9 +165,9 @@ async fn run_with<H: EndHost>(
     if tool == EndTool::Delete {
         // Before the card, so a refusal never asks the developer about something that cannot run.
         host.delete_precheck(&parsed.id).await?;
-        // An unreadable repository is not an error here: it counts as dirty, so the card is
-        // raised and the delete is later refused for want of shown counts.
-        counts = host.delete_counts(&parsed.id).await.ok();
+        // An unreadable repository counts as dirty: the card is raised and the delete is later
+        // refused for want of shown counts. Other errors end the call without a card.
+        counts = read_counts(&**host, &parsed.id).await?;
     }
     let asked = needs_card(
         tool,
@@ -271,8 +271,17 @@ async fn recheck_plan<H: EndHost>(
     // No card was shown because the target was in the own tree (and, for Delete, its worktree was
     // clean); if either changed, the developer never saw this change, so it is refused.
     if !asked {
-        let clean = tool == EndTool::Delete
-            && counts_are_clean(host.delete_counts(id).await.ok());
+        let clean = if tool == EndTool::Delete {
+            let counts = read_counts(host, id)
+                .await
+                .map_err(|e| match e.code.as_str() {
+                    NOT_FOUND => Recheck::Changed("the target Session was removed"),
+                    _ => Recheck::Refused(e),
+                })?;
+            counts_are_clean(counts)
+        } else {
+            false
+        };
         if needs_card(tool, now.target_inside(), clean, host.is_yolo().await) {
             return Err(Recheck::Changed(
                 "the Session left your own tree or its worktree holds work",
@@ -280,6 +289,17 @@ async fn recheck_plan<H: EndHost>(
         }
     }
     Ok(())
+}
+
+/// The worktree counts, or `None` when the repository cannot be read: that counts as dirty, so the
+/// card is raised. Any other error (a missing or already-deleting Session) is the call's own
+/// answer and must not be turned into a card.
+async fn read_counts<H: EndHost>(host: &H, id: &str) -> Result<Option<ConfirmedCounts>, ToolError> {
+    match host.delete_counts(id).await {
+        Ok(counts) => Ok(Some(counts)),
+        Err(e) if e.code == DELETE_REFUSED => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Stops every running member's agent at once, so the cascade waits for the slowest shutdown

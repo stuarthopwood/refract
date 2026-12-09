@@ -31,7 +31,7 @@ pub(in crate::agent_tools) struct FakeHost {
     pub cards: Mutex<Vec<PendingRequest>>,
     pub calls: Mutex<Vec<String>>,
     pub precheck_error: Mutex<Option<(String, String)>>,
-    /// What `delete_counts` reports (negative: unreadable), and what `delete` was last called with.
+    /// What `delete_counts` reports (first count -1 unreadable, -2 missing, -3 deleting), and `delete`'s last call.
     pub worktree_counts: Mutex<(i64, i64)>,
     pub deleted_with: Mutex<Vec<ConfirmedCounts>>,
     pub shutdowns: Mutex<Vec<String>>,
@@ -154,13 +154,15 @@ impl EndHost for FakeHost {
     }
     async fn delete_counts(&self, _id: &str) -> Result<ConfirmedCounts, ToolError> {
         let (uncommitted, unpushed) = *self.worktree_counts.lock().unwrap();
-        if uncommitted < 0 {
-            return Err(ToolError::new(DELETE_REFUSED, "the repository cannot be read"));
+        match uncommitted {
+            -1 => Err(ToolError::new(DELETE_REFUSED, "the repo cannot be read")),
+            -2 => Err(ToolError::new(NOT_FOUND, "no Session has that id")),
+            -3 => Err(ToolError::new(INVALID_STATE, "a delete is already running")),
+            _ => Ok(ConfirmedCounts {
+                uncommitted,
+                unpushed,
+            }),
         }
-        Ok(ConfirmedCounts {
-            uncommitted,
-            unpushed,
-        })
     }
     async fn delete(&self, id: &str, shown: ConfirmedCounts) -> Result<(), ToolError> {
         self.calls.lock().unwrap().push(format!("delete:{id}"));
@@ -451,7 +453,8 @@ fn needs_card_follows_the_approval_table() {
     for (tool, asks_inside) in table {
         for clean in [false, true] {
             assert!(needs_card(tool, false, clean, false), "{tool:?}");
-            assert_eq!(needs_card(tool, true, clean, false), asks_inside, "{tool:?}");
+            let asks = needs_card(tool, true, clean, false);
+            assert_eq!(asks, asks_inside, "{tool:?}");
             assert!(!needs_card(tool, false, clean, true), "{tool:?}");
             assert!(!needs_card(tool, true, clean, true), "{tool:?}");
         }
@@ -544,13 +547,17 @@ fn single_card_titles_name_the_session_and_the_tool() {
     }
 }
 
+fn counts(uncommitted: i64, unpushed: i64) -> Option<ConfirmedCounts> {
+    Some(ConfirmedCounts {
+        uncommitted,
+        unpushed,
+    })
+}
+
 #[test]
 fn a_delete_card_warns_about_children_only_when_there_are_some() {
     let labels = labels_for(&tree(), &["other".to_string()], &[false]);
-    let clean = Some(ConfirmedCounts {
-        uncommitted: 0,
-        unpushed: 0,
-    });
+    let clean = counts(0, 0);
     let (title, plain) = parts(&card_for(EndTool::Delete, "call-1", &labels, false, clean));
     assert_eq!(title, "Delete Session other name-other");
     assert_eq!(
@@ -569,12 +576,6 @@ fn a_delete_card_warns_about_children_only_when_there_are_some() {
 #[test]
 fn a_delete_card_names_the_work_a_dirty_worktree_would_lose() {
     let labels = labels_for(&tree(), &["other".to_string()], &[false]);
-    let counts = |uncommitted, unpushed| {
-        Some(ConfirmedCounts {
-            uncommitted,
-            unpushed,
-        })
-    };
     let lines = |lost| parts(&card_for(EndTool::Delete, "call-1", &labels, false, lost)).1;
 
     assert_eq!(
@@ -583,11 +584,7 @@ fn a_delete_card_names_the_work_a_dirty_worktree_would_lose() {
     );
     assert_eq!(lines(counts(1, 0))[2], "Deleting loses 1 uncommitted file.");
     assert_eq!(lines(counts(0, 2))[2], "Deleting loses 2 unpushed commits.");
-    assert_eq!(
-        lines(counts(0, 0)).len(),
-        3,
-        "a clean worktree adds no line"
-    );
+    assert_eq!(lines(counts(0, 0)).len(), 3, "a clean one adds no line");
 }
 
 #[tokio::test]
