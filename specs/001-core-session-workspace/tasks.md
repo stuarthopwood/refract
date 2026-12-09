@@ -7998,3 +7998,21 @@ Coverage (manual analyze, 2026-12-09): FR-910 T2098, T2099, T2100, T2101, T2102,
 - [ ] T2137 [US1] #2487: docs and verify: `docs/PLAN.md` row for #2487 set to the right status and `docs/plan.html` rebuilt per the plan rules; `CONTEXT.md` and `docs/` updated only where they describe the 200-character listing cut (none found in a search of `docs/` and `CONTEXT.md` for the old limit, so expect no other change); then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-247
 
 Coverage (manual analyze, 2026-12-09): FR-921 T2130, T2131, T2133, T2135. FR-922 T2132, T2133, T2134, T2135. FR-923 T2130, T2131, T2132. SC-247 T2130, T2131, T2133, T2135, T2136, T2137. AC110 T2130 to T2135. Phase 254 runs T2130..T2137.
+
+## Phase 255: Convergence (2026-12-09, issue #2683, Personal Agent: show your profile avatar on your messages instead of Y, FR-925 to FR-927, SC-248; clarification "Session 2026-12-09 (Personal Agent: show your profile avatar on your messages instead of Y, issue #2683 ...)", US1 scenario 111, RENDERER ONLY)
+
+### Group A: RED tests (before any fix)
+
+- [ ] T2149 [US1] #2683: RED tests in new `src/renderer/features/chat/useRepositoryAvatarUrl.test.ts` (real accounts and repositories stores, a probe rendered with `renderToStaticMarkup` as in `components/useSessionRepository.test.ts`): no repository id (Personal Agent) gives the first active account's photo; a Project with no GitHub remote (`remote.kind` not `has`) gives it; a Project on a GitHub host gives that host's active account photo even when another active account is first; a Project on a GitHub host with no active account on that host gives the first active account's photo; no active account, or an active one with no cached photo, gives `undefined`; asserted by variant, per FR-925, FR-927, SC-248, AC111 (missing)
+
+### Group B: the fix
+
+- [ ] T2150 [US1] #2683: `src/renderer/state/accounts.ts`: export the pure `activeGithubAccount(accounts)` (the first account with `active`), and use it in `src/renderer/features/profile/ProfileItem.tsx` (the `account` at line 41 and the `newActive` lookup at line 163), so the profile menu and the avatar name the same account, per FR-926, AC111 (missing)
+- [ ] T2151 [US1] #2683: `src/renderer/features/chat/useRepositoryAvatarUrl.ts`: the selector picks the account (the Project host's active account, else `activeGithubAccount`) and returns its cached photo or `undefined`, staying one primitive-string store selector (#505); every T2149 test goes GREEN and at least one is shown RED by mutation (remove the fallback, restore, `git diff --quiet`), per FR-925, FR-926, SC-248, AC111 (missing)
+
+### Group C: verification
+
+- [ ] T2152 [US1] #2683: scoped `pnpm exec vitest run` of the new test and the existing tests of the touched files, `pnpm typecheck`, `pnpm check:comment-density` and `pnpm check:file-size` pass; no Rust file, IPC contract or `FILE_VERSION` changes, per SC-248
+- [ ] T2153 [US1] #2683: docs and verify: search `docs/` and `CONTEXT.md` for text saying the message avatar shows the repository host's account only (expect none), `docs/PLAN.md` row for #2683 and `docs/plan.html` per the plan rules (done by the Manager, not this lane), then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-248
+
+Coverage (manual analyze, 2026-12-09): FR-925 T2149, T2151. FR-926 T2150, T2151. FR-927 T2149. SC-248 T2149, T2151, T2152, T2153. AC111 T2149 to T2151. Phase 255 runs T2149..T2153.
