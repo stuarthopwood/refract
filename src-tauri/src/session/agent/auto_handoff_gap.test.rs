@@ -1,4 +1,4 @@
-// The settled-turn flow of the automatic handoff (#2670): the grace boundary, the notice once, the tool
+// The settled-turn flow of the automatic handoff: the grace boundary, the notice once, the tool
 // request, the spawned run, the stop wait, and what a new Conversation keeps.
 use std::time::Duration;
 
@@ -329,8 +329,8 @@ async fn the_checklist_survives_a_new_conversation() {
     fx.finish().await;
 }
 
-/// RED (spec 154 FR-009): omp clears its goal on `new_session` and Refract keeps none of its own, so
-/// nothing puts the goal back in the new Conversation.
+/// omp clears its goal on `new_session` and Refract keeps none of its own, so the handoff must put
+/// the goal back in the new Conversation.
 #[tokio::test]
 async fn the_goal_is_recreated_in_the_new_conversation() {
     let fx = fixture(&[], &[]).await;
@@ -422,9 +422,8 @@ async fn the_notice_queued_at_a_settle_rides_on_the_next_prompt() {
     fx.finish().await;
 }
 
-/// RED (director ruling): a Session that is idle past the threshold with no settle since, as after
-/// reopening a long Conversation, hears the notice on its next prompt. The notice is queued only at
-/// a settle, so that first prompt goes out without it.
+/// A Session that is idle past the threshold with no settle since, as after reopening a long
+/// Conversation, hears the notice on its next prompt even though the notice is queued only at a settle.
 #[tokio::test]
 async fn an_idle_session_already_past_the_threshold_hears_the_notice_on_its_next_prompt() {
     let fx = fixture(&[], &[]).await;
