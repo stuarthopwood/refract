@@ -114,8 +114,8 @@ async fn the_limit_follows_the_setting_and_never_is_no_limit() {
 async fn a_session_open_in_a_pane_of_the_focused_window_is_watched() {
     let shown = agent_fixture(true).await;
     let hidden = agent_fixture(false).await;
-    assert!(candidate(&shown.manager, &shown.agent).await.watched);
-    assert!(!candidate(&hidden.manager, &hidden.agent).await.watched);
+    assert!(candidate(&shown.manager, &shown.agent).await.0.watched);
+    assert!(!candidate(&hidden.manager, &hidden.agent).await.0.watched);
 }
 
 #[tokio::test]
@@ -128,13 +128,14 @@ async fn a_session_open_in_a_pane_of_an_unfocused_window_is_not_watched() {
             .on_window_event(&tauri::WindowEvent::Focused(false));
     }
 
-    let open = candidate(&shown.manager, &shown.agent).await;
+    let (open, _) = candidate(&shown.manager, &shown.agent).await;
     assert!(!open.watched);
     // Only an open Session anchors on the moment the window lost focus.
     assert!(open.focus_lost_ms.is_some());
     assert_eq!(
         candidate(&hidden.manager, &hidden.agent)
             .await
+            .0
             .focus_lost_ms,
         None
     );
@@ -143,7 +144,7 @@ async fn a_session_open_in_a_pane_of_an_unfocused_window_is_not_watched() {
 #[tokio::test]
 async fn the_registry_stamp_anchors_a_session_the_app_has_not_touched_since_start() {
     let fx = agent_fixture(false).await;
-    let gathered = candidate(&fx.manager, &fx.agent).await;
+    let (gathered, _) = candidate(&fx.manager, &fx.agent).await;
     assert_eq!(gathered.id, fx.id);
     assert_eq!(
         gathered.last_activity_ms,
