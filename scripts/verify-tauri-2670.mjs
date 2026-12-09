@@ -79,10 +79,12 @@ buildOmpShim(shimDir);
 const launcherDir = path.join(ROOT, 'launcher');
 mkdirSync(launcherDir, { recursive: true });
 const launcherExe = buildLauncher(launcherDir);
+const RUN_DIR = path.join(ROOT, `run-${Date.now()}`);
 
 /** One app run: a fresh data folder, the fake omp in serve mode, one Session created by this script. */
 async function withApp(name, { autoHandoff = true, extraEnv: appEnv = {} }, body) {
-  const dir = path.join(ROOT, name);
+  // A folder per run: a reused data dir keeps the earlier Session, so Home never shows the Readiness button this run waits for.
+  const dir = path.join(RUN_DIR, name);
   for (const d of ['data', 'import', 'repo', 'serve', 'fake']) mkdirSync(path.join(dir, d), { recursive: true });
   const f = (n) => path.join(dir, 'fake', n);
   const files = { record: f('host-tools.jsonl'), calls: f('host-calls.jsonl'), debug: f('invocations.log'), jobs: f('jobs.jsonl') };
@@ -229,10 +231,10 @@ async function toolHandoff(ctx, { withJob, checkChecklist }) {
       check(JSON.stringify(after.items ?? after) === JSON.stringify(before.items ?? before), `${tag}: the Session checklist is unchanged in the new Conversation`, { before, after });
       const cmds = commandsOf(files.debug).filter((c) => c.pid === replacement.pid);
       const kinds = cmds.map((c) => c.cmd.type);
-      const iNew = kinds.indexOf('new_session');
+      // The old omp exited, so the replacement is a fresh process that already opens a new Conversation: no new_session is sent.
       const iGoal = cmds.findIndex((c) => c.cmd.type === 'goal' && c.cmd.op === 'create');
       const iPrompt = kinds.indexOf('prompt');
-      check(iNew >= 0 && iGoal > iNew && iPrompt > iGoal, `${tag}: the new omp saw new_session, then goal create, then the first prompt`, { kinds, iNew, iGoal, iPrompt });
+      check(!kinds.includes('new_session') && iGoal >= 0 && iPrompt > iGoal, `${tag}: the replacement omp saw goal create, then the first prompt, with no new_session`, { kinds, iGoal, iPrompt });
       const created = cmds[iGoal]?.cmd;
       check(created?.objective === goalObjective && created?.token_budget === goalBudget, `${tag}: the goal was re-created with the same objective and token budget`, created);
       const listed = await cdp.evaluate(`window.refract.sessions.list()`);
