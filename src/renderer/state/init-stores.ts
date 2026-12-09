@@ -26,6 +26,7 @@ import { useAlarmFiredStore } from './alarm-fired-store'
 import { liveParentIds, useSessionsStore } from './sessions-store'
 import { handleConversationChanged } from './conversation-changed'
 import { useTranscriptStore } from './transcript-store'
+import { firstMessageAnnouncer } from './first-message-announcer'
 import { useReadoutStore } from './readout-store'
 import { useAdvisorStore } from './advisor-store'
 import { usePrewalkStore } from './prewalk-store'
@@ -91,6 +92,7 @@ export function initStores(): void {
   window.refract.terminal.onTabState((event) => useTerminalStore.getState().applyTabState(event))
   window.refract.onSessionStatus((event) => {
     useSessionsStore.getState().applyStatus(event)
+    firstMessageAnnouncer.onStatus(event.sessionId, event.status)
     // The agent process exited, so a `running` side-chat record can never settle and must not block Send/Retry.
     if (event.status === 'stopped') {
       useSideChatStore.getState().reconcileInterrupted(event.sessionId)
@@ -126,7 +128,9 @@ export function initStores(): void {
     useSessionsStore.getState().applyActivity(sessionId, activity)
   })
   window.refract.onTranscriptPatch(({ sessionId, ops }) => {
+    const hadUserBefore = useTranscriptStore.getState().bySession[sessionId]?.items.some((item) => item.kind === 'user') ?? false
     useTranscriptStore.getState().applyOps(sessionId, ops)
+    firstMessageAnnouncer.onPatch(sessionId, hadUserBefore, ops)
   })
   window.refract.onQueueUpdate(({ sessionId, followUp, steering }) => {
     useQueueStore.getState().apply(sessionId, followUp, steering)

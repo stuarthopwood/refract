@@ -142,20 +142,55 @@ describe('createConversationCount', () => {
     expect(t.onCount.mock.calls).toEqual([[6]])
   })
 
-  it('Given nothing changed while the popover was open, When it closes, Then no read is issued', () => {
+  it('Given the open list reported its count and nothing changed, When it closes, Then no read is issued', () => {
     const t = setup()
     t.controller.open()
     t.emit('other')
+    t.controller.report()
     t.controller.hold(false)
     expect(t.read).not.toHaveBeenCalled()
   })
 
-  it('Given a change was already re-read on close, When the popover opens and closes again untouched, Then it does not read a second time', () => {
+  it('Given the open list never reported (still loading or failed), When it closes, Then the count is read', () => {
+    const t = setup()
+    t.controller.open()
+    t.controller.hold(false)
+    expect(t.read).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given an own delete changed the list and the reloaded list reported, When it closes, Then the report stands and no second read is issued', () => {
+    const t = setup()
+    t.controller.open()
+    t.controller.report()
+    t.emit('s1')
+    t.controller.report()
+    t.controller.hold(false)
+    expect(t.read).not.toHaveBeenCalled()
+  })
+
+  it('Given a change after the last report, When the popover closes, Then the count is read', () => {
+    const t = setup()
+    t.controller.open()
+    t.controller.report()
+    t.emit('s1')
+    t.controller.hold(false)
+    expect(t.read).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given a change was already re-read on close, When the popover opens, reports and closes again untouched, Then it does not read a second time', () => {
     const t = setup()
     t.controller.open()
     t.emit('s1')
     t.controller.hold(false)
     t.controller.hold(true)
+    t.controller.report()
+    t.controller.hold(false)
+    expect(t.read).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given a row that was never held, When hold(false) runs, Then it does not read', () => {
+    const t = setup()
+    t.controller.arm()
     t.controller.hold(false)
     expect(t.read).toHaveBeenCalledTimes(1)
   })

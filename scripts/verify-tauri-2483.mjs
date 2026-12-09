@@ -541,7 +541,7 @@ async function main() {
     await sleep(500);
     check((await cdp.evaluate(labelOf)) === `Conversations (${countN})`, `the History label still reads "Conversations (${countN})" after closing`, await cdp.evaluate(labelOf));
     await openPopover(d.id);
-    const diag = await diagnoseNewConversation({ cdp, sessionId: d.id, sessionDir: d.sessionDir, button: popoverButton('New conversation'), popover: POPOVER, labelOf, expected: countN + 1, sleep });
+    const diag = await diagnoseNewConversation({ cdp, sessionId: d.id, button: popoverButton('New conversation'), popover: POPOVER, labelOf, expected: countN + 1, sleep });
     const grown = diag.grown;
     observe('New conversation click diagnostics (b)', diag.report);
     await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'popover closes after New conversation' }).catch(() => {});

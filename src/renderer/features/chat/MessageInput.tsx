@@ -19,11 +19,10 @@ import {
 } from '@/components/ComposerBox'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
-import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useSessionsStore, useSettingsStore, useSplitStore, useTranscriptStore, useViewStore } from '@/state'
+import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useSessionsStore, useSettingsStore, useSplitStore, useViewStore } from '@/state'
 import type { SessionStatusEvent, SlashCommand } from '../../../shared/ipc'
 import { isWakeableStop } from '../../../shared/idleStop'
 import { describeStopReason } from './ChatPane'
-import { announceFirstMessage } from './conversationChanges'
 import { SlashMenu, slashOptionId, slashRowKey } from './SlashMenu'
 import { useSlashMenuCompletion } from './useSlashMenuCompletion'
 import { HashPicker } from './HashPicker'
@@ -378,8 +377,6 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
       // `inFlight` blocks `record()` until send settles so the old Conversation's scroll isn't inherited by the new one.
       useChatScrollStore.getState().setInFlight(sessionId, true)
     }
-    // Read before the send: the new message's own transcript patch can land before the result does.
-    const priorItems = useTranscriptStore.getState().bySession[sessionId]?.items ?? []
     let result
     // #926: appended to the OUTGOING text only, never into `message` above, so `parseSlashCommand` keeps reading the developer's own typed text.
     const outgoingMessage = appendFileAttachmentText(message, attachments.files)
@@ -403,7 +400,6 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
       return
     }
     dismissSlashCommandRefusalToast(sessionId)
-    if (!newConversation) announceFirstMessage(sessionId, priorItems)
     if (imageOnly) useQueueStore.getState().setImageOnly(sessionId, result.value.queued ? imageDisplayNames(attachments.images) : null)
     // Clear only if the store still holds what this send captured; the user may have kept typing during the await.
     if (draftUnchangedSinceSend(useDraftStore.getState().bySession[sessionId], { text: draftText, attachments })) {

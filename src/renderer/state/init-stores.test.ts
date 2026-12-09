@@ -25,6 +25,8 @@ import { openGateAfterFirstFrame, resetFirstFrameGateForTests } from './first-fr
 import { useGitChangesStore } from './git-changes-store'
 import { initStores } from './init-stores'
 import { notifyPersistentError } from './notify'
+import { useTranscriptStore } from './transcript-store'
+import { subscribeConversationsChanged } from '../features/chat/conversationChanges'
 
 // The non-visual loads FR-184 defers: GitHub accounts (gates the PR count), update state, holiday overrides.
 const DEFERRED_CALLS = ['accounts.github.list', 'updates.getState', 'debug.getOverrides']
@@ -118,5 +120,25 @@ describe('initStores prewalk failure notice (#1865)', () => {
     await vi.advanceTimersByTimeAsync(0)
     handlers['goal.onPrewalkFailed']?.({ sessionId: 's1', message: 'Model "nope" not found' })
     expect(notifyPersistentError).toHaveBeenCalledExactlyOnceWith('Model "nope" not found')
+  })
+})
+
+describe('initStores first-message announce (#2483)', () => {
+  const userItem = { kind: 'user', id: 'u1', text: 'hi', at: 0 }
+
+  it('tells_the_Session_list_once_when_an_IPC_originated_first_message_lands_and_the_Session_settles', async () => {
+    const heard = vi.fn()
+    const unsubscribe = subscribeConversationsChanged(heard)
+    useTranscriptStore.getState().reset('s-ipc', [])
+    initStores()
+    await vi.advanceTimersByTimeAsync(0)
+    handlers['onTranscriptPatch']?.({ sessionId: 's-ipc', ops: [{ op: 'upsert', item: userItem }] })
+    handlers['onSessionStatus']?.({ sessionId: 's-ipc', status: 'working' })
+    expect(heard).not.toHaveBeenCalled()
+    handlers['onSessionStatus']?.({ sessionId: 's-ipc', status: 'idle' })
+    handlers['onTranscriptPatch']?.({ sessionId: 's-ipc', ops: [{ op: 'upsert', item: { ...userItem, id: 'u2' } }] })
+    handlers['onSessionStatus']?.({ sessionId: 's-ipc', status: 'idle' })
+    unsubscribe()
+    expect(heard.mock.calls).toEqual([['s-ipc']])
   })
 })

@@ -15,6 +15,8 @@ export interface ConversationCountController {
   arm(): void
   /** While the open list supplies the count, events and responses are ignored; a change seen meanwhile is read once on release (cheaper than always reading: an untouched open and close costs nothing). */
   hold(held: boolean): void
+  /** The open list showed this Session's count, which is newer than any change seen so far, so closing needs no read; a close with nothing reported (still loading, or failed) reads. */
+  report(): void
   /** The popover opens: holds, then arms, so opening costs no read of its own. */
   open(): void
   dispose(): void
@@ -27,6 +29,7 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
   let held = false
   let disposed = false
   let dirty = false
+  let reported = false
 
   const read = async () => {
     dirty = false
@@ -46,9 +49,12 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
     if (!held) void read()
   }
   const hold = (next: boolean) => {
+    const wasHeld = held
     held = next
-    if (next) guard.next()
-    else if (dirty && !disposed) void read()
+    if (next) {
+      guard.next()
+      if (!wasHeld) reported = false
+    } else if (wasHeld && (dirty || !reported) && !disposed) void read()
   }
 
   return {
@@ -58,6 +64,10 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
     open() {
       hold(true)
       arm()
+    },
+    report() {
+      reported = true
+      dirty = false
     },
     dispose() {
       disposed = true
@@ -108,7 +118,13 @@ export function useConversationCount(
 
   const arm = useCallback(() => controller.current?.arm(), [])
   const beginOpen = useCallback(() => controller.current?.open(), [])
-  const report = useCallback((count: number) => setState({ sessionId, count }), [sessionId])
+  const report = useCallback(
+    (count: number) => {
+      controller.current?.report()
+      setState({ sessionId, count })
+    },
+    [sessionId]
+  )
 
   return { count: visibleCount(state, sessionId), arm, beginOpen, report }
 }
