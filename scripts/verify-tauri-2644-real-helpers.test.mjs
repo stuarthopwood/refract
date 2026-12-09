@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems, userOmpLeaks, quitConfirmAction, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
@@ -47,10 +47,27 @@ const HOME = 'C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/home';
 const PROFILE = 'refract-2644-verify';
 const goodSpawn = (pid) => spawnRecord(buildWrapperEnv({ PATH: 'p', GITHUB_TOKEN: 'secret' }, HOME, PROFILE), 'C:/bin/omp.exe', pid);
 
-test('spawnRecord logs the pid, the omp exe and the six per-user locations only', () => {
+test('spawnRecord logs the pid, the omp exe, the six per-user locations and the real-omp-path scan only', () => {
   const record = goodSpawn(7);
-  assert.deepEqual(Object.keys(record).sort(), ['APPDATA', 'COPILOT_HOME', 'HOME', 'LOCALAPPDATA', 'OMP_PROFILE', 'USERPROFILE', 'ompExe', 'pid'].sort());
+  assert.deepEqual(Object.keys(record).sort(), ['APPDATA', 'COPILOT_HOME', 'HOME', 'LOCALAPPDATA', 'OMP_PROFILE', 'USERPROFILE', 'ompExe', 'pid', 'userOmpArgCount', 'userOmpEnvKeys'].sort());
   assert.ok(!JSON.stringify(record).includes('secret'));
+});
+
+test('userOmpLeaks names env keys and counts argv values that point into the real .omp, whatever the slash or case, without logging values', () => {
+  const leaks = userOmpLeaks(['--x', 'c:\\users\\SHOPWOOD\\.omp\\agent', 'C:/Users/shopwood/.omp/profiles', '--model'], { PATH: 'C:\\Users\\shopwood\\.OMP\\bin;C:\\bin', HOME: HOME, TOKEN: 'abc' });
+  assert.deepEqual(leaks, { userOmpEnvKeys: ['PATH'], userOmpArgCount: 2 });
+  assert.deepEqual(userOmpLeaks(['--model', 'm'], { HOME }), { userOmpEnvKeys: [], userOmpArgCount: 0 });
+  assert.ok(!JSON.stringify(spawnRecord({ ...buildWrapperEnv({}, HOME, PROFILE), SECRET: 'C:/Users/shopwood/.omp/key' }, 'omp.exe', 1, [])).includes('key'));
+});
+
+test('isolationProblems fails a spawn that was handed a path into the real .omp, or logged no scan', () => {
+  const env = buildWrapperEnv({ PATH: 'C:\\Users\\shopwood\\.omp\\bin' }, HOME, PROFILE);
+  const leakyEnv = spawnRecord(env, 'C:/bin/omp.exe', 8, []);
+  const leakyArg = spawnRecord(buildWrapperEnv({}, HOME, PROFILE), 'C:/bin/omp.exe', 9, ['--agent-dir', 'C:/Users/shopwood/.omp/agent']);
+  const { userOmpEnvKeys: _k, userOmpArgCount: _c, ...unscanned } = goodSpawn(10);
+  assert.equal(isolationProblems([leakyEnv], { home: HOME, profile: PROFILE }).length, 1);
+  assert.equal(isolationProblems([leakyArg], { home: HOME, profile: PROFILE }).length, 1);
+  assert.equal(isolationProblems([unscanned], { home: HOME, profile: PROFILE }).length, 1);
 });
 
 test('isolationProblems passes spawns that all ran in the scratch home and profile', () => {
@@ -63,13 +80,36 @@ test('isolationProblems fails with no spawn, a real home, a real profile or a re
   assert.equal(isolationProblems([goodSpawn(1), real], { home: HOME, profile: PROFILE }).length, 2);
   assert.equal(isolationProblems([{ ...goodSpawn(4), OMP_PROFILE: 'default' }], { home: HOME, profile: PROFILE }).length, 1);
   assert.equal(isolationProblems([{ ...goodSpawn(5), APPDATA: 'C:\\Users\\shopwood\\AppData\\Roaming' }], { home: HOME, profile: PROFILE }).length, 1);
-  assert.equal(isolationProblems([{ pid: 6 }], { home: HOME, profile: PROFILE }).length, 6);
+  assert.equal(isolationProblems([{ pid: 6 }], { home: HOME, profile: PROFILE }).length, 7);
 });
 
 test('agentDbProblems needs a db file written at or after the first launch', () => {
   assert.equal(agentDbProblems([], 100).length, 1);
   assert.equal(agentDbProblems([{ path: 'a', mtimeMs: 99 }], 100).length, 1);
   assert.deepEqual(agentDbProblems([{ path: 'a', mtimeMs: 50 }, { path: 'a-wal', mtimeMs: 100 }], 100), []);
+});
+
+test('quitConfirmAction presses Don\'t save when the dialog is up, else answers the newest unanswered close request, else waits', () => {
+  assert.deepEqual(quitConfirmAction({ asks: [1], dialogButtons: ['Cancel', "Don't save", 'Save all'], answered: [] }), { via: 'dialog-button', label: "Don't save" });
+  assert.deepEqual(quitConfirmAction({ asks: [1, 2], dialogButtons: [], answered: [1] }), { via: 'answerClose', id: 2 });
+  assert.deepEqual(quitConfirmAction({ asks: [1], dialogButtons: [], answered: [1] }), { via: 'wait' });
+  assert.deepEqual(quitConfirmAction({ asks: [], dialogButtons: [], answered: [] }), { via: 'wait' });
+});
+
+const scheduled = (item, at) => ({ at, users: [`<checklist-item item="${item}" trigger="scheduled">`] });
+const times = { stoppedAt: 100, relaunchStartedAt: 200, readyAt: 300, dueAt: 400 };
+
+test('relaunchVerdict passes one fire after the relaunch with the app back before the step was due', () => {
+  assert.deepEqual(relaunchVerdict([scheduled('i4', 410)], 'i4', times), { ok: true, fired: 1, problems: [] });
+});
+
+test('relaunchVerdict fails a step that never fired, fired twice, fired before the relaunch, or whose app came back late', () => {
+  assert.equal(relaunchVerdict([], 'i4', times).ok, false);
+  assert.equal(relaunchVerdict([scheduled('i4', 410), scheduled('i4', 420)], 'i4', times).fired, 2);
+  assert.equal(relaunchVerdict([scheduled('i4', 410), scheduled('i4', 420)], 'i4', times).ok, false);
+  assert.equal(relaunchVerdict([scheduled('i4', 150)], 'i4', times).ok, false);
+  assert.equal(relaunchVerdict([scheduled('i4', 410)], 'i4', { ...times, readyAt: 400 }).ok, false);
+  assert.equal(relaunchVerdict([scheduled('i5', 410)], 'i4', times).fired, 0);
 });
 
 test('reaperLines keeps only the named Session and parses quiet, watched and the decision', () => {

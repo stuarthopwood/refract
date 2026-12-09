@@ -22,8 +22,8 @@ const child = spawn(exe, args, {
   stdio: ['pipe', 'pipe', 'inherit'],
   env: childEnv
 });
-// Why: the run asserts from this log that every real omp, including the short `omp config get` ones, ran in the scratch home.
-appendFileSync(spawnLog, JSON.stringify(spawnRecord(childEnv, exe, child.pid)) + '\n');
+// Why: the run asserts from this log that every real omp, including the short `omp config get` ones, ran in the scratch home and was handed no path into Stuart's own .omp.
+appendFileSync(spawnLog, JSON.stringify(spawnRecord(childEnv, exe, child.pid, args)) + '\n');
 
 function wire(dir, frame) {
   // Why: Refract also runs short `omp config get` children through this wrapper; only the RPC process is evidence.

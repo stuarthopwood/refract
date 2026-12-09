@@ -158,9 +158,22 @@ export function exeStaleFiles(changedFiles, packageJsonOutsideScripts = false) {
 
 const SPAWN_ENV_KEYS = ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'OMP_PROFILE', 'COPILOT_HOME'];
 
-/** The line the wrapper logs per omp spawn: the child's pid, the resolved omp exe and only the per-user locations it was given, never the rest of its environment. */
-export function spawnRecord(env, ompExe, pid) {
-  return { pid: pid ?? null, ompExe, ...Object.fromEntries(SPAWN_ENV_KEYS.map((k) => [k, env[k] ?? null])) };
+/** Stuart's real omp directory; no omp this check starts may be handed a path into it. */
+export const USER_OMP_DIR = 'C:/Users/shopwood/.omp';
+
+const pointsIntoUserOmp = (value) => typeof value === 'string' && value.replace(/\\/g, '/').toLowerCase().includes(USER_OMP_DIR.toLowerCase());
+
+/** Which env names and how many argv values point into USER_OMP_DIR (either slash, any case); values are never returned, so the log stays free of secrets. */
+export function userOmpLeaks(args, env) {
+  return {
+    userOmpEnvKeys: Object.entries(env).filter(([, value]) => pointsIntoUserOmp(value)).map(([key]) => key),
+    userOmpArgCount: args.filter(pointsIntoUserOmp).length
+  };
+}
+
+/** The line the wrapper logs per omp spawn: the child's pid, the resolved omp exe, only the per-user locations it was given, and the real-omp-path scan of its argv and env; never the rest of its environment. */
+export function spawnRecord(env, ompExe, pid, args = []) {
+  return { pid: pid ?? null, ompExe, ...Object.fromEntries(SPAWN_ENV_KEYS.map((k) => [k, env[k] ?? null])), ...userOmpLeaks(args, env) };
 }
 
 /** Why each logged omp spawn did NOT run in the scratch home and profile; none means every one did, and there was at least one. */
@@ -175,8 +188,43 @@ export function isolationProblems(spawns, { home, profile }) {
       if (typeof s[key] !== 'string' || !isInside(home, s[key])) problems.push(`pid ${s.pid}: ${key}=${s[key]} is outside the scratch home ${home}`);
     }
     if (s.OMP_PROFILE !== profile) problems.push(`pid ${s.pid}: OMP_PROFILE=${s.OMP_PROFILE} is not ${profile}`);
+    if (!Array.isArray(s.userOmpEnvKeys) || typeof s.userOmpArgCount !== 'number') {
+      problems.push(`pid ${s.pid}: no scan of argv and env for ${USER_OMP_DIR} was logged`);
+      continue;
+    }
+    if (s.userOmpEnvKeys.length > 0) problems.push(`pid ${s.pid}: env ${s.userOmpEnvKeys.join(', ')} point into ${USER_OMP_DIR}`);
+    if (s.userOmpArgCount > 0) problems.push(`pid ${s.pid}: ${s.userOmpArgCount} argv value(s) point into ${USER_OMP_DIR}`);
   }
   return problems;
+}
+
+/** A graceful quit must end the process by itself within this, from the native close request. */
+export const QUIT_DEADLINE_MS = 20_000;
+/** How long the renderer gets to answer the close question itself (it does when no document is unsaved) before the check answers like a user. */
+export const QUIT_SETTLE_MS = 3_000;
+
+/**
+ * What a user would do about a still-open quit question: press "Don't save" when the unsaved-changes dialog is up,
+ * otherwise answer the close request the renderer was sent. `answered` holds ids this check already answered.
+ */
+export function quitConfirmAction({ asks, dialogButtons, answered }) {
+  if (dialogButtons.includes("Don't save")) return { via: 'dialog-button', label: "Don't save" };
+  const open = asks.filter((id) => !answered.includes(id)).at(-1);
+  return open === undefined ? { via: 'wait' } : { via: 'answerClose', id: open };
+}
+
+/**
+ * Whether a step armed before the app was stopped fired exactly once, after the relaunch began and with the app
+ * back before the step was due. Times are epoch ms; `requests` is the mock model's log.
+ */
+export function relaunchVerdict(requests, itemId, { stoppedAt, relaunchStartedAt, readyAt, dueAt }) {
+  const hits = modelRequestsFor(requests, itemId, 'scheduled', stoppedAt);
+  const problems = [];
+  if (readyAt >= dueAt) problems.push('the app was back only after the step was due, so this is catch-up, not a fire after the relaunch');
+  if (hits.length === 0) problems.push('the step never fired');
+  if (hits.length > 1) problems.push(`the step fired ${hits.length} times`);
+  if (hits.some((r) => r.at < relaunchStartedAt)) problems.push('a request reached the model before the relaunch began');
+  return { ok: problems.length === 0, fired: hits.length, problems };
 }
 
 /** Why the scratch profile's agent db does not prove the real omp wrote it this run; `files` are `{path, mtimeMs}` of the db and its -wal that exist. */

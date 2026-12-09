@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Live check of scheduled checklist-step auto-run against the REAL omp, a scratch HOME and an in-process mock model (fake-omp check: verify-tauri-2644.mjs).
-// Proves: an unwatched quiet Session idle-stops at a 5 min limit; a due agent step wakes it, steers into a running turn, and fires after a relaunch (~20 min, exit 0 only when all PASS).
+// Proves: an unwatched quiet Session idle-stops at a 5 min limit; a due agent step wakes it, steers into a running turn, and fires after a relaunch that follows a graceful native quit AND after one that follows a hard kill (~25 min, exit 0 only when all PASS).
 // Env: REFRACT_2644_EXE (required: private exe copy in its own scratch/2644-* folder, outside the scratch root), REFRACT_2644_EXE_HEAD (the commit the exe was built from; HEAD may be later when nothing under src/, src-tauri/ or the root config changed), REFRACT_2644_OMP_EXE (default `where omp`).
 // Isolation: every path is asserted under scratch/2644-* before any write; only a leftover scratch refract-tauri.exe aborts the run, Stuart's own instance is never touched.
 // The scratch root must be empty at start; the controller deletes it after.
@@ -14,7 +14,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitForSessionStatus, pressRealEnter } from './verify-tauri-560-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
-import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems } from './verify-tauri-2644-real-helpers.mjs';
+import { IDLE_DEADLINE_MS, QUIT_DEADLINE_MS, QUIT_SETTLE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems, quitConfirmAction, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
 import { exeHeadDiff } from './verify-tauri-2644-exe-head.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +38,7 @@ const check = (ok, label, evidence) => {
   if (ok !== true) process.exitCode = 1;
 };
 const wire = () => (existsSync(WIRE_LOG) ? parseJsonl(readFileSync(WIRE_LOG, 'utf8')) : []);
-const appLogText = () => ['app.log', 'app2.log'].map((n) => (existsSync(`${EVIDENCE}/${n}`) ? readFileSync(`${EVIDENCE}/${n}`, 'utf8') : '')).join('\n');
+const appLogText = () => ['app.log', 'app2.log', 'app3.log'].map((n) => (existsSync(`${EVIDENCE}/${n}`) ? readFileSync(`${EVIDENCE}/${n}`, 'utf8') : '')).join('\n');
 
 function resolveOmp() {
   if (process.env.REFRACT_2644_OMP_EXE) return process.env.REFRACT_2644_OMP_EXE;
@@ -245,28 +245,69 @@ async function main() {
     check(!!parked && !!steerFrame && steerFrame.frame.streamingBehavior === 'steer' && stillHeld >= 1 && !!delivered, '3. The due step reached the running turn as a prompt with streamingBehavior "steer" while the model reply was held, and the model then received it', { busyId, streamingBehavior: steerFrame?.frame.streamingBehavior, heldCount: stillHeld, delivered: !!delivered, message: steerFrame?.frame.message?.slice(0, 160) });
     await waitForSessionStatus(cdp, A, 'idle').catch(() => {});
 
-    // ---- 4. Relaunch: armed, quit gracefully, relaunch on the same data dir; the step still fires.
-    const dueRelaunch = wholeSecond(Date.now() + 200_000);
-    const relaunchId = await addArmed('Fire after relaunch', dueRelaunch);
-    const quitAt = Date.now();
-    await sleep(1500);
-    cdp.evaluate('window.close()').catch(() => {});
-    // Why: closing the window is the app's own quit path; the launcher's job-object kill is only the fallback.
-    const quitDeadline = Date.now() + 15_000;
-    while (alive(app.targetPid) && Date.now() < quitDeadline) await sleep(300);
-    const quitGracefully = !alive(app.targetPid);
-    cdp.close();
-    await stopLauncher(app.child);
-    await sleep(2500);
-    await launch('app2.log');
-    cdp = app.cdp;
-    await cdp.waitFor(`!!document.querySelector('[data-session-open]')`, { timeoutMs: 60_000, label: 'Session rows after relaunch' });
-    await show(A);
-    const panel = await cdp.waitFor(`!!${SECTION}`, { timeoutMs: 10_000, label: 'Checklist panel' }).then(() => true, () => false);
-    const relaunchedBefore = dueRelaunch - Date.now();
-    const fired = await waitUntil(async () => modelRequestsFor(mock.requests, relaunchId, 'scheduled', quitAt).length > 0, 'relaunch request', Math.max(0, relaunchedBefore) + 120_000);
-    await cdp.screenshot(`${EVIDENCE}/04-after-relaunch.png`).catch(() => {});
-    check(quitGracefully === true && relaunchedBefore > 0 && !!fired, '4. The app quit gracefully, and the step armed before the quit fired after the relaunch (the model got its item + trigger="scheduled")', { relaunchId, dueRelaunch: isoZ(dueRelaunch), relaunchedMsBeforeDue: relaunchedBefore, quitGracefully, panelOpened: panel, row: await row(A), prompts: promptFrames(wire(), { itemId: relaunchId, since: quitAt }).length });
+    // ---- 4. Relaunch: a step armed before the app stops still fires after the relaunch on the same data dir; once after a graceful quit, once after a hard kill.
+    /** Arms an agent step due in 200 s, stops the app with `stop`, relaunches into `logName`, and judges that the step fired exactly once after the relaunch. */
+    const stopAndRelaunch = async (variant, logName, stop) => {
+      const dueAt = wholeSecond(Date.now() + 200_000);
+      const itemId = await addArmed(`Fire after relaunch (${variant})`, dueAt);
+      await sleep(1500);
+      const stoppedAt = Date.now();
+      const stopped = await stop();
+      cdp.close();
+      await stopLauncher(app.child);
+      await sleep(2500);
+      const relaunchStartedAt = Date.now();
+      await launch(logName);
+      cdp = app.cdp;
+      await cdp.waitFor(`!!document.querySelector('[data-session-open]')`, { timeoutMs: 60_000, label: 'Session rows after relaunch' });
+      await show(A);
+      const panel = await cdp.waitFor(`!!${SECTION}`, { timeoutMs: 10_000, label: 'Checklist panel' }).then(() => true, () => false);
+      const readyAt = Date.now();
+      await waitUntil(async () => modelRequestsFor(mock.requests, itemId, 'scheduled', stoppedAt).length > 0, 'relaunch request', Math.max(0, dueAt - Date.now()) + 120_000);
+      // Why: a duplicate fire would arrive after the first, so the count is taken only once a quiet period has passed.
+      await sleep(10_000);
+      const verdict = relaunchVerdict(mock.requests, itemId, { stoppedAt, relaunchStartedAt, readyAt, dueAt });
+      await cdp.screenshot(`${EVIDENCE}/04-after-${variant}-relaunch.png`).catch(() => {});
+      check(stopped.ok && verdict.ok, `4${variant === 'graceful' ? 'a' : 'b'}. After a ${variant} stop the step armed before it fired exactly once after the relaunch (the model got its item + trigger="scheduled")`, { itemId, dueAt: isoZ(dueAt), relaunchedMsBeforeDue: dueAt - readyAt, ...stopped, ...verdict, panelOpened: panel, row: await row(A), prompts: promptFrames(wire(), { itemId, since: stoppedAt }).length });
+    };
+
+    /** A real native close, as the window's own close button sends it: CloseMainWindow, then the quit question answered the way a user would. */
+    const gracefulQuit = async () => {
+      await cdp.evaluate(`window.__closeAsks = []; window.refract.onCloseRequested(({ id }) => window.__closeAsks.push(id)); true`);
+      const sent = spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${Number(app.targetPid)}).CloseMainWindow()`], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+      const answered = [];
+      const confirmedVia = [];
+      const settledAt = Date.now() + QUIT_SETTLE_MS;
+      const deadline = Date.now() + QUIT_DEADLINE_MS;
+      while (alive(app.targetPid) && Date.now() < deadline) {
+        if (Date.now() >= settledAt) {
+          const state = await cdp.evaluate(`({ asks: window.__closeAsks, dialogButtons: [...document.querySelectorAll('[role="alertdialog"] button')].map((b) => b.textContent.trim()) })`).catch(() => null);
+          const action = state ? quitConfirmAction({ ...state, answered }) : { via: 'wait' };
+          if (action.via === 'dialog-button' && !confirmedVia.includes(action.label)) {
+            confirmedVia.push(action.label);
+            await cdp.click(`[...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent.trim() === ${J(action.label)})`).catch(() => {});
+          } else if (action.via === 'answerClose') {
+            answered.push(action.id);
+            confirmedVia.push(`answerClose(${action.id})`);
+            await cdp.evaluate(`window.refract.window.answerClose(${action.id}, 'allow')`).catch(() => {});
+          }
+        }
+        await sleep(300);
+      }
+      const quitGracefully = !alive(app.targetPid);
+      return { ok: quitGracefully && sent === 'True', quitGracefully, closeMainWindow: sent, confirmedVia };
+    };
+
+    /** The app's own process killed outright by its pid, so nothing it would do on quit runs. */
+    const hardKill = async () => {
+      const killed = spawnSync('taskkill', ['/PID', String(Number(app.targetPid)), '/F'], { encoding: 'utf8', windowsHide: true });
+      const deadline = Date.now() + 10_000;
+      while (alive(app.targetPid) && Date.now() < deadline) await sleep(200);
+      return { ok: killed.status === 0 && !alive(app.targetPid), hardKilled: !alive(app.targetPid), taskkillExit: killed.status };
+    };
+
+    await stopAndRelaunch('graceful', 'app2.log', gracefulQuit);
+    await stopAndRelaunch('hard-kill', 'app3.log', hardKill);
     await guardForeign('at the end');
   } catch (err) {
     check(false, 'run completed without an exception', String(err?.stack ?? err));
