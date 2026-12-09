@@ -100,7 +100,10 @@ impl SessionAgent {
         }
         if carried.paused {
             if let Err(err) = self.goal_request("pause", None, None).await {
-                log::warn!("handoff: the carried goal was not paused again: {}", err.message);
+                log::warn!(
+                    "handoff: the carried goal was not paused again: {}",
+                    err.message
+                );
             }
         }
     }

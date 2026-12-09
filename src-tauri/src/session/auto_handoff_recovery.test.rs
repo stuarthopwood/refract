@@ -90,7 +90,10 @@ async fn a_stop_that_never_lands_fails_the_run_before_any_launch() {
 
     let outcome = run(&state, &steps, false).await;
 
-    assert!(failed_reason(&outcome).contains("stop refused"), "{outcome:?}");
+    assert!(
+        failed_reason(&outcome).contains("stop refused"),
+        "{outcome:?}"
+    );
     assert_eq!(steps.kinds(), ["summary", "cancel", "stop", "notify"]);
     let last = steps.events().pop().unwrap();
     assert_eq!(last.0, Phase::Failed);
@@ -104,7 +107,10 @@ async fn a_launch_failure_after_the_stop_resumes_the_old_conversation_then_tells
 
     let outcome = run(&state, &steps, false).await;
 
-    assert!(failed_reason(&outcome).contains("launch refused"), "{outcome:?}");
+    assert!(
+        failed_reason(&outcome).contains("launch refused"),
+        "{outcome:?}"
+    );
     assert_eq!(
         steps.kinds(),
         ["summary", "cancel", "stop", "launch", "resume", "notify"]
@@ -130,7 +136,11 @@ async fn when_the_old_conversation_cannot_be_resumed_the_reason_says_to_restart_
     );
     let event = steps.events().pop().unwrap();
     assert_eq!(event.0, Phase::Failed);
-    assert!(event.1.unwrap().to_lowercase().contains("restart the session"));
+    assert!(event
+        .1
+        .unwrap()
+        .to_lowercase()
+        .contains("restart the session"));
 }
 
 #[tokio::test]
@@ -140,7 +150,10 @@ async fn a_failed_summary_tells_the_agent_and_stops_nothing() {
 
     let outcome = run(&state, &steps, false).await;
 
-    assert!(failed_reason(&outcome).contains("summary refused"), "{outcome:?}");
+    assert!(
+        failed_reason(&outcome).contains("summary refused"),
+        "{outcome:?}"
+    );
     assert_eq!(steps.kinds(), ["summary", "notify"]);
     assert!(steps.notice().unwrap().contains("summary refused"));
 }
@@ -166,6 +179,9 @@ async fn after_a_relaunch_of_the_old_conversation_only_a_manual_hand_off_can_try
         let mut state = state.lock().unwrap();
         assert!(state.failed, "{failing:?}");
         assert!(!state.begin(), "no automatic retry after {failing:?}");
-        assert!(state.begin_manual(), "Hand off now stays open after {failing:?}");
+        assert!(
+            state.begin_manual(),
+            "Hand off now stays open after {failing:?}"
+        );
     }
 }

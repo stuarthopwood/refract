@@ -74,9 +74,14 @@ async fn a_manual_hand_off_in_progress_refuses_the_tool_and_stands_the_automatic
     let owns_settle = fx.agent.on_auto_handoff_settle().await;
 
     assert!(refused.contains("already in progress"), "{refused}");
-    assert!(!owns_settle, "an automatic run must not start beside a manual one");
+    assert!(
+        !owns_settle,
+        "an automatic run must not start beside a manual one"
+    );
     assert_eq!(count(&fx, "started"), 0);
-    fx.agent.handle_frame(json!({ "type": "agent_start" })).await;
+    fx.agent
+        .handle_frame(json!({ "type": "agent_start" }))
+        .await;
     fx.agent
         .handle_frame(json!({ "type": "message_end", "message": {
             "role": "assistant", "content": "the summary" } }))
@@ -123,7 +128,10 @@ async fn the_tool_answers_ok_true_with_a_message_when_the_handoff_is_accepted() 
         .unwrap();
 
     assert_eq!(result["ok"], true);
-    assert!(result["message"].as_str().unwrap().contains("turn ends"), "{result}");
+    assert!(
+        result["message"].as_str().unwrap().contains("turn ends"),
+        "{result}"
+    );
     assert!(result.get("reason").is_none(), "{result}");
     fx.finish().await;
 }
@@ -138,7 +146,10 @@ async fn the_tool_answers_ok_false_with_the_reason_below_the_threshold() {
         .unwrap();
 
     assert_eq!(result["ok"], false);
-    assert!(result["reason"].as_str().unwrap().contains("Not available"), "{result}");
+    assert!(
+        result["reason"].as_str().unwrap().contains("Not available"),
+        "{result}"
+    );
     fx.finish().await;
 }
 
@@ -153,7 +164,10 @@ async fn the_tool_answers_ok_false_after_a_failed_attempt() {
         .unwrap();
 
     assert_eq!(result["ok"], false);
-    assert!(result["reason"].as_str().unwrap().contains("failed"), "{result}");
+    assert!(
+        result["reason"].as_str().unwrap().contains("failed"),
+        "{result}"
+    );
     fx.finish().await;
 }
 

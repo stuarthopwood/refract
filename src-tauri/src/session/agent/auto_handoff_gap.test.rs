@@ -409,14 +409,14 @@ async fn the_notice_queued_at_a_settle_rides_on_the_next_prompt() {
     on_conversation_reset(&fx.agent, Some(&history(500))).await;
     fx.agent.on_auto_handoff_settle().await;
 
-    fx.agent
-        .send("next question".into(), None)
-        .await
-        .unwrap();
+    fx.agent.send("next question".into(), None).await.unwrap();
 
     let prompts = prompt_messages(&fx).await;
     assert_eq!(prompts.len(), 1);
-    assert!(prompts[0].starts_with("[Refract] Long conversation:"), "{prompts:?}");
+    assert!(
+        prompts[0].starts_with("[Refract] Long conversation:"),
+        "{prompts:?}"
+    );
     assert!(prompts[0].ends_with("next question"), "{prompts:?}");
     assert!(fx.agent.state.lock().await.pending_agent_notice.is_empty());
     fx.finish().await;
@@ -430,10 +430,7 @@ async fn an_idle_session_already_past_the_threshold_hears_the_notice_on_its_next
     fx.agent.set_status(SessionStatus::Idle, None, None).await;
     on_history_loaded(&fx.agent, &history(520)).await;
 
-    fx.agent
-        .send("next question".into(), None)
-        .await
-        .unwrap();
+    fx.agent.send("next question".into(), None).await.unwrap();
 
     let prompts = prompt_messages(&fx).await;
     assert_eq!(prompts.len(), 1);
