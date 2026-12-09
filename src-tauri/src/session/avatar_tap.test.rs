@@ -189,3 +189,29 @@ async fn only_a_personal_agent_session_gets_a_tap() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!driver.is_tracked(&project));
 }
+
+#[tokio::test]
+async fn a_contended_registry_settles_in_the_task_and_still_tracks_a_personal_session() {
+    let state = make_state().await;
+    let personal = personal_id(&state).await;
+    let project = project_id(&state, &personal).await;
+    let manager = &state.session_manager;
+    let driver = manager.avatar().clone();
+    assert!(!driver.is_tracked(&personal));
+
+    let guard = state.registry.lock().await;
+    let _personal_agent = manager.get_or_create_agent(&personal);
+    let _project_agent = manager.get_or_create_agent(&project);
+    assert!(
+        !driver.is_tracked(&personal),
+        "the registry is held, so the kind cannot be known yet"
+    );
+    drop(guard);
+
+    until("the task to track the Personal Session", || {
+        driver.is_tracked(&personal)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!driver.is_tracked(&project));
+}
