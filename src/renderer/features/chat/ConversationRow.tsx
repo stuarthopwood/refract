@@ -170,9 +170,10 @@ export const CompactConversationRow = memo(function CompactConversationRow({
         <span className="shrink-0 text-muted-foreground">{deleting ? 'Deleting…' : size}</span>
       </Button>
       <IconButton
+        variant="ghost-destructive-muted"
         label={`Delete ${title}`}
         aria-disabled={deleting}
-        className="text-muted-foreground hover:text-destructive focus-visible:text-destructive aria-disabled:opacity-50"
+        className="aria-disabled:opacity-50"
         onClick={() => !deleting && onDelete(conversation)}
       >
         <Trash2Icon />

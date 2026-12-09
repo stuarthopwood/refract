@@ -25,6 +25,9 @@ const buttonVariants = cva(
         // Borderless, red label: a destructive action that must not compete with the surface's one filled button (#1387).
         "ghost-destructive":
           "text-destructive hover:bg-muted hover:text-destructive aria-expanded:bg-muted dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent font-normal",
+        // Muted icon that reddens only on hover or keyboard focus: a destructive icon in a dense row that must not shout at rest. The disabled neutralisers keep an in-flight action muted.
+        "ghost-destructive-muted":
+          "text-muted-foreground hover:bg-muted hover:text-destructive focus-visible:text-destructive aria-expanded:bg-muted dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground aria-disabled:focus-visible:text-muted-foreground font-normal",
         link: "text-primary underline underline-offset-4 font-normal",
         // Non-primary action beside a `ghost` primary (#746); underlines on hover and focus, with a ring since it has no border.
         text: "min-h-6 rounded-md text-foreground hover:underline focus-visible:underline focus-visible:ring-(length:--focus-ring-width) underline-offset-2 aria-disabled:hover:no-underline",

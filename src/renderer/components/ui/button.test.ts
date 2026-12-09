@@ -47,6 +47,24 @@ describe('buttonVariants size', () => {
   })
 })
 
+describe('buttonVariants ghost-destructive-muted', () => {
+  const classes = tokens(buttonVariants({ variant: 'ghost-destructive-muted' }))
+
+  it('rests_muted_and_turns_destructive_on_hover_and_keyboard_focus', () => {
+    expect(classes).toContain('text-muted-foreground')
+    expect(classes).toContain('hover:text-destructive')
+    expect(classes).toContain('focus-visible:text-destructive')
+  })
+
+  it('an_aria_disabled_button_stays_muted_and_unfilled_on_hover_and_focus', () => {
+    // Mutation: drop either `aria-disabled:` neutraliser; a delete in flight would then turn red like a live one.
+    expect(classes).toContain('aria-disabled:hover:text-muted-foreground')
+    expect(classes).toContain('aria-disabled:focus-visible:text-muted-foreground')
+    expect(classes).toContain('aria-disabled:hover:bg-transparent')
+    expect(classes).toContain('dark:aria-disabled:hover:bg-transparent')
+  })
+})
+
 describe('Button loading', () => {
   const classesOf = (props: { loading?: boolean }): string[] => {
     const markup = renderToStaticMarkup(createElement(Button, props, 'Save'))

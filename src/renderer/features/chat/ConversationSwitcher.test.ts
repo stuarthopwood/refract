@@ -96,18 +96,21 @@ describe('Compact Conversation row', () => {
     expect(html).toContain('aria-label="Delete Fix the build"')
   })
 
-  it('Given a compact row, When it renders, Then the delete icon is muted at rest and destructive on hover and keyboard focus (FR-915)', () => {
+  it('Given a compact row, When it renders, Then the delete icon is the muted-until-hover destructive variant: muted at rest, destructive on hover and keyboard focus (FR-915)', () => {
     const tag = deleteButtonTag(compact(conversation()))
+    expect(tag).toContain('data-variant="ghost-destructive-muted"')
     expect(tag).toContain('text-muted-foreground')
     expect(tag).toContain('hover:text-destructive')
     expect(tag).toContain('focus-visible:text-destructive')
     expect(tag).not.toMatch(/(^|[\s"])text-foreground/)
   })
 
-  it('Given a delete in flight, When the compact row renders, Then the delete icon keeps its name and dims through aria-disabled', () => {
+  it('Given a delete in flight, When the compact row renders, Then the delete icon keeps its name, dims, and never turns destructive on hover or focus', () => {
     const tag = deleteButtonTag(compact(conversation(), { deleting: true }))
     expect(tag).toContain('aria-disabled="true"')
     expect(tag).toContain('aria-disabled:opacity-50')
+    expect(tag).toContain('aria-disabled:hover:text-muted-foreground')
+    expect(tag).toContain('aria-disabled:focus-visible:text-muted-foreground')
   })
 
   it('Given the dialog row, When it renders, Then its delete icon stays the destructive variant (FR-918)', () => {
