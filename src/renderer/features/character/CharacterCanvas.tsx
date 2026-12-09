@@ -1,12 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
 import './character.css'
 import { createCharacterRenderer } from './characterRenderer'
 import type { CharacterRenderer } from './characterRenderer'
-import { loadFrameImages, whenFramesSettle } from './frameImages'
+import { loadCharacterImages, whenFramesSettle } from './frameImages'
+import type { FrameImages } from './frameImages'
 import { useCharacterLoopGate } from './useCharacterLoopGate'
 
 export interface CharacterCanvasProps {
+  /** The catalog character whose frames are drawn; a change swaps them in place once they have loaded. */
+  characterId: string
   emotion: AvatarEmotion
   /** The frame Rust picked for the emotion. */
   frameKey: AvatarFrameKey
@@ -25,9 +28,11 @@ export function characterLabel(emotion: AvatarEmotion): string {
 }
 
 /** The Personal Agent character, drawn on a canvas and animated only while the loop gate allows. */
-export function CharacterCanvas({ emotion, frameKey, idleFrameKey, landmarks, accentHex, paneFocused }: CharacterCanvasProps) {
+export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, paneFocused }: CharacterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<CharacterRenderer | null>(null)
+  // The images carry their character id so the view is never drawn with another character's frames or landmarks.
+  const [loaded, setLoaded] = useState<{ characterId: string; images: FrameImages } | null>(null)
   const gate = useCharacterLoopGate(canvasRef, { paneFocused })
 
   useEffect(() => {
@@ -38,7 +43,6 @@ export function CharacterCanvas({ emotion, frameKey, idleFrameKey, landmarks, ac
     if (!canvas || !ctx || !bufferCtx) return undefined
     buffer.width = 512
     buffer.height = 512
-    const images = loadFrameImages()
     const renderer = createCharacterRenderer({
       target: {
         ctx,
@@ -49,21 +53,36 @@ export function CharacterCanvas({ emotion, frameKey, idleFrameKey, landmarks, ac
           canvas.height = pxSize
         }
       },
-      images,
       devicePixelRatio: () => window.devicePixelRatio
     })
     rendererRef.current = renderer
-    const stopWatchingFrames = whenFramesSettle(images, renderer.redraw)
     return () => {
-      stopWatchingFrames()
       renderer.dispose()
       rendererRef.current = null
     }
   }, [])
 
   useEffect(() => {
-    rendererRef.current?.update({ emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
-  }, [emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
+    let current = true
+    let stopWatchingFrames = (): void => undefined
+    loadCharacterImages(characterId).then(
+      (images) => {
+        if (!current) return
+        setLoaded({ characterId, images })
+        stopWatchingFrames = whenFramesSettle(images, () => rendererRef.current?.redraw())
+      },
+      () => undefined
+    )
+    return () => {
+      current = false
+      stopWatchingFrames()
+    }
+  }, [characterId])
+
+  useEffect(() => {
+    if (loaded?.characterId !== characterId) return
+    rendererRef.current?.update({ images: loaded.images, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
+  }, [loaded, characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
 
   return <canvas ref={canvasRef} className="character-canvas" role="img" aria-label={characterLabel(emotion)} />
 }

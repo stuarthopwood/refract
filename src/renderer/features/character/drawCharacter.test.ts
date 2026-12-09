@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AvatarEmotion, AvatarFrameKey } from '../../../shared/ipc-avatar'
 import { BUFFER_SIZE, damp, drawCharacter, initialAnimationState, stripCount } from './drawCharacter'
 import type { CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
-import { EMOTION_TO_FRAME_KEY, SKIPPY_HYBRID_LANDMARKS } from './presets'
+import { EMOTION_TO_FRAME_KEY } from './presets'
+import { BOT_1_LANDMARKS } from './manifest.fixture.spec'
 import { AVATAR_FRAME_KEYS } from './types'
 
 function recordingCtx() {
@@ -47,7 +48,7 @@ function setup(overrides: Partial<DrawInput> = {}, images?: Partial<Record<Avata
     cssSize: 96,
     frameKey: EMOTION_TO_FRAME_KEY[overrides.emotion ?? 'idle'],
     glowRgb: [127, 209, 255],
-    landmarks: SKIPPY_HYBRID_LANDMARKS,
+    landmarks: BOT_1_LANDMARKS,
     reduced: false,
     images: frames,
     ...overrides
@@ -211,7 +212,7 @@ describe('drawCharacter', () => {
   it('Given new landmarks with an unchanged pose, When drawn, Then the buffer is composed again', () => {
     const run = setup()
     const first = drawCharacter(run.surfaces, run.input, emotionState('idle'), 0)
-    const moved = { ...SKIPPY_HYBRID_LANDMARKS, mouthUV: [0.5, 0.3] as [number, number] }
+    const moved = { ...BOT_1_LANDMARKS, mouthUV: [0.5, 0.3] as [number, number] }
     drawCharacter(run.surfaces, { ...run.input, landmarks: moved }, first, 0)
     expect(run.buffer.drawImage.mock.calls.length).toBe(2)
   })

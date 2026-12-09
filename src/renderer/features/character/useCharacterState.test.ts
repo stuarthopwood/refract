@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import type { AvatarApi, AvatarManifestView, AvatarStateEvent } from '../../../shared/ipc-avatar'
 import type { Result } from '../../../shared/ipc'
-import { createCharacterStateSource } from './useCharacterState'
+import { createCharacterStateSource, fetchManifest } from './useCharacterState'
 import type { CharacterState } from './useCharacterState'
 import { validManifest } from './manifest.fixture.spec'
 
@@ -22,6 +22,7 @@ class FakeBridge {
   calls: string[] = []
 
   api: AvatarApi = {
+    getCharacters: () => Promise.resolve(ok({ defaultCharacterId: 'bot-1', characters: [validManifest()] })),
     getManifest: () => {
       this.calls.push('getManifest')
       return this.manifest
@@ -176,7 +177,7 @@ describe('createCharacterStateSource', () => {
     expect(states.every((s) => s === null)).toBe(true)
     pending.resolve(ok(validManifest()))
     await settle()
-    expect(states.at(-1)).toMatchObject({ emotion: 'working', manifest: { id: 'skippy' } })
+    expect(states.at(-1)).toMatchObject({ emotion: 'working', manifest: { id: 'bot-1' } })
   })
 
   it('Given a running source, When it stops, Then it unsubscribes and later results publish nothing', async () => {
@@ -186,5 +187,27 @@ describe('createCharacterStateSource', () => {
     await settle()
     expect(bridge.unsubscribed).toBe(1)
     expect(states).toEqual([])
+  })
+})
+
+describe('fetchManifest', () => {
+  beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => undefined))
+  afterEach(() => vi.restoreAllMocks())
+
+  it('Given the selected character changed, When the manifest is fetched again, Then the new character comes back', async () => {
+    const bridge = new FakeBridge()
+    bridge.manifest = Promise.resolve(ok({ ...validManifest(), id: 'girl-1' }))
+    expect(await fetchManifest(bridge.api)).toMatchObject({ id: 'girl-1' })
+  })
+
+  it.each([
+    ['a failed request', () => Promise.resolve({ ok: false, error: { code: 'unsupported', message: 'no' } } as unknown as Result<AvatarManifestView>)],
+    ['a thrown request', () => Promise.reject(new Error('boom'))],
+    ['an invalid manifest', () => Promise.resolve(ok({ ...validManifest(), frames: {} } as unknown as AvatarManifestView))]
+  ])('Given %s, When fetched, Then it is null and logged', async (_name, manifest) => {
+    const bridge = new FakeBridge()
+    bridge.manifest = manifest()
+    expect(await fetchManifest(bridge.api)).toBeNull()
+    expect(console.warn).toHaveBeenCalled()
   })
 })

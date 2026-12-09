@@ -8,6 +8,7 @@
     "src/shared/preinstalled/refractSafeDelete.test.ts",
     "src/renderer/features/chat-nav/highlightRow.test.ts",
     "src/renderer/features/character/assets.test.ts",
+    "src/renderer/features/character/characterAssets.test.ts",
     "src/renderer/features/character/presets.test.ts",
     "src/renderer/styles/focus-ring-width.test.ts",
     "src/renderer/styles/card-edge-forced-colors.test.ts",

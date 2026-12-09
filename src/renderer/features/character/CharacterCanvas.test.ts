@@ -2,13 +2,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CharacterCanvas, characterLabel } from './CharacterCanvas'
-import { SKIPPY_HYBRID_LANDMARKS } from './presets'
+import { BOT_1_LANDMARKS } from './manifest.fixture.spec'
 import { ALL_AVATAR_EMOTIONS } from './types'
 import type { AvatarEmotion } from '../../../shared/ipc-avatar'
 
 const render = (emotion: AvatarEmotion): string =>
   renderToStaticMarkup(
-    createElement(CharacterCanvas, { emotion, frameKey: 'idle', idleFrameKey: 'idle', landmarks: SKIPPY_HYBRID_LANDMARKS, accentHex: '#7fd1ff', paneFocused: true })
+    createElement(CharacterCanvas, { characterId: 'bot-1', emotion, frameKey: 'idle', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', paneFocused: true })
   )
 
 describe('CharacterCanvas', () => {

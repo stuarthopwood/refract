@@ -1,7 +1,7 @@
 import { XIcon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { IconButton } from '@/components/IconButton'
-import { useSplitStore } from '@/state'
+import { useSettingsStore, useSplitStore } from '@/state'
 import { CharacterCanvas } from './CharacterCanvas'
 import { claimControlFocus, focusComposer, requestControlFocus } from './characterFocus'
 import { setCharacterHidden, useCharacterHidden } from './characterHidden'
@@ -25,7 +25,8 @@ export function PersonalAgentCharacter({ sessionId, paneIndex }: { sessionId: st
   const hidden = useCharacterHidden(sessionId)
   const paneFocused = useSplitStore((s) => s.paneSessionIds.length < 2 || s.focusedIndex === paneIndex)
   const show = available && !hidden
-  const state = useCharacterState(show ? sessionId : null)
+  const characterId = useSettingsStore((s) => s.settings.personalAgentCharacterId)
+  const state = useCharacterState(show ? sessionId : null, characterId)
   useComposerActivity(available ? sessionId : null)
   const hideRef = useRef<HTMLButtonElement>(null)
   const mounted = show && state !== null
@@ -38,6 +39,7 @@ export function PersonalAgentCharacter({ sessionId, paneIndex }: { sessionId: st
   return (
     <div className={`${CHARACTER_CORNER_CLASS} pointer-events-none absolute right-4 bottom-2 z-10`}>
       <CharacterCanvas
+        characterId={manifest.id}
         emotion={state.emotion}
         frameKey={state.frameKey}
         idleFrameKey={manifest.emotionToFrame.idle}

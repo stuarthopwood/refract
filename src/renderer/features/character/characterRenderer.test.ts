@@ -6,7 +6,7 @@ import { CALM_FRAME_INTERVAL_MS, MIN_FRAME_INTERVAL_MS } from './useCharacterLoo
 import { backingSize, createCharacterRenderer, frameIntervalMs, watchDevicePixelRatio } from './characterRenderer'
 import type { CharacterView, RenderTarget } from './characterRenderer'
 import { ALL_AVATAR_EMOTIONS, AVATAR_FRAME_KEYS } from './types'
-import { SKIPPY_HYBRID_LANDMARKS } from './presets'
+import { BOT_1_LANDMARKS } from './manifest.fixture.spec'
 
 vi.mock('./drawCharacter', async (importOriginal) => ({
   ...(await importOriginal<typeof DrawModule>()),
@@ -51,7 +51,7 @@ const ctx = {} as CharacterCtx
 const images = Object.fromEntries(AVATAR_FRAME_KEYS.map((key) => [key, { complete: true, naturalWidth: 512 } as FrameImage])) as Record<(typeof AVATAR_FRAME_KEYS)[number], FrameImage>
 
 function view(over: Partial<CharacterView> = {}): CharacterView {
-  return { emotion: 'working', frameKey: 'working', idleFrameKey: 'idle', landmarks: SKIPPY_HYBRID_LANDMARKS, accentHex: '#7fd1ff', mode: 'animated', animate: true, ...over }
+  return { images, emotion: 'working', frameKey: 'working', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', mode: 'animated', animate: true, ...over }
 }
 
 describe('backingSize', () => {
@@ -85,7 +85,7 @@ describe('createCharacterRenderer', () => {
 
   const make = () => {
     const target: RenderTarget = { ctx, buffer: ctx, bufferImage: {} as CanvasImageSource, resize: (px) => resizes.push(px) }
-    return createCharacterRenderer({ target, images, devicePixelRatio: () => dpr })
+    return createCharacterRenderer({ target, devicePixelRatio: () => dpr })
   }
 
   beforeEach(() => {
@@ -162,6 +162,16 @@ describe('createCharacterRenderer', () => {
     expect(lastInput()).toMatchObject({ emotion: 'excited', frameKey: 'working' })
   })
 
+  it('Given a static view, When the character is swapped, Then the next frame draws from the new images', () => {
+    const renderer = make()
+    renderer.update(view({ mode: 'static', animate: false }))
+    const swapped = { ...images }
+    renderer.update(view({ mode: 'static', animate: false, images: swapped, landmarks: { ...BOT_1_LANDMARKS, mouthUV: [0.4, 0.4] } }))
+    expect(draw).toHaveBeenCalledTimes(2)
+    expect(lastInput().images).toBe(swapped)
+    expect(lastInput().landmarks.mouthUV).toEqual([0.4, 0.4])
+  })
+
   it('Given a static view, When a frame image finishes loading, Then redraw repaints it', () => {
     const renderer = make()
     renderer.update(view({ mode: 'static', animate: false }))
@@ -174,6 +184,20 @@ describe('createCharacterRenderer', () => {
     renderer.update(view())
     renderer.redraw()
     expect(draw).not.toHaveBeenCalled()
+  })
+
+  it('Given a pose already painted, When the character is swapped to frames in the same pose, Then the pose repaints', () => {
+    let paints = 0
+    draw.mockImplementation((_surfaces, _input, state) => {
+      if (state.shown !== 'pose') paints++
+      return { ...state, shown: 'pose' }
+    })
+    const renderer = make()
+    renderer.update(view({ mode: 'static', animate: false }))
+    renderer.update(view({ mode: 'static', animate: false, images: { ...images } }))
+    expect(paints).toBe(2)
+    renderer.update(view({ mode: 'static', animate: false, images: { ...images } }))
+    expect(paints).toBe(3)
   })
 
   it('Given a static view, When the display ratio changes, Then the canvas resizes and repaints', () => {

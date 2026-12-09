@@ -1,7 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AvatarFrameKey } from '../../../shared/ipc-avatar'
-import { whenFramesSettle } from './frameImages'
+import { loadCharacterFrameUrl } from './characterAssets'
+import { loadCharacterImages, whenFramesSettle } from './frameImages'
 import { AVATAR_FRAME_KEYS } from './types'
+
+vi.mock('./characterAssets', () => ({ loadCharacterFrameUrl: vi.fn() }))
+
+const loadUrl = vi.mocked(loadCharacterFrameUrl)
 
 type Handler = () => void
 
@@ -61,5 +66,44 @@ describe('whenFramesSettle', () => {
     expect(Object.values(images).every((image) => image.listeners.size === 0)).toBe(true)
     images.idle.finish()
     expect(onSettled).not.toHaveBeenCalled()
+  })
+})
+
+describe('loadCharacterImages', () => {
+  class FakeImage {
+    decoding = ''
+    src = ''
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    loadUrl.mockReset()
+  })
+
+  it('Given a character, When its images load, Then each frame image has that frame’s URL and decodes async', async () => {
+    vi.stubGlobal('Image', FakeImage)
+    loadUrl.mockImplementation((id, frame) => Promise.resolve(`/${id}/${frame}.png`))
+    const images = await loadCharacterImages('bot-2')
+    for (const key of AVATAR_FRAME_KEYS) {
+      expect(images[key].src).toBe(`/bot-2/${key}.png`)
+      expect(images[key].decoding).toBe('async')
+    }
+  })
+
+  it('Given a character already loaded, When asked again, Then the same images return without another fetch', async () => {
+    vi.stubGlobal('Image', FakeImage)
+    loadUrl.mockImplementation((id, frame) => Promise.resolve(`/${id}/${frame}.png`))
+    const first = await loadCharacterImages('bot-3')
+    const calls = loadUrl.mock.calls.length
+    expect(await loadCharacterImages('bot-3')).toBe(first)
+    expect(loadUrl).toHaveBeenCalledTimes(calls)
+  })
+
+  it('Given a load that failed, When asked again, Then it retries instead of caching the failure', async () => {
+    vi.stubGlobal('Image', FakeImage)
+    loadUrl.mockRejectedValueOnce(new Error('chunk failed'))
+    loadUrl.mockImplementation((id, frame) => Promise.resolve(`/${id}/${frame}.png`))
+    await expect(loadCharacterImages('bot-4')).rejects.toThrow('chunk failed')
+    expect((await loadCharacterImages('bot-4')).idle.src).toBe('/bot-4/idle.png')
   })
 })

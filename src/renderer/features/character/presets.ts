@@ -1,17 +1,4 @@
-import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
-
-/** Landmarks of the bundled frames in UV space (origin bottom-left); the manifest carries the same numbers. */
-export const SKIPPY_HYBRID_LANDMARKS: AvatarLandmarks = {
-  leftEyeUV: [0.405, 0.468],
-  rightEyeUV: [0.595, 0.468],
-  eyeRadiusUV: [0.082, 0.072],
-  mouthUV: [0.5, 0.318],
-  mouthRadiusUV: [0.135, 0.055],
-  lidColorLinear: [0.22, 0.24, 0.28]
-}
-
-/** Tighter face framing for small rows. */
-export const SKIPPY_CHAT_CROP = { scale: 1.32, focusY: 0.49 } as const
+import type { AvatarEmotion, AvatarFrameKey } from '../../../shared/ipc-avatar'
 
 // The one table; specs/152-personal-agent-character-2512/contracts/emotion-to-frame.json mirrors it for Rust.
 export const EMOTION_TO_FRAME_KEY: Record<AvatarEmotion, AvatarFrameKey> = {

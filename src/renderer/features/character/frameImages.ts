@@ -1,23 +1,36 @@
 import type { AvatarFrameKey } from '../../../shared/ipc-avatar'
-import { AVATAR_FRAME_URLS } from './frames'
+import { loadCharacterFrameUrl } from './characterAssets'
 import { AVATAR_FRAME_KEYS } from './types'
 
-type FrameImages = Record<AvatarFrameKey, HTMLImageElement>
+export type FrameImages = Record<AvatarFrameKey, HTMLImageElement>
 
-let cached: FrameImages | undefined
+const cache = new Map<string, Promise<FrameImages>>()
 
-/** The six frames as decoding images, created once for the app so a frame change never waits on a fetch. */
-export function loadFrameImages(): FrameImages {
+async function createImages(characterId: string): Promise<FrameImages> {
+  const entries = await Promise.all(
+    AVATAR_FRAME_KEYS.map(async (key) => {
+      const url = await loadCharacterFrameUrl(characterId, key)
+      const image = new Image()
+      image.decoding = 'async'
+      image.src = url
+      return [key, image] as const
+    })
+  )
+  return Object.fromEntries(entries) as FrameImages
+}
+
+/**
+ * One character's six frames as decoding images, created once per character so switching back never refetches.
+ * The promise resolves once every URL is set, not once the pixels decode: `whenFramesSettle` covers that.
+ * A failed load is not cached, so the next call retries.
+ */
+export function loadCharacterImages(characterId: string): Promise<FrameImages> {
+  const cached = cache.get(characterId)
   if (cached) return cached
-  const images = {} as FrameImages
-  for (const key of AVATAR_FRAME_KEYS) {
-    const image = new Image()
-    image.decoding = 'async'
-    image.src = AVATAR_FRAME_URLS[key]
-    images[key] = image
-  }
-  cached = images
-  return images
+  const pending = createImages(characterId)
+  cache.set(characterId, pending)
+  pending.catch(() => cache.delete(characterId))
+  return pending
 }
 
 interface Loadable {

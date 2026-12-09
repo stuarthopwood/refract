@@ -311,6 +311,54 @@ async function main() {
       await shot('full-sleepy.png');
     });
 
+    // Runs after `sleepy`: the injected snapshots carry a seq above any real one, so the driver's own events are dropped from here on.
+    const FRAME_EMOTIONS = { idle: 'idle', working: 'working', thinking: 'thinking', excited: 'excited', surprised: 'surprised', concerned: 'concerned' };
+    let injectedSeq = 1_000_000;
+    const emitAvatarState = (emotion, restEmotion, frameKey) => q(`window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'avatar:state', payload: ${JSON.stringify({ agentId: pa, emotion, restEmotion, frameKey, ttlMs: 600_000, seq: ++injectedSeq })} })`);
+    const canvasFingerprint = () => q(`(() => { const c = document.querySelector('${CHARACTER}'); if (!c) return null; try { const d = c.toDataURL(); let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d.charCodeAt(i)) | 0; return h; } catch { return null; } })()`);
+    await scenario('characters', 'each of the six characters, in each of its six frames', async () => {
+      const catalog = await q(`window.refract.avatar.getCharacters()`);
+      check(catalog?.ok && catalog.value.characters.length === 6, `the catalog holds six characters: ${catalog?.ok ? catalog.value.characters.map((c) => c.id).join(',') : JSON.stringify(catalog)}`);
+      const bad = await q(`window.refract.settings.setPersonalAgentCharacterId('no-such-character').then((r) => r.ok)`);
+      check(bad === false, 'an id outside the catalog is rejected');
+      const idleFingerprints = new Map();
+      for (const { id } of catalog.value.characters) {
+        const set = await q(`window.refract.settings.setPersonalAgentCharacterId(${JSON.stringify(id)}).then((r) => r.ok && r.value.personalAgentCharacterId)`);
+        check(set === id, `${id}: the setting is saved as ${set}`);
+        // The manifest and the frames swap live, with no reload: wait for the manifest the corner reads.
+        await cdp.waitFor(`window.refract.avatar.getManifest().then((r) => r.ok && r.value.id === ${JSON.stringify(id)})`, { timeoutMs: 10_000, label: `${id} manifest` });
+        for (const [frame, emotion] of Object.entries(FRAME_EMOTIONS)) {
+          await emitAvatarState(emotion, REST_POSES.includes(emotion) ? emotion : 'idle', frame);
+          await waitPose(emotion);
+          await sleep(400);
+          if (frame === 'idle') idleFingerprints.set(id, await canvasFingerprint());
+          await cornerShot(`character-${id}-${frame}.png`);
+        }
+      }
+      const prints = [...idleFingerprints.values()];
+      check(prints.every((p) => p !== null) && new Set(prints).size === prints.length, `each character draws its own idle art: ${JSON.stringify([...idleFingerprints])}`);
+      await q(`window.refract.settings.setPersonalAgentCharacterId('bot-1').then((r) => r.ok)`);
+    });
+
+    await scenario('character-picker', 'Settings > Personal Agent character picker at 100% and 200% zoom', async () => {
+      await openSettingsSection('Personal Agent');
+      await cdp.waitFor(`!!document.getElementById('character-toggle')`, { timeoutMs: 15_000, label: 'Personal Agent settings' });
+      const { w, h } = await q(`({ w: window.innerWidth, h: window.innerHeight })`);
+      try {
+        for (const zoom of [1, 2]) {
+          // 200% zoom is half the CSS viewport at twice the pixel density, the layout a browser zoom produces.
+          await cdp.send('Emulation.setDeviceMetricsOverride', { width: Math.round(w / zoom), height: Math.round(h / zoom), deviceScaleFactor: zoom, mobile: false });
+          await sleep(600);
+          const overflow = await q(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
+          check(overflow <= 0, `${zoom * 100}% zoom: the page has no horizontal overflow (${overflow}px)`);
+          await shot(`character-picker-${zoom * 100}.png`);
+        }
+      } finally {
+        await cdp.send('Emulation.clearDeviceMetricsOverride');
+      }
+      await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
+    });
+
     if (!ONLY) for (const p of REST_POSES) if (!poses[p]) failures.push(`rest pose ${p} was never seen`);
   } catch (err) {
     failures.push(`unhandled: ${err?.stack ?? err}`);

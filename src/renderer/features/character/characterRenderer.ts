@@ -19,6 +19,8 @@ export interface RenderTarget {
 }
 
 export interface CharacterView {
+  /** The selected character's decoded frames; a swap of character swaps these with the landmarks and accent, never one without the other. */
+  images: Readonly<Record<AvatarFrameKey, FrameImage>>
   emotion: AvatarEmotion
   /** The frame Rust picked for this emotion; drawn as is. */
   frameKey: AvatarFrameKey
@@ -41,7 +43,6 @@ export interface CharacterRenderer {
 
 export interface RendererDeps {
   target: RenderTarget
-  images: Readonly<Record<AvatarFrameKey, FrameImage>>
   devicePixelRatio(): number
 }
 
@@ -83,7 +84,7 @@ export function watchDevicePixelRatio(read: () => number, onChange: () => void):
  * one static frame per change. A forced-colours character always shows the idle frame.
  */
 export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
-  const { target, images } = deps
+  const { target } = deps
   let view: CharacterView | null = null
   let state: AnimationState | null = null
   let pxSize = 0
@@ -101,7 +102,7 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
       glowRgb,
       landmarks: current.landmarks,
       reduced,
-      images
+      images: current.images
     }
   }
   const draw = (current: CharacterView, reduced: boolean, elapsed: number, dt: number): void => {
@@ -134,6 +135,8 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
 
   return {
     update(next) {
+      // The pose cache keys on the pose, not the frames, so a swap of character must repaint the same pose.
+      if (view && view.images !== next.images && state) state = { ...state, shown: null }
       view = next
       glowRgb = accentRgb(next.accentHex)
       loop.setRunning(next.animate)
