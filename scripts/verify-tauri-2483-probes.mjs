@@ -128,7 +128,7 @@ async function deleteThroughKebabAndDialog(cdp, kebabExpr) {
   await pressKey(cdp, 13, 'Enter', 'Enter');
   await cdp.waitFor(`!!document.querySelector('[role="menu"][data-state="open"]')`, { timeoutMs: 10_000, label: 'row kebab menu open' });
   await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => /^Delete/.test(el.textContent.trim()))`);
-  await cdp.waitFor(DELETE_CONFIRM, { timeoutMs: 20_000, label: 'Delete confirmation enabled' });
+  await cdp.waitFor(`!!(${DELETE_CONFIRM})`, { timeoutMs: 20_000, label: 'Delete confirmation enabled' });
   await cdp.evaluate(`(${DELETE_CONFIRM})?.focus()`);
   await pressKey(cdp, 13, 'Enter', 'Enter');
 }
@@ -191,6 +191,10 @@ export async function runManageSessionsDeleteFocusCheck({ cdp, check, sleep, mar
   const rowState = () => cdp.evaluate(`({ surfaceOpen: !!document.querySelector('[aria-label="Back to chat"]'), listPresent: !!(${MANAGE_LIST}), rows: ${rows}.length })`);
   const logRows = async (when) => console.log(`manage-sessions-rows ${new Date().toISOString()} ${when}: selector '[aria-label="All sessions across projects"] > li', ${JSON.stringify(await rowState())}`);
   await cdp.click(`document.querySelector('[data-profile-name-button]')`);
+  // Radix mounts the menu before its open animation ends, so the item's rect still moves; a click then lands off the item and closes the menu.
+  const profileMenu = `Array.from(document.querySelectorAll('[role="menu"][data-state="open"]')).find((el) => el.textContent.includes('Manage sessions'))`;
+  await cdp.waitFor(`(() => { const m = ${profileMenu}; return !!m && m.getAnimations().length === 0; })()`, { timeoutMs: 10_000, label: 'Profile menu open and settled' });
+  await cdp.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
   await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Manage sessions')`);
   await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]') && ${rows}.length >= 2`, { timeoutMs: 15_000, label: 'Manage sessions open with at least two rows' }).catch(async (err) => {
     await logRows('wait timed out');
