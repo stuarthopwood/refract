@@ -272,6 +272,9 @@ async function main() {
       // The History trigger starts below a 300px viewport: scroll it into view and prove a pointer can hit it before opening.
       await cdp.evaluate(`(${historyButton(a.id)})?.scrollIntoView({ block: 'center' })`);
       await sleep(400);
+      // The trigger is revealed by hovering its row, so a pointer reaches it only after the hover.
+      await hoverRow(cdp, historyButton(a.id));
+      await sleep(400);
       const reach = await cdp.evaluate(`(() => { const b = ${historyButton(a.id)}; if (!b) return null; const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { top: r.top, bottom: r.bottom, inner: innerHeight, hit: hit ? hit.tagName : null, inside: r.top >= 0 && r.bottom <= innerHeight, hittable: !!hit && b.contains(hit) }; })()`);
       check(!!reach && reach.inside && reach.hittable, 'in the 300px window the History trigger is scrolled into view and hit-testable', reach);
       if (reach?.inside && reach.hittable) {
