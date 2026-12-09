@@ -341,7 +341,7 @@ export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFind
   }
   function measureLine1() {
     return cdp.evaluate(
-      `(() => { const row = ${rowFinder}; const surface = row.querySelector(':scope > div'); const nameSpan = row.querySelector('.session-open-button > span:first-child span.truncate'); const trailingGroup = surface.querySelector('.absolute.right-2.top-1'); const sr = surface.getBoundingClientRect(); const nr = nameSpan.getBoundingClientRect(); const tr = trailingGroup ? trailingGroup.getBoundingClientRect() : null; return { surfaceWidth: sr.width, titleWidth: nr.width, overlap: tr ? nr.right > tr.left : false }; })()`
+      `(() => { const row = ${rowFinder}; const surface = row.querySelector(':scope > div'); const nameSpan = row.querySelector('.session-open-button > span:first-child span.truncate'); const trailingGroup = surface.querySelector(':scope > span.absolute.right-2'); const sr = surface.getBoundingClientRect(); const nr = nameSpan.getBoundingClientRect(); const tr = trailingGroup ? trailingGroup.getBoundingClientRect() : null; return { surfaceWidth: sr.width, titleWidth: nr.width, clusterFound: !!tr, overlap: tr ? nr.right > tr.left : null }; })()`
     );
   }
   await createSessionViaQuickCreate(cdp, repoName);
@@ -354,7 +354,8 @@ export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFind
   );
   const narrowNoResume = await measureLine1();
   log(`verify-tauri-567: 220px-minimum measurement, no Resume: ${JSON.stringify(narrowNoResume)}`);
-  assertTrue(!narrowNoResume.overlap, `the title must never overlap the trailing group at the 220px minimum, no Resume, got ${JSON.stringify(narrowNoResume)}`);
+  assertTrue(narrowNoResume.clusterFound, `the trailing cluster (surface > span.absolute.right-2) must be found, or the overlap check is vacuous, got ${JSON.stringify(narrowNoResume)}`);
+  assertTrue(narrowNoResume.overlap === false, `the title must never overlap the trailing group at the 220px minimum, no Resume, got ${JSON.stringify(narrowNoResume)}`);
   assertTrue(narrowNoResume.titleWidth > 40, `the title must keep meaningfully more than decision 25's old ~36px floor without Resume, got ${narrowNoResume.titleWidth}px`);
   log('STEP PASS: line 1 never overlaps the trailing group at the 220px minimum (no Resume, live-measured).');
 

@@ -222,10 +222,19 @@ async function runChecks(cdp, evidenceDir, log, { repoDir, repoName }) {
   await proveTrailingSlotSwapAndHoverNone(cdp, evidenceDir, log, { rowFinder, ellipsisFinder });
 
   // Keyboard-only: clear any pointer position first so a hover-revealed "..." cannot pass.
+  // Cluster DOM order is Resume, Agents, History, "..." (SessionRow.tsx:323-380); a fresh idle Session has no Resume or Agents, so History is the first stop.
+  const historyFinder = `${rowFinder}.querySelector('button[aria-label^="Conversations"]')`;
+  await cdp.waitFor(`!!${historyFinder}`, { timeoutMs: 10_000, label: 'row History (Conversations) button rendered' });
+  const clusterOrder = await cdp.evaluate(
+    `(() => { const cluster = ${ellipsisFinder}.closest('span.absolute'); return Array.from(cluster.querySelectorAll('button')).map((b) => (b.getAttribute('aria-label') ?? '').split(' ')[0]); })()`
+  );
+  assert(clusterOrder[0] === 'Conversations' && clusterOrder[clusterOrder.length - 1] === 'More' && clusterOrder.length === 2, `an idle Session's trailing cluster must hold exactly History then "...", got ${JSON.stringify(clusterOrder)}`);
   await cdp.evaluate(`${openButtonFinder}.focus()`);
   await pressKey(cdp, 9, 'Tab', 'Tab');
-  await cdp.waitFor(`document.activeElement === ${ellipsisFinder}`, { timeoutMs: 10_000, label: 'Tab from the open button reaches the "..." trigger (decision 17: every control is a Tab stop)' });
-  log('STEP PASS: Tab reaches the row\'s "..." trigger at rest -- it is never removed from the Tab order.');
+  await cdp.waitFor(`document.activeElement === ${historyFinder}`, { timeoutMs: 10_000, label: 'Tab from the open button reaches the History button (decision 17: every control is a Tab stop)' });
+  await pressKey(cdp, 9, 'Tab', 'Tab');
+  await cdp.waitFor(`document.activeElement === ${ellipsisFinder}`, { timeoutMs: 10_000, label: 'Tab from the History button reaches the "..." trigger (decision 17: every control is a Tab stop)' });
+  log('STEP PASS: Tab reaches the row\'s History button and then its "..." trigger at rest -- neither is ever removed from the Tab order.');
   await pressKey(cdp, 13, 'Enter', 'Enter');
   await cdp.waitFor(`${ellipsisFinder}.getAttribute('aria-expanded') === 'true'`, { timeoutMs: 10_000, label: '"..." menu opened via Enter' });
   await pressKey(cdp, 27, 'Escape', 'Escape');
