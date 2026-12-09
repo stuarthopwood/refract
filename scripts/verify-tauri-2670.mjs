@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Live CDP check for #2670 (automatic handoff): the scratch debug exe against the fake `omp` in serve mode.
-// Scenarios, each in its own app run and scratch data folder: A tool path, B forced path, C background jobs, D setting off.
+// Scenarios, each in its own app run: A tool path, B forced, C background jobs (A and C carry state over), D setting off, F failed launch.
 // Usage: REFRACT_2670_ROOT=<%TEMP%\scratch\2670-live> REFRACT_2670_EXE=<private exe copy> node scripts/verify-tauri-2670.mjs
 // Writes <ROOT>\evidence\{report.json,sha256.json,*.png}. The scratch usage.db files are deleted by literal path after each run.
 // The threshold is lowered with REFRACT_TEST_AUTO_HANDOFF_CALLS (debug builds only); the 100-call grace is real, so the fake's
@@ -40,6 +40,15 @@ const alive = (pid) => {
     return err.code === 'EPERM';
   }
 };
+/** Every command any fake omp received, in order, with the fake process that got it. */
+const commandsOf = (file) =>
+  readFileSync(file, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .flatMap((l) => {
+      const m = /^pid=(\d+) RECV (\{.*\}) \(waitingFor=/.exec(l);
+      return m ? [{ pid: Number(m[1]), cmd: JSON.parse(m[2]) }] : [];
+    });
 async function until(fn, { timeoutMs = 30_000, label }) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -69,7 +78,7 @@ mkdirSync(launcherDir, { recursive: true });
 const launcherExe = buildLauncher(launcherDir);
 
 /** One app run: a fresh data folder, the fake omp in serve mode, one Session created by this script. */
-async function withApp(name, { autoHandoff = true }, body) {
+async function withApp(name, { autoHandoff = true, extraEnv: appEnv = {} }, body) {
   const dir = path.join(ROOT, name);
   for (const d of ['data', 'import', 'repo', 'serve', 'fake']) mkdirSync(path.join(dir, d), { recursive: true });
   const f = (n) => path.join(dir, 'fake', n);
@@ -87,7 +96,8 @@ async function withApp(name, { autoHandoff = true }, body) {
     REFRACT_FAKE_OMP_HOST_TOOL_RECORD: files.record,
     REFRACT_FAKE_OMP_HOST_TOOL_CALLS: files.calls,
     REFRACT_FAKE_OMP_JOB_LOG: files.jobs,
-    REFRACT_TEST_AUTO_HANDOFF_CALLS: String(THRESHOLD)
+    REFRACT_TEST_AUTO_HANDOFF_CALLS: String(THRESHOLD),
+    ...appEnv
   };
   const lines = (file) => readFileSync(file, 'utf8').split('\n').filter(Boolean);
   const records = () => lines(files.record).map((l) => JSON.parse(l));
@@ -121,7 +131,7 @@ async function withApp(name, { autoHandoff = true }, body) {
     await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return b && b.getAttribute('aria-disabled') !== 'true' && !b.disabled; })()`, { timeoutMs: 60_000, label: 'Readiness green' });
     const set = await cdp.evaluate(`window.refract.settings.setAutoHandoff(${autoHandoff})`);
     check(set.ok === true && set.value.autoHandoff === autoHandoff, `${name}: autoHandoff set to ${autoHandoff} before the Session starts`, set);
-    await cdp.evaluate(`(() => { window.__ah = []; window.refract.onTokenGuardAutoHandoff((p) => window.__ah.push(p)); })()`);
+    await cdp.evaluate(`(() => { window.__ah = []; window.refract.onTokenGuardAutoHandoff((p) => window.__ah.push(p)); window.__goal = []; window.refract.goal.onUpdate((p) => window.__goal.push(p)); })()`);
     await addRepository(cdp, repoDir);
     const rowCount = `(Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelectorAll('li').length ?? 0)`;
     const rowsBefore = await cdp.evaluate(rowCount);
@@ -166,13 +176,20 @@ async function toolHandoff(ctx, { withJob, checkChecklist }) {
   const tag = withJob ? 'C' : 'A';
   check(toolNames(ctx.firstRecord).includes('refract_handoff'), `${tag}: refract_handoff is offered through set_host_tools`, toolNames(ctx.firstRecord));
   let before = null;
+  const goalObjective = 'Ship the lexer';
+  const goalBudget = 50000;
   if (checkChecklist) {
-    // The goal is not driven: the fake has no goal frame the app reads.
     const got = await hostCall('refract_checklist', { action: 'get', full: true }, pid);
     const add = await hostCall('refract_checklist', { action: 'update', baseRev: got.body.seenRev, requestId: 'live-2670', ops: [{ op: 'add', item: { text: 'Write the lexer', owner: 'either', group: 'Build' } }] }, pid);
     check(!add.isError && add.body.error === undefined, `${tag}: the agent added a checklist row`, add.body);
     before = (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
-    // The checklist row is the Session-owned state compared after the handoff.
+    // Away and Plan are one working-mode axis, so Away is the mode carried here.
+    const mode = await cdp.evaluate(`window.refract.workingMode.set(${JSON.stringify(sid)}, 'away')`);
+    check(mode.ok === true && mode.value.mode === 'away', `${tag}: Away mode was turned on before the handoff`, mode);
+    // omp owns the goal: the frame is what the fake agent reports, and the app mirrors it.
+    inject({ type: 'goal_updated', goal: { status: 'active', objective: goalObjective, tokensUsed: 120, tokenBudget: goalBudget } }, pid);
+    const shown = await until(() => cdp.evaluate(`window.__goal.find((g) => g.goal?.objective === ${JSON.stringify(goalObjective)}) ?? null`), { label: 'goal update reached the renderer' });
+    check(shown.goal.status === 'active' && shown.goal.tokenBudget === goalBudget, `${tag}: the active goal with a token budget is shown before the handoff`, shown);
   }
   await send(`work CALLS:${THRESHOLD + 1}${withJob ? ' SPAWN_JOB' : ''}`);
   await until(async () => (await events()).some((e) => e.phase === 'notified'), { label: 'notified event' });
@@ -208,7 +225,18 @@ async function toolHandoff(ctx, { withJob, checkChecklist }) {
     check(first.message.includes(SUMMARY) && /continue/i.test(first.message), `${tag}: the new Conversation's first prompt holds the summary and "continue"`, first.message.slice(0, 300));
     if (checkChecklist) {
       const after = (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
-      check(JSON.stringify(after.items ?? after) === JSON.stringify(before.items ?? before), 'A: the Session checklist is unchanged in the new Conversation', { before, after });
+      check(JSON.stringify(after.items ?? after) === JSON.stringify(before.items ?? before), `${tag}: the Session checklist is unchanged in the new Conversation`, { before, after });
+      const cmds = commandsOf(files.debug).filter((c) => c.pid === replacement.pid);
+      const kinds = cmds.map((c) => c.cmd.type);
+      const iNew = kinds.indexOf('new_session');
+      const iGoal = cmds.findIndex((c) => c.cmd.type === 'goal' && c.cmd.op === 'create');
+      const iPrompt = kinds.indexOf('prompt');
+      check(iNew >= 0 && iGoal > iNew && iPrompt > iGoal, `${tag}: the new omp saw new_session, then goal create, then the first prompt`, { kinds, iNew, iGoal, iPrompt });
+      const created = cmds[iGoal]?.cmd;
+      check(created?.objective === goalObjective && created?.token_budget === goalBudget, `${tag}: the goal was re-created with the same objective and token budget`, created);
+      const listed = await cdp.evaluate(`window.refract.sessions.list()`);
+      const carriedMode = listed.value?.find((s) => s.id === sid)?.workingMode;
+      check(carriedMode === 'away', `${tag}: Away mode is still on in the new Conversation`, carriedMode);
     }
     if (withJob) {
       await until(() => !alive(jobPid), { timeoutMs: 20_000, label: 'job pid gone' });
@@ -273,6 +301,47 @@ async function scenarioD(ctx) {
   void files;
 }
 
+/** A failed launch brings the old Conversation back, tells the agent, shows the error, and never retries by itself. */
+async function scenarioF(ctx) {
+  const { cdp, sid, pid, records, prompts, hostCall, inject, send, events, banner, shot, files } = ctx;
+  await send(`work CALLS:${THRESHOLD + 1}`);
+  await until(async () => (await events()).some((e) => e.phase === 'notified'), { label: 'notified event' });
+  await send('next step HOLD');
+  await until(() => prompts().find((p) => p.pid === pid && hasNotice(p.message)), { label: 'notice reached omp' });
+  const call = await hostCall('refract_handoff', { summary: SUMMARY }, pid);
+  check(!call.isError && call.body.ok === true, 'F: refract_handoff was accepted', call.body);
+  inject({ __serve_settle__: true }, pid);
+  const failedEvent = await until(async () => (await events()).find((e) => e.phase === 'failed'), { timeoutMs: 60_000, label: 'failed event' });
+  const startedEvent = (await events()).find((e) => e.phase === 'started');
+  check(failedEvent.sessionId === sid && !!failedEvent.reason && startedEvent?.conversationId === failedEvent.conversationId, 'F: the handoff failed on the same Conversation it started on, with a reason', { startedEvent, failedEvent });
+  const replacement = await until(() => records().find((r) => r.frame.type === 'set_host_tools' && r.pid !== pid), { label: 'old Conversation relaunched' });
+  const kinds = commandsOf(files.debug).filter((c) => c.pid === replacement.pid).map((c) => c.cmd.type);
+  check(alive(replacement.pid) && !kinds.includes('new_session'), 'F: the old Conversation runs again (a new omp process, never sent new_session)', { pid: replacement.pid, kinds });
+  await waitForSessionStatus(cdp, sid, 'idle');
+  const listed = await cdp.evaluate(`window.refract.sessions.list()`);
+  const snapshot = listed.value?.find((s) => s.id === sid);
+  check(!!snapshot && snapshot.status !== 'stopped', 'F: the Session is not Stopped after the failed handoff', snapshot);
+  const text = await until(async () => {
+    const t = await banner();
+    return t.includes('Hand off now') ? t : null;
+  }, { label: 'banner with Hand off now' });
+  await shot('F-banner-failed.png');
+  check(/could not be launched/i.test(text), 'F: the banner shows the handoff error with Hand off now', text);
+  await send('after the failure');
+  const noticed = await until(() => prompts().find((p) => p.pid === replacement.pid && p.message.includes('Handoff failed')), { label: 'failure notice reached omp' });
+  check(true, 'F: the agent received the failure notice on its next prompt', noticed.message.slice(0, 300));
+  await waitForSessionStatus(cdp, sid, 'idle');
+  const startsBefore = (await events()).filter((e) => e.phase === 'started').length;
+  for (let i = 0; i < 2; i++) {
+    await send(`past the grace CALLS:${GRACE + 1}`);
+    await waitForSessionStatus(cdp, sid, 'idle');
+  }
+  await sleep(6000);
+  const after = await events();
+  const startsAfter = after.filter((e) => e.phase === 'started').length;
+  check(startsBefore === 1 && startsAfter === 1, 'F: past notice + 100 calls no second automatic handoff starts', { startsBefore, startsAfter, phases: after.map((e) => e.phase) });
+}
+
 let crashed = null;
 const head = gitHead(REPO_ROOT);
 try {
@@ -280,8 +349,9 @@ try {
   check(head === realHead, 'recorded gitHead equals git rev-parse HEAD', { head, realHead });
   await withApp('A', {}, (ctx) => toolHandoff(ctx, { withJob: false, checkChecklist: true }));
   await withApp('B', {}, scenarioB);
-  await withApp('C', {}, (ctx) => toolHandoff(ctx, { withJob: true, checkChecklist: false }));
+  await withApp('C', {}, (ctx) => toolHandoff(ctx, { withJob: true, checkChecklist: true }));
   await withApp('D', { autoHandoff: false }, scenarioD);
+  await withApp('F', { extraEnv: { REFRACT_TEST_AUTO_HANDOFF_FAIL_LAUNCH: '1' } }, scenarioF);
 } catch (err) {
   crashed = err;
   console.error(err);
