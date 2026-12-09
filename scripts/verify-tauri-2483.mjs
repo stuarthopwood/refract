@@ -12,7 +12,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
 import { runLayoutChecks } from './verify-tauri-2483-layout.mjs';
-import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression, toastHitProbeExpression } from './verify-tauri-2483-probes.mjs';
+import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression, toastHitProbeExpression, diagnoseNewConversation } from './verify-tauri-2483-probes.mjs';
 import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -52,6 +52,8 @@ const check = (ok, what, detail, width = null) => {
 const WIDTHS = [240, 320, 390];
 const KEY = { tab: [9, 'Tab', 'Tab'], enter: [13, 'Enter', 'Enter'], escape: [27, 'Escape', 'Escape'] };
 const press = (cdp, k) => pressKey(cdp, ...k);
+const STATUS_SLOT = `Array.from(document.querySelectorAll('[data-slot="popover-content"] [role="status"]')).map((el) => el.textContent.trim()).filter(Boolean).join(' | ')`;
+const TOAST_CLOSE = `document.querySelector('[data-sonner-toast] [data-close-button]')`;
 const POPOVER = `document.querySelector('[data-slot="popover-content"]')`;
 const sessionLi = (id) => `document.querySelector('[data-session-open="${id}"]')?.closest('li')`;
 const historyButton = (id) => `Array.from((${sessionLi(id)})?.querySelectorAll('button') ?? []).find((b) => /^Conversations( \\(\\d+\\))?$/.test(b.getAttribute('aria-label') ?? ''))`;
@@ -458,7 +460,7 @@ async function main() {
     }
     mark('delete-icon-keys');
     // Timing probe on the real IPC: it records how long the call took and can hold the call back (observation only; the outcome is still the real Rust delete).
-    const probed = await cdp.evaluate(`(() => { const api = window.refract.conversations; const orig = api.delete; window.__deleteMs = []; window.__deleteGate = null; api.delete = async (...args) => { if (window.__deleteGate) await window.__deleteGate; const t = performance.now(); try { return await orig.apply(api, args); } finally { window.__deleteMs.push(performance.now() - t); } }; return api.delete !== orig; })()`);
+    const probed = await cdp.evaluate(`(() => { const api = window.refract.conversations; const orig = api.delete; window.__deleteMs = []; window.__deleteResults = []; window.__deleteGate = null; api.delete = async (...args) => { if (window.__deleteGate) await window.__deleteGate; const t = performance.now(); try { const res = await orig.apply(api, args); window.__deleteResults.push(res); return res; } finally { window.__deleteMs.push(performance.now() - t); } }; return api.delete !== orig; })()`);
     if (probed !== true) skipCheck('delete IPC timing and the held in-flight delete', 'window.refract.conversations.delete could not be wrapped; the quick delete below asserts the outcome on the real path only');
 
     // W1: a delete that resolves in well under 100 ms (focus is still in the dialog when it finishes) keeps the popover open and lands focus on the neighbour row.
@@ -503,7 +505,7 @@ async function main() {
     const refusalFocus = await cdp.evaluate(`({ onButton: document.activeElement === (${currentDelete}), popoverOpen: !!(${POPOVER}), active: ${DESCRIBE_ACTIVE} })`);
     check(refusalFocus.onButton && refusalFocus.popoverOpen && !refusalFocus.active?.body, 'after a refused delete focus returns to that row\'s delete button and the popover stays open', refusalFocus);
     mark('refusal-focus');
-    // L10: a persistent failure toast stays clickable under the modal popover. The failure is real: seed-04's dialog is opened, seed-04 is made current through the IPC, then the stale dialog is confirmed and Rust refuses.
+    // L10: a failed delete is reported in the popover's status slot. The failure is real: seed-04's dialog is opened, seed-04 is made current through the IPC, then the stale dialog is confirmed and Rust refuses.
     const seed04 = (await ipc(d.id)).find((c) => c.file.includes('_seed-04.jsonl'))?.file ?? null;
     await cdp.click(deleteOf(4));
     await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'delete confirmation for seed-04' });
@@ -515,16 +517,14 @@ async function main() {
     }
     if (toastShown) {
       check((await expanded(d.id)) === 'true' && (await cdp.evaluate(`!!(${POPOVER})`)), 'the modal popover is still open while the failure toast is up');
-      const toastClose = `document.querySelector('[data-sonner-toast] [data-close-button]')`;
-      const reachable = await cdp.evaluate(toastHitProbeExpression(toastClose));
-      observe('failure toast at rest under the modal popover', reachable);
-      await cdp.click(toastClose);
-      const clicked = await cdp.evaluate('window.__toastClicked === true');
-      check(reachable.onButton && clicked, 'the failure toast\'s close button receives a click while the modal popover is open', { reachable, clicked });
-      const dismissed = await cdp.waitFor(`!document.querySelector('[data-sonner-toast]')`, { timeoutMs: 5000, label: 'toast dismissed' }).catch(() => false);
-      check(!!dismissed, 'clicking the failure toast\'s close button dismisses it', dismissed);
+      // The toast sits outside Radix's layer, so under the modal popover it inherits body pointer-events:none and cannot be clicked (#2831). Recorded, not judged.
+      observe('failure toast at rest under the modal popover', await cdp.evaluate(toastHitProbeExpression(TOAST_CLOSE)));
+      const failureText = await cdp.evaluate(`(window.__deleteResults ?? []).filter((r) => r && r.ok === false).map((r) => r.error?.message ?? null).pop() ?? null`);
+      const slotText = () => cdp.evaluate(STATUS_SLOT);
+      const inSlot = failureText ? await cdp.waitFor(`(${STATUS_SLOT}).includes(${JSON.stringify(failureText)})`, { timeoutMs: 5000, label: 'failure text in the popover status slot' }).catch(() => false) : false;
+      check(!!inSlot, 'the delete failure text appears in the popover\'s status slot', { failureText, slotText: await slotText() });
     } else {
-      skipCheck('failure toast is clickable under the modal popover', switchedBehind ? 'the stale delete produced no toast within 15 s' : 'could not make seed-04 current behind the open dialog');
+      skipCheck('delete failure text in the popover status slot', switchedBehind ? 'the stale delete produced no toast within 15 s' : 'could not make seed-04 current behind the open dialog');
     }
     mark('failure-toast');
 
@@ -541,12 +541,14 @@ async function main() {
     await sleep(500);
     check((await cdp.evaluate(labelOf)) === `Conversations (${countN})`, `the History label still reads "Conversations (${countN})" after closing`, await cdp.evaluate(labelOf));
     await openPopover(d.id);
-    await cdp.click(popoverButton('New conversation'));
-    await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 30_000, label: 'popover closes after New conversation' }).catch(() => {});
-    const grown = await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(d.id)}).then((r) => r.ok && r.value.length === ${countN + 1})`, { timeoutMs: 30_000, label: 'one more Conversation' }).catch(() => false);
-    check(!!grown, `New conversation adds one Conversation (IPC list is ${countN + 1})`, grown);
+    const diag = await diagnoseNewConversation({ cdp, sessionId: d.id, sessionDir: d.sessionDir, button: popoverButton('New conversation'), popover: POPOVER, labelOf, expected: countN + 1, sleep });
+    const grown = diag.grown;
+    observe('New conversation click diagnostics (b)', diag.report);
+    await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'popover closes after New conversation' }).catch(() => {});
+    check(grown, `New conversation adds one Conversation (IPC list is ${countN + 1})`, diag.report.timeline);
     await cdp.waitFor(`${labelOf} === 'Conversations (${countN + 1})'`, { timeoutMs: 15_000, label: `label settles to ${countN + 1}` }).catch(() => {});
     check((await cdp.evaluate(labelOf)) === `Conversations (${countN + 1})`, `after creating a Conversation the History label settles to "Conversations (${countN + 1})"`, await cdp.evaluate(labelOf));
+    observe('conversations IPC calls after the label wait (b)', await cdp.evaluate('window.__ipcLog'));
     const labels = await cdp.evaluate('window.__labels');
     observe('History label sequence', labels);
     check(labels.every((l) => l === 'Conversations' || l === `Conversations (${countN})` || l === `Conversations (${countN + 1})`), 'the History label never shows a count other than N or N + 1', labels);

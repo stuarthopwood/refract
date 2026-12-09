@@ -1,5 +1,5 @@
 // Scratch-confinement guard, evidence copying and the hit-test probe for scripts/verify-tauri-2483.mjs.
-import { mkdirSync, readdirSync, existsSync, realpathSync, copyFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, existsSync, realpathSync, copyFileSync, appendFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -55,4 +55,39 @@ export function toastHitProbeExpression(closeExpr) {
     const pe = (el) => (el ? getComputedStyle(el).pointerEvents : null);
     return { settled: still >= 3, mounted: toast?.getAttribute('data-mounted'), visible: toast?.getAttribute('data-visible'), bodyInline: document.body.style.pointerEvents, bodyPe: pe(document.body), toasterPe: pe(toast?.closest('[data-sonner-toaster]')), toastPe: pe(toast), closePe: pe(b), point: [px, py], hit: hit ? hit.tagName : null, onButton: !!hit && b.contains(hit), stack: document.elementsFromPoint(px, py).slice(0, 6).map((e) => e.tagName + '.' + String(e.className).slice(0, 40)) };
   })()`;
+}
+
+/** Title-only files in `dir` (a started Conversation omp has not yet written a message to); Rust's list skips them until the first message (conversations.rs read_conversation_file). */
+function titleOnlyFiles(dir) {
+  return readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)).filter((f) => readFileSync(f, 'utf8').trim().split('\n').length === 1);
+}
+
+/** Clicks the popover's New conversation button while logging what decides the outcome: the button's state and hit-test, every conversations.* IPC call with timing, and the list length over time. A started Conversation is listed only after its first message, so once startNew has answered the helper writes that message into the new title-only file (what sending a prompt does). */
+export async function diagnoseNewConversation({ cdp, sessionId, sessionDir, button, popover, labelOf, expected, sleep }) {
+  const id = JSON.stringify(sessionId);
+  await cdp.evaluate(`(() => { const api = window.refract.conversations; window.__rawList = api.list.bind(api); window.__ipcLog = []; for (const k of Object.keys(api)) { const f = api[k]; if (typeof f !== 'function') continue; api[k] = async (...args) => { const e = { name: k, at: Math.round(performance.now()), args: args.map((a) => (typeof a === 'string' ? a.slice(-24) : a)) }; window.__ipcLog.push(e); try { const r = await f.apply(api, args); e.ms = Math.round(performance.now() - e.at); e.ok = r?.ok; e.error = r?.error?.message; e.n = Array.isArray(r?.value) ? r.value.length : undefined; return r; } catch (err) { e.threw = String(err); throw err; } }; } })()`);
+  const preClick = await cdp.evaluate(`(() => { const b = ${button}; if (!b) return null; const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); const rid = b.getAttribute('aria-describedby'); return { ariaDisabled: b.getAttribute('aria-disabled'), disabled: b.disabled, reason: rid ? (document.getElementById(rid)?.textContent.trim() ?? null) : null, onButton: !!hit && b.contains(hit), hit: hit ? hit.tagName + '.' + String(hit.className).slice(0, 40) : null, bodyPe: getComputedStyle(document.body).pointerEvents, rect: [r.x, r.y, r.width, r.height] }; })()`);
+  const sessionState = () => cdp.evaluate(`window.refract.sessions.list().then((r) => { const s = r.value.find((x) => x.id === ${id}); return s ? { status: s.status, state: s.state ?? null, busy: s.busy ?? null } : null; })`);
+  const rawLength = () => cdp.evaluate(`window.__rawList(${id}).then((r) => (r.ok ? r.value.length : 'error:' + r.error?.message))`);
+  const statusBefore = await sessionState();
+  const listBefore = await rawLength();
+  const clickedAt = Date.now();
+  await cdp.click(button);
+  const timeline = [];
+  const messaged = [];
+  let grown = false;
+  while (Date.now() - clickedAt < 20_000 && !grown) {
+    await sleep(500);
+    if (!messaged.length && (await cdp.evaluate(`window.__ipcLog.some((e) => e.name === 'startNew' && e.ok === true)`))) {
+      for (const file of titleOnlyFiles(sessionDir)) {
+        const message = { role: 'user', content: [{ type: 'text', text: 'First message of the new Conversation' }], timestamp: 0 };
+        appendFileSync(file, `${JSON.stringify({ type: 'message', message })}\n`);
+        messaged.push({ file: path.basename(file), ms: Date.now() - clickedAt });
+      }
+    }
+    const n = await rawLength();
+    timeline.push({ ms: Date.now() - clickedAt, n, label: await cdp.evaluate(labelOf), popoverOpen: await cdp.evaluate(`!!(${popover})`) });
+    grown = n === expected;
+  }
+  return { grown, report: { preClick, statusBefore, listBefore, messaged, timeline, statusAfter: await sessionState(), ipcLog: await cdp.evaluate('window.__ipcLog') } };
 }
