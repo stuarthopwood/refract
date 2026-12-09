@@ -13,6 +13,8 @@ use super::manifest::Kind;
 pub const MAX_FILE_BYTES: u64 = 64 * 1024;
 /// Most rows listed in all, so a huge folder cannot flood Settings.
 pub const MAX_ITEMS: usize = 200;
+/// Listing-only safety cap on a description, separate from the 200-char authoring limit.
+pub const MAX_LISTED_DESCRIPTION_CHARS: usize = 1024;
 
 /// One of the developer's own skills or hooks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,11 +72,9 @@ fn clipped(text: &str, max_chars: usize) -> String {
     text.trim().chars().take(max_chars).collect()
 }
 
-/// Listing-only safety cap on a description, separate from the 200-char authoring limit.
-pub const MAX_LISTED_DESCRIPTION_CHARS: usize = 1024;
-
-/// The description whole when within the cap; otherwise cut at the last space inside it (or hard
-/// at the cap) and ended with an ellipsis.
+/// The description whole when within the cap; otherwise cut at the last whitespace within the first
+/// 1,024 characters (or hard at the cap when there is none) and ended with an ellipsis, so the
+/// result is at most 1,025 characters including the ellipsis.
 fn listed_description(text: &str) -> String {
     let text = text.trim();
     let Some((end, _)) = text.char_indices().nth(MAX_LISTED_DESCRIPTION_CHARS) else {

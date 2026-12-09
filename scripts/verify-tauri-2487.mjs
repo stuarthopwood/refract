@@ -65,6 +65,8 @@ const fit = (list, min) => {
 const MEDIUM = fit(words(34, 'medium'), 300);
 const LONG = fit(words(160, 'longword'), MAX_LISTED + 200);
 const HOOK = fit(words(30, 'hookword'), 300);
+// One unbroken URL-like token (no whitespace) longer than the cap: the hard-cut path, and the worst case for sideways overflow.
+const TOKEN = 'https://example.test/'.concat('segment-0123456789/'.repeat(80)).slice(0, MAX_LISTED + 276);
 
 /** The decided cut, restated independently of the Rust: whole when <= 1,024 chars, else the last whitespace at or before char 1,024, trimmed, plus U+2026. */
 function expectedListed(text) {
@@ -76,7 +78,8 @@ function expectedListed(text) {
 
 const SKILLS = [
   { name: 'live-medium-2487', description: MEDIUM },
-  { name: 'live-long-2487', description: LONG }
+  { name: 'live-long-2487', description: LONG },
+  { name: 'live-token-2487', description: TOKEN }
 ];
 const HOOKS = [{ name: 'live-hook-2487', description: HOOK }];
 function seed() {
@@ -149,7 +152,8 @@ async function main() {
     const mediumId = descriptionId('skill', SKILLS[0].name);
     const longId = descriptionId('skill', SKILLS[1].name);
     const hookId = descriptionId('hook', HOOKS[0].name);
-    await cdp.waitFor(`!!${byId(mediumId)} && !!${byId(longId)} && !!${byId(hookId)}`, { timeoutMs: 30_000, label: 'the three seeded rows listed' });
+    const tokenId = descriptionId('skill', SKILLS[2].name);
+    await cdp.waitFor(`!!${byId(mediumId)} && !!${byId(longId)} && !!${byId(hookId)} && !!${byId(tokenId)}`, { timeoutMs: 30_000, label: 'the four seeded rows listed' });
     const textOf = (id) => cdp.evaluate(`${byId(id)}.textContent`);
 
     // 1. Wide window: the 300-character skill and the hook are whole; the over-long skill is cut at a word with an ellipsis.
@@ -167,13 +171,16 @@ async function main() {
     await sleep(300);
     await cdp.screenshot(path.join(EVIDENCE, 'wide-descriptions.png'));
     Object.assign(summary, { mediumChars: medium.length, longChars: long.length, longTail: long.slice(-40), hookChars: hook.length });
+    const token = await textOf(tokenId);
+    check(token === `${SKILLS[2].description.slice(0, MAX_LISTED)}\u2026` && token === expectedListed(SKILLS[2].description), 'the unbroken token description is 1,024 characters plus the ellipsis', { length: token.length, tail: token.slice(-24) });
+    summary.tokenChars = token.length;
 
     // 2. 390px wide: viewport override (CDP cannot resize the window); no row, ancestor or the settings pane scrolls sideways.
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
     await cdp.waitFor(`window.innerWidth === 390`, { timeoutMs: 5_000, label: 'viewport is 390px wide' });
     await sleep(600);
     const narrow = {};
-    for (const [label, id] of [['medium', mediumId], ['long', longId], ['hook', hookId]]) {
+    for (const [label, id] of [['medium', mediumId], ['long', longId], ['hook', hookId], ['token', tokenId]]) {
       await cdp.evaluate(`${byId(id)}.scrollIntoView({ block: 'center' })`);
       await sleep(200);
       narrow[label] = await cdp.evaluate(OVERFLOW_PROBE(id));
@@ -184,6 +191,22 @@ async function main() {
     const stillWhole = (await textOf(longId)) === want;
     check(stillWhole, '@390px the long description text is unchanged (the cut is in the app, not the layout)', { length: (await textOf(longId)).length });
     summary.narrow = narrow;
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
+
+    // 3. ~560px wide: the buttons stack under the text, so no description is squeezed to a sliver beside them.
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 560, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.waitFor(`window.innerWidth === 560`, { timeoutMs: 5_000, label: 'viewport is 560px wide' });
+    await sleep(600);
+    const MIN_WIDTH = 240;
+    const mid = {};
+    for (const [label, id] of [['medium', mediumId], ['long', longId], ['hook', hookId], ['token', tokenId]]) {
+      await cdp.evaluate(`${byId(id)}.scrollIntoView({ block: 'center' })`);
+      await sleep(200);
+      mid[label] = await cdp.evaluate(`Math.round(${byId(id)}.getBoundingClientRect().width)`);
+      check(mid[label] >= MIN_WIDTH, `@560px the ${label} description is at least ${MIN_WIDTH}px wide (not squeezed beside the buttons)`, { width: mid[label] });
+      await cdp.screenshot(path.join(EVIDENCE, `mid-560-${label}.png`));
+    }
+    summary.mid560Widths = mid;
     await cdp.send('Emulation.clearDeviceMetricsOverride');
   } catch (err) {
     failures.push(`exception: ${err?.stack ?? err}`);

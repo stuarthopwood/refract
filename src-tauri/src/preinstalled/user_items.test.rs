@@ -232,6 +232,7 @@ async fn a_300_char_hook_header_comment_is_listed_whole() {
     assert_eq!(hook_description(&text).await, text);
 }
 
+// A word ending exactly at the cap and followed by whitespace is dropped: the cut is at the last whitespace within the first 1,024 characters, as specified.
 #[tokio::test]
 async fn a_long_hook_header_comment_is_cut_at_the_last_space_with_an_ellipsis() {
     let text = "word ".repeat(300).trim_end().to_string();

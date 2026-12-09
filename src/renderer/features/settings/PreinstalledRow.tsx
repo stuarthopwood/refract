@@ -25,6 +25,7 @@ export function PreinstalledRow({ item, liveSession, editRef, onEdit, onToggle, 
   const hiddenName = ` ${state.spokenName}`
   return (
     <SettingRow
+      layout="stacked"
       id={rowDomId(item)}
       label={itemTitle(item)}
       labelAsText
