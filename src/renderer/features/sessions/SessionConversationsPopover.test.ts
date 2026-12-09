@@ -5,10 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SessionSummary } from '../../../shared/ipc'
-import { POPOVER_PANEL_CLASS, STOP_AT_POPOVER, SessionConversationsPopover } from './SessionConversationsPopover'
+import { POPOVER_PANEL_CLASS, POPOVER_PANEL_PROPS, STOP_AT_POPOVER, SessionConversationsPopover } from './SessionConversationsPopover'
 
 vi.mock('@/state', () => ({
   isOpening: () => false,
+  notifyInfo: () => undefined,
   notifyPersistentError: () => undefined,
   useSessionsStore: Object.assign((select: (state: unknown) => unknown) => select({}), { subscribe: () => () => undefined })
 }))
@@ -43,6 +44,12 @@ describe('the popover panel', () => {
     expect(classes).toContain('max-h-[min(30rem,var(--radix-popover-content-available-height))]')
     expect(classes).toContain('overflow-y-auto')
     expect(classes).toContain('w-[min(20rem,var(--radix-popover-content-available-width))]')
+    expect(classes).toContain('p-0')
+  })
+
+  it('Given the panel props, Then the panel hugs the window edge and stops events itself, outside the inner wrapper', () => {
+    expect(POPOVER_PANEL_PROPS).toMatchObject({ align: 'end', collisionPadding: 8, className: POPOVER_PANEL_CLASS })
+    for (const [name, handler] of Object.entries(STOP_AT_POPOVER)) expect(POPOVER_PANEL_PROPS[name as keyof typeof STOP_AT_POPOVER]).toBe(handler)
   })
 })
 
