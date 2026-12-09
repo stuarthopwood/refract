@@ -13,6 +13,7 @@ import { SessionConversationListView, capConversations } from './SessionConversa
 import {
   conversationsBlockedReason,
   conversationsLabel,
+  deleteStartedUnderOpenPopover,
   focusAfterDelete,
   runSwitch,
   shownConversationCount,
@@ -30,13 +31,18 @@ interface ListState {
 const LOADING: ListState = { loading: true, error: null, length: 0 }
 
 // The panel is portaled, but React still bubbles its events to the Session row, whose context menu and open
-// button would otherwise react to clicks, right-clicks and keys that belong to the popover.
-const STOP_AT_POPOVER = {
-  onContextMenu: (event: MouseEvent) => event.stopPropagation(),
-  onClick: (event: MouseEvent) => event.stopPropagation(),
-  onPointerDown: (event: PointerEvent) => event.stopPropagation(),
-  onKeyDown: (event: KeyboardEvent) => event.stopPropagation()
+// button would otherwise react to clicks, right-clicks and keys that belong to the popover. Only propagation
+// stops: the default action must survive so the native and Radix layers still behave.
+export const STOP_AT_POPOVER = {
+  onContextMenu: (event: Pick<MouseEvent, 'stopPropagation'>) => event.stopPropagation(),
+  onClick: (event: Pick<MouseEvent, 'stopPropagation'>) => event.stopPropagation(),
+  onPointerDown: (event: Pick<PointerEvent, 'stopPropagation'>) => event.stopPropagation(),
+  onKeyDown: (event: Pick<KeyboardEvent, 'stopPropagation'>) => event.stopPropagation()
 }
+
+/** Bounded by the room Radix reports, so a long list scrolls inside the panel instead of running off the window. */
+export const POPOVER_PANEL_CLASS =
+  'max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[min(20rem,var(--radix-popover-content-available-width))] overflow-y-auto p-1'
 
 const conversationSelector = (file: string) => `[data-conversation-file="${CSS.escape(file)}"]`
 
@@ -176,7 +182,7 @@ export function SessionConversationsPopover({
     () =>
       useSessionsStore.subscribe((state, prev) => {
         if (state.deletingIds === prev.deletingIds) return
-        if (!state.deletingIds.has(sessionId) || prev.deletingIds.has(sessionId) || !openRef.current) return
+        if (!deleteStartedUnderOpenPopover({ deleting: state.deletingIds, prevDeleting: prev.deletingIds, sessionId, open: openRef.current })) return
         requestAnimationFrame(() => {
           if (!document.activeElement || document.activeElement === document.body) focusSessionRow(sessionId)
         })
@@ -210,7 +216,7 @@ export function SessionConversationsPopover({
       <PopoverContent
         align="end"
         collisionPadding={8}
-        className="max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[min(20rem,var(--radix-popover-content-available-width))] overflow-y-auto p-1"
+        className={POPOVER_PANEL_CLASS}
         aria-label={`Conversations of ${session.name}`}
         {...STOP_AT_POPOVER}
       >

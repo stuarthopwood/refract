@@ -81,4 +81,16 @@ describe('SessionRow History button', () => {
     expect(render()).toContain('pr-14 [@media(hover:none)]:pr-21')
     expect(render({ archivedAt: '2026-02-01T00:00:00Z' })).toContain('pr-7 [@media(hover:none)]:pr-14')
   })
+
+  it('Given an idle Project Session, When it renders, Then the context-menu trigger is the row element that holds the open and History buttons, not the History button', () => {
+    const html = render()
+    expect(html.match(/data-slot="context-menu-trigger"/g)).toHaveLength(1)
+    const trigger = html.match(/<div[^>]*data-slot="context-menu-trigger"[^>]*>/)?.[0] ?? ''
+    expect(trigger).toContain('items-start gap-1')
+    expect(trigger).toContain('data-state="closed"')
+    const at = html.indexOf(trigger)
+    expect(html.indexOf('data-session-open="s1"')).toBeGreaterThan(at)
+    expect(html.indexOf('aria-label="Conversations"')).toBeGreaterThan(at)
+    expect(html.match(/<button[^>]*aria-label="Conversations"[^>]*>/)?.[0]).not.toContain('data-slot="context-menu-trigger"')
+  })
 })

@@ -6,6 +6,7 @@ import { capConversations } from './SessionConversationListView'
 import {
   conversationsBlockedReason,
   conversationsLabel,
+  deleteStartedUnderOpenPopover,
   focusAfterDelete,
   runSwitch,
   shownConversationCount,
@@ -135,5 +136,22 @@ describe('showsConversationsButton', () => {
     expect(showsConversationsButton({ ...project, archivedAt: '2026-01-02T00:00:00Z' }, false)).toBe(false)
     expect(showsConversationsButton({ kind: 'personal', archivedAt: null }, false)).toBe(false)
     expect(showsConversationsButton(project, true)).toBe(false)
+  })
+})
+
+describe('deleteStartedUnderOpenPopover', () => {
+  const none = new Set<string>()
+  const input = { deleting: new Set(['s1']), prevDeleting: none, sessionId: 's1', open: true }
+
+  it('Given the Session just entered the deleting set with its popover open, Then the focus rescue runs', () => {
+    expect(deleteStartedUnderOpenPopover(input)).toBe(true)
+  })
+
+  it.each([
+    ['the popover is closed', { ...input, open: false }],
+    ['another Session is deleting', { ...input, deleting: new Set(['s2']) }],
+    ['the Session was already deleting', { ...input, prevDeleting: new Set(['s1']) }]
+  ])('Given %s, Then no rescue runs', (_name, state) => {
+    expect(deleteStartedUnderOpenPopover(state)).toBe(false)
   })
 })

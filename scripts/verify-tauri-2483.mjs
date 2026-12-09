@@ -69,7 +69,7 @@ const SEED_MS = Date.UTC(2026, 0, 1);
 const stamp = (ms) => new Date(ms).toISOString().replace(/[:.]/g, '-');
 
 // Every section must have run to the end; a skipped one fails the verdict instead of passing by omission.
-const SECTIONS = ['mouse', 'keyboard', 'show-all', 'row-keys', 'tab-loop', 'context-menu', 'height', 'colour', 'delete-focus', 'select', 'zero', 'only-deletable', 'working-reason', 'layout'];
+const SECTIONS = ['mouse', 'keyboard', 'show-all', 'row-keys', 'tab-loop', 'context-menu', 'height', 'colour', 'delete-focus', 'select', 'row-menu', 'zero', 'only-deletable', 'working-reason', 'layout'];
 const ran = new Set();
 const mark = (name) => ran.add(name);
 
@@ -292,6 +292,13 @@ async function main() {
       await cdp.waitFor(`!(${gone}) && !(${alert})`, { timeoutMs: 30_000, label: 'entry deleted' }).catch(() => {});
     };
     await cdp.click(del);
+    await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'delete confirmation before the right-click' });
+    await rightClick(cdp, alert);
+    await sleep(500);
+    const dialogMenu = await cdp.evaluate(`!!document.querySelector('[role="menu"]')`);
+    if (dialogMenu) await press(cdp, KEY.escape);
+    check(!dialogMenu, 'a right-click inside the delete confirmation opens no Session context menu');
+    check(!!(await cdp.evaluate(`!!(${alert})`)), 'the delete confirmation is still open after the right-click');
     await confirmDelete(entry(3));
     check((await cdp.evaluate(`!(${entry(3)})`)) === true, 'the deleted entry left the popover');
     check((await expanded(a.id)) === 'true', 'the popover stays open after the delete');
@@ -311,6 +318,14 @@ async function main() {
     const switched = await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(a.id)}).then((r) => r.ok && r.value.some((c) => c.isCurrent && c.file === ${JSON.stringify(target?.file ?? '')}))`, { timeoutMs: 30_000, label: 'seed-06 current' }).catch(() => false);
     check(!!target && !!switched, 'selecting seed-06 makes it the current Conversation (IPC)', target);
     mark('select');
+
+    // 5a. The Session row itself still owns its context menu (the popover is closed here: its modal layer would swallow the click).
+    await rightClick(cdp, `(${sessionLi(a.id)})?.querySelector('[data-session-open]')`);
+    const rowMenu = await cdp.waitFor(`!!document.querySelector('[role="menu"]')`, { timeoutMs: 5_000, label: 'Session row context menu' }).catch(() => false);
+    check(!!rowMenu, 'a right-click on the Session row opens its [role=menu]');
+    if (rowMenu) await press(cdp, KEY.escape);
+    await cdp.waitFor(`!document.querySelector('[role="menu"]')`, { timeoutMs: 5_000, label: 'row menu closed' }).catch(() => {});
+    mark('row-menu');
 
     // 6. A Session with no Conversation: "Conversations (0)" and only New conversation.
     check((await ipc(empty.id)).length === 0, 'the empty Session really has no Conversation (IPC)');

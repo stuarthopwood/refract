@@ -67,3 +67,13 @@ export function focusAfterDelete(input: {
 export function showsConversationsButton(session: Pick<SessionSummary, 'kind' | 'archivedAt'>, deleting: boolean): boolean {
   return !deleting && hasConversationList(session)
 }
+
+/** True only on the store update that adds the Session to the deleting set while its popover is open: that unmounts the popover with its focus. */
+export function deleteStartedUnderOpenPopover(input: {
+  deleting: ReadonlySet<string>
+  prevDeleting: ReadonlySet<string>
+  sessionId: string
+  open: boolean
+}): boolean {
+  return input.open && input.deleting.has(input.sessionId) && !input.prevDeleting.has(input.sessionId)
+}
