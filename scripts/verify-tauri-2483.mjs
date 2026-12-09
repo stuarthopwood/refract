@@ -2,8 +2,8 @@
 // Live CDP check for #2483 (FR-911..FR-917): a Session row's History popover and its muted Conversation delete icon. A fake omp plays the agent.
 // Usage: REFRACT_2483_ROOT=<%TEMP%\scratch\2483-live> REFRACT_2483_EXE=<private exe copy> node scripts/verify-tauri-2483.mjs
 // Writes shots to <ROOT>\shots and <ROOT>\report.json; the scratch usage.db files are deleted by literal path at the end.
-import { mkdirSync, writeFileSync, writeFileSync as put, readdirSync, existsSync, unlinkSync, realpathSync } from 'node:fs';
-import os from 'node:os';
+// Optional REFRACT_2483_EVIDENCE=<absolute folder under %TEMP%\scratch>: the shots and report.json are copied there before the run ends, so they outlive <ROOT>.
+import { mkdirSync, writeFileSync, writeFileSync as put, readdirSync, existsSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,8 @@ import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertEx
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
+import { runLayoutChecks } from './verify-tauri-2483-layout.mjs';
+import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression } from './verify-tauri-2483-probes.mjs';
 import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -19,20 +21,10 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const ROOT = process.env.REFRACT_2483_ROOT;
 const EXE = process.env.REFRACT_2483_EXE;
 if (!ROOT || !EXE || !path.isAbsolute(ROOT) || !path.isAbsolute(EXE)) throw new Error('set absolute REFRACT_2483_ROOT and REFRACT_2483_EXE');
-// Scratch only: the run deletes files under ROOT, so it must sit strictly inside %TEMP%\scratch (lexical check, then realpath for junctions).
-const sameCase = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
-const strictlyUnder = (child, base) => child.startsWith(base) && child !== base;
-const scratchDir = path.resolve(os.tmpdir(), 'scratch');
-const refuse = () => new Error(`REFRACT_2483_ROOT must be a folder under ${scratchDir}`);
-if (!strictlyUnder(sameCase(path.resolve(ROOT) + path.sep), sameCase(scratchDir + path.sep))) throw refuse();
-// realpath needs an existing path, so check the nearest existing ancestor of ROOT (a junction anywhere above it shows up there) before anything is created under it.
-let probe = path.resolve(ROOT);
-while (!existsSync(probe)) probe = path.dirname(probe);
-mkdirSync(scratchDir, { recursive: true });
-const realProbe = sameCase(realpathSync(probe));
-const realScratch = sameCase(realpathSync(scratchDir));
-if (!strictlyUnder(realProbe + path.sep, realScratch + path.sep) && realProbe !== realScratch) throw refuse();
+// Scratch only: the run deletes files under ROOT, so it must sit strictly inside %TEMP%\scratch.
+assertUnderScratch(ROOT, 'REFRACT_2483_ROOT');
 mkdirSync(ROOT, { recursive: true });
+const EVIDENCE = prepareEvidenceDir(process.env.REFRACT_2483_EVIDENCE);
 const SHOTS = path.join(ROOT, 'shots');
 const DATA_DIR = path.join(ROOT, 'data');
 const SERVE_DIR = path.join(ROOT, 'serve');
@@ -272,10 +264,13 @@ async function main() {
       // The History trigger starts below a 300px viewport: scroll it into view and prove a pointer can hit it before opening.
       await cdp.evaluate(`(${historyButton(a.id)})?.scrollIntoView({ block: 'center' })`);
       await sleep(400);
-      // The trigger is revealed by hovering its row, so a pointer reaches it only after the hover.
+      // Probe before and after the row hover: a trigger that only reveals on hover is a script step, a cover that survives the hover is an app defect.
+      const probeReach = () => cdp.evaluate(hitProbeExpression(historyButton(a.id), POPOVER));
+      const reachBefore = await probeReach();
       await hoverRow(cdp, historyButton(a.id));
       await sleep(400);
-      const reach = await cdp.evaluate(`(() => { const b = ${historyButton(a.id)}; if (!b) return null; const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { top: r.top, bottom: r.bottom, inner: innerHeight, hit: hit ? hit.tagName : null, inside: r.top >= 0 && r.bottom <= innerHeight, hittable: !!hit && b.contains(hit) }; })()`);
+      const reach = await probeReach();
+      if (reach) reach.before = reachBefore;
       check(!!reach && reach.inside && reach.hittable, 'in the 300px window the History trigger is scrolled into view and hit-testable', reach);
       if (reach?.inside && reach.hittable) {
         // Radix measures the room when the panel opens, so the real case is a panel opened fresh in the short window, by hover plus click.
@@ -566,45 +561,8 @@ async function main() {
     }
     mark('session-removal');
 
-    // 7. Layout at 240, 320 and 390 px: History immediately before the ellipsis on one line, only the name truncates.
-    const listWidth = () => cdp.evaluate(`Math.round(${sessionLi(a.id)}.getBoundingClientRect().width)`);
-    const dragTo = async (target) => {
-      for (let attempt = 0; attempt < 4 && Math.abs((await listWidth()) - target) > 3; attempt++) {
-        const delta = target - (await listWidth());
-        const from = await cdp.waitFor(`(() => { const el = document.querySelector('[aria-label="Resize session list"]'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`, { timeoutMs: 10_000, label: 'resize handle' });
-        const mouse = (type, p, extra = {}) => cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', ...extra });
-        await mouse('mouseMoved', from);
-        await mouse('mousePressed', from, { buttons: 1, clickCount: 1 });
-        for (let i = 1; i <= 10; i++) await mouse('mouseMoved', { x: from.x + (delta * i) / 10, y: from.y }, { buttons: 1 });
-        await mouse('mouseReleased', { x: from.x + delta, y: from.y }, { buttons: 0, clickCount: 1 });
-        await sleep(500);
-      }
-    };
-    for (const width of WIDTHS) {
-      await dragTo(width);
-      const actual = await listWidth();
-      check(Math.abs(actual - width) <= 6, `the session list is about ${width}px wide`, actual, width);
-      const rowCentre = await cdp.evaluate(`(() => { const r = ${sessionLi(a.id)}.getBoundingClientRect(); return { x: r.x + r.width / 3, y: r.y + 16 }; })()`);
-      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rowCentre.x, y: rowCentre.y });
-      await sleep(300);
-      const m = await cdp.evaluate(`(() => {
-        const li = ${sessionLi(a.id)}, h = ${historyButton(a.id)}, e = ${ellipsisButton(a.id)};
-        const name = li.querySelector('.session-open-button > span:first-child span.truncate');
-        if (!h || !e || !name) return { missing: { history: !h, ellipsis: !e, name: !name } };
-        const lr = li.getBoundingClientRect(), hr = h.getBoundingClientRect(), er = e.getBoundingClientRect(), nr = name.getBoundingClientRect();
-        return { hr: [hr.left, hr.right, hr.top, hr.bottom], er: [er.left, er.right, er.top, er.bottom], nameRight: nr.right, nameTruncated: name.scrollWidth > name.clientWidth + 1,
-          historyVisible: hr.width > 0 && hr.left >= lr.left && hr.right <= lr.right + 1, oneLine: Math.abs((hr.top + hr.bottom) / 2 - (er.top + er.bottom) / 2) <= 2,
-          historyBeforeEllipsis: hr.right <= er.left + 1 && er.left - hr.right <= 12, nameClear: nr.right <= hr.left + 1, rowScrollsSideways: li.scrollWidth > li.clientWidth + 1 };
-      })()`);
-      layout[width] = m;
-      check(!m.missing, 'History, ellipsis and the name are all present', m, width);
-      if (m.missing) continue;
-      check(m.historyVisible, 'the History icon is visible inside the row', m, width);
-      check(m.oneLine, 'the History icon and the ellipsis sit on one line', m, width);
-      check(m.historyBeforeEllipsis, 'the History icon is immediately before the ellipsis', m, width);
-      check(m.nameClear && !m.rowScrollsSideways, 'only the name truncates: it ends before the History icon and the row does not scroll sideways', m, width);
-      await shot(`layout-w${width}.png`);
-    }
+    // 7. Layout at 240, 320 and 390 px.
+    await runLayoutChecks({ cdp, sessionId: a.id, widths: WIDTHS, find: { li: sessionLi, history: historyButton, ellipsis: ellipsisButton }, check, layout, shot });
     mark('layout');
     cdp.close();
   } catch (err) {
@@ -618,6 +576,7 @@ async function main() {
     if (results.length < 20) failures.push(`only ${results.length} checks ran`);
     const verdict = failures.length ? 'FAILED' : 'PASSED';
     writeFileSync(path.join(ROOT, 'report.json'), JSON.stringify({ verdict, gitHead: head, exePath: EXE, exeSha256: exeSha, failures, notCovered, observations, layout, dataFiles: existsSync(DATA_DIR) ? readdirSync(DATA_DIR) : [], results }, null, 2));
+    if (EVIDENCE) copyEvidence(EVIDENCE, SHOTS, path.join(ROOT, 'report.json'));
     console.log(`\nverify-2483: ${verdict}`);
     process.exitCode = failures.length ? 1 : 0;
   }
