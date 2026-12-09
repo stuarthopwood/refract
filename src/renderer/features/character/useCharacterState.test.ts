@@ -58,10 +58,10 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
 
-function start(bridge: FakeBridge): { states: Array<CharacterState | null>; stop: () => void } {
+function start(bridge: FakeBridge): { states: Array<CharacterState | null>; stop: () => void; refreshManifest: () => void } {
   const states: Array<CharacterState | null> = []
-  const stop = createCharacterStateSource(bridge.api, SESSION, (s) => states.push(s))
-  return { states, stop }
+  const source = createCharacterStateSource(bridge.api, SESSION, (s) => states.push(s))
+  return { states, stop: source.stop, refreshManifest: source.refreshManifest }
 }
 
 describe('createCharacterStateSource', () => {
@@ -187,6 +187,43 @@ describe('createCharacterStateSource', () => {
     await settle()
     expect(bridge.unsubscribed).toBe(1)
     expect(states).toEqual([])
+  })
+
+  it('Given the character was swapped, When a state event arrives, Then the new character stays drawn', async () => {
+    const bridge = new FakeBridge()
+    const { states, refreshManifest } = start(bridge)
+    await settle()
+    bridge.manifest = Promise.resolve(ok({ ...validManifest(), id: 'girl-1' }))
+    refreshManifest()
+    await settle()
+    expect(states.at(-1)?.manifest.id).toBe('girl-1')
+    bridge.emit(event({ seq: 1 }))
+    expect(states.at(-1)).toMatchObject({ emotion: 'working', manifest: { id: 'girl-1' } })
+  })
+
+  it('Given two swaps in a row, When the first answer arrives last, Then the latest pick wins', async () => {
+    const bridge = new FakeBridge()
+    const { states, refreshManifest } = start(bridge)
+    await settle()
+    const first = deferred<Result<AvatarManifestView>>()
+    bridge.manifest = first.promise
+    refreshManifest()
+    bridge.manifest = Promise.resolve(ok({ ...validManifest(), id: 'holo-1' }))
+    refreshManifest()
+    await settle()
+    first.resolve(ok({ ...validManifest(), id: 'girl-1' }))
+    await settle()
+    expect(states.at(-1)?.manifest.id).toBe('holo-1')
+  })
+
+  it('Given a swap whose manifest cannot be read, When it settles, Then the current character stays', async () => {
+    const bridge = new FakeBridge()
+    const { states, refreshManifest } = start(bridge)
+    await settle()
+    bridge.manifest = Promise.reject(new Error('boom'))
+    refreshManifest()
+    await settle()
+    expect(states.at(-1)?.manifest.id).toBe('bot-1')
   })
 })
 

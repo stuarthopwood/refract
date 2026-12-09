@@ -2,7 +2,7 @@ import type { AvatarFrameKey } from '../../../shared/ipc-avatar'
 
 export type CharacterFrame = AvatarFrameKey
 
-const DEFAULT_CHARACTER_ID = 'bot-1'
+export const DEFAULT_CHARACTER_ID = 'bot-1'
 
 // Not eager: a frame is its own chunk, so the 36 PNGs never join the startup chunk (FR-027).
 const loaders = import.meta.glob<string>('./assets/*/*.png', { query: '?url', import: 'default' })

@@ -1,6 +1,8 @@
 import { XIcon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { IconButton } from '@/components/IconButton'
+import { FLOATING_ICON_BUTTON_CLASS } from '@/components/ui/message-scroller'
+import { cn } from '@/lib/utils'
 import { useSettingsStore, useSplitStore } from '@/state'
 import { CharacterCanvas } from './CharacterCanvas'
 import { claimControlFocus, focusComposer, requestControlFocus } from './characterFocus'
@@ -51,7 +53,7 @@ export function PersonalAgentCharacter({ sessionId, paneIndex }: { sessionId: st
         ref={hideRef}
         label="Hide character"
         size="icon-xs"
-        className="pointer-events-auto absolute top-0 right-0 size-9"
+        className={cn(FLOATING_ICON_BUTTON_CLASS, 'pointer-events-auto absolute top-0 right-0 size-9')}
         onClick={() => {
           setCharacterHidden(sessionId, true)
           requestControlFocus(sessionId, 'show', SHOW_BUTTON_WAIT_MS, () => focusComposer(sessionId))

@@ -54,7 +54,7 @@ const BARE_ITEM_CLASS =
 // `tile` is a compact picture-over-name choice for a grid. The checked state is a `--foreground` border (`border-primary`
 // fails 3:1 on some themes) and `Highlight` in forced-colors; `relative` anchors the absolutely placed radio mark.
 const TILE_ITEM_CLASS =
-  "group/radio-item relative flex min-w-0 flex-col items-center gap-1 rounded-lg border border-border bg-background p-2 text-center text-xs outline-none focus-visible:outline-hidden hover:bg-muted focus-visible:border-ring focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring data-[state=checked]:border-foreground forced-colors:data-[state=checked]:border-[Highlight] disabled:cursor-not-allowed disabled:opacity-50"
+  "group/radio-item relative flex min-w-0 flex-col items-center gap-1 rounded-lg border border-border bg-background p-2 text-center text-xs outline-none focus-visible:outline-hidden transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring data-[state=checked]:border-foreground forced-colors:data-[state=checked]:border-[Highlight] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-background"
 
 const ITEM_CLASS = { card: CARD_ITEM_CLASS, bare: BARE_ITEM_CLASS, tile: TILE_ITEM_CLASS } as const
 

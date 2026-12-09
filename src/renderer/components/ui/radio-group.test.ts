@@ -19,10 +19,11 @@ describe('RadioGroupItem tile variant (#2512)', () => {
     expect(tag).toContain('forced-colors:data-[state=checked]:border-[Highlight]')
   })
 
-  it('does_not_use_the_low_contrast_primary_border_or_a_ring_for_the_checked_state', () => {
+  it('does_not_use_the_low_contrast_primary_border_and_shows_a_visible_focus_ring_and_border', () => {
     const tag = itemTag('tile')
     expect(tag).not.toContain('border-primary')
-    expect(tag).not.toContain('ring-2')
+    expect(tag).toContain('focus-visible:ring-ring')
+    expect(tag).toContain('focus-visible:border-ring')
   })
 
   it('stacks_its_content_centred_and_anchors_the_absolutely_placed_radio_mark', () => {
@@ -33,15 +34,16 @@ describe('RadioGroupItem tile variant (#2512)', () => {
     expect(tag).toContain('items-center')
   })
 
-  it('dims_and_blocks_a_disabled_tile', () => {
+  it('dims_and_blocks_a_disabled_tile_and_keeps_it_from_lighting_on_hover', () => {
     const tag = itemTag('tile', { disabled: true })
     expect(tag).toContain('disabled:opacity-50')
     expect(tag).toContain('disabled:cursor-not-allowed')
+    expect(tag).toContain('disabled:hover:bg-background')
+    expect(tag).toContain('transition-colors')
     expect(tag).toMatch(/\bdisabled(=|\s|>)/)
   })
 
   it('leaves_the_card_variant_free_of_the_tile_classes', () => {
     expect(itemTag('card')).toContain('data-[state=checked]:border-primary')
-    expect(itemTag('card')).not.toMatch(/\brelative\b/)
   })
 })

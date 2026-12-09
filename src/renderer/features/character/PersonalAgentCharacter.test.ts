@@ -126,6 +126,7 @@ describe('PersonalAgentCharacter', () => {
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(html).toContain('aria-label="Hide character"')
     expect(html).toContain('size-9')
+    expect(html).toContain('bg-surface-1')
     expect(html).not.toContain('tabindex')
   })
 

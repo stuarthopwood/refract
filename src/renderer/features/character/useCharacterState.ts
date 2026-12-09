@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AvatarApi, AvatarEmotion, AvatarFrameKey, AvatarManifestView, AvatarStateEvent, RestEmotion } from '../../../shared/ipc-avatar'
 import { isAvatarEmotion, isAvatarFrameKey, isRestEmotion } from './types'
 import { manifestProblem } from './validateManifest'
@@ -31,13 +31,20 @@ export async function fetchManifest(avatar: AvatarApi): Promise<AvatarManifestVi
   }
 }
 
+export interface CharacterStateSource {
+  stop(): void
+  /** Reads the selected character's manifest again (the Settings pick changed); the newest request wins. */
+  refreshManifest(): void
+}
+
 /**
  * The React-free half of `useCharacterState`: one Session's character state from the bridge. It
  * subscribes before reading `getState`, so no event falls between the two, and the one `seq` filter
- * judges both. Returns the unsubscribe.
+ * judges both. The manifest is held here, so a swap survives the next state event.
  */
-export function createCharacterStateSource(avatar: AvatarApi, sessionId: string, onChange: (state: CharacterState | null) => void): () => void {
+export function createCharacterStateSource(avatar: AvatarApi, sessionId: string, onChange: (state: CharacterState | null) => void): CharacterStateSource {
   let disposed = false
+  let manifestRequest = 0
   let manifest: AvatarManifestView | null = null
   let snapshot: Snapshot | null = null
   let lastSeq = 0
@@ -62,11 +69,15 @@ export function createCharacterStateSource(avatar: AvatarApi, sessionId: string,
 
   const stopEvents = avatar.onState(apply)
 
-  void fetchManifest(avatar).then((value) => {
-    if (!value) return
-    manifest = value
-    publish()
-  })
+  const refreshManifest = (): void => {
+    const request = ++manifestRequest
+    void fetchManifest(avatar).then((value) => {
+      if (!value || disposed || request !== manifestRequest) return
+      manifest = value
+      publish()
+    })
+  }
+  refreshManifest()
 
   void avatar
     .getState(sessionId)
@@ -75,9 +86,12 @@ export function createCharacterStateSource(avatar: AvatarApi, sessionId: string,
     })
     .catch(() => rejected('state snapshot', 'request threw'))
 
-  return () => {
-    disposed = true
-    stopEvents()
+  return {
+    stop() {
+      disposed = true
+      stopEvents()
+    },
+    refreshManifest
   }
 }
 
@@ -87,20 +101,23 @@ export function createCharacterStateSource(avatar: AvatarApi, sessionId: string,
  */
 export function useCharacterState(sessionId: string | null, characterId: string | undefined): CharacterState | null {
   const [state, setState] = useState<CharacterState | null>(null)
+  const sourceRef = useRef<{ source: CharacterStateSource; characterId: string | undefined } | null>(null)
   useEffect(() => {
     setState(null)
     if (sessionId === null) return undefined
-    return createCharacterStateSource(window.refract.avatar, sessionId, setState)
+    const source = createCharacterStateSource(window.refract.avatar, sessionId, setState)
+    sourceRef.current = { source, characterId }
+    return () => {
+      sourceRef.current = null
+      source.stop()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the pick is read once; later picks go through the effect below
   }, [sessionId])
   useEffect(() => {
-    if (sessionId === null) return undefined
-    let current = true
-    void fetchManifest(window.refract.avatar).then((manifest) => {
-      if (current && manifest) setState((prev) => (prev && prev.manifest.id !== manifest.id ? { ...prev, manifest } : prev))
-    })
-    return () => {
-      current = false
-    }
-  }, [sessionId, characterId])
+    const held = sourceRef.current
+    if (!held || held.characterId === characterId) return
+    held.characterId = characterId
+    held.source.refreshManifest()
+  }, [characterId])
   return state
 }

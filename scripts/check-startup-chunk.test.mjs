@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findMarkers, htmlEntries, MARKERS, startupGraph, staticImports } from './check-startup-chunk.mjs';
+import { findMarkers, htmlEntries, MARKERS, referencesFrame, startupGraph, staticImports } from './check-startup-chunk.mjs';
 
 const at = (name) => path.resolve('/out/assets', name);
 
@@ -72,5 +72,30 @@ describe('startupGraph', () => {
       [at('b.js'), 'import"./a.js";']
     ]);
     expect(startupGraph([at('a.js')], (file) => cyclic.get(file) ?? null).size).toBe(3);
+  });
+});
+
+describe('referencesFrame (SC-012)', () => {
+  it('reports a built frame URL, a source frame path and a PNG data URI', () => {
+    expect(referencesFrame('const e="/assets/idle-D1Qr9Edi.png";export{e as default}')).toBe(true);
+    expect(referencesFrame('new URL("./assets/bot-2/working.png",import.meta.url)')).toBe(true);
+    expect(referencesFrame('img.src="data:image/png;base64,iVBORw0KGgo="')).toBe(true);
+  });
+
+  it('ignores code and other assets that are not a character frame', () => {
+    expect(referencesFrame('const logo="/assets/logo-Ab12Cd34.png";function idle(){return working}')).toBe(false);
+    expect(referencesFrame('const e="/assets/idle-D1Qr9Edi.js"')).toBe(false);
+  });
+
+  it('flags a planted frame in a startup-graph file and clears it behind a dynamic import', () => {
+    const files = new Map([
+      [at('index.js'), 'import"./vendor.js";const load=()=>import("./idle-D.js");'],
+      [at('vendor.js'), 'const bad="/assets/thinking-Zx9.png";'],
+      [at('idle-D.js'), 'const e="/assets/idle-D1Qr9Edi.png";export{e as default};']
+    ]);
+    const graph = startupGraph([at('index.js')], (file) => files.get(file) ?? null);
+    const leaking = [...graph].filter((file) => referencesFrame(files.get(file) ?? ''));
+    expect(leaking).toEqual([at('vendor.js')]);
+    expect(graph.has(at('idle-D.js'))).toBe(false);
   });
 });

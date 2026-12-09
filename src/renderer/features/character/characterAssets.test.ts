@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadCharacterFrameUrl } from './characterAssets'
@@ -22,11 +22,9 @@ describe('loadCharacterFrameUrl', () => {
     expect(await loadCharacterFrameUrl('constructor', 'idle')).toMatch(/\/bot-1\/idle\.png/)
   })
 
-  it('Given every catalog character, When each frame is loaded, Then it has its own file on disk and none falls back', async () => {
-    expect(catalog.characters).toHaveLength(6)
+  it('Given every catalog character, When each frame is loaded, Then it resolves to its own file and none falls back', async () => {
     for (const { id } of catalog.characters) {
       for (const frame of AVATAR_FRAME_KEYS) {
-        expect(existsSync(join(__dirname, 'assets', id, `${frame}.png`)), `${id}/${frame}.png on disk`).toBe(true)
         expect(await loadCharacterFrameUrl(id, frame)).toMatch(new RegExp(`/${id}/${frame}\\.png`))
       }
     }

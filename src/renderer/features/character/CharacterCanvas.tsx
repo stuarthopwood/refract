@@ -3,7 +3,7 @@ import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../sh
 import './character.css'
 import { createCharacterRenderer } from './characterRenderer'
 import type { CharacterRenderer } from './characterRenderer'
-import { loadCharacterImages, whenFramesSettle } from './frameImages'
+import { loadCharacterImagesOrDefault, whenFramesSettle } from './frameImages'
 import type { FrameImages } from './frameImages'
 import { useCharacterLoopGate } from './useCharacterLoopGate'
 
@@ -65,7 +65,7 @@ export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, 
   useEffect(() => {
     let current = true
     let stopWatchingFrames = (): void => undefined
-    loadCharacterImages(characterId).then(
+    loadCharacterImagesOrDefault(characterId).then(
       (images) => {
         if (!current) return
         setLoaded({ characterId, images })
