@@ -6,7 +6,7 @@
 // Usage: CARGO_TARGET_DIR=<shared target dir> REFRACT_1860_SHOTS_DIR=<evidence dir> node scripts/verify-tauri-1860.mjs
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -227,7 +227,11 @@ async function main() {
         check(count === 1 && inOrder(text, [`Delete Session ${headline(dirty)}`, 'Below the calling Session', '1 uncommitted file']), `In ${mode}, deleting a child with an uncommitted file raised ONE card naming it and "1 uncommitted file".`, `${mode} dirty card (${count} cards): ${text.slice(0, 400)}`);
       });
       check(denied.isError && code(denied) === 'denied' && !!(await listRow(dirty.id)) && existsSync(dirtyFile), `In ${mode}, Deny on the dirty child's card returned denied and the Session and its file stayed.`, `${mode} dirty deny: ${JSON.stringify(denied.body)}`);
-      await safeRmSync(dirtyFile, 'verify-1860');
+      const resolvedDirty = path.resolve(dirtyFile);
+      if (path.basename(resolvedDirty) !== 'uncommitted-2822.txt' || !dirs.some((d) => resolvedDirty.startsWith(path.resolve(d) + path.sep))) {
+        throw new Error(`refusing to remove ${resolvedDirty}: not the named file inside this run's scratch root`);
+      }
+      rmSync(resolvedDirty);
       await removeNoCard(dirty, 'the same child once its file was removed');
     };
 
