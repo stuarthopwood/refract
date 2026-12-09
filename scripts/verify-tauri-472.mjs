@@ -15,7 +15,6 @@ import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLaun
 import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget, assertExeUnchanged, citeScreenshots } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, ARCHIVED_TRIGGER_FINDER, groupState } from './verify-tauri-session-list-helpers.mjs';
-import { HISTORY_DIALOG_FINDER, rowButtonFinder } from './verify-439-history-truncate-fixtures.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -34,6 +33,9 @@ const sessionLi = (id) => `document.querySelector('[data-session-open="${id}"]')
 const historyButton = (id) => `Array.from((${sessionLi(id)})?.querySelectorAll('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Conversations'))`;
 const POPOVER = `document.querySelector('[data-slot="popover-content"]')`;
 const entryByName = (ordinal) => `(${POPOVER})?.querySelector('[data-conversation-file*="_seed-${String(ordinal).padStart(2, '0')}.jsonl"]')`;
+// The header's Conversations dialog (titled "Conversations" since #2805), scoped by its title so no other dialog matches.
+const CONVERSATIONS_DIALOG = `Array.from(document.querySelectorAll('[role="dialog"]')).find((d) => d.querySelector('[data-slot="dialog-title"]')?.textContent.trim() === 'Conversations')`;
+const dialogRowButton = (titleText) => `(() => { const dialog = ${CONVERSATIONS_DIALOG}; if (!dialog) return null; return Array.from(dialog.querySelectorAll('ul li button[data-choice-item]')).find((b) => (b.children[0]?.querySelector('span')?.textContent ?? '') === ${JSON.stringify(titleText)}) ?? null; })()`;
 
 /** Writes an older Conversation file with a user message, so Refract lists it (a title-only file is hidden). */
 function seedConversation(dir, ordinal) {
@@ -103,8 +105,16 @@ async function main() {
       await cdp.screenshot(path.join(EVIDENCE_DIR, name));
       shots.push(name);
     };
+    // A failed scenario can leave its popover or dialog open; a modal layer would swallow the next scenario's clicks.
+    const dismissOverlays = async () => {
+      for (let i = 0; i < 3 && (await cdp.evaluate(`!!(${POPOVER}) || !!document.querySelector('[role="dialog"], [role="alertdialog"]')`)); i++) {
+        await pressKey(cdp, ...KEY.escape, KEY.escape[1]);
+        await sleep(400);
+      }
+    };
     const scenario = async (name, title, fn) => {
       current = { name, title, pass: [], fail: [] };
+      await dismissOverlays();
       try {
         await fn();
       } catch (err) {
@@ -218,11 +228,11 @@ async function main() {
       await closePopover(a.id);
       await cdp.waitFor(`!!document.querySelector('[aria-label="Conversation history"]')`, { timeoutMs: 15_000, label: 'header switcher present' });
       await cdp.clickByLabel('Conversation history');
-      await cdp.waitFor(`!!(${rowButtonFinder(title)})`, { timeoutMs: 20_000, label: 'history dialog lists seed-06' });
-      check((await cdp.evaluate(`!!(${rowButtonFinder(title)})?.querySelector('[data-slot="badge"]')`)) === true, 'header switcher shows the Current badge on the same Conversation');
+      await cdp.waitFor(`!!(${dialogRowButton(title)})`, { timeoutMs: 20_000, label: 'history dialog lists seed-06' });
+      check((await cdp.evaluate(`!!(${dialogRowButton(title)})?.querySelector('[data-slot="badge"]')`)) === true, 'header switcher shows the Current badge on the same Conversation');
       await shot('04-activated-switcher-agrees.png');
-      await cdp.click(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => /^close$/i.test((b.getAttribute('aria-label') || b.textContent).trim()))`);
-      await cdp.waitFor(`!(${HISTORY_DIALOG_FINDER})`, { timeoutMs: 10_000, label: 'history dialog closed' });
+      await cdp.click(`Array.from((${CONVERSATIONS_DIALOG}).querySelectorAll('button')).find((b) => /^close$/i.test((b.getAttribute('aria-label') || b.textContent).trim()))`);
+      await cdp.waitFor(`!(${CONVERSATIONS_DIALOG})`, { timeoutMs: 10_000, label: 'history dialog closed' });
     });
 
     // --- 4. Delete a non-current entry from the popover. ---
@@ -261,7 +271,10 @@ async function main() {
       check((await expanded(a.id)) === 'true', 'Enter opened the popover (aria-expanded=true)');
       await cdp.waitFor(`(${POPOVER})?.contains(document.activeElement) === true`, { timeoutMs: 5_000, label: 'focus moved into the popover' });
       const activeKey = () => cdp.evaluate(`(() => { const a = document.activeElement; return (a?.getAttribute('aria-label') ?? a?.textContent ?? '').trim().slice(0, 60) + '|' + (a?.closest('[data-conversation-file]')?.dataset.conversationFile ?? ''); })()`);
+      // FR-912: Up, Down, Home and End step only between the Conversation rows' open buttons (a plain list); New conversation sits outside it, so Tab reaches the first row.
+      await pressKey(cdp, 9, 'Tab', 'Tab');
       const first = await activeKey();
+      check(first.split('|')[1] !== '', `Tab from New conversation lands on a Conversation row (${first})`);
       await pressKey(cdp, ...KEY.down, KEY.down[1]);
       const second = await activeKey();
       check(second !== first && (await cdp.evaluate(`(${POPOVER})?.contains(document.activeElement) === true`)) === true, `Down moves focus to another control inside the popover (${first} -> ${second})`);
