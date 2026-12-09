@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use tokio::io::AsyncReadExt;
 
-use super::commands::{MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS};
+use super::commands::MAX_NAME_CHARS;
 use super::manifest::Kind;
 
 /// A skill or hook is a page of text; past this the rest of a file is not read.
@@ -68,6 +68,23 @@ async fn candidates(
 
 fn clipped(text: &str, max_chars: usize) -> String {
     text.trim().chars().take(max_chars).collect()
+}
+
+/// Listing-only safety cap on a description, separate from the 200-char authoring limit.
+pub const MAX_LISTED_DESCRIPTION_CHARS: usize = 1024;
+
+/// The description whole when within the cap; otherwise cut at the last space inside it (or hard
+/// at the cap) and ended with an ellipsis.
+fn listed_description(text: &str) -> String {
+    let text = text.trim();
+    let Some((end, _)) = text.char_indices().nth(MAX_LISTED_DESCRIPTION_CHARS) else {
+        return text.to_string();
+    };
+    let prefix = &text[..end];
+    let cut = prefix
+        .rfind(char::is_whitespace)
+        .map_or(prefix, |at| &prefix[..at]);
+    format!("{}…", cut.trim_end())
 }
 
 /// The value of `key` in a leading `---` block: one line, or the indented lines of a `>` or `|` block.
@@ -155,9 +172,8 @@ async fn skills(agent_dir: &Path, limit: usize) -> Vec<UserItem> {
         out.push(UserItem {
             kind: Kind::Skill,
             name: clipped(&name, MAX_NAME_CHARS),
-            description: clipped(
+            description: listed_description(
                 &frontmatter_field(&text, "description").unwrap_or_default(),
-                MAX_DESCRIPTION_CHARS,
             ),
             path: file.to_string_lossy().into_owned(),
         });
@@ -177,7 +193,7 @@ async fn hooks(agent_dir: &Path, limit: usize) -> Vec<UserItem> {
         out.push(UserItem {
             kind: Kind::Hook,
             name: clipped(&name, MAX_NAME_CHARS),
-            description: clipped(&header_comment(&text), MAX_DESCRIPTION_CHARS),
+            description: listed_description(&header_comment(&text)),
             path: file.to_string_lossy().into_owned(),
         });
     }
