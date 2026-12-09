@@ -105,6 +105,7 @@ function ConversationsPanel({
     return found ? conversationTitle(found) : null
   }
   // Whether the user is still on `file`'s row (or nowhere): a delete that finishes later must not drag focus away from what they chose since.
+  // `lastAsked` names the dialog's Conversation even while the confirmed dialog animates out, when the hook's target is already null.
   const focusReading = (file: string) => {
     const active = document.activeElement
     return {
@@ -112,7 +113,7 @@ function ConversationsPanel({
       rowPresent: Boolean(listRef.current?.querySelector(conversationSelector(file))),
       activeRowFile: active?.closest<HTMLElement>('[data-conversation-file]')?.dataset.conversationFile ?? null,
       activeIsBody: active === document.body,
-      activeInDeleteDialog: Boolean(active?.closest('[role="alertdialog"]')),
+      activeDialogFile: active?.closest('[role="alertdialog"]') ? lastAsked.current : null,
       activeIsPanel: active !== null && active === panelElement()
     }
   }

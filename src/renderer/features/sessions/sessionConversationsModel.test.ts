@@ -182,7 +182,7 @@ describe('failureFocusTarget', () => {
     rowPresent: true,
     activeRowFile: null,
     activeIsBody: false,
-    activeInDeleteDialog: false,
+    activeDialogFile: null,
     activeIsPanel: false
   }
 
@@ -203,10 +203,12 @@ describe('failureFocusTarget', () => {
     expect(failureFocusTarget({ ...failedA, rowPresent: false, activeIsBody: true })).toBeNull()
   })
 
-  // The gate only sees "some delete dialog has focus", not which file it asks about, so a dialog asking about B still
-  // counts as A's closing dialog. This pins that limit; scoping it would need the dialog's target passed in.
-  it('Given A failed and focus is in a delete dialog, When the failure lands, Then focus goes to A whichever file the dialog asks about', () => {
-    expect(failureFocusTarget({ ...failedA, activeInDeleteDialog: true })).toBe('a.jsonl')
+  it('Given A failed and focus is in the delete dialog that asks about A, When the failure lands, Then focus goes to A', () => {
+    expect(failureFocusTarget({ ...failedA, activeDialogFile: 'a.jsonl' })).toBe('a.jsonl')
+  })
+
+  it('Given A failed and focus is in the delete dialog that asks about B, When the failure lands, Then focus stays in that modal', () => {
+    expect(failureFocusTarget({ ...failedA, activeDialogFile: 'b.jsonl' })).toBeNull()
   })
 })
 
