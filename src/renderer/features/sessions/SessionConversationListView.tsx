@@ -14,10 +14,11 @@ import { conversationTitle } from '../chat/conversationDelete'
 const CONVERSATION_CAP = 5
 
 const ROW_STEP_KEYS: readonly string[] = ['ArrowUp', 'ArrowDown', 'Home', 'End']
-const OPEN_BUTTONS = '[data-conversation-file] [data-choice-item]'
+const ROW_SELECTOR = '[data-conversation-file]'
+const OPEN_BUTTONS = `${ROW_SELECTOR} [data-choice-item]`
 
-// Same inset as a row's open button (2px current-marker border, 8px padding) so every line starts on one edge.
-const ACTION_CLASS = 'h-7 w-full justify-start gap-2 rounded-none border-0 border-l-2 border-transparent px-2 text-xs text-muted-foreground aria-disabled:opacity-50'
+// The row geometry (marker edge, padding, height) comes from Button's `row` size, so these only add width and colour.
+const ACTION_CLASS = 'w-full aria-disabled:opacity-50'
 const STATUS_INSET_CLASS = 'border-l-2 border-transparent px-2'
 
 /** The entries a collapsed-to-the-cap list shows, and how many are held back. The current one always stays visible, replacing the last slot when it falls beyond the cap. */
@@ -41,11 +42,21 @@ export function firstRevealedFile(before: readonly string[], after: readonly str
   return after.find((file) => !shown.has(file)) ?? null
 }
 
-/** Which open button a roving-focus key lands on, or null when the key is not a step key or focus is not on an open button. */
+/** Which open button a roving-focus key lands on, or null when the key is not a step key or focus is not in a row. */
 export function rowStepTarget(current: number, key: string, count: number): number | null {
   if (current === -1 || !ROW_STEP_KEYS.includes(key)) return null
   const target = stepRowIndex(current, key as 'ArrowUp' | 'ArrowDown' | 'Home' | 'End', count)
   return target === -1 ? null : target
+}
+
+interface InRow {
+  closest(selector: string): unknown
+}
+
+/** The index of the open button in the same row as `target`, so a key pressed on the delete icon steps from its row; -1 outside every row. */
+export function openButtonIndex(buttons: readonly InRow[], target: InRow): number {
+  const row = target.closest(ROW_SELECTOR)
+  return row ? buttons.findIndex((button) => button.closest(ROW_SELECTOR) === row) : -1
 }
 
 export interface SessionConversationListViewProps {
@@ -87,48 +98,56 @@ export function SessionConversationListView(props: SessionConversationListViewPr
 
   function handleKeyDown(event: KeyboardEvent<HTMLUListElement>) {
     const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(OPEN_BUTTONS))
-    const target = rowStepTarget(buttons.indexOf(event.target as HTMLElement), event.key, buttons.length)
+    const target = rowStepTarget(openButtonIndex(buttons, event.target as HTMLElement), event.key, buttons.length)
     if (target === null) return
     event.preventDefault()
     buttons[target]?.focus()
   }
 
+  const showLoading = loading && conversations.length === 0
+  // Space is held only while a line can appear, so an idle or loaded list has no blank band under New conversation.
+  const reserveStatus = blockedReason !== null || showLoading
+
   return (
     <div ref={rootRef} data-testid="session-conversations" className="w-full divide-y divide-divider">
-      <div className="px-1">
+      <div className="sticky top-0 z-10 bg-menu-surface px-1">
         <Button
           ref={newRef}
-          variant="ghost"
+          variant="ghost-menu"
+          size="row"
           aria-disabled={blockedReason !== null || undefined}
           aria-describedby={blockedReason !== null ? reasonId : undefined}
           data-choice-item
           onClick={() => {
             if (blockedReason === null) props.onNew()
           }}
-          className={ACTION_CLASS}
+          className={`${ACTION_CLASS} text-foreground`}
         >
           <PlusIcon aria-hidden className="size-4" />
           New conversation
         </Button>
-        {/* Reserved so the rows below never jump while a status comes and goes. */}
-        <div className="min-h-6">
+        {/* A persistent live region so a status that appears later is announced; its children carry no role of their own. */}
+        <div role="status" className={reserveStatus ? 'min-h-6' : undefined}>
           {blockedReason !== null ? (
             <InlineStatus density="compact" id={reasonId} className={STATUS_INSET_CLASS}>
               {blockedReason}
             </InlineStatus>
           ) : (
-            loading && (
-              <InlineStatus tone="loading" density="compact" className={STATUS_INSET_CLASS}>
+            showLoading && (
+              <InlineStatus density="compact" className={STATUS_INSET_CLASS}>
                 Loading conversations…
               </InlineStatus>
             )
           )}
-          <div className={error ? `${STATUS_INSET_CLASS} py-1` : undefined}>
-            <DialogError message={error ? `Could not load conversations: ${error}.` : null} />
+          <div className={error ? `${STATUS_INSET_CLASS} flex items-start gap-2 py-1` : undefined}>
+            <div className="min-w-0 flex-1">
+              <DialogError message={error ? `Could not load conversations: ${error}.` : null} />
+            </div>
             {error && (
               <Button
-                variant="ghost"
+                variant="ghost-menu"
                 size="xs"
+                className="shrink-0 aria-disabled:opacity-50"
                 aria-disabled={loading || undefined}
                 onClick={() => {
                   if (loading) return
@@ -164,13 +183,14 @@ export function SessionConversationListView(props: SessionConversationListViewPr
       {hidden > 0 && (
         <div className="px-1">
           <Button
-            variant="ghost"
+            variant="ghost-menu"
+            size="row"
             data-choice-item
             onClick={() => {
               revealedFrom.current = visible.map((conversation) => conversation.file)
               props.onShowAll()
             }}
-            className={`${ACTION_CLASS} tabular-nums`}
+            className={`${ACTION_CLASS} text-muted-foreground tabular-nums`}
           >
             Show all ({conversations.length})
           </Button>

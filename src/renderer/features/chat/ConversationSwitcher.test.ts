@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConversationInfo } from '../../../shared/model'
 import { CompactConversationRow, ConversationRow } from './ConversationRow'
+import { deleteDescription } from './ConversationDeleteDialog'
 import { ConversationSwitcher } from './ConversationSwitcher'
 
 const session = vi.hoisted(() => ({ status: 'idle', idleSeen: [] as boolean[] }))
@@ -90,13 +91,32 @@ describe('Compact Conversation row', () => {
     return tag[0]
   }
 
-  it('Given the current Conversation, When the compact row renders, Then it shows the title, marker and size on one line with a delete button', () => {
+  it('Given the current Conversation, When the compact row renders, Then it shows the title, marker and short age in a fixed right-aligned track, and no size', () => {
     const html = compact(conversation({ isCurrent: true }))
     expect(html).toContain('Fix the build')
     expect(html).toContain('Current')
-    expect(html).toContain('2.0 KB')
+    expect(html).not.toContain('2.0 KB')
     expect(html).toContain(`aria-label="${DELETE_NAME}"`)
-    expect(html).toContain('<time')
+    const time = html.match(/<time[^>]*>[^<]*<\/time>/)?.[0] ?? ''
+    expect(time).toContain('min-w-14')
+    expect(time).toContain('text-right')
+    expect(time).toContain('tabular-nums')
+    expect(time).not.toMatch(/ title=/)
+    expect(time).not.toMatch(/ago/)
+  })
+
+  it('Given a compact row, When it renders, Then its open button uses the shared row geometry and menu-hover wash', () => {
+    const tag = compact(conversation()).match(/<button[^>]*data-choice-item[^>]*>/)?.[0] ?? ''
+    expect(tag).toContain('data-size="row"')
+    expect(tag).toContain('data-variant="ghost-menu"')
+  })
+
+  it('Given two Conversations with one title, When each delete confirmation is described, Then the created dates tell them apart', () => {
+    const first = deleteDescription({ createdAt: '2026-11-01T10:00:00Z', sizeBytes: 2048 })
+    const second = deleteDescription({ createdAt: '2026-11-02T10:00:00Z', sizeBytes: 2048 })
+    expect(first).toContain(formatFullDateTime('2026-11-01T10:00:00Z'))
+    expect(first).not.toBe(second)
+    expect(first).toContain('2.0 KB')
   })
 
   it('Given a compact row, When it renders, Then the delete icon is the muted-until-hover destructive variant (FR-915)', () => {

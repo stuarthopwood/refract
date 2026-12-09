@@ -56,6 +56,8 @@ Button hierarchy settles which `Button` variant (`src/renderer/components/ui/but
 | `default` (filled) | The single commit action in a form, and in first run (Add project, Create, Save). A `ConfirmAlertDialog` confirm is `default` (or `destructive`), as the only filled button in the dialog. The pull request detail header's Merge is `default` too (#1742): the only filled button in that header and rightmost, with `aria-disabled`, `aria-describedby` and `title` giving the reason when merging is unavailable. One filled button per surface. |
 | `outline` | Only one use: a dialog's only button, so the one way out still looks like a button (the shared `Close` in `dialog.tsx`, Done in `KeyboardShortcutsDialog`, Close in `ReportIssueDialog`). Anywhere else use `ghost`. |
 | `ghost-destructive` | A destructive row or toolbar action that must not look filled (for example Sign out of a GitHub account, or deleting a comment). |
+| `ghost-destructive-muted` | The delete icon in a dense row (the Conversation rows): muted at rest, red only on hover and keyboard focus; the hover wash is `--menu-hover`, so it shows on a popover's `--menu-surface`. |
+| `ghost-menu` | A row or action on a menu or popover panel (`--menu-surface`), where `bg-muted` is invisible: hovers and fills the `aria-current` row with `--menu-hover`. The History popover's New conversation, Show all, Retry and Conversation rows. |
 | `destructive` | The final confirm button inside a dialog only. Never at rest in a list or card. |
 | `invert` | A solid, neutral fill (foreground-on-background inverted), never red/destructive. The composer Stop button (2026-10-15 grill, issue #564, decision 5): stopping a turn keeps the work done so far, the opposite of a destructive action, so it never takes the destructive colour. |
 | `text` | A non-primary action in a banner (#746): foreground text, no border or fill, underlined on hover and keyboard focus, 2px focus ring, 24px minimum target. `text-destructive` is the same shape with a red label, for a destructive action that opens a confirm dialog. |
@@ -84,6 +86,7 @@ Open:
 | `sm` | 24px | Cards, dialogs, and panes. |
 | `xs` | 24px | Dense rows. |
 | `xs-compact` | 24px | `xs` with 4px side padding, for text buttons packed into a dense rail (the checklist row rail). |
+| `row` | 28px | A full-width list row with a 2px left marker edge (`border-l-2`), 8px padding and no radius; the History popover's actions and `CompactConversationRow` share it so every line starts on one edge. |
 | `icon` | 32px | Icon-only buttons outside a dense context. |
 | `icon-sm` | 24px | Icon-only buttons (standard). |
 | `icon-xs` | 24px | Icon-only buttons in dense rows. |

@@ -1,7 +1,13 @@
 import { ConfirmAlertDialog } from '@/components/ConfirmAlertDialog'
+import { formatFullDateTime } from '@/components/relative-time'
 import { formatByteSize } from '@/lib/formatBytes'
 import { conversationTitle } from './conversationDelete'
 import type { ConversationDelete } from './useConversationDelete'
+
+/** The sentence under the title: when the Conversation was created (so two with one title can be told apart), what goes with it, and that it cannot be undone. */
+export function deleteDescription(target: { createdAt: string; sizeBytes: number }): string {
+  return `Created ${formatFullDateTime(target.createdAt)}. This removes the Conversation's history file and its attachments (${formatByteSize(target.sizeBytes)}). It cannot be undone.`
+}
 
 /** Confirm, or explain why the picked Conversation cannot be deleted; shared by the header switcher and the Session row's list. */
 export function ConversationDeleteDialog({
@@ -18,8 +24,7 @@ export function ConversationDeleteDialog({
       busy={false}
       title={remove.refusal ? 'This Conversation cannot be deleted' : `Delete “${remove.target ? conversationTitle(remove.target) : ''}”?`}
       description={
-        remove.refusal ??
-        `This removes the Conversation's history file and its attachments (${formatByteSize(remove.target?.sizeBytes ?? 0)}). It cannot be undone.`
+        remove.refusal ?? (remove.target ? deleteDescription(remove.target) : '')
       }
       confirmLabel={remove.refusal ? undefined : 'Delete'}
       tone="destructive"

@@ -27,7 +27,10 @@ const buttonVariants = cva(
           "text-destructive hover:bg-muted hover:text-destructive aria-expanded:bg-muted dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent font-normal",
         // Muted icon that reddens only on hover or keyboard focus: a destructive icon in a dense row that must not shout at rest. The disabled neutralisers keep an in-flight action muted.
         "ghost-destructive-muted":
-          "text-muted-foreground hover:bg-muted hover:text-destructive focus-visible:text-destructive dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground aria-disabled:focus-visible:text-muted-foreground font-normal",
+          "text-muted-foreground hover:bg-menu-hover hover:text-destructive focus-visible:text-destructive aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground aria-disabled:focus-visible:text-muted-foreground font-normal",
+        // `ghost` for rows on a menu or popover panel (`--menu-surface`), where `bg-muted` is invisible: the hover wash and the Current row's fill are `--menu-hover`, the token the contrast gate checks.
+        "ghost-menu":
+          "hover:bg-menu-hover hover:text-foreground aria-disabled:hover:bg-transparent aria-[current=true]:bg-menu-hover aria-[current=true]:aria-disabled:hover:bg-menu-hover font-normal",
         link: "text-primary underline underline-offset-4 font-normal",
         // Non-primary action beside a `ghost` primary (#746); underlines on hover and focus, with a ring since it has no border.
         text: "min-h-6 rounded-md text-foreground hover:underline focus-visible:underline focus-visible:ring-(length:--focus-ring-width) underline-offset-2 aria-disabled:hover:no-underline",
@@ -41,6 +44,8 @@ const buttonVariants = cva(
         xs: "min-h-6 gap-1 rounded-md px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
         // `xs` with 4px inline padding and a 12px default icon (matching its text-xs label), for text buttons packed into a dense rail; the icon-slot padding tokens are dropped because they would put 8px back.
         "xs-compact": "min-h-6 gap-1 rounded-md px-1 text-xs in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
+        // A full-width list row with a 2px left marker edge: the History popover's actions and Conversation rows share this one geometry so every line starts on the same edge.
+        row: "h-7 justify-start gap-2 rounded-none border-0 border-l-2 border-transparent px-2 text-xs",
         sm: "min-h-6 gap-1 rounded-md px-2 text-compact in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
         lg: "h-9 gap-2 px-2 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         icon: "size-8",

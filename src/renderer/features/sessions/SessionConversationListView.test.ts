@@ -13,6 +13,7 @@ import {
   capConversations,
   fileAfterDelete,
   firstRevealedFile,
+  openButtonIndex,
   rowStepTarget,
   type SessionConversationListViewProps
 } from './SessionConversationListView'
@@ -148,20 +149,45 @@ describe('the History popover Conversation list', () => {
       expect(view({ conversations: [conversation(1, { isCurrent: true }), conversation(0)] })).not.toContain('aria-describedby')
     })
 
-    it('Given a load in flight, When the list renders, Then Loading shows above the rows rather than inside the list', () => {
-      const html = view({ loading: true, conversations: [conversation(0)] })
+    it('Given a load in flight with no rows yet, When the list renders, Then Loading shows above where the rows go inside the status region', () => {
+      const html = view({ loading: true })
       expect(markupText(html)).toContain('Loading conversations…')
-      expect(html).toContain('role="status"')
-      expect(html.indexOf('Loading conversations')).toBeLessThan(html.indexOf('<ul'))
-      expect(listMarkup(html)).not.toContain('Loading')
+      expect(html).toMatch(/<div role="status"[^>]*><p[^>]*>Loading conversations/)
     })
 
-    it('Given a failed load, When the list renders, Then the error wraps and Retry is its own button outside the list', () => {
+    it('Given a reload while rows are present, When the list renders, Then no Loading line pushes them down', () => {
+      const html = view({ loading: true, conversations: [conversation(0)] })
+      expect(markupText(html)).not.toContain('Loading conversations')
+      expect(rowCount(html)).toBe(1)
+    })
+
+    it('Given the status region, When it renders, Then it is one live region whose children carry no role of their own', () => {
+      const html = view({ blockedReason: 'The agent is working' })
+      const region = html.match(/<div role="status"[\s\S]*?<\/div>(?=<\/div>)/)?.[0] ?? ''
+      expect(region).toContain('The agent is working')
+      expect(region.match(/role="status"/g)).toHaveLength(1)
+      expect(region).not.toMatch(/<p[^>]*role="status"/)
+    })
+
+    it.each([
+      ['idle with rows', {}, false],
+      ['idle with none', { conversations: [] }, false],
+      ['loaded and failed', { error: 'disk' }, false],
+      ['working', { blockedReason: 'The agent is working' }, true],
+      ['loading with no rows', { loading: true, conversations: [] }, true],
+      ['reloading with rows', { loading: true, conversations: [conversation(0)] }, false]
+    ] as const)('Given %s, When the list renders, Then the status slot reserves a line only when one can show', (_name, over, reserved) => {
+      const region = view({ conversations: [conversation(0)], ...over }).match(/<div role="status"[^>]*>/)?.[0] ?? ''
+      expect(region.includes('min-h-6')).toBe(reserved)
+    })
+
+    it('Given a failed load, When the list renders, Then the error wraps and Retry sits at the end of the same line outside the list', () => {
       const html = view({ error: 'disk', conversations: [conversation(0)] })
       const alert = html.match(/<p[^>]*role="alert"[^>]*>[\s\S]*?<\/p>/)?.[0] ?? ''
       expect(markupText(alert)).toContain('Could not load conversations: disk.')
       expect(alert).not.toContain('truncate')
       expect(html).toMatch(/<button[^>]*>Retry<\/button>/)
+      expect(html).toMatch(/class="[^"]*\bflex\b[^"]*"><div class="min-w-0 flex-1"><p[^>]*role="alert"[\s\S]*?<\/p><\/div><button[^>]*>Retry<\/button>/)
       expect(html.indexOf('Retry')).toBeLessThan(html.indexOf('<ul'))
       expect(html.match(/<button[^>]*>Retry<\/button>/)?.[0]).not.toContain(' aria-disabled=')
     })
@@ -172,8 +198,10 @@ describe('the History popover Conversation list', () => {
       expect(html).not.toContain('Retry')
     })
 
-    it('Given a failed load that is being retried, When the list renders, Then Retry is aria-disabled', () => {
-      expect(view({ error: 'disk', loading: true })).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Retry<\/button>/)
+    it('Given a failed load that is being retried, When the list renders, Then Retry is aria-disabled and dimmed', () => {
+      const retry = view({ error: 'disk', loading: true }).match(/<button[^>]*>Retry<\/button>/)?.[0] ?? ''
+      expect(retry).toContain('aria-disabled="true"')
+      expect(retry).toContain('aria-disabled:opacity-50')
     })
   })
 
@@ -209,6 +237,14 @@ describe('the History popover Conversation list', () => {
       ['ArrowDown', -1]
     ])('Given %s with focus index %i, When roving, Then the key keeps its browser meaning', (key, current) => {
       expect(rowStepTarget(current, key, 4)).toBeNull()
+    })
+
+    it('Given a key pressed on a row\'s delete icon, When picking the open button, Then it is the one in the same row', () => {
+      const rows = [{}, {}, {}]
+      const fake = (row: object | null) => ({ closest: () => row })
+      const buttons = rows.map(fake)
+      expect(openButtonIndex(buttons, fake(rows[1]!))).toBe(1)
+      expect(openButtonIndex(buttons, fake(null))).toBe(-1)
     })
   })
 })
