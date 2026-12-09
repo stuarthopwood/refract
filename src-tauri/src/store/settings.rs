@@ -142,6 +142,8 @@ pub struct Settings {
     /// Voice input switch, push-to-talk chord and send-on-release (`voice.rs`, #2500).
     #[serde(flatten)]
     pub voice: voice::VoiceSettings,
+    /// Automatic handoff of a long Conversation; default on (#2670).
+    pub auto_handoff: bool,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -222,6 +224,8 @@ pub(crate) mod right_pane;
 #[path = "settings_setters.rs"]
 mod settings_setters;
 use settings_setters::personal_agent_messageable;
+#[path = "auto_handoff.rs"]
+mod auto_handoff;
 #[path = "voice.rs"]
 pub mod voice;
 use right_pane::RightPaneState;
@@ -335,7 +339,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 51] = [
+        const KNOWN_FIELDS: [&str; 52] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -387,6 +391,7 @@ impl SettingsStore {
             voice::SEND_KEY,
             voice::REPLIES_KEY,
             voice::CLIP_KEY,
+            auto_handoff::KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -442,6 +447,7 @@ impl SettingsStore {
             director: director_strict::parse(&object),
             agent_personas: agent_personas::parse(&object),
             voice: voice::parse(&object),
+            auto_handoff: auto_handoff::parse(&object),
             extra,
         };
 
@@ -553,6 +559,7 @@ impl SettingsStore {
         director_strict::write(&mut map, &self.data.director);
         agent_personas::write(&mut map, &self.data.agent_personas);
         voice::write(&mut map, &self.data.voice);
+        auto_handoff::write(&mut map, self.data.auto_handoff);
         notification_sounds::write(
             &mut map,
             self.data.session_notification_sounds,
@@ -570,15 +577,6 @@ impl SettingsStore {
         self.data = next;
         write_json_file(&self.file, &self.serialize_for_disk()).await?;
         Ok(self.data.clone())
-    }
-
-    /// Persists the whole row; returns this call's own written value, not a shared read.
-    pub async fn set_approval_mode(&mut self, mode: ApprovalMode) -> std::io::Result<Settings> {
-        let next = Settings {
-            approval_mode: mode,
-            ..self.data.clone()
-        };
-        self.persist_whole(next).await
     }
 
     /// The only place allowed to turn `raw_theme` into a developer-saved value.

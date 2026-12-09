@@ -3,6 +3,7 @@
 
 use serde_json::{json, Map, Value};
 
+use super::handoff_tool_schema;
 use super::panels;
 use super::router::{ToolError, INVALID_INPUT};
 use super::sessions_conversations::{LIST_CONVERSATIONS, NEW_CONVERSATION, SWITCH_CONVERSATION};
@@ -49,7 +50,7 @@ const STOP_REASONS: [&str; 6] = [
 ];
 
 pub fn is_session_tool(name: &str) -> bool {
-    SESSION_TOOLS.contains(&name)
+    SESSION_TOOLS.contains(&name) || name == handoff_tool_schema::REFRACT_HANDOFF
 }
 
 pub fn description(name: &str) -> &'static str {
@@ -72,6 +73,7 @@ is not started. The target acts on it under its own approval mode, \
 and treats it as input from a peer Session, not from the developer."
         }
         CREATE_SESSION => sessions_create::description(),
+        handoff_tool_schema::REFRACT_HANDOFF => handoff_tool_schema::description(),
         UPDATE_SESSION => sessions_update::description(),
         other => sessions_conversations_schema::conv_tool(other)
             .map(sessions_conversations_schema::description)
@@ -106,6 +108,7 @@ pub fn parameters(name: &str) -> Value {
             "additionalProperties": false
         }),
         CREATE_SESSION => sessions_create::parameters(),
+        handoff_tool_schema::REFRACT_HANDOFF => handoff_tool_schema::parameters(),
         UPDATE_SESSION => sessions_update::parameters(),
         other => sessions_conversations_schema::conv_tool(other)
             .map(sessions_conversations_schema::parameters)

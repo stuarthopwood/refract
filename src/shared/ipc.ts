@@ -2,11 +2,10 @@
 export type AgentToolName = 'refract_list_panels' | 'refract_open_panel' | 'refract_invoke_panel_action';
 export interface AgentToolCall { sessionId: string; callId: string; tool: AgentToolName; args: Record<string, unknown> }
 export type AgentToolReply = { ok: true; value: Record<string, unknown> } | { ok: false; error: { code: string; message: string } };
-
 import type { GithubChangedPayload } from './ipc-github-changed';
 import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './accounts';
 import type { LowMemoryWarning } from './lowMemoryWarning';
-import type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
+import type { TokenGuardAutoHandoff, TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
 import type { OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 import type {
   Alarm,
@@ -252,7 +251,7 @@ export type SlashCommand = SlashCommandDescriptor;
 export type ChatAnswer = { approve: boolean; option?: string } | { value: string } | { confirmed: boolean } | { cancelled: true; timedOut?: boolean } | { data: Record<string, string | number | string[]> } | { answers: { id: string; selectedOptions: string[]; customInput?: string; notes?: { option: string; text: string }[] }[] }; // #572: `answers` answers a `kind:'ask'` PendingRequest, one entry per question in request order, each `id` copied exactly (`omp://rpc.md`). `notes` only applies to a `refract_ask` card. `data` answers a `kind:'form'` PendingRequest, keyed by control name; `timedOut` rides a form cancel when its deadline fired.
 
 export type { LowMemoryWarning } from './lowMemoryWarning';
-export type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
+export type { TokenGuardAutoHandoff, TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
 export type { OmpSettingInfo, OmpSettingKind, OmpSettingOption, OmpSettingRow, OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 
 export interface SessionStatusEvent {
@@ -430,6 +429,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SUMMARISE_AGENT_CARDS: 'settings.setSummariseAgentCards',
   SETTINGS_SET_AI_COMMIT_MESSAGE: 'settings.setAiCommitMessage',
   SETTINGS_SET_DIRECTOR_STRICT: 'settings.setDirectorStrict',
+  SETTINGS_SET_AUTO_HANDOFF: 'settings.setAutoHandoff',
   SETTINGS_SET_DIRECTOR_MCP_ALLOW: 'settings.setDirectorMcpAllow',
   SETTINGS_SET_SHOW_AI_CREDITS: 'settings.setShowAiCredits',
   SETTINGS_SET_ANIMATED_STATUS_TEXT: 'settings.setAnimatedStatusText',
@@ -574,6 +574,7 @@ export const IPC_EVENTS = {
   MEMORY_WARNING: 'memory:warning',
   TOKEN_GUARD_LAUNCH_WARNING: 'token-guard:launch-warning',
   TOKEN_GUARD_CALLS: 'token-guard:calls',
+  TOKEN_GUARD_AUTO_HANDOFF: 'token-guard:auto-handoff',
   AGENT_TOOLS_CALL: 'agent-tools:call',
   ADVISOR_ROSTER_DETECTED: 'advisor-roster:detected',
   READOUT_UPDATE: 'readout:update',
@@ -737,6 +738,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setSummariseAgentCards(enabled: boolean): Promise<Result<Settings>>; // Off stops the two tiny-model calls per agent; the card uses its plain-text fallback.
     setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // Off by default; on sends the diff to the commit model's provider.
     setDirectorStrict(enabled: boolean): Promise<Result<Settings>>; // Applies from the next Director launch; never restarts a running Session.
+    setAutoHandoff(enabled: boolean): Promise<Result<Settings>>; // #2670: ON applies from the next Conversation, OFF at once; pushes settings:changed.
     setDirectorMcpAllow(names: string[]): Promise<Result<Settings>>; // Exact `mcp__` tool names a Director launch leaves callable; applies from the next Director launch.
     setWordPredictionEnabled(enabled: boolean): Promise<Result<Settings>>; // Issue #772
     setChatWidth(width: ChatWidth): Promise<Result<Settings>>; // Issue #554 (FR-073): whole-row persist, same race-safety pattern as every other setter here. No separate preview channel -- the live preview (`chat-width-store.ts`) is renderer-local only.
@@ -869,7 +871,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   onCloseRequested(handler: (payload: { id: number }) => void): Unsubscribe;
   onMemoryWarning(handler: (payload: LowMemoryWarning) => void): Unsubscribe;
   onTokenGuardLaunchWarning(handler: (payload: TokenGuardLaunchWarning) => void): Unsubscribe;
-  onTokenGuardCalls(handler: (payload: TokenGuardCalls) => void): Unsubscribe;
+  onTokenGuardCalls(handler: (payload: TokenGuardCalls) => void): Unsubscribe; onTokenGuardAutoHandoff(handler: (payload: TokenGuardAutoHandoff) => void): Unsubscribe;
   onAgentToolsCall(handler: (payload: AgentToolCall) => void): Unsubscribe;
   onAdvisorRosterDetected(handler: (payload: AdvisorRosterDetected) => void): Unsubscribe;
   onReadoutUpdate(handler: (payload: { sessionId: string; readout: SessionReadout }) => void): Unsubscribe;

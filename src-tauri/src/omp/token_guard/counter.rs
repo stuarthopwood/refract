@@ -6,6 +6,11 @@ use serde_json::Value;
 /// Calls at which the Status line shows "Long conversation" with a Hand off button.
 pub const LONG_CONVERSATION_CALLS: u32 = 300;
 
+/// Model calls at which an automatic handoff is due; equals the renderer's `LONG_CONVERSATION_BANNER_CALLS`.
+pub const AUTO_HANDOFF_CALLS: u32 = 500;
+/// Calls the agent gets after the notice before the handoff is forced.
+pub const AUTO_HANDOFF_GRACE: u32 = 100;
+
 #[derive(Default)]
 pub struct CallCounter {
     /// Bumped on every Conversation change; the renderer resets its once-only announcements on it.
@@ -114,3 +119,7 @@ mod tests {
         assert_eq!((counter.conversation, counter.calls), (1, 7));
     }
 }
+
+#[cfg(test)]
+#[path = "counter.test.rs"]
+mod handoff_tests;

@@ -167,6 +167,13 @@ pub fn plan(tool: &str, args: &Value) -> Result<Plan, ToolError> {
                 args: args.clone(),
             })
         }
+        super::handoff_tool_schema::REFRACT_HANDOFF => {
+            super::handoff_tool_schema::check_args(args)?;
+            Ok(Plan::Native {
+                tool: tool.to_string(),
+                args: args.clone(),
+            })
+        }
         other if sessions::is_session_tool(other) => {
             sessions::check_args(other, args)?;
             Ok(Plan::Native {

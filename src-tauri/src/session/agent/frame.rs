@@ -253,8 +253,12 @@ impl SessionAgent {
         self.settle_turn_pending().await;
         self.settle_checklist_turn().await;
         self.emit_status().await;
-        crate::session::token_guard::on_turn_settled(self, generation).await;
-        crate::session::working_mode::on_turn_settled(self).await;
+        // A handoff that claims this settle replaces the Conversation, so neither the shake nor the
+        // Away-mode follow-up may start a turn against it.
+        if !self.on_auto_handoff_settle().await {
+            crate::session::token_guard::on_turn_settled(self, generation).await;
+            crate::session::working_mode::on_turn_settled(self).await;
+        }
         // Spawned like the re-sync below: the run sends prompts whose replies this frame loop must keep
         // reading, so awaiting it here would deadlock. Runs after idle, so the new Conversation can start.
         let agent = self.arc();

@@ -3,6 +3,8 @@
 pub mod advisor;
 pub mod agent;
 mod ai_credits;
+pub mod auto_handoff;
+pub mod auto_handoff_run;
 pub(crate) mod checklist_source;
 pub mod cleanup;
 pub(crate) mod conversation_tree;

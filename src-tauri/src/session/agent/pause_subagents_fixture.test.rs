@@ -14,6 +14,11 @@ use crate::store::registry::Session;
 
 /// 5 min of 25 ms polls; a full parallel run can starve the stub process for over a minute.
 pub(in crate::session::agent) const POLLS: usize = 12_000;
+
+/// Held by every test that primes the process-wide `omp` path cache, so one test cannot restore
+/// another's stub as the "previous" path and leave it behind.
+pub(in crate::session::agent) static OMP_CACHE_GUARD: tokio::sync::Mutex<()> =
+    tokio::sync::Mutex::const_new(());
 const STUB: &str = r#"
 const fs = require('fs');
 const [log, gateFile, configJson] = process.argv.slice(2);

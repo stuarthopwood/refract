@@ -454,6 +454,7 @@ const EVENT_LANES = {
   MEMORY_WARNING: 'R5', // #788, "memory warning" in R5's own work description
   TOKEN_GUARD_LAUNCH_WARNING: 'TG', // #1212, token guard launch warning
   TOKEN_GUARD_CALLS: 'TG', // #1212, per-Conversation model-call count
+  TOKEN_GUARD_AUTO_HANDOFF: 'TG', // #2670, automatic handoff progress
   ADVISOR_ROSTER_DETECTED: 'TG', // #1409, roster found at Session launch
   READOUT_UPDATE: 'R5',
   SUBAGENTS_UPDATE: 'R5',

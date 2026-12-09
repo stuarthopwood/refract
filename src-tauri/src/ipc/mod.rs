@@ -77,6 +77,7 @@ pub mod settings;
 pub mod settings_agent_personas;
 pub mod settings_alarms;
 pub mod settings_animated_status_text;
+pub mod settings_auto_handoff;
 pub mod settings_chat_row_density;
 pub mod settings_checklist_view;
 pub mod settings_code_ligatures;
@@ -200,6 +201,7 @@ impl Dispatcher {
 pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings::register(dispatcher);
     settings_animated_status_text::register(dispatcher);
+    settings_auto_handoff::register(dispatcher);
     settings_collapse::register(dispatcher);
     settings_code_ligatures::register(dispatcher);
     settings_reduce_motion::register(dispatcher);

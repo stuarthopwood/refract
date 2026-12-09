@@ -314,10 +314,7 @@ impl SessionAgent {
         let project = director_mcp::project_key(session, &work_dir);
         let mcp_cover = director_mcp::prepare(&mut opts, &project, &settings.director.mcp_allow);
         // Both launch sites read the depth here, so a restart after a re-parent sees the new one.
-        let tool_access = {
-            let registry = self.registry.lock().await;
-            crate::agent_tools::ToolAccess::for_session(&registry.snapshot().sessions, &session.id)
-        };
+        let tool_access = super::launch_support::launch_tool_access(self, session).await;
         opts.extra_config =
             crate::agent_tools::overlay_config(&crate::data_dir(), tool_access).await;
         // Fails the launch: a Session that starts without the Project's restrictions would not ask about folders it was told to guard.

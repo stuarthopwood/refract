@@ -10,6 +10,8 @@ mod checklist_schema;
 mod checklist_tool;
 pub mod envelope;
 pub(crate) mod handoff_target;
+pub mod handoff_tool;
+pub(crate) mod handoff_tool_schema;
 pub mod overlay;
 pub mod panels;
 pub mod parent_envelope;
@@ -57,6 +59,9 @@ pub struct ToolAccess {
     pub depth: u8,
     /// A Manager (#2673) never addresses the developer, so `refract_ask` is not registered for it.
     pub manager: bool,
+    /// The developer's automatic-handoff setting when the Session launched; `refract_handoff` is
+    /// registered only while it is on, and is not re-sent if the setting changes mid-Session.
+    pub auto_handoff: bool,
 }
 
 impl ToolAccess {
@@ -67,6 +72,7 @@ impl ToolAccess {
             role: Role::Root,
             depth: u8::try_from(depth).unwrap_or(u8::MAX),
             manager: false,
+            auto_handoff: true,
         }
     }
 
@@ -90,6 +96,9 @@ pub fn tools_for(access: ToolAccess) -> Vec<&'static str> {
                 names.push(ask_schema::ASK);
             }
             names.push(staff_names_schema::STAFF_NAMES);
+            if access.auto_handoff {
+                names.push(handoff_tool_schema::REFRACT_HANDOFF);
+            }
             names
         }
         Role::Child => Vec::new(),
@@ -176,3 +185,7 @@ pub async fn overlay_config(
 #[cfg(test)]
 #[path = "mod.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "handoff_registration.test.rs"]
+mod handoff_registration_tests;
