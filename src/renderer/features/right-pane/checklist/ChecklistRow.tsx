@@ -8,9 +8,9 @@ import { clearHighlightUnlessFocusWithin, selectRowHighlight, useChecklistHighli
 import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { refusalMessage, refusalTone } from './checklist-refusal'
-import { CHECKLIST_STATUS_GLYPH } from './checklist-status'
+import { autoRunChip, CHECKLIST_STATUS_GLYPH } from './checklist-status'
 import { ChecklistItemControls } from './ChecklistItemControls'
-import { ScheduleButton, TimeChip, showsTimeChip } from './TimeChip'
+import { AutoRunChip, ScheduleButton, TimeChip, showsTimeChip } from './TimeChip'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import { AlarmBell } from './AlarmBell'
 import { showsBell } from './time-box-input'
@@ -76,6 +76,9 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const statusId = `${id}-status`
   const describedBy = [ownerId, assignedHere ? yoursId : null, isNext ? badgeId : null, showWord || announceOnly || completedBy !== undefined ? statusId : null, needsValue ? reasonId : null].filter((part) => part !== null).join(' ') || undefined
   const highlight = useChecklistHighlightStore((state) => selectRowHighlight(state, item.id))
+  // Only the sentence is read from the clock, so the row re-renders when the run state moves, not on every tick.
+  const runSentence = useChecklistClockStore((state) => autoRunChip(item, state.now)?.sentence ?? null)
+  const runId = `${id}-run`
   const triggerFor = useRowDrawerTriggers(sessionId, checklistId, item.id)
   const depCount = item.dependsOn?.length ?? 0
   const showDeps = !complete
@@ -109,7 +112,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             // Never `disabled`: that would drop focus to the body while the result is pending. The store ignores a tick while pending or still missing its value.
             aria-disabled={pending || needsValue}
             aria-busy={pending}
-            aria-labelledby={`${numberId} ${textId}`}
+            aria-labelledby={runSentence === null ? `${numberId} ${textId}` : `${numberId} ${textId} ${runId}`}
             aria-describedby={describedBy}
             onCheckedChange={() => onTick(item.id)}
             className={cn(CHECKBOX_BOX_ONLY_CLASS, 'relative after:absolute after:-inset-1 after:content-[""]')}
@@ -124,6 +127,11 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
           <span id={textId} className={cn(PLAIN_TEXT, 'min-w-0', complete && 'text-muted-foreground')}>
             {item.text}
           </span>
+          {runSentence !== null && (
+            <span id={runId} className="sr-only">
+              , {runSentence}
+            </span>
+          )}
         </span>
         <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2">
           <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
@@ -148,6 +156,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             metaStart={[
               timed && <TimeChip key="time" item={item} trigger={triggerFor('schedule', 'chip')} />,
               timed && <AlarmBell key="bell" item={item} trigger={triggerFor('schedule', 'bell')} />,
+              runSentence !== null && <AutoRunChip key="run" item={item} />,
               showDeps && depCount > 0 && <DependenciesTrigger key="deps" item={item} trigger={triggerFor('deps', 'deps')} />
             ]}
             metaEnd={[
@@ -193,6 +202,9 @@ export const ChecklistRow = memo(
   ChecklistRowView,
   (a, b) =>
     a.item.rev === b.item.rev &&
+    // Rust stamps a run's outcome beside the items without bumping their revision.
+    a.item.autoRun === b.item.autoRun &&
+    a.item.autoRunState === b.item.autoRunState &&
     a.pending === b.pending &&
     a.refusal === b.refusal &&
     a.onTick === b.onTick &&

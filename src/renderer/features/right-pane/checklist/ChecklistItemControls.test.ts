@@ -536,6 +536,7 @@ describe('ChecklistItemControls', () => {
 describe('ChecklistItemControls Run now', () => {
   const scheduled = (overrides: Partial<ChecklistItem> = {}): ChecklistItem => makeItem({ id: 'a', owner: 'agent', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' }, ...overrides })
   const isRunNow = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Run now:')
+  const isRunWithAgentButton = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Run with agent:')
 
   it('one_click_on_a_missed_step_calls_the_handler_once', () => {
     const onRunNow = vi.fn()
@@ -565,10 +566,10 @@ describe('ChecklistItemControls Run now', () => {
     expect(onRunNow).not.toHaveBeenCalled()
     const markup = html(scheduled(), { runState: 'missed', agentRunning: false, runNowAvailable: false })
     expect(markup).toContain(`id="${String(button?.props['aria-describedby'])}"`)
-    expect(textOf(markup)).toContain('Start the agent first')
+    expect(markupText(markup)).toContain('Start the agent first')
   })
 
-  it('on_an_idle_stopped_agent_it_stays_enabled_and_runs_while_do_this_item_stays_blocked', () => {
+  it('on_an_idle_stopped_agent_it_stays_enabled_and_runs_while_run_with_agent_stays_blocked', () => {
     const onRunNow = vi.fn()
     const root = view(scheduled(), { runState: 'missed', agentRunning: false, runNowAvailable: true, onRunNow })
     const button = buttonWith(root, isRunNow)
@@ -576,8 +577,8 @@ describe('ChecklistItemControls Run now', () => {
     expect(button?.props['aria-describedby']).toBeUndefined()
     ;(button?.props.onClick as () => void)()
     expect(onRunNow).toHaveBeenCalledOnce()
-    expect(buttonWith(root, isDoItem)?.props['aria-disabled']).toBe(true)
-    expect(textOf(html(scheduled(), { runState: 'missed', agentRunning: false, runNowAvailable: true }))).not.toContain('Start the agent first')
+    expect(buttonWith(root, isRunWithAgentButton)?.props['aria-disabled']).toBe(true)
+    expect(markupText(html(scheduled(), { runState: 'missed', agentRunning: false, runNowAvailable: true }))).not.toContain('Start the agent first')
   })
 
   it('while_a_send_is_in_flight_it_is_blocked_and_the_reason_is_described_for_a_screen_reader', () => {
@@ -588,19 +589,19 @@ describe('ChecklistItemControls Run now', () => {
     expect(onRunNow).not.toHaveBeenCalled()
     const markup = html(scheduled(), { runState: 'missed', inFlight: true })
     expect(markup).toContain(`id="${String(button?.props['aria-describedby'])}"`)
-    expect(textOf(markup)).toContain('Sending to the agent')
+    expect(markupText(markup)).toContain('Sending to the agent')
   })
 
   it('with_nothing_blocking_it_has_no_description', () => {
     expect(buttonWith(view(scheduled(), { runState: 'missed' }), isRunNow)?.props['aria-describedby']).toBeUndefined()
   })
 
-  it('do_this_item_still_calls_its_own_handler', () => {
-    const onDoItem = vi.fn()
+  it('run_with_agent_still_calls_its_own_handler', () => {
+    const onRunWithAgent = vi.fn()
     const onRunNow = vi.fn()
-    const root = view(scheduled(), { runState: 'missed', onDoItem, onRunNow })
-    ;(buttonWith(root, isDoItem)?.props.onClick as () => void)()
-    expect(onDoItem).toHaveBeenCalledOnce()
+    const root = view(scheduled(), { runState: 'missed', onRunWithAgent, onRunNow })
+    ;(buttonWith(root, isRunWithAgentButton)?.props.onClick as () => void)()
+    expect(onRunWithAgent).toHaveBeenCalledOnce()
     expect(onRunNow).not.toHaveBeenCalled()
   })
 })

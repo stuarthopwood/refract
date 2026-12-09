@@ -1,5 +1,5 @@
 import type { AutoRun, AutoRunWhen, ChecklistItem } from '../../../../shared/checklist'
-import { showsDoItem } from './item-controls'
+import { showsRunWithAgent } from './item-controls'
 import { localInstant, localParts, wire } from './time-box-input'
 
 export const PAST_RUN_MESSAGE = 'That time has passed. Use Run now to start the step now.'
@@ -21,7 +21,7 @@ export interface AutoRunDraft {
 export type AutoRunResolution = { ok: true; autoRun: AutoRun | null } | { ok: false; message: string }
 
 /** Only a step the agent can do, that the developer has not kept, and that has a time box to run against. */
-export const showsAutoRun = (item: ChecklistItem): boolean => showsDoItem(item) && item.timeBox !== undefined
+export const showsAutoRun = (item: ChecklistItem): boolean => showsRunWithAgent(item) && item.timeBox !== undefined
 
 /** What the polite region says when the run switch is used: the new state, or why a change made during a save was not taken. */
 export function autoRunToggleAnnouncement(itemText: string, change: 'on' | 'off' | 'saving'): string {

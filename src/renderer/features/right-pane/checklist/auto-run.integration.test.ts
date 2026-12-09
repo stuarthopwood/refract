@@ -16,7 +16,7 @@ import { resolveAutoRun, showsAutoRun, type AutoRunDraft } from './auto-run-inpu
 import { followAutoRunStates } from './checklist-announcements'
 import { makeChecklist, makeItem } from './checklist-fixtures'
 import { ChecklistRow } from './ChecklistRow'
-import { TimeBoxFields } from './TimeBoxFields'
+import { ScheduleDrawer } from './ScheduleDrawer'
 
 const DUE = Date.parse('2026-12-04T10:00:00Z')
 const mutate = vi.fn()
@@ -46,7 +46,7 @@ const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/
 
 beforeEach(() => {
   useChecklistStore.setState({ bySession: {}, revealRequest: null })
-  useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+  useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
   mutate.mockReset()
   runNow.mockReset()
   get.mockReset()
@@ -106,7 +106,7 @@ describe('scheduled run, end to end with a fake bridge', () => {
     expect(showsAutoRun(humanStep)).toBe(false)
     expect(showsAutoRun(agentStep({ agentCompletable: false }))).toBe(false)
     expect(showsAutoRun(agentStep({ timeBox: undefined }))).toBe(false)
-    const render = (item: ChecklistItem): string => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(TimeBoxFields, { sessionId: 's1', item })))
+    const render = (item: ChecklistItem): string => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ScheduleDrawer, { sessionId: 's1', checklistId: 'p1', item })))
     expect(textOf(render(humanStep))).not.toContain('Run automatically')
     expect(textOf(render(agentStep()))).toContain('Run automatically')
   })

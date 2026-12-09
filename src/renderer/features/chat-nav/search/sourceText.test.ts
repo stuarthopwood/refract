@@ -150,6 +150,6 @@ describe('itemSearchText', () => {
 
   it('find_searches_the_trigger_label_of_a_scheduled_turn', () => {
     const scheduled: TranscriptItem = { ...(items[0] as TranscriptItem & { kind: 'user' }), id: 'u3', source: { kind: 'checklist-item', checklistId: 'p1', itemId: 'i1', action: 'complete', trigger: 'scheduled' } }
-    expect(sourceTextById([scheduled]).get('u3')).toBe('Scheduled: asked the agent to complete this step')
+    expect(itemSearchText(scheduled, hide)?.text).toBe('Scheduled: asked the agent to complete this step')
   })
 })

@@ -10,6 +10,7 @@ import { draftKey, useChecklistDraftsStore } from '@/state/checklist-drafts'
 import type * as ChecklistStoreModule from '@/state/checklist-store'
 import { useChecklistStore } from '@/state/checklist-store'
 import type * as SessionsModule from '@/state/sessions-store'
+import type * as ClockModule from '@/state/checklist-clock'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { focusFirstControl } from './ChecklistDrawer'
 import { ChecklistItemControls } from './ChecklistItemControls'
@@ -57,6 +58,11 @@ vi.mock('@/state/checklist-store', async (importOriginal) => {
   const real = await importOriginal<typeof ChecklistStoreModule>()
   const live = Object.assign((selector: Parameters<typeof real.useChecklistStore>[0]) => selector(real.useChecklistStore.getState()), real.useChecklistStore)
   return { ...real, useChecklistStore: live }
+})
+vi.mock('@/state/checklist-clock', async (importOriginal) => {
+  const real = await importOriginal<typeof ClockModule>()
+  const live = Object.assign((selector: Parameters<typeof real.useChecklistClockStore>[0]) => selector(real.useChecklistClockStore.getState()), real.useChecklistClockStore)
+  return { ...real, useChecklistClockStore: live }
 })
 vi.mock('@/state/sessions-store', async (importOriginal) => {
   const real = await importOriginal<typeof SessionsModule>()

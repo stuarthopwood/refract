@@ -1,4 +1,4 @@
-import { BracesIcon, MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
+import { BracesIcon, MessageSquareTextIcon, PencilLineIcon, PlayIcon } from 'lucide-react'
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Button } from '@/components/ui/button'
@@ -6,9 +6,11 @@ import { IconButton } from '@/components/IconButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
-import { sendItemAction } from '@/state/checklist-item-send'
+import { runItemNow, sendItemAction } from '@/state/checklist-item-send'
+import { useChecklistClockStore } from '@/state/checklist-clock'
 import { useSessionsStore } from '@/state/sessions-store'
-import type { ChecklistItem } from '../../../../shared/checklist'
+import type { AutoRunState, ChecklistItem } from '../../../../shared/checklist'
+import { autoRunState } from './auto-run'
 import { ItemNoteLine } from './ItemForm'
 import { AskValueDrawer } from './AskValueDrawer'
 import { ChecklistDrawer } from './ChecklistDrawer'
@@ -18,6 +20,7 @@ import { ScheduleDrawer } from './ScheduleDrawer'
 import { drawerId, drawerLabel, drawerTriggerId, drawerTriggerIds } from './row-drawers'
 import {
   canRefocusAfterSend,
+  canRunNowTo,
   canRunWithAgent,
   derivePresentation,
   dismissForm,
@@ -37,8 +40,12 @@ interface ControlsViewProps {
   open: boolean
   text: string
   agentRunning: boolean
+  /** Run now's own gate: a running agent, or an idle-stopped one that the send wakes; defaults to `agentRunning`. Run with agent and Ask still need a running agent. */
+  runNowAvailable?: boolean
   inFlight: boolean
   note: ItemNote | undefined
+  /** Where the scheduled run stands now; "Run now" shows for any step that has one. */
+  runState?: AutoRunState
   rootRef?: Ref<HTMLDivElement>
   disclosureRef?: Ref<HTMLButtonElement>
   /** The Value set control, so closing the form from it returns focus there rather than to Ask. */
@@ -61,11 +68,15 @@ interface ControlsViewProps {
   /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
   onNeedsValue: (openedFrom?: 'valueSet') => void
   onRunWithAgent: () => void
+  onRunNow?: () => void
   onTextChange: (text: string) => void
   /** Sends in the segment the developer chose in the drawer. */
   onSend: (mode: ItemFormMode) => void
   onClose: () => void
 }
+
+export const RUN_NOW_BLOCKED_HINT = 'Start the agent first'
+export const RUN_NOW_SENDING_HINT = 'Sending to the agent'
 
 /** How much of a value the "Value set" tooltip carries; the full value is in the open form. */
 const VALUE_TITLE_MAX = 200
@@ -76,8 +87,10 @@ export function ChecklistItemControlsView({
   open,
   text,
   agentRunning,
+  runNowAvailable,
   inFlight,
   note,
+  runState = 'off',
   rootRef,
   disclosureRef,
   valueSetRef,
@@ -91,6 +104,7 @@ export function ChecklistItemControlsView({
   onToggle,
   onNeedsValue,
   onRunWithAgent,
+  onRunNow,
   onTextChange,
   onSend,
   onClose
@@ -105,6 +119,11 @@ export function ChecklistItemControlsView({
   const working = item.status === 'in_progress'
   const busy = inFlight || working
   const runBlocked = !canRunWithAgent(item) || !agentRunning || inFlight
+  const runNow = runWithAgent && runState !== 'off'
+  const runNowBlocked = !runNowAvailable || inFlight
+  // Every blocked case says why; a send in flight is brief, so its reason is for the screen reader alone.
+  const runNowHint = !runNowAvailable ? RUN_NOW_BLOCKED_HINT : inFlight ? RUN_NOW_SENDING_HINT : null
+  const runNowHintId = `checklist-item-form-${item.id}-run-now-hint`
   const hasValue = item.value !== undefined && item.value !== ''
   const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
@@ -184,12 +203,35 @@ export function ChecklistItemControlsView({
               {reason !== null && <TooltipContent>{reason}</TooltipContent>}
             </Tooltip>
           )}
+          {runNow && (
+            <Button
+              type="button"
+              variant={runState === 'missed' ? 'outline' : 'ghost'}
+              size="xs-compact"
+              // `aria-disabled`, never `disabled`, so focus stays and the reason can be read.
+              aria-disabled={runNowBlocked}
+              aria-label={`Run now: ${item.text}`}
+              aria-describedby={runNowHint !== null ? runNowHintId : undefined}
+              loading={inFlight}
+              onClick={() => {
+                if (!runNowBlocked) onRunNow?.()
+              }}
+            >
+              <PlayIcon aria-hidden />
+              Run now
+            </Button>
+          )}
         </>
       </ChecklistRail>
       {belowRail}
       {reason !== null && (
         <p id={hintId} className={reasonVisible ? 'text-xs text-muted-foreground' : 'sr-only'}>
           {reason}
+        </p>
+      )}
+      {runNow && runNowHint !== null && (
+        <p id={runNowHintId} className={runNowAvailable ? 'sr-only' : 'text-xs text-muted-foreground'}>
+          {runNowHint}
         </p>
       )}
       <ItemNoteLine note={note} />
@@ -251,8 +293,11 @@ interface ChecklistItemControlsProps {
 export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning: openSessionRunning, metaStart, metaEnd, actionsStart, belowRail }: ChecklistItemControlsProps) {
   // The turn goes to the step's Manager, so whether "the agent" is running is that Session's state, not the open panel's.
   const targetId = itemTargetSession(item, sessionId)
-  const agentRunning = useSessionsStore((s) => (targetId === sessionId ? openSessionRunning : (s.sessions.find((x) => x.id === targetId)?.status ?? 'stopped') !== 'stopped'))
+  const target = useSessionsStore((s) => s.sessions.find((x) => x.id === targetId))
+  const agentRunning = targetId === sessionId ? openSessionRunning : (target?.status ?? 'stopped') !== 'stopped'
+  const runNowAvailable = canRunNowTo(agentRunning, target?.stopReason, target?.terminatedUnexpectedly === true, !!target?.archivedAt)
   const key = draftKey({ sessionId, checklistId, itemId: item.id })
+  const runState = useChecklistClockStore((s) => autoRunState(item, s.now))
   const openDrawer = useChecklistDraftsStore((s) => selectOpenDrawer(s, key))
   const open = openDrawer?.kind === 'askValue'
   const draft = useChecklistDraftsStore((s) => s.drafts[key])
@@ -302,6 +347,8 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       open={open}
       text={text}
       agentRunning={agentRunning}
+      runNowAvailable={runNowAvailable}
+      runState={runState}
       inFlight={inFlight}
       note={note}
       rootRef={rootRef}
@@ -325,6 +372,7 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
           if (sent) useChecklistStore.getState().announce(sessionId, `Running with agent: ${item.text}`)
         })
       }}
+      onRunNow={() => void runItemNow({ sessionId, itemId: item.id, agentRunning: runNowAvailable })}
       onTextChange={(next) => drafts().setText(key, next)}
       onSend={(sentMode) => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: sentMode, text, agentRunning }), closeTarget(), stillWanted)}
       onClose={() => dismissForm(() => drafts().closeDrawer(key), closeTarget())}
