@@ -216,6 +216,38 @@ export function quitConfirmAction({ dialogButtons, confirmed }) {
   return { via: 'wait' };
 }
 
+/** What the 1.5 s timeout in the prompt probe resolves to; distinct from null, which means the evaluate was rejected (page gone). */
+export const PROBE_TIMED_OUT = Object.freeze({ timedOut: true });
+
+/** Maps a prompt probe's result to `quitConfirmAction`'s `dialogButtons`: a timed-out probe reads as no prompt yet (wait), only a rejected one (null) as disconnected. */
+export function dialogButtonsFromProbe(state) {
+  if (state === null || state === undefined) return null;
+  if (state.timedOut === true) return [];
+  return Array.isArray(state.dialogButtons) ? state.dialogButtons : [];
+}
+
+/** Pids of the omp children logged in `omp-spawns.jsonl` that `isAlive` still reports running; the run only checks them, it never kills them. */
+export function aliveSpawnPids(spawns, isAlive) {
+  return [...new Set(spawns.map((s) => s?.pid).filter((pid) => Number.isInteger(pid)))].filter(isAlive);
+}
+
+/** Paths from `git status --porcelain` output that are not under `scripts/` or `docs/` and not Markdown; a dirty source tree would make the exe-head proof meaningless. */
+export function dirtyOutsideDocs(porcelain) {
+  const unquote = (p) => p.trim().replace(/^"(.*)"$/, '$1').replace(/\\/g, '/');
+  const allowed = (p) => p.startsWith('scripts/') || p.startsWith('docs/') || /\.md$/i.test(p);
+  return porcelain
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .flatMap((line) => line.slice(3).split(' -> ').map(unquote))
+    .filter((p) => p && !allowed(p));
+}
+
+/** Whether a step that already fired before the latest relaunch is still at exactly one model request, i.e. it did not fire again. */
+export function priorFireVerdict(requests, itemId) {
+  const fired = modelRequestsFor(requests, itemId, 'scheduled').length;
+  return { ok: fired === 1, firedTotal: fired };
+}
+
 /**
  * Judges a native close: `closeMainWindow` is the CloseMainWindow() output, `exitMs` how long the process took to end
  * (null when it was still running at the deadline), `confirmedVia` the controls pressed on a prompt.

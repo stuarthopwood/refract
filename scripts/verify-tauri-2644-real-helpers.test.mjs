@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems, userOmpLeaks, quitConfirmAction, quitVerdict, relaunchVerdict, QUIT_DEADLINE_MS } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems, userOmpLeaks, quitConfirmAction, quitVerdict, relaunchVerdict, QUIT_DEADLINE_MS, PROBE_TIMED_OUT, dialogButtonsFromProbe, aliveSpawnPids, dirtyOutsideDocs, priorFireVerdict } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
@@ -269,4 +269,34 @@ test('package.json blocks only when something other than scripts changed', () =>
   assert.equal(packageJsonChangedOutsideScripts(base, depEdit), true);
   assert.deepEqual(exeStaleFiles(['package.json'], false), []);
   assert.deepEqual(exeStaleFiles(['package.json'], true), ['package.json']);
+});
+
+test('a timed-out prompt probe maps to wait, and only a rejected evaluate (null) reads as disconnected', () => {
+  const confirmed = false;
+  assert.deepEqual(quitConfirmAction({ dialogButtons: dialogButtonsFromProbe(PROBE_TIMED_OUT), confirmed }), { via: 'wait' });
+  assert.deepEqual(quitConfirmAction({ dialogButtons: dialogButtonsFromProbe(null), confirmed }), { via: 'disconnected' });
+  assert.deepEqual(quitConfirmAction({ dialogButtons: dialogButtonsFromProbe({ dialogButtons: ["Don't save", 'Cancel'] }), confirmed }), { via: 'dialog-button', label: "Don't save" });
+  assert.deepEqual(quitConfirmAction({ dialogButtons: dialogButtonsFromProbe({ dialogButtons: [] }), confirmed }), { via: 'wait' });
+});
+
+test('aliveSpawnPids lists each logged omp pid that is still running once, and ignores records without a pid', () => {
+  const spawns = [{ pid: 10 }, { pid: 11 }, { pid: 10 }, { pid: null }, {}];
+  assert.deepEqual(aliveSpawnPids(spawns, (pid) => pid === 11), [11]);
+  assert.deepEqual(aliveSpawnPids(spawns, () => false), []);
+  assert.deepEqual(aliveSpawnPids([], () => true), []);
+});
+
+test('dirtyOutsideDocs allows scripts, docs and Markdown anywhere, and reports source, config, renames and quoted paths', () => {
+  const clean = [' M scripts/a.mjs', '?? docs/new.md', 'A  README.md', ' M specs/001/spec.md', '?? scripts/dir/'].join('\n');
+  assert.deepEqual(dirtyOutsideDocs(clean), []);
+  assert.deepEqual(dirtyOutsideDocs(''), []);
+  const dirty = [' M src/renderer/x.tsx', '?? src-tauri/src/new.rs', 'R  docs/a.md -> src/b.ts', ' M "src/with space.ts"', ' M package.json'].join('\r\n');
+  assert.deepEqual(dirtyOutsideDocs(dirty), ['src/renderer/x.tsx', 'src-tauri/src/new.rs', 'src/b.ts', 'src/with space.ts', 'package.json']);
+});
+
+test('priorFireVerdict is ok only while the earlier step has exactly one scheduled request', () => {
+  const hit = (at) => ({ at, users: [envelope('i4', 'scheduled')] });
+  assert.deepEqual(priorFireVerdict([hit(1)], 'i4'), { ok: true, firedTotal: 1 });
+  assert.deepEqual(priorFireVerdict([hit(1), hit(9)], 'i4'), { ok: false, firedTotal: 2 });
+  assert.deepEqual(priorFireVerdict([{ at: 1, users: [envelope('i5', 'scheduled')] }], 'i4'), { ok: false, firedTotal: 0 });
 });

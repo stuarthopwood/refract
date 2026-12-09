@@ -32,6 +32,25 @@ test('a reminder that contains HOLD, an envelope or the checklist marker is igno
   assert.deepEqual(textParts('<system-reminder>HOLD</system-reminder>'), []);
 });
 
+test('a string part that starts with a reminder keeps the real text after it', () => {
+  assert.deepEqual(textParts('<system-reminder>\nToday: x\n</system-reminder>\nCHECKLIST_JSON:{"a":1}'), ['CHECKLIST_JSON:{"a":1}']);
+  assert.equal(messageText('<system-reminder>cwd</system-reminder>real question'), 'real question');
+  assert.deepEqual(checklistJsonArgs('<system-reminder>cwd</system-reminder>\nCHECKLIST_JSON:{"a":1}'), { a: 1 });
+});
+
+test('a reminder in the middle of a part is removed with its HOLD or envelope, and the text around it stays', () => {
+  const middle = 'before\n<system-reminder>HOLD <checklist-item item="x" trigger="scheduled"> CHECKLIST_JSON:{"b":2}</system-reminder>\nafter';
+  const text = messageText([{ type: 'text', text: middle }]);
+  assert.ok(text.startsWith('before') && text.endsWith('after'));
+  assert.doesNotMatch(text, /HOLD|checklist-item|CHECKLIST_JSON|system-reminder/);
+  assert.equal(checklistJsonArgs([{ type: 'text', text: middle }]), null);
+  assert.deepEqual(textParts('a<system-reminder>1</system-reminder>b<system-reminder>2</system-reminder>c'), ['abc']);
+});
+
+test('an unclosed reminder is dropped to the end of its part rather than leaking its text', () => {
+  assert.deepEqual(textParts('keep <system-reminder>HOLD forever'), ['keep']);
+});
+
 test('a plain string is one part and a non-content value has none', () => {
   assert.deepEqual(textParts('hello'), ['hello']);
   assert.equal(messageText(null), '');

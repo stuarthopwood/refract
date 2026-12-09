@@ -14,7 +14,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitForSessionStatus, pressRealEnter } from './verify-tauri-560-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
-import { IDLE_DEADLINE_MS, QUIT_DEADLINE_MS, QUIT_PROMPT_WINDOW_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems, quitConfirmAction, quitVerdict, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
+import { IDLE_DEADLINE_MS, QUIT_DEADLINE_MS, QUIT_PROMPT_WINDOW_MS, PROBE_TIMED_OUT, dialogButtonsFromProbe, aliveSpawnPids, dirtyOutsideDocs, priorFireVerdict, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems, quitConfirmAction, quitVerdict, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
 import { exeHeadDiff } from './verify-tauri-2644-exe-head.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -89,6 +89,11 @@ async function main() {
   // Why: the app logs no git head, so the exe's own build head is declared by the person who built it; a later commit may differ only in files the exe was not built from.
   const headDiff = exeHeadDiff(REPO_ROOT, exeHead, head);
   if (headDiff.stale.length > 0) throw new Error(`exe built from ${exeHead}, repo HEAD is ${head}: rebuild, the exe's inputs changed: ${headDiff.stale.join(', ')}`);
+  // Why: committed diffs are judged above, so an uncommitted src/ or src-tauri/ edit would slip past the exe-head proof.
+  const status = spawnSync('git', ['status', '--porcelain'], { cwd: REPO_ROOT, encoding: 'utf8', windowsHide: true });
+  if (status.status !== 0) throw new Error(`git status failed: ${status.stderr}`);
+  const dirty = dirtyOutsideDocs(status.stdout ?? '');
+  if (dirty.length > 0) throw new Error(`the working tree has uncommitted changes outside scripts/, docs/ and *.md, so the exe-head proof means nothing: ${dirty.join(', ')}`);
   const exeSha = sha256OfFile(EXE);
   report.push({ step: 'provenance', ok: true, evidence: { head, exeHead, diffFromExeHead: headDiff.changed, exe: EXE, exeSha256: exeSha, exeMtime: statSync(EXE).mtime.toISOString(), omp: ompExe, ompSha256: sha256OfFile(ompExe) } });
 
@@ -246,8 +251,17 @@ async function main() {
     await waitForSessionStatus(cdp, A, 'idle').catch(() => {});
 
     // ---- 4. Relaunch: a step armed before the app stops still fires after the relaunch on the same data dir; once after a graceful quit, once after a hard kill.
-    /** Arms an agent step due in 200 s, stops the app with `stop`, relaunches into `logName`, and judges that the step fired exactly once after the relaunch. */
-    const stopAndRelaunch = async (variant, logName, stop) => {
+    /** Every omp child logged so far must be gone once the app is; polls up to 10 s for a slow exit, never kills one. */
+    const ompChildrenAfterStop = async () => {
+      const spawns = () => (existsSync(SPAWN_LOG) ? parseJsonl(readFileSync(SPAWN_LOG, 'utf8')) : []);
+      const deadline = Date.now() + 10_000;
+      while (aliveSpawnPids(spawns(), alive).length > 0 && Date.now() < deadline) await sleep(300);
+      return { checked: aliveSpawnPids(spawns(), () => true), alive: aliveSpawnPids(spawns(), alive) };
+    };
+
+    /** Arms an agent step due in 200 s, stops the app with `stop`, relaunches into `logName`, and judges that the step fired exactly once after the relaunch; returns the step's id. */
+    const stopAndRelaunch = async (variant, logName, stop, priorItemId = null) => {
+      const label = `4${variant === 'graceful' ? 'a' : 'b'}`;
       const dueAt = wholeSecond(Date.now() + 200_000);
       const itemId = await addArmed(`Fire after relaunch (${variant})`, dueAt);
       await sleep(1500);
@@ -256,6 +270,11 @@ async function main() {
       cdp.close();
       await stopLauncher(app.child);
       await sleep(2500);
+      const ompChildren = await ompChildrenAfterStop();
+      if (ompChildren.alive.length > 0) {
+        check(false, `${label}. No omp child of the stopped app is still running before the relaunch`, ompChildren);
+        throw new Error(`omp children still alive after the ${variant} stop: ${ompChildren.alive.join(', ')}`);
+      }
       const relaunchStartedAt = Date.now();
       await launch(logName);
       cdp = app.cdp;
@@ -267,8 +286,11 @@ async function main() {
       // Why: a duplicate fire would arrive after the first, so the count is taken only once a quiet period has passed.
       await sleep(10_000);
       const verdict = relaunchVerdict(mock.requests, itemId, { stoppedAt, relaunchStartedAt, readyAt, dueAt });
+      // Why: the earlier step's one fire was already counted by its own check, so a second relaunch must leave its request count at exactly 1.
+      const prior = priorItemId ? priorFireVerdict(mock.requests, priorItemId) : null;
       await cdp.screenshot(`${EVIDENCE}/04-after-${variant}-relaunch.png`).catch(() => {});
-      check(stopped.ok && verdict.ok, `4${variant === 'graceful' ? 'a' : 'b'}. After a ${variant} stop the step armed before it fired exactly once after the relaunch (the model got its item + trigger="scheduled")`, { itemId, dueAt: isoZ(dueAt), relaunchedMsBeforeDue: dueAt - readyAt, ...stopped, ...verdict, panelOpened: panel, row: await row(A), prompts: promptFrames(wire(), { itemId, since: stoppedAt }).length });
+      check(stopped.ok && verdict.ok && (prior?.ok ?? true), `${label}. After a ${variant} stop the step armed before it fired exactly once after the relaunch${prior ? ' and the earlier step did not fire again' : ''} (the model got its item + trigger="scheduled")`, { itemId, dueAt: isoZ(dueAt), relaunchedMsBeforeDue: dueAt - readyAt, ...stopped, ...verdict, ompChildren, priorStep: prior ? { itemId: priorItemId, ...prior } : undefined, panelOpened: panel, row: await row(A), prompts: promptFrames(wire(), { itemId, since: stoppedAt }).length });
+      return itemId;
     };
 
     /** A real native close, as the window's own close button sends it. With nothing unsaved the renderer allows it itself and the window (and the CDP socket) go away, which is the expected path. */
@@ -281,9 +303,9 @@ async function main() {
       while (alive(app.targetPid) && Date.now() < closedAt + QUIT_PROMPT_WINDOW_MS) {
         const state = await Promise.race([
           cdp.evaluate(`({ dialogButtons: [...document.querySelectorAll('[role="alertdialog"] button')].map((b) => b.textContent.trim()) })`),
-          sleep(1_500).then(() => null)
+          sleep(1_500).then(() => PROBE_TIMED_OUT)
         ]).catch(() => null);
-        const action = quitConfirmAction({ dialogButtons: state ? state.dialogButtons : null, confirmed: confirmedVia.length > 0 });
+        const action = quitConfirmAction({ dialogButtons: dialogButtonsFromProbe(state), confirmed: confirmedVia.length > 0 });
         if (action.via === 'disconnected') {
           cdpDisconnected = true;
           break;
@@ -310,8 +332,8 @@ async function main() {
       return { ok: killed.status === 0 && !alive(app.targetPid), hardKilled: !alive(app.targetPid), taskkillExit: killed.status };
     };
 
-    await stopAndRelaunch('graceful', 'app2.log', gracefulQuit);
-    await stopAndRelaunch('hard-kill', 'app3.log', hardKill);
+    const gracefulItemId = await stopAndRelaunch('graceful', 'app2.log', gracefulQuit);
+    await stopAndRelaunch('hard-kill', 'app3.log', hardKill, gracefulItemId);
     await guardForeign('at the end');
   } catch (err) {
     check(false, 'run completed without an exception', String(err?.stack ?? err));

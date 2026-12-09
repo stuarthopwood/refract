@@ -3,13 +3,18 @@
 
 const CHECKLIST_MARKER = 'CHECKLIST_JSON:';
 const REMINDER_OPEN = '<system-reminder>';
+const REMINDER_CLOSE = '</system-reminder>';
 
-/** The text of each text part of `content`, in order, minus `<system-reminder>` parts; a string is one part, anything else with no text parts is none. */
+/** The text of each text part of `content`, in order, with every `<system-reminder>` span removed (even from inside a part); a string is one part, anything else with no text parts is none. */
 export function textParts(content) {
-  // Why: omp injects its own reminders (date, cwd) as extra parts; a reminder that quotes HOLD or an envelope must never steer the mock or count as the Session's input.
-  const isReminder = (text) => text.trimStart().startsWith(REMINDER_OPEN);
+  // Why: omp injects its own reminders (date, cwd) as spans inside parts or as extra parts; a reminder that quotes HOLD or an envelope must never steer the mock or count as the Session's input, while real text beside it must survive. An unclosed span is dropped to its end.
+  const reminders = new RegExp(`${REMINDER_OPEN}[\\s\\S]*?(?:${REMINDER_CLOSE}|$)`, 'g');
   const parts = typeof content === 'string' ? [content] : Array.isArray(content) ? content.filter((p) => typeof p === 'string' || (p?.type === 'text' && typeof p.text === 'string')).map((p) => (typeof p === 'string' ? p : p.text)) : [];
-  return parts.filter((text) => !isReminder(text));
+  return parts.flatMap((text) => {
+    if (!text.includes(REMINDER_OPEN)) return [text];
+    const rest = text.replace(reminders, '').trim();
+    return rest ? [rest] : [];
+  });
 }
 
 /** All text of `content` joined with newlines; never a JSON dump of the parts. */
