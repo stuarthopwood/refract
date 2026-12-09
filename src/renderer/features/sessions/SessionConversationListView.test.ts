@@ -61,6 +61,18 @@ function view(over: Partial<SessionConversationListViewProps> = {}): string {
 const rowCount = (html: string) => html.match(/data-conversation-file=/g)?.length ?? 0
 const listMarkup = (html: string) => html.match(/<ul[\s\S]*<\/ul>/)?.[0] ?? ''
 
+/** The full `<div role="status">…</div>` markup, balancing nested divs so a nested alert cannot hide past the first closing tag. */
+function statusRegion(html: string): string {
+  const start = html.indexOf('<div role="status"')
+  if (start < 0) return ''
+  let depth = 0
+  for (const tag of html.slice(start).matchAll(/<(\/?)div\b[^>]*>/g)) {
+    depth += tag[1] ? -1 : 1
+    if (depth === 0) return html.slice(start, start + tag.index + tag[0].length)
+  }
+  return ''
+}
+
 describe('the History popover Conversation list', () => {
   it('Given no Conversations, When the list renders, Then only New conversation is offered and there is no list', () => {
     const html = view()
@@ -219,7 +231,8 @@ describe('the History popover Conversation list', () => {
     it('Given a delete that failed, When the list renders, Then the alert is a sibling of the status region, bounded, titled in full, under New conversation and above the rows', () => {
       const message = 'Could not delete "Plan": Disk is read-only'
       const html = view({ conversations: [conversation(0)], deleteFailure: message })
-      const status = html.match(/<div role="status"[\s\S]*?<\/div>/)?.[0] ?? ''
+      const status = statusRegion(html)
+      expect(status).toMatch(/^<div role="status"[^>]*>[\s\S]*<\/div>$/)
       expect(status).not.toContain('role="alert"')
       const alert = html.match(/<p[^>]*role="alert"[^>]*title="[^"]*"[^>]*>/)?.[0] ?? ''
       expect(alert).toContain('title="Could not delete &quot;Plan&quot;: Disk is read-only"')
