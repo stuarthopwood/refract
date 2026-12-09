@@ -23,8 +23,10 @@ fn only_archive_takes_include_children() {
 }
 
 #[test]
-fn delete_says_it_always_asks() {
-    assert!(description(EndTool::Delete).contains("always asked"));
+fn delete_says_when_it_asks() {
+    let text = description(EndTool::Delete);
+    assert!(text.contains("clean Session of yours"));
+    assert!(text.contains("always asked, even in yolo"));
 }
 
 #[test]

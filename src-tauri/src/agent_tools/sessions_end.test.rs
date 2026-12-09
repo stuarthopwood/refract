@@ -31,7 +31,7 @@ pub(in crate::agent_tools) struct FakeHost {
     pub cards: Mutex<Vec<PendingRequest>>,
     pub calls: Mutex<Vec<String>>,
     pub precheck_error: Mutex<Option<(String, String)>>,
-    /// What `delete_counts` reports, and what `delete` was last called with.
+    /// What `delete_counts` reports (negative: unreadable), and what `delete` was last called with.
     pub worktree_counts: Mutex<(i64, i64)>,
     pub deleted_with: Mutex<Vec<ConfirmedCounts>>,
     pub shutdowns: Mutex<Vec<String>>,
@@ -154,6 +154,9 @@ impl EndHost for FakeHost {
     }
     async fn delete_counts(&self, _id: &str) -> Result<ConfirmedCounts, ToolError> {
         let (uncommitted, unpushed) = *self.worktree_counts.lock().unwrap();
+        if uncommitted < 0 {
+            return Err(ToolError::new(DELETE_REFUSED, "the repository cannot be read"));
+        }
         Ok(ConfirmedCounts {
             uncommitted,
             unpushed,
@@ -437,39 +440,27 @@ fn ancestors_stop_at_a_loop_or_a_missing_parent() {
 #[test]
 fn needs_card_follows_the_approval_table() {
     use EndTool::*;
-    // (tool, inside own tree, yolo, asks)
+    // (tool, asks inside the own tree when not in yolo); outside it every one asks unless yolo.
     let table = [
-        (Archive, false, false, true),
-        (Archive, true, false, true),
-        (Archive, false, true, false),
-        (Archive, true, true, false),
-        (Stop, false, false, true),
-        (Stop, true, false, true),
-        (Stop, false, true, false),
-        (Stop, true, true, false),
-        (Pause, false, false, true),
-        (Pause, true, false, false),
-        (Pause, false, true, false),
-        (Pause, true, true, false),
-        (Resume, false, false, true),
-        (Resume, true, false, false),
-        (Resume, false, true, false),
-        (Resume, true, true, false),
-        (Unarchive, false, false, true),
-        (Unarchive, true, false, false),
-        (Unarchive, false, true, false),
-        (Unarchive, true, true, false),
-        (Delete, false, false, true),
-        (Delete, true, false, true),
-        (Delete, false, true, true),
-        (Delete, true, true, true),
+        (Archive, true),
+        (Stop, true),
+        (Pause, false),
+        (Resume, false),
+        (Unarchive, false),
     ];
-    for (tool, inside, yolo, expected) in table {
-        assert_eq!(
-            needs_card(tool, inside, yolo),
-            expected,
-            "{tool:?} inside={inside} yolo={yolo}"
-        );
+    for (tool, asks_inside) in table {
+        for clean in [false, true] {
+            assert!(needs_card(tool, false, clean, false), "{tool:?}");
+            assert_eq!(needs_card(tool, true, clean, false), asks_inside, "{tool:?}");
+            assert!(!needs_card(tool, false, clean, true), "{tool:?}");
+            assert!(!needs_card(tool, true, clean, true), "{tool:?}");
+        }
+    }
+    // Delete skips the card only for a clean Session in the own tree, in every mode.
+    for yolo in [false, true] {
+        for (inside, clean) in [(false, false), (false, true), (true, false), (true, true)] {
+            assert_eq!(needs_card(Delete, inside, clean, yolo), !(inside && clean));
+        }
     }
 }
 
@@ -556,7 +547,11 @@ fn single_card_titles_name_the_session_and_the_tool() {
 #[test]
 fn a_delete_card_warns_about_children_only_when_there_are_some() {
     let labels = labels_for(&tree(), &["other".to_string()], &[false]);
-    let (title, plain) = parts(&card_for(EndTool::Delete, "call-1", &labels, false, None));
+    let clean = Some(ConfirmedCounts {
+        uncommitted: 0,
+        unpushed: 0,
+    });
+    let (title, plain) = parts(&card_for(EndTool::Delete, "call-1", &labels, false, clean));
     assert_eq!(title, "Delete Session other name-other");
     assert_eq!(
         plain,
@@ -566,7 +561,7 @@ fn a_delete_card_warns_about_children_only_when_there_are_some() {
             "Its worktree and Conversations are removed."
         ]
     );
-    let (_, with_children) = parts(&card_for(EndTool::Delete, "call-1", &labels, true, None));
+    let (_, with_children) = parts(&card_for(EndTool::Delete, "call-1", &labels, true, clean));
     assert_eq!(with_children.len(), 4);
     assert!(with_children[3].contains("become root Sessions"));
 }
