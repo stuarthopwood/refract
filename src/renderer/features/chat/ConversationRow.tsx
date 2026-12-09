@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, type AriaRole, type KeyboardEvent } from 'react'
+import { memo, useId, useMemo, type KeyboardEvent } from 'react'
 import { Trash2Icon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { Badge } from '@/components/ui/badge'
@@ -134,13 +134,6 @@ interface CompactConversationRowProps {
   deleting: boolean
   onOpen(file: string): void
   onDelete(conversation: ConversationInfo): void
-  /** Lets a tree make the row a `treeitem` and manage its roving focus. */
-  role?: AriaRole
-  tabIndex?: number
-  /** Marks the row as a keyboard-navigable entry of the nested list, with or without a tree role. */
-  entry?: boolean
-  /** A tree reaches the row by arrow keys, so its buttons stay out of the Tab order. */
-  buttonTabIndex?: number
   /** The id of the element that says why opening is blocked. */
   describedBy?: string
   className?: string
@@ -155,26 +148,14 @@ export const CompactConversationRow = memo(function CompactConversationRow({
   deleting,
   onOpen,
   onDelete,
-  role,
-  tabIndex,
-  entry,
-  buttonTabIndex,
   describedBy,
   className
 }: CompactConversationRowProps) {
   const blocked = openDisabled || deleting
   return (
-    <li
-      data-conversation-file={conversation.file}
-      role={role}
-      data-conversation-entry={entry ? '' : undefined}
-      tabIndex={tabIndex}
-      aria-label={role === 'treeitem' ? `${title}${conversation.isCurrent ? ', current' : ''}, ${size}` : undefined}
-      className={cn('flex min-w-0 items-center gap-1', className)}
-    >
+    <li data-conversation-file={conversation.file} className={cn('flex min-w-0 items-center gap-1', className)}>
       <Button
         variant="ghost"
-        tabIndex={buttonTabIndex}
         aria-describedby={blocked ? describedBy : undefined}
         aria-disabled={blocked}
         aria-current={conversation.isCurrent}
@@ -190,9 +171,8 @@ export const CompactConversationRow = memo(function CompactConversationRow({
       </Button>
       <IconButton
         label={`Delete ${title}`}
-        tabIndex={buttonTabIndex}
         aria-disabled={deleting}
-        className="aria-disabled:opacity-50"
+        className="text-muted-foreground hover:text-destructive focus-visible:text-destructive aria-disabled:opacity-50"
         onClick={() => !deleting && onDelete(conversation)}
       >
         <Trash2Icon />
