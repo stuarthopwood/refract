@@ -480,6 +480,7 @@ async fn compute_readout(agent: &Arc<SessionAgent>) {
 async fn working_tree_stat(worktree: &Path, base_branch: &str) -> Option<DiffStatResult> {
     read_changes_status(worktree, base_branch)
         .await
+        .ok()
         .map(|snapshot| changes_summary(&snapshot))
 }
 

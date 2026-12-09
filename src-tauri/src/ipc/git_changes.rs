@@ -130,6 +130,14 @@ pub(super) async fn finish_mutation(state: &AppState, session_id: &str) {
     notify_refresh(&state.app_handle, session_id);
 }
 
+/// A status read that timed out or failed must never look like success to a mutation.
+fn status_unreadable() -> IpcError {
+    map_git_error(GitError::new(
+        GitErrorCode::GitFailed,
+        "Couldn't read this worktree's Git status",
+    ))
+}
+
 pub fn git_changes_list(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let session_id = require_str(
@@ -142,7 +150,7 @@ pub fn git_changes_list(state: AppState, args: Vec<Value>) -> HandlerFuture {
         let (worktree_path, base_branch, _archived) = session_context(&state, &session_id).await?;
         // Never throws: `None` means a normal "not available" state, not an IPC error.
         let snapshot = match read_guard_bounded(&session_id).await {
-            Ok(_guard) => read_changes_status(&worktree_path, &base_branch).await,
+            Ok(_guard) => read_changes_status(&worktree_path, &base_branch).await.ok(),
             Err(_) => None,
         };
         Ok(json!({ "snapshot": snapshot }))
@@ -227,13 +235,9 @@ pub fn git_changes_stage_all(state: AppState, args: Vec<Value>) -> HandlerFuture
             let _guard = read_guard_bounded(&session_id)
                 .await
                 .map_err(map_git_error)?;
-            let Some(snapshot) = read_changes_status(&worktree_path, &base_branch).await else {
-                // A `None` status read is an error here, never a silent success.
-                return Err(map_git_error(GitError::new(
-                    GitErrorCode::GitFailed,
-                    "Couldn't read this worktree's Git status",
-                )));
-            };
+            let snapshot = read_changes_status(&worktree_path, &base_branch)
+                .await
+                .map_err(|_| status_unreadable())?;
             let paths: Vec<String> = match group.as_str() {
                 "changes" => snapshot
                     .groups
@@ -276,13 +280,9 @@ pub fn git_changes_unstage_all(state: AppState, args: Vec<Value>) -> HandlerFutu
             let _guard = read_guard_bounded(&session_id)
                 .await
                 .map_err(map_git_error)?;
-            let Some(snapshot) = read_changes_status(&worktree_path, &base_branch).await else {
-                // Same as the stageAll branch: a failed status read must not look like success.
-                return Err(map_git_error(GitError::new(
-                    GitErrorCode::GitFailed,
-                    "Couldn't read this worktree's Git status",
-                )));
-            };
+            let snapshot = read_changes_status(&worktree_path, &base_branch)
+                .await
+                .map_err(|_| status_unreadable())?;
             let paths: Vec<String> = snapshot
                 .groups
                 .staged

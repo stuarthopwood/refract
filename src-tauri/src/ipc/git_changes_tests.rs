@@ -131,3 +131,59 @@ async fn generating_a_commit_message_is_refused_for_a_session_in_an_untrusted_pr
 
     assert_eq!(err.code, "untrusted-project");
 }
+
+/// A state holding Session `s1` whose worktree path does not exist, so every status read is unavailable.
+async fn state_with_missing_worktree() -> AppState {
+    let state = crate::ipc::list_test_support::state_with_projects(
+        "changes-missing-worktree",
+        &[("r1", "")],
+    )
+    .await;
+    let missing =
+        crate::test_scratch::path(format!("refract-no-worktree-{}", uuid::Uuid::new_v4()));
+    let session: crate::store::registry::Session = serde_json::from_value(json!({
+        "id": "s1", "repositoryId": "r1", "name": "n", "branch": "b", "baseBranch": "main",
+        "worktreePath": missing, "sessionDir": null, "currentConversation": null,
+        "lastMessageCount": null, "createdAt": "x", "lastActivityAt": "x",
+        "archivedAt": null, "branchUntrusted": false,
+    }))
+    .unwrap();
+    state
+        .registry
+        .lock()
+        .await
+        .add_session(session)
+        .await
+        .unwrap();
+    state
+}
+
+#[tokio::test]
+async fn stage_all_and_unstage_all_fail_when_the_status_cannot_be_read() {
+    let state = state_with_missing_worktree().await;
+    let expected = status_unreadable();
+
+    let stage = git_changes_stage_all(state.clone(), vec![json!("s1"), json!("changes")])
+        .await
+        .unwrap_err();
+    let unstage = git_changes_unstage_all(state, vec![json!("s1")])
+        .await
+        .unwrap_err();
+
+    for err in [stage, unstage] {
+        assert_eq!(err.code, expected.code);
+        assert_eq!(err.message, expected.message);
+        assert!(err
+            .message
+            .contains("Couldn't read this worktree's Git status"));
+    }
+}
+
+#[tokio::test]
+async fn listing_changes_for_an_unreadable_worktree_gives_a_null_snapshot() {
+    let state = state_with_missing_worktree().await;
+
+    let listed = git_changes_list(state, vec![json!("s1")]).await.unwrap();
+
+    assert_eq!(listed, json!({ "snapshot": null }));
+}

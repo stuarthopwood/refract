@@ -257,11 +257,19 @@ async fn amending_a_branch_without_commits_is_refused_as_no_commits() {
     assert_ne!(head.code, 0, "a refused amend must not create a commit");
 }
 
+/// Reads the status the way the app does; a failure names its outcome instead of a bare `None`.
+async fn snapshot_of(repo: &Path) -> GitChangesSnapshot {
+    match read_changes_status(repo, "main").await {
+        Ok(snapshot) => snapshot,
+        Err(ChangesStatusError::TimedOut) => {
+            panic!("changes status timed out after {:?}", BUDGETS.overall)
+        }
+        Err(ChangesStatusError::Unavailable) => panic!("changes status unavailable"),
+    }
+}
+
 async fn summary_of(repo: &Path) -> DiffStatResult {
-    let snapshot = read_changes_status(repo, "main")
-        .await
-        .expect("snapshot of a real repo");
-    changes_summary(&snapshot)
+    changes_summary(&snapshot_of(repo).await)
 }
 
 #[tokio::test]
@@ -304,7 +312,7 @@ async fn a_partially_staged_path_counts_once() {
         .unwrap();
     write(&repo, "README.md", "second edit\n").await;
 
-    let snapshot = read_changes_status(&repo, "main").await.unwrap();
+    let snapshot = snapshot_of(&repo).await;
     assert_eq!(snapshot.groups.staged.len(), 1);
     assert_eq!(snapshot.groups.changes.len(), 1);
 
@@ -335,7 +343,7 @@ async fn a_conflicted_path_counts() {
     let merge = git_raw(&repo, &["merge", "other"], None).await;
     assert_ne!(merge.code, 0, "the merge must conflict");
 
-    let snapshot = read_changes_status(&repo, "main").await.unwrap();
+    let snapshot = snapshot_of(&repo).await;
 
     assert_eq!(snapshot.groups.conflicts.len(), 1);
     assert_eq!(changes_summary(&snapshot).files, 1);
@@ -344,7 +352,7 @@ async fn a_conflicted_path_counts() {
 #[tokio::test]
 async fn more_than_the_cap_of_rows_is_partial_with_the_cap_unchanged() {
     // Tracked edits, not untracked files: scoring an untracked file reads it, and 200 of those take
-    // over a second idle, enough to hit `OVERALL_TIMEOUT` under a loaded parallel run.
+    // over a second idle, enough to hit the overall budget under a loaded parallel run.
     let repo = init_repo().await;
     for i in 0..=MAX_FILES {
         write(&repo, &format!("bulk/f{i:03}.txt"), "orig\n").await;
@@ -355,7 +363,7 @@ async fn more_than_the_cap_of_rows_is_partial_with_the_cap_unchanged() {
         write(&repo, &format!("bulk/f{i:03}.txt"), "x\n").await;
     }
 
-    let snapshot = read_changes_status(&repo, "main").await.unwrap();
+    let snapshot = snapshot_of(&repo).await;
     let summary = changes_summary(&snapshot);
 
     assert_eq!(MAX_FILES, 200);
@@ -389,7 +397,7 @@ async fn partially_staged_paths_under_the_cap_are_not_partial_even_when_rows_exc
     let repo = init_repo().await;
     partially_stage_many(&repo, 150).await;
 
-    let snapshot = read_changes_status(&repo, "main").await.unwrap();
+    let snapshot = snapshot_of(&repo).await;
     let summary = changes_summary(&snapshot);
 
     assert_eq!(
@@ -410,7 +418,7 @@ async fn partially_staged_paths_past_the_cap_are_partial() {
     let repo = init_repo().await;
     partially_stage_many(&repo, MAX_FILES + 1).await;
 
-    let snapshot = read_changes_status(&repo, "main").await.unwrap();
+    let snapshot = snapshot_of(&repo).await;
     let summary = changes_summary(&snapshot);
 
     assert_eq!(summary.files, MAX_FILES as i64 + 1);
