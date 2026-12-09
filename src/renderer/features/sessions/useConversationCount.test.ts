@@ -11,7 +11,10 @@ function entries(length: number): ConversationInfo[] {
 function setup() {
   const pending: Array<(result: ReadResult) => void> = []
   const read = vi.fn(() => {
-    const { promise, resolve } = Promise.withResolvers<ReadResult>()
+    let resolve!: (result: ReadResult) => void
+    const promise = new Promise<ReadResult>((done) => {
+      resolve = done
+    })
     pending.push(resolve)
     return promise
   })
