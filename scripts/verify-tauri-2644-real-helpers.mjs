@@ -198,19 +198,36 @@ export function isolationProblems(spawns, { home, profile }) {
   return problems;
 }
 
-/** A graceful quit must end the process by itself within this, from the native close request. */
-export const QUIT_DEADLINE_MS = 20_000;
-/** How long the renderer gets to answer the close question itself (it does when no document is unsaved) before the check answers like a user. */
-export const QUIT_SETTLE_MS = 3_000;
+/** A graceful quit stops every omp child (up to 15 s) and removes scratch dirs (up to 5 s) before the process ends, so it gets well over that. */
+export const QUIT_DEADLINE_MS = 45_000;
+/** An exit slower than this still passes but is recorded, because it points at a slow Session stop. */
+export const QUIT_SLOW_MS = 30_000;
+/** A clean Session shows no prompt; a prompt (unsaved documents) appears within about this long of the close request or not at all. */
+export const QUIT_PROMPT_WINDOW_MS = 2_000;
 
 /**
- * What a user would do about a still-open quit question: press "Don't save" when the unsaved-changes dialog is up,
- * otherwise answer the close request the renderer was sent. `answered` holds ids this check already answered.
+ * What a user would do about the quit question while the prompt window is open: press "Don't save" once when the
+ * unsaved-changes dialog is up. `dialogButtons` is null when the page could not be read (the window already closed,
+ * which is how a quit with nothing unsaved looks). The renderer answers the no-prompt case itself, so nothing is sent.
  */
-export function quitConfirmAction({ asks, dialogButtons, answered }) {
-  if (dialogButtons.includes("Don't save")) return { via: 'dialog-button', label: "Don't save" };
-  const open = asks.filter((id) => !answered.includes(id)).at(-1);
-  return open === undefined ? { via: 'wait' } : { via: 'answerClose', id: open };
+export function quitConfirmAction({ dialogButtons, confirmed }) {
+  if (dialogButtons === null) return { via: 'disconnected' };
+  if (!confirmed && dialogButtons.includes("Don't save")) return { via: 'dialog-button', label: "Don't save" };
+  return { via: 'wait' };
+}
+
+/**
+ * Judges a native close: `closeMainWindow` is the CloseMainWindow() output, `exitMs` how long the process took to end
+ * (null when it was still running at the deadline), `confirmedVia` the controls pressed on a prompt.
+ */
+export function quitVerdict({ closeMainWindow, exitMs, confirmedVia }) {
+  const problems = [];
+  const observations = [];
+  if (closeMainWindow !== 'True') problems.push(`CloseMainWindow() returned ${JSON.stringify(closeMainWindow)}, not True`);
+  const quitGracefully = exitMs !== null && exitMs <= QUIT_DEADLINE_MS;
+  if (!quitGracefully) problems.push(`the process was still running ${QUIT_DEADLINE_MS} ms after the close request`);
+  else if (exitMs > QUIT_SLOW_MS) observations.push(`possible slow stop: the process took ${exitMs} ms to exit (over ${QUIT_SLOW_MS} ms)`);
+  return { ok: problems.length === 0, quitGracefully, exitMs, path: confirmedVia.length > 0 ? 'prompt-confirmed' : 'auto-allowed', confirmedVia, problems, observations };
 }
 
 /**

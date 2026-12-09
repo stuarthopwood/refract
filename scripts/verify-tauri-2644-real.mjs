@@ -14,7 +14,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitForSessionStatus, pressRealEnter } from './verify-tauri-560-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
-import { IDLE_DEADLINE_MS, QUIT_DEADLINE_MS, QUIT_SETTLE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems, quitConfirmAction, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
+import { IDLE_DEADLINE_MS, QUIT_DEADLINE_MS, QUIT_PROMPT_WINDOW_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems, quitConfirmAction, quitVerdict, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
 import { exeHeadDiff } from './verify-tauri-2644-exe-head.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -271,31 +271,35 @@ async function main() {
       check(stopped.ok && verdict.ok, `4${variant === 'graceful' ? 'a' : 'b'}. After a ${variant} stop the step armed before it fired exactly once after the relaunch (the model got its item + trigger="scheduled")`, { itemId, dueAt: isoZ(dueAt), relaunchedMsBeforeDue: dueAt - readyAt, ...stopped, ...verdict, panelOpened: panel, row: await row(A), prompts: promptFrames(wire(), { itemId, since: stoppedAt }).length });
     };
 
-    /** A real native close, as the window's own close button sends it: CloseMainWindow, then the quit question answered the way a user would. */
+    /** A real native close, as the window's own close button sends it. With nothing unsaved the renderer allows it itself and the window (and the CDP socket) go away, which is the expected path. */
     const gracefulQuit = async () => {
-      await cdp.evaluate(`window.__closeAsks = []; window.refract.onCloseRequested(({ id }) => window.__closeAsks.push(id)); true`);
       const sent = spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${Number(app.targetPid)}).CloseMainWindow()`], { encoding: 'utf8', windowsHide: true }).stdout.trim();
-      const answered = [];
+      const closedAt = Date.now();
       const confirmedVia = [];
-      const settledAt = Date.now() + QUIT_SETTLE_MS;
-      const deadline = Date.now() + QUIT_DEADLINE_MS;
-      while (alive(app.targetPid) && Date.now() < deadline) {
-        if (Date.now() >= settledAt) {
-          const state = await cdp.evaluate(`({ asks: window.__closeAsks, dialogButtons: [...document.querySelectorAll('[role="alertdialog"] button')].map((b) => b.textContent.trim()) })`).catch(() => null);
-          const action = state ? quitConfirmAction({ ...state, answered }) : { via: 'wait' };
-          if (action.via === 'dialog-button' && !confirmedVia.includes(action.label)) {
-            confirmedVia.push(action.label);
-            await cdp.click(`[...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent.trim() === ${J(action.label)})`).catch(() => {});
-          } else if (action.via === 'answerClose') {
-            answered.push(action.id);
-            confirmedVia.push(`answerClose(${action.id})`);
-            await cdp.evaluate(`window.refract.window.answerClose(${action.id}, 'allow')`).catch(() => {});
-          }
+      let cdpDisconnected = false;
+      // Why: a prompt, if the quit raises one, appears within moments; later the app is shutting down and the page is not worth probing.
+      while (alive(app.targetPid) && Date.now() < closedAt + QUIT_PROMPT_WINDOW_MS) {
+        const state = await Promise.race([
+          cdp.evaluate(`({ dialogButtons: [...document.querySelectorAll('[role="alertdialog"] button')].map((b) => b.textContent.trim()) })`),
+          sleep(1_500).then(() => null)
+        ]).catch(() => null);
+        const action = quitConfirmAction({ dialogButtons: state ? state.dialogButtons : null, confirmed: confirmedVia.length > 0 });
+        if (action.via === 'disconnected') {
+          cdpDisconnected = true;
+          break;
         }
-        await sleep(300);
+        if (action.via === 'dialog-button') {
+          confirmedVia.push(action.label);
+          await cdp.click(`[...document.querySelectorAll('[role="alertdialog"] button')].find((b) => b.textContent.trim() === ${J(action.label)})`).catch(() => {});
+        }
+        await sleep(200);
       }
-      const quitGracefully = !alive(app.targetPid);
-      return { ok: quitGracefully && sent === 'True', quitGracefully, closeMainWindow: sent, confirmedVia };
+      const deadline = closedAt + QUIT_DEADLINE_MS;
+      while (alive(app.targetPid) && Date.now() < deadline) await sleep(300);
+      const exitMs = alive(app.targetPid) ? null : Date.now() - closedAt;
+      const verdict = quitVerdict({ closeMainWindow: sent, exitMs, confirmedVia });
+      console.log(`verify-2644-real: graceful quit via ${verdict.path}, exit after ${exitMs ?? `>${QUIT_DEADLINE_MS}`} ms${verdict.observations.map((o) => `; ${o}`).join('')}`);
+      return { ok: verdict.ok, quitGracefully: verdict.quitGracefully, quitPath: verdict.path, exitMs, confirmedVia, closeMainWindow: sent, cdpDisconnectedAfterClose: cdpDisconnected, quitProblems: verdict.problems, quitObservations: verdict.observations };
     };
 
     /** The app's own process killed outright by its pid, so nothing it would do on quit runs. */

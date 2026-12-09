@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems, userOmpLeaks, quitConfirmAction, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems, userOmpLeaks, quitConfirmAction, quitVerdict, relaunchVerdict, QUIT_DEADLINE_MS } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
@@ -89,11 +89,46 @@ test('agentDbProblems needs a db file written at or after the first launch', () 
   assert.deepEqual(agentDbProblems([{ path: 'a', mtimeMs: 50 }, { path: 'a-wal', mtimeMs: 100 }], 100), []);
 });
 
-test('quitConfirmAction presses Don\'t save when the dialog is up, else answers the newest unanswered close request, else waits', () => {
-  assert.deepEqual(quitConfirmAction({ asks: [1], dialogButtons: ['Cancel', "Don't save", 'Save all'], answered: [] }), { via: 'dialog-button', label: "Don't save" });
-  assert.deepEqual(quitConfirmAction({ asks: [1, 2], dialogButtons: [], answered: [1] }), { via: 'answerClose', id: 2 });
-  assert.deepEqual(quitConfirmAction({ asks: [1], dialogButtons: [], answered: [1] }), { via: 'wait' });
-  assert.deepEqual(quitConfirmAction({ asks: [], dialogButtons: [], answered: [] }), { via: 'wait' });
+test('quitConfirmAction presses Don\'t save once when the dialog is up, and sends nothing when there is no prompt', () => {
+  assert.deepEqual(quitConfirmAction({ dialogButtons: ['Cancel', "Don't save", 'Save all'], confirmed: false }), { via: 'dialog-button', label: "Don't save" });
+  assert.deepEqual(quitConfirmAction({ dialogButtons: ['Cancel', "Don't save", 'Save all'], confirmed: true }), { via: 'wait' });
+  assert.deepEqual(quitConfirmAction({ dialogButtons: [], confirmed: false }), { via: 'wait' });
+});
+
+test('quitConfirmAction treats an unreadable page (CDP gone after the close) as the expected disconnect, not a prompt or a failure', () => {
+  assert.deepEqual(quitConfirmAction({ dialogButtons: null, confirmed: false }), { via: 'disconnected' });
+});
+
+const quit = { closeMainWindow: 'True', confirmedVia: [] };
+
+test('quitVerdict passes the no-prompt path as auto-allowed with no control pressed', () => {
+  assert.deepEqual(quitVerdict({ ...quit, exitMs: 4_000 }), { ok: true, quitGracefully: true, exitMs: 4_000, path: 'auto-allowed', confirmedVia: [], problems: [], observations: [] });
+});
+
+test('quitVerdict names the path prompt-confirmed when a control was pressed', () => {
+  const verdict = quitVerdict({ ...quit, confirmedVia: ["Don't save"], exitMs: 4_000 });
+  assert.equal(verdict.path, 'prompt-confirmed');
+  assert.equal(verdict.ok, true);
+});
+
+test('quitVerdict passes an exit at 35 s but records a possible slow stop', () => {
+  const verdict = quitVerdict({ ...quit, exitMs: 35_000 });
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.observations.length, 1);
+  assert.match(verdict.observations[0], /possible slow stop/);
+});
+
+test('quitVerdict fails a process still running at the 45 s deadline', () => {
+  const verdict = quitVerdict({ ...quit, exitMs: null });
+  assert.equal(verdict.ok, false);
+  assert.equal(verdict.quitGracefully, false);
+  assert.equal(quitVerdict({ ...quit, exitMs: QUIT_DEADLINE_MS + 1 }).ok, false);
+  assert.equal(quitVerdict({ ...quit, exitMs: QUIT_DEADLINE_MS }).ok, true);
+});
+
+test('quitVerdict fails when CloseMainWindow() did not return True', () => {
+  assert.equal(quitVerdict({ ...quit, closeMainWindow: 'False', exitMs: 2_000 }).ok, false);
+  assert.equal(quitVerdict({ ...quit, closeMainWindow: '', exitMs: 2_000 }).ok, false);
 });
 
 const scheduled = (item, at) => ({ at, users: [`<checklist-item item="${item}" trigger="scheduled">`] });
