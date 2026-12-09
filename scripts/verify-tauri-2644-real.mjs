@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Live check for #2644 against the REAL omp (pointed at a scratch HOME and an in-process mock model; no real model is called).
-// The fake-omp check is verify-tauri-2644.mjs. This one proves what a fake cannot: (1) an unwatched quiet Session idle-stops
-// within 6.5 min at a 5 min limit, (2) a due agent-owned step wakes that stopped Session, (3) a due step arriving mid-turn is a
-// `steer` prompt on the wire, (4) a step armed before a quit still fires after a relaunch. Takes about 20 minutes.
-// Env: REFRACT_2644_EXE (private exe copy), REFRACT_2644_EXE_HEAD (git head it was built from; must equal HEAD), REFRACT_2644_OMP_EXE
-// (default: `where omp`). Everything lives in the scratch folder below; the controller deletes it. Exit 0 only when all four PASS.
+// Live check of scheduled checklist-step auto-run against the REAL omp, pointed at a scratch HOME and an in-process mock model.
+// The fake-omp check is verify-tauri-2644.mjs; this one proves: (1) an unwatched quiet Session idle-stops within 6.5 min at a 5 min
+// limit, (2) a due agent-owned step wakes that stopped Session, (3) a due step arriving mid-turn is a `steer` prompt on the wire,
+// (4) a step armed before a quit still fires after a relaunch. About 20 minutes; exit 0 only when every check PASSes.
+// Env: REFRACT_2644_EXE (required: a private exe copy outside the scratch root), REFRACT_2644_EXE_HEAD (git head it was built from;
+// must equal HEAD), REFRACT_2644_OMP_EXE (default: `where omp`). The scratch root must be empty at start; the controller deletes it after.
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -15,14 +15,14 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitForSessionStatus, pressRealEnter } from './verify-tauri-560-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
-import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, dataDirMismatch } from './verify-tauri-2644-real-helpers.mjs';
+import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, parseTasklistPids } from './verify-tauri-2644-real-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const ROOT = 'C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live';
 const DATA = `${ROOT}/data`;
 const EVIDENCE = `${ROOT}/evidence`;
-const EXE = process.env.REFRACT_2644_EXE || `${ROOT}/refract-tauri.exe`;
+const EXE = process.env.REFRACT_2644_EXE;
 const PROFILE = 'refract-2644-verify';
 const MODEL = 'probe-mock/probe-model';
 const WIRE_LOG = `${EVIDENCE}/wire.jsonl`;
@@ -57,6 +57,11 @@ async function waitUntil(predicate, label, timeoutMs, intervalMs = 500) {
 }
 
 async function main() {
+  if (!EXE) throw new Error('REFRACT_2644_EXE is not set: point it at a private copy of the built exe outside the scratch root');
+  if (existsSync(ROOT) && readdirSync(ROOT).length > 0) throw new Error(`${ROOT} is not empty: delete it first, it holds a previous run's data`);
+  const tasklist = spawnSync('tasklist', ['/FI', 'IMAGENAME eq refract-tauri.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true });
+  const running = parseTasklistPids(tasklist.stdout ?? '');
+  if (running.length > 0) throw new Error(`refract-tauri.exe is already running (pid ${running.join(', ')}): close it first; this script never kills an app it did not start`);
   for (const d of ['data', 'webview2', 'import', 'home', 'repo', 'shim', 'launcher', 'evidence']) mkdirSync(`${ROOT}/${d}`, { recursive: true });
   for (const f of [WIRE_LOG, MOCK_LOG]) writeFileSync(f, '');
   const ompExe = resolveOmp();
@@ -72,7 +77,7 @@ async function main() {
   const mockPort = await getFreePort();
   writeFileSync(`${agentDir}/models.yml`, ['providers:', '  probe-mock:', `    baseUrl: http://127.0.0.1:${mockPort}/v1`, '    auth: none', '    api: openai-completions', '    models:', '      - id: probe-model', '        name: Probe Model', '        api: openai-completions', '        contextWindow: 8000', '        maxTokens: 1000', ''].join('\n'));
   writeFileSync(`${agentDir}/config.yml`, `modelRoles:\n  default: ${MODEL}\n`);
-  const mock = await startMockModel({ port: mockPort, logFile: MOCK_LOG });
+  let mock;
 
   const repoDir = makeScratchRepo(`${ROOT}/repo`, 'verify-2644-real');
   const repoName = path.basename(repoDir);
@@ -92,18 +97,23 @@ async function main() {
   let app;
   const launch = async (logName) => {
     const port = await getFreePort();
-    const started = await launchBuiltExe(launcherExe, EXE, { port, dataDir: DATA, importSourceDir: `${ROOT}/import`, pathPrepend: `${ROOT}/shim`, logFile: `${EVIDENCE}/${logName}`, extraEnv });
-    const cdp = await connectCdp(port, started.targetPid);
-    assertExeMatchesProcess(started.targetPid, EXE, exeSha);
-    await cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 60_000, label: 'bridge mounted' });
-    return { ...started, cdp };
+    // Why: the handle is assigned before any wait so `finally` kills the app when a later step throws.
+    app = await launchBuiltExe(launcherExe, EXE, { port, dataDir: DATA, importSourceDir: `${ROOT}/import`, pathPrepend: `${ROOT}/shim`, logFile: `${EVIDENCE}/${logName}`, extraEnv });
+    app.cdp = await connectCdp(port, app.targetPid);
+    assertExeMatchesProcess(app.targetPid, EXE, exeSha);
+    await app.cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 60_000, label: 'bridge mounted' });
   };
 
   const owned = [];
   try {
-    app = await launch('app.log');
+    mock = await startMockModel({ port: mockPort, logFile: MOCK_LOG });
+    await launch('app.log');
     let cdp = app.cdp;
     await cdp.waitFor(`(() => { const b = document.querySelector('[data-readiness-primary]'); return !b || (b.getAttribute('aria-disabled') !== 'true' && !b.disabled); })()`, { timeoutMs: 90_000, label: 'Readiness green' });
+    const fresh = await cdp.evaluate(`Promise.all([window.refract.repositories.list(), window.refract.sessions.list()]).then(([r, s]) => ({ repositories: r.ok ? r.value : null, sessions: s.ok ? s.value : null }))`);
+    const staleData = freshDataProblems(fresh ?? {});
+    check(staleData.length === 0, 'Isolation: the app started on an empty data dir (no Projects, no Sessions)', { dataDir: DATA, problems: staleData });
+    if (staleData.length > 0) throw new Error(`isolation failed before adding anything: ${J(staleData)}`);
     await addRepository(cdp, repoDir);
     const repoId = await cdp.evaluate(`window.refract.repositories.list().then((r) => r.value.find((x) => x.path === ${J(repoDir)} || x.name === ${J(repoName)})?.id)`);
     const trusted = await cdp.evaluate(`window.refract.repositories.setTrusted(${J(repoId)}, true)`);
@@ -112,11 +122,11 @@ async function main() {
     await sleep(1500);
     await cdp.waitFor(`document.body.innerText.includes(${J(repoName)}) && !document.body.innerText.includes('Not trusted')`, { timeoutMs: 30_000, label: 'Project trusted' });
     await cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 30_000, label: 'bridge after reload' });
-    // Why: the app logs no data dir, so the log scan only catches an explicit mismatch; a Project list holding exactly the one this run added proves the registry is the scratch one.
+    // Why: the registry file only exists once the app has saved something, so its presence under the scratch dir is checked after the add.
     const repoIds = (await cdp.evaluate(`window.refract.repositories.list().then((r) => (r.ok ? r.value.map((x) => x.id) : null))`)) ?? [];
-    const stray = dataDirMismatch(appLogText(), DATA);
-    const isolated = stray === null && readdirSync(DATA).length > 0 && repoIds.length === 1 && repoIds[0] === repoId;
-    check(isolated, 'Isolation: the app wrote to the scratch data dir, logged no other data dir and lists only the Project this run added', { dataDir: DATA, entries: readdirSync(DATA), stray, repoIds, repoId });
+    const registryFile = `${DATA}/registry.json`;
+    const isolated = existsSync(registryFile) && repoIds.length === 1 && repoIds[0] === repoId;
+    check(isolated, 'Isolation: the registry file is under the scratch data dir and lists only the Project this run added', { registryFile, entries: readdirSync(DATA), repoIds, repoId });
     if (!isolated) throw new Error('isolation failed: aborting before any Session is created');
 
     const setIdle = await cdp.evaluate(`window.refract.settings.setIdleStopMinutes(5)`);
@@ -201,15 +211,14 @@ async function main() {
     const busyAt = Date.now();
     await sendPrompt('HOLD count slowly until told to stop');
     const parked = await waitUntil(() => mock.heldCount() >= 1, 'held turn parked', 60_000);
-    const dueBusy = wholeSecond(Date.now() + 60_000);
+    const dueBusy = wholeSecond(Date.now() + 25_000);
     const busyId = await addArmed('Count slowly (busy case)', dueBusy);
     const steerFrame = await waitUntil(() => promptFrames(wire(), { itemId: busyId, trigger: 'scheduled', since: busyAt })[0], 'steer prompt frame', dueBusy - Date.now() + 60_000);
     const stillHeld = mock.heldCount();
     await cdp.screenshot(`${EVIDENCE}/03-busy-steer.png`);
-    check(!!parked && !!steerFrame && steerFrame.frame.streamingBehavior === 'steer' && stillHeld >= 1, '3. The due step reached the running turn as a prompt with streamingBehavior "steer" while the model reply was still held', { busyId, streamingBehavior: steerFrame?.frame.streamingBehavior, heldCount: stillHeld, message: steerFrame?.frame.message?.slice(0, 160) });
     mock.release();
     const delivered = await waitUntil(() => modelRequestsFor(mock.requests, busyId, 'scheduled', busyAt).length > 0, 'steer reached model', 60_000);
-    console.log(`verify-2644-real: observation: after release the model ${delivered ? 'received' : 'never received'} the steered step`);
+    check(!!parked && !!steerFrame && steerFrame.frame.streamingBehavior === 'steer' && stillHeld >= 1 && !!delivered, '3. The due step reached the running turn as a prompt with streamingBehavior "steer" while the model reply was held, and the model then received it', { busyId, streamingBehavior: steerFrame?.frame.streamingBehavior, heldCount: stillHeld, delivered: !!delivered, message: steerFrame?.frame.message?.slice(0, 160) });
     await waitForSessionStatus(cdp, A, 'idle').catch(() => {});
 
     // ---- 4. Relaunch: armed, quit gracefully, relaunch on the same data dir; the step still fires.
@@ -233,7 +242,7 @@ async function main() {
     cdp.close();
     await stopLauncher(app.child);
     await sleep(2500);
-    app = await launch('app2.log');
+    await launch('app2.log');
     cdp = app.cdp;
     await cdp.waitFor(`!!document.querySelector('[data-session-open]')`, { timeoutMs: 60_000, label: 'Session rows after relaunch' });
     await show(A);
@@ -241,7 +250,7 @@ async function main() {
     const relaunchedBefore = dueRelaunch - Date.now();
     const fired = await waitUntil(async () => modelRequestsFor(mock.requests, relaunchId, 'scheduled', quitAt).length > 0, 'relaunch request', Math.max(0, relaunchedBefore) + 120_000);
     await cdp.screenshot(`${EVIDENCE}/04-after-relaunch.png`).catch(() => {});
-    check(relaunchedBefore > 0 && !!fired, '4. The step armed before the quit fired after the relaunch (the model got its item + trigger="scheduled")', { relaunchId, dueRelaunch: isoZ(dueRelaunch), relaunchedMsBeforeDue: relaunchedBefore, quitGracefully, panelOpened: panel, row: await row(A), prompts: promptFrames(wire(), { itemId: relaunchId, since: quitAt }).length });
+    check(quitGracefully === true && relaunchedBefore > 0 && !!fired, '4. The app quit gracefully, and the step armed before the quit fired after the relaunch (the model got its item + trigger="scheduled")', { relaunchId, dueRelaunch: isoZ(dueRelaunch), relaunchedMsBeforeDue: relaunchedBefore, quitGracefully, panelOpened: panel, row: await row(A), prompts: promptFrames(wire(), { itemId: relaunchId, since: quitAt }).length });
     await guardForeign('at the end');
   } catch (err) {
     check(false, 'run completed without an exception', String(err?.stack ?? err));
@@ -252,11 +261,27 @@ async function main() {
     }
   } finally {
     if (app?.child) await stopLauncher(app.child).catch(() => {});
-    mock.server.close();
+    mock?.release();
+    mock?.server.closeAllConnections();
+    mock?.server.close();
     for (const sessionId of owned) writeFileSync(`${EVIDENCE}/reaper-${sessionId}.txt`, reaperLines(appLogText(), sessionId).map((l) => l.raw).join('\n'));
-    // Why: the usage db is the only file here a later real run could read as its own.
-    for (const name of ['usage.db', 'usage.db-wal', 'usage.db-shm']) rmSync(`${DATA}/${name}`, { force: true });
     writeFileSync(`${EVIDENCE}/report.json`, J(report, null, 2));
+    // Why: the usage db is the only file here a later real run could read as its own; each delete names its literal path.
+    try {
+      rmSync('C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/data/usage.db', { force: true });
+    } catch (err) {
+      console.log(`verify-2644-real: could not delete usage.db: ${err.message}`);
+    }
+    try {
+      rmSync('C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/data/usage.db-wal', { force: true });
+    } catch (err) {
+      console.log(`verify-2644-real: could not delete usage.db-wal: ${err.message}`);
+    }
+    try {
+      rmSync('C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/data/usage.db-shm', { force: true });
+    } catch (err) {
+      console.log(`verify-2644-real: could not delete usage.db-shm: ${err.message}`);
+    }
     const failed = report.filter((r) => !r.ok);
     console.log(`verify-2644-real: ${failed.length === 0 ? 'ALL PASS' : `${failed.length} FAILED`}; evidence in ${EVIDENCE}`);
   }

@@ -1,8 +1,10 @@
-// In-process OpenAI-compatible mock model for the #2644 real-omp live check; no real model is ever called.
+// In-process OpenAI-compatible mock model for the real-omp live check; no real model is ever called.
 // A user message containing "CHECKLIST_JSON:<json>" makes the agent call the checklist host tool with that JSON as its
-// arguments; one containing "HOLD" parks the reply until `release()`. Every request is logged with its user-side texts.
+// arguments; one containing "HOLD" parks the reply (with SSE keep-alive comments) until `release()`. Every request is logged with its user-side texts.
 import http from 'node:http';
 import { appendFileSync } from 'node:fs';
+
+const KEEP_ALIVE_MS = 5000;
 
 const chunk = (delta, finish) => ({
   id: 'chatcmpl-mock',
@@ -13,7 +15,8 @@ const chunk = (delta, finish) => ({
 });
 
 function sendChunks(res, chunks) {
-  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+  if (res.destroyed) return;
+  if (!res.headersSent) res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   for (const c of chunks) res.write(`data: ${JSON.stringify(c)}\n\n`);
   res.write('data: [DONE]\n\n');
   res.end();
@@ -62,7 +65,12 @@ export function startMockModel({ port, logFile }) {
 
       if (last?.role === 'user' && lastText.includes('HOLD')) {
         held += 1;
+        // Why: omp aborts a model stream that stays silent for too long, which would end the held turn the steer check needs running.
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), KEEP_ALIVE_MS);
+        res.on('close', () => clearInterval(keepAlive));
         await gate;
+        clearInterval(keepAlive);
         held -= 1;
         return sendChunks(res, say('Held turn finished.'));
       }

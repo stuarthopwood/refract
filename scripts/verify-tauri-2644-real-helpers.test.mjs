@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, dataDirMismatch, parseJsonl, wholeSecond, isoZ, reaperReport } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, parseTasklistPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
 
-test('promptFrames returns only Refract prompts for the item and trigger, never injected or omp-side frames', () => {
+test('promptFrames returns only Refract prompts for the item and trigger, never omp-side frames', () => {
   const lines = [
     wire('refract->omp', { type: 'prompt', message: envelope('i2', 'scheduled'), streamingBehavior: 'steer' }),
     wire('refract->omp', { type: 'prompt', message: envelope('i3', 'scheduled') }),
-    wire('refract->omp', { type: 'prompt', message: envelope('i2', 'scheduled') }, { injected: true }),
     wire('omp->refract', { type: 'prompt', message: envelope('i2', 'scheduled') }),
     wire('refract->omp', { type: 'get_state' })
   ];
@@ -58,10 +57,44 @@ test('foreignSessions names every Session the run did not create', () => {
   assert.deepEqual(foreignSessions([{ id: 'a' }, { id: 'b' }, { id: 'c' }], ['a', 'c']), ['b']);
 });
 
-test('dataDirMismatch flags a different data dir and ignores a log with none', () => {
-  assert.equal(dataDirMismatch('refract: data dir C:\\Users\\x\\AppData\\Roaming\\refract-tauri ready', 'C:/Users/x/AppData/Local/Temp/scratch/2644-live/data'), 'C:\\Users\\x\\AppData\\Roaming\\refract-tauri');
-  assert.equal(dataDirMismatch('refract: data dir C:/Users/x/AppData/Local/Temp/scratch/2644-live/data ok', 'C:/Users/x/AppData/Local/Temp/scratch/2644-live/data'), null);
-  assert.equal(dataDirMismatch('nothing here', 'C:/a'), null);
+test('freshDataProblems passes only empty lists and names a failed or populated one', () => {
+  assert.deepEqual(freshDataProblems({ repositories: [], sessions: [] }), []);
+  assert.deepEqual(freshDataProblems({ repositories: [{ id: 'r' }], sessions: [{ id: 's' }, { id: 't' }] }), ['1 Repositories already registered', '2 Sessions already exist']);
+  assert.deepEqual(freshDataProblems({ repositories: null, sessions: [] }), ['repositories.list failed']);
+});
+
+test('parseTasklistPids finds refract-tauri.exe pids and ignores other images and the no-tasks notice', () => {
+  const out = ['"refract-tauri.exe","4242","Console","1","90,000 K"', '"other.exe","7","Console","1","1 K"', '"Refract-Tauri.exe","99","Console","1","2 K"'].join('\r\n');
+  assert.deepEqual(parseTasklistPids(out), [4242, 99]);
+  assert.deepEqual(parseTasklistPids('INFO: No tasks are running which match the specified criteria.\r\n'), []);
+});
+
+test('buildWrapperEnv drops credentials and points every per-user location at the scratch home', () => {
+  const parent = {
+    Path: 'C:\\bin',
+    SystemRoot: 'C:\\Windows',
+    GH_TOKEN: 'x',
+    GITHUB_PAT: 'x',
+    NPM_SECRET: 'x',
+    DB_PASSWORD: 'x',
+    SSH_AUTH_SOCK: 'x',
+    AZURE_CLIENT_ID: 'x',
+    AZURE_TENANT_ID: 'x',
+    HOME: 'C:\\Users\\real',
+    APPDATA: 'C:\\Users\\real\\AppData\\Roaming',
+    LOCALAPPDATA: 'C:\\Users\\real\\AppData\\Local',
+    COPILOT_HOME: 'C:\\Users\\real\\.copilot'
+  };
+  const home = 'C:/Users/x/AppData/Local/Temp/scratch/2644-live/home';
+  const env = buildWrapperEnv(parent, home, 'prof');
+  for (const name of Object.keys(env)) assert.doesNotMatch(name, /TOKEN|GITHUB_PAT|SECRET|PASSWORD|SSH_AUTH_SOCK|^AZURE_/i);
+  assert.equal(env.Path, 'C:\\bin');
+  assert.equal(env.SystemRoot, 'C:\\Windows');
+  const winHome = 'C:\\Users\\x\\AppData\\Local\\Temp\\scratch\\2644-live\\home';
+  assert.deepEqual([env.HOME, env.USERPROFILE], [home, home]);
+  assert.deepEqual([env.HOMEDRIVE, env.HOMEPATH], ['C:', winHome.slice(2)]);
+  for (const key of ['APPDATA', 'LOCALAPPDATA', 'COPILOT_HOME']) assert.ok(env[key].startsWith(winHome), `${key} is ${env[key]}`);
+  assert.equal(env.OMP_PROFILE, 'prof');
 });
 
 test('parseJsonl skips a half-written last line', () => {

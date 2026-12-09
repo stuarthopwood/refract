@@ -3,7 +3,7 @@
 // Env: REFRACT_2644_OMP_EXE, REFRACT_2644_OMP_HOME, REFRACT_2644_WIRE_LOG, REFRACT_2644_MODEL, REFRACT_2644_PROFILE.
 import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import path from 'node:path';
+import { buildWrapperEnv } from './verify-tauri-2644-real-helpers.mjs';
 
 const { REFRACT_2644_OMP_EXE: exe, REFRACT_2644_OMP_HOME: home, REFRACT_2644_WIRE_LOG: wireLog, REFRACT_2644_MODEL: model, REFRACT_2644_PROFILE: profile } = process.env;
 if (!exe || !home || !wireLog || !model || !profile) {
@@ -15,12 +15,11 @@ const args = process.argv.slice(2);
 const isRpc = args.includes('rpc-ui');
 if (isRpc) args.push('--model', model);
 
-// Why: scratch HOME alone leaves COPILOT_HOME/APPDATA pointing at real data, and real credentials must not reach the child.
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/TOKEN|KEY/i.test(k)));
+// Why: the child gets an allowlisted environment with every per-user location in the scratch home, so no real credential or profile reaches it.
 const child = spawn(exe, args, {
   windowsHide: true,
   stdio: ['pipe', 'pipe', 'inherit'],
-  env: { ...env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), COPILOT_HOME: path.join(home, 'copilot'), OMP_PROFILE: profile }
+  env: buildWrapperEnv(process.env, home, profile)
 });
 
 function wire(dir, frame) {
@@ -60,6 +59,23 @@ lines(process.stdin, (line) => {
   child.stdin.write(line + '\n');
 });
 process.stdin.on('end', () => child.stdin.end());
+
+// Why: a wrapper killed or abandoned by the app must not leave the real omp running against the scratch profile.
+const killChild = () => {
+  try {
+    child.kill();
+  } catch {
+    // The child is already gone.
+  }
+};
+process.stdin.on('close', killChild);
+process.on('exit', killChild);
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    killChild();
+    process.exit(1);
+  });
+}
 
 child.on('error', (err) => {
   console.error(`verify-tauri-2644-omp-wrapper: ${err.message}`);
