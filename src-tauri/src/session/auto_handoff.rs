@@ -73,10 +73,14 @@ impl State {
 /// The decision at a settled turn. Turning the setting off stops the notice and the forced path at
 /// once; a handoff already running, finished or failed leaves the Conversation alone.
 pub fn next_step(state: &State, calls: u32, setting_on: bool) -> Step {
+    next_step_with(state, calls, setting_on, effective_threshold())
+}
+
+/// `next_step` with the notice threshold passed in, so tests never read the debug-only override.
+pub fn next_step_with(state: &State, calls: u32, setting_on: bool, threshold: u32) -> Step {
     if !setting_on || state.off_at_start || state.in_progress || state.done || state.failed {
         return Step::Idle;
     }
-    let threshold = effective_threshold();
     match state.notified_at_calls {
         None if calls >= threshold => Step::Notify,
         None => Step::Idle,
@@ -87,7 +91,17 @@ pub fn next_step(state: &State, calls: u32, setting_on: bool) -> Step {
 
 /// `next_step`, except a forced handoff waits while a turn is running: it would cut the turn off.
 pub fn next_step_at(state: &State, calls: u32, setting_on: bool, mid_turn: bool) -> Step {
-    match next_step(state, calls, setting_on) {
+    next_step_at_with(state, calls, setting_on, mid_turn, effective_threshold())
+}
+
+fn next_step_at_with(
+    state: &State,
+    calls: u32,
+    setting_on: bool,
+    mid_turn: bool,
+    threshold: u32,
+) -> Step {
+    match next_step_with(state, calls, setting_on, threshold) {
         Step::Force if mid_turn => Step::Wait,
         step => step,
     }
@@ -104,11 +118,22 @@ pub enum Settle {
 /// A tool request wins over the count: the agent chose to hand off, so it is not forced. It still
 /// waits for a quiet settle and is ignored when the setting is off or a handoff already ran.
 pub fn at_settle(state: &State, calls: u32, setting_on: bool, mid_turn: bool) -> Settle {
+    at_settle_with(state, calls, setting_on, mid_turn, effective_threshold())
+}
+
+/// `at_settle` with the notice threshold passed in.
+pub fn at_settle_with(
+    state: &State,
+    calls: u32,
+    setting_on: bool,
+    mid_turn: bool,
+    threshold: u32,
+) -> Settle {
     let claimable = !(state.in_progress || state.done || state.failed || state.off_at_start);
     if state.tool_requested && setting_on && claimable && !mid_turn {
         return Settle::Run { forced: false };
     }
-    match next_step_at(state, calls, setting_on, mid_turn) {
+    match next_step_at_with(state, calls, setting_on, mid_turn, threshold) {
         Step::Notify => Settle::Notify,
         Step::Force => Settle::Run { forced: true },
         Step::Idle | Step::Wait => Settle::Nothing,
