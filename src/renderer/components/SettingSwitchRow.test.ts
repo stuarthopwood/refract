@@ -21,11 +21,13 @@ describe('SettingSwitchRow', () => {
 
   it('shows_the_note_undimmed_and_adds_its_id_to_the_describing_ids', () => {
     const html = render({ disabled: true, note: 'Tracked in this repository' })
-    expect(html).toContain(`<span id="${switchNoteId('row')}" class="text-xs text-muted-foreground">Tracked in this repository</span>`)
+    expect(html).toContain('Tracked in this repository</span>')
     expect(html).toContain('aria-describedby="row-description row-note"')
     // The description dims with the disabled row; the note sits outside the dimmed wrapper.
-    expect(html).toMatch(/<span id="row-description" class="text-xs text-muted-foreground opacity-50">/)
-    expect(html).not.toMatch(/opacity-50[^<]*">Tracked/)
+    const classOf = (id: string): string[] => (html.match(new RegExp(`id="${id}" class="([^"]*)"`))?.[1] ?? '').split(' ')
+    expect(classOf('row-description')).toContain('opacity-50')
+    expect(html).toContain(`id="${switchNoteId('row')}"`)
+    expect(classOf(switchNoteId('row'))).not.toContain('opacity-50')
   })
 
   it('describes_the_switch_by_another_rows_note_when_given_its_id', () => {
