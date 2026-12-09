@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use super::router::{ToolError, CANCELLED};
 use super::sessions::NOT_FOUND;
 use super::sessions_end::{
-    card_for, labels_for, needs_card, parse_args, refuse_target, AppEndHost, EndHost, EndTool,
-    CHILD_LIMIT, DELETE_REFUSED, INVALID_STATE,
+    card_for, counts_are_clean, labels_for, needs_card, parse_args, refuse_target, AppEndHost,
+    EndHost, EndTool, CHILD_LIMIT, DELETE_REFUSED, INVALID_STATE,
 };
 use super::sessions_send::SESSION_NOT_RUNNING;
 use super::tree_gate;
@@ -165,9 +165,16 @@ async fn run_with<H: EndHost>(
     if tool == EndTool::Delete {
         // Before the card, so a refusal never asks the developer about something that cannot run.
         host.delete_precheck(&parsed.id).await?;
-        counts = Some(host.delete_counts(&parsed.id).await?);
+        // An unreadable repository is not an error here: it counts as dirty, so the card is
+        // raised and the delete is later refused for want of shown counts.
+        counts = host.delete_counts(&parsed.id).await.ok();
     }
-    let asked = needs_card(tool, plan.target_inside(), host.is_yolo().await);
+    let asked = needs_card(
+        tool,
+        plan.target_inside(),
+        counts_are_clean(counts),
+        host.is_yolo().await,
+    );
     if asked {
         let labels = labels_for(&sessions, &plan.ids, &plan.inside);
         host.ask(card_for(
@@ -261,10 +268,16 @@ async fn recheck_plan<H: EndHost>(
     if now != *approved {
         return Err(Recheck::Changed("the Sessions this call acts on changed"));
     }
-    // No card was shown because the target was in the own tree; if it no longer is, the
-    // developer never saw this change, so it is refused rather than applied.
-    if !asked && needs_card(tool, now.target_inside(), host.is_yolo().await) {
-        return Err(Recheck::Changed("the Session moved out of your own tree"));
+    // No card was shown because the target was in the own tree (and, for Delete, its worktree was
+    // clean); if either changed, the developer never saw this change, so it is refused.
+    if !asked {
+        let clean = tool == EndTool::Delete
+            && counts_are_clean(host.delete_counts(id).await.ok());
+        if needs_card(tool, now.target_inside(), clean, host.is_yolo().await) {
+            return Err(Recheck::Changed(
+                "the Session left your own tree or its worktree holds work",
+            ));
+        }
     }
     Ok(())
 }
@@ -379,3 +392,7 @@ mod tests;
 #[cfg(test)]
 #[path = "sessions_end_cascade.test.rs"]
 mod cascade_tests;
+
+#[cfg(test)]
+#[path = "sessions_end_delete.test.rs"]
+mod delete_tests;

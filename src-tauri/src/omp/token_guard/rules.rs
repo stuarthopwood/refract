@@ -122,11 +122,12 @@ mod tests {
     }
 
     #[test]
-    fn the_rules_name_every_end_tool_and_say_delete_always_asks() {
+    fn the_rules_name_every_end_tool_and_say_when_delete_asks() {
         for tool in crate::agent_tools::sessions_end::EndTool::ALL {
             assert!(RULES.contains(tool.name()), "{}", tool.name());
         }
-        assert!(RULES.contains("Delete always asks"));
+        assert!(RULES
+            .contains("Delete asks the developer unless the target is a clean Session of yours"));
     }
 
     #[test]
