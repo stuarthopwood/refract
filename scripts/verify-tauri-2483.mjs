@@ -12,7 +12,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
 import { runLayoutChecks } from './verify-tauri-2483-layout.mjs';
-import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression, toastHitProbeExpression, diagnoseNewConversation } from './verify-tauri-2483-probes.mjs';
+import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression, toastHitProbeExpression, diagnoseNewConversation, runSessionDeleteFocusChecks, FAILED_DELETE_SNAPSHOT } from './verify-tauri-2483-probes.mjs';
 import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -63,7 +63,7 @@ const SEED_MS = Date.UTC(2026, 0, 1);
 const stamp = (ms) => new Date(ms).toISOString().replace(/[:.]/g, '-');
 
 // Every section must have run to the end; a skipped one fails the verdict instead of passing by omission.
-const SECTIONS = ['mouse', 'keyboard', 'show-all', 'row-keys', 'tab-loop', 'context-menu', 'height', 'colour', 'delete-focus', 'select', 'row-menu', 'zero', 'only-deletable', 'working-reason', 'delete-icon-keys', 'fast-delete', 'inflight-delete', 'refusal-focus', 'failure-toast', 'count-label', 'session-removal', 'layout'];
+const SECTIONS = ['mouse', 'keyboard', 'show-all', 'row-keys', 'tab-loop', 'context-menu', 'height', 'colour', 'delete-focus', 'select', 'row-menu', 'zero', 'only-deletable', 'working-reason', 'delete-icon-keys', 'fast-delete', 'inflight-delete', 'refusal-focus', 'failure-toast', 'count-label', 'session-removal', 'layout', 'session-delete-focus'];
 const ran = new Set();
 const mark = (name) => ran.add(name);
 
@@ -516,15 +516,14 @@ async function main() {
       await cdp.waitFor(`(window.__deleteResults ?? []).some((r) => r && r.ok === false)`, { timeoutMs: 15_000, label: 'the stale delete failed' }).catch(() => false);
       await cdp.waitFor(`!(${alert})`, { timeoutMs: 10_000, label: 'delete dialog closed' }).catch(() => {});
       const failureText = await cdp.evaluate(`(window.__deleteResults ?? []).filter((r) => r && r.ok === false).map((r) => r.error?.message ?? null).pop() ?? null`);
-      // DialogError prefixes the line with a screen-reader-only "Error: ", so the alert's text is exactly that prefix plus the line.
       const expectedLine = failureText && dialogTitle ? `Could not delete “${dialogTitle}”: ${failureText}` : null;
-      const POPOVER_ALERTS = `Array.from(document.querySelectorAll('[data-slot="popover-content"] [role="alert"]')).map((el) => el.textContent.trim()).filter(Boolean)`;
-      const inAlert = expectedLine ? await cdp.waitFor(`(${POPOVER_ALERTS}).includes(${JSON.stringify(`Error: ${expectedLine}`)})`, { timeoutMs: 5000, label: 'failure line in the popover alert' }).catch(() => false) : false;
-      observe('failed delete: alerts, statuses and toasts', await cdp.evaluate(`({ alerts: Array.from(document.querySelectorAll('[role="alert"]')).map((el) => ({ text: el.textContent.trim(), inPopover: !!el.closest('[data-slot="popover-content"]') })), statuses: Array.from(document.querySelectorAll('[role="status"]')).map((el) => ({ text: el.textContent.trim(), inPopover: !!el.closest('[data-slot="popover-content"]') })), toasts: Array.from(document.querySelectorAll('[data-sonner-toast]')).map((el) => el.textContent.trim()) })`));
-      check(!!inAlert, 'the delete failure line "Could not delete “<title>”: <message>" is in the popover\'s role=alert', { dialogTitle, failureText, expectedLine, alerts: await cdp.evaluate(POPOVER_ALERTS) });
-      check(!!failureText && !(await cdp.evaluate(STATUS_SLOT)).includes(failureText), 'the failure text is not in the popover\'s role=status slot', { failureText, slotText: await cdp.evaluate(STATUS_SLOT) });
-      check((await cdp.evaluate(`Array.from(document.querySelectorAll('[data-sonner-toast]')).every((el) => !el.textContent.includes(${JSON.stringify(failureText ?? '')}))`)) === true, 'no failure toast repeats the line while the popover is mounted', failureText);
-      check((await expanded(d.id)) === 'true' && (await cdp.evaluate(`!!(${POPOVER})`)), 'the modal popover is still open after the failed delete');
+      const inAlert = expectedLine ? await cdp.waitFor(`Array.from(document.querySelectorAll('[data-slot="popover-content"] [role="alert"]')).some((el) => el.textContent.trim() === ${JSON.stringify(`Error: ${expectedLine}`)})`, { timeoutMs: 5000, label: 'failure line in the popover alert' }).catch(() => false) : false;
+      const snap = await cdp.evaluate(FAILED_DELETE_SNAPSHOT);
+      observe('failed delete: alerts, statuses and toasts', snap); console.log(`failed-delete values: ${JSON.stringify(snap)}`);
+      check(!!inAlert && snap.alertTexts.length === 1 && snap.alertTexts[0] === `Error: ${expectedLine}`, 'the delete failure line "Could not delete “<title>”: <message>" is the popover\'s one role=alert, text exactly "Error: " + line', { dialogTitle, failureText, expectedLine, alertTexts: snap.alertTexts });
+      check(!!failureText && !snap.alertInsideStatus && !snap.statusText.includes(failureText) && !snap.statusText.includes('Could not delete'), 'the failure is not in the popover\'s role=status slot and its alert is not inside a status region', { failureText, statusText: snap.statusText, alertInsideStatus: snap.alertInsideStatus });
+      check(snap.toastTexts.every((t) => !t.includes(failureText ?? '\u0000') && !t.includes('Could not delete')), 'no toast repeats the failure while the popover is mounted', { toastCount: snap.toastCount, toastTexts: snap.toastTexts });
+      check((await expanded(d.id)) === 'true' && snap.popoverState === 'open', 'the modal popover is still open (data-state=open, aria-expanded true) after the failed delete', { popoverState: snap.popoverState });
       // A toast left from an earlier step sits outside Radix's layer, so under the modal popover it inherits body pointer-events:none and cannot be clicked (#2831). Recorded, not judged.
       if (await cdp.evaluate(`!!${TOAST_CLOSE}`)) observe('toast at rest under the modal popover', await cdp.evaluate(toastHitProbeExpression(TOAST_CLOSE)));
     } else {
@@ -579,6 +578,7 @@ async function main() {
     // 7. Layout at 240, 320 and 390 px.
     await runLayoutChecks({ cdp, sessionId: a.id, widths: WIDTHS, find: { li: sessionLi, history: historyButton, ellipsis: ellipsisButton }, check, layout, shot });
     mark('layout');
+    await runSessionDeleteFocusChecks({ cdp, check, sleep, mark, logFile: path.join(SHOTS, 'session-delete-focus.json') });
     cdp.close();
   } catch (err) {
     failures.push(`exception: ${err?.stack ?? err}`);

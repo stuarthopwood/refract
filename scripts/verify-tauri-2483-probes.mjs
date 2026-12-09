@@ -1,5 +1,5 @@
 // Scratch-confinement guard, evidence copying and the hit-test probe for scripts/verify-tauri-2483.mjs.
-import { mkdirSync, readdirSync, existsSync, realpathSync, copyFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, existsSync, realpathSync, copyFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -57,6 +57,20 @@ export function toastHitProbeExpression(closeExpr) {
   })()`;
 }
 
+/** Page expression: every popover alert, the popover's role=status text, whether an alert sits inside a status region, all toasts and the popover's data-state, for the failed-delete check. */
+export const FAILED_DELETE_SNAPSHOT = `(() => {
+  const pop = document.querySelector('[data-slot="popover-content"]');
+  const alerts = Array.from(document.querySelectorAll('[data-slot="popover-content"] [role="alert"]')).filter((el) => el.textContent.trim());
+  return {
+    alertTexts: alerts.map((el) => el.textContent.trim()),
+    alertInsideStatus: alerts.some((el) => !!el.closest('[role="status"]')),
+    statusText: Array.from(document.querySelectorAll('[data-slot="popover-content"] [role="status"]')).map((el) => el.textContent.trim()).filter(Boolean).join(' | '),
+    toastCount: document.querySelectorAll('[data-sonner-toast]').length,
+    toastTexts: Array.from(document.querySelectorAll('[data-sonner-toast]')).map((el) => el.textContent.trim()),
+    popoverState: pop ? pop.getAttribute('data-state') : null
+  };
+})()`;
+
 /** Sends the first message of the started Conversation over the app's own IPC (what a UI send ends in), never by writing the file: the label must grow from the renderer's announce, not from a test-made event. The streamed reply keeps the turn open past the transcript-patch debounce, as a real model turn does. */
 async function sendFirstMessage(cdp, sessionId) {
   return cdp.evaluate(`window.refract.chat.send(${JSON.stringify(sessionId)}, 'First message of the new Conversation STREAM_REPLY:two')`);
@@ -87,4 +101,50 @@ export async function diagnoseNewConversation({ cdp, sessionId, button, popover,
     grown = n === expected;
   }
   return { grown, report: { preClick, statusBefore, listBefore, messaged, timeline, statusAfter: await sessionState(), ipcLog: await cdp.evaluate('window.__ipcLog') } };
+}
+
+const ACTIVE_NOW = `(() => { const a = document.activeElement; const nav = document.querySelector('nav[aria-label="Sessions"]'); return { t: Date.now(), tag: a?.tagName ?? null, body: a === document.body, sessionOpen: a?.getAttribute?.('data-session-open') ?? null, sessionsNav: !!a && a === nav, label: a?.getAttribute?.('aria-label') ?? null }; })()`;
+const OPEN_IDS = `Array.from(document.querySelectorAll('[data-session-open]')).filter((b) => !b.closest('[inert]')).map((b) => b.getAttribute('data-session-open'))`;
+
+/** Deletes every Session through the app's own deleteCheck + delete flow while its row's open button holds focus (middle row, then last, then first, ending with the only row), and asserts focus lands on the next row's open button, the previous one for the last row, or the Sessions nav for the only row. Writes the timestamped activeElement log to `logFile`. Run last: it removes every Session. */
+export async function runSessionDeleteFocusChecks({ cdp, check, sleep, mark, logFile }) {
+  const cases = [];
+  const refused = new Set();
+  await cdp.evaluate(`(() => { clearInterval(window.__focusPoll); window.__focusLog = []; let last = ''; window.__focusPoll = setInterval(() => { const d = ${ACTIVE_NOW}; const k = JSON.stringify([d.tag, d.sessionOpen, d.sessionsNav, d.label]); if (k !== last) { last = k; window.__focusLog.push(d); } }, 25); })()`);
+  for (let step = 0; step < 12; step++) {
+    const ids = await cdp.evaluate(OPEN_IDS);
+    const free = ids.map((id, i) => i).filter((i) => !refused.has(ids[i]));
+    if (!free.length) break;
+    const kind = ids.length === 1 ? 'only' : step === 0 && ids.length >= 3 ? 'middle' : step === 1 ? 'last' : 'first';
+    const wanted = kind === 'middle' ? 1 : kind === 'last' ? ids.length - 1 : 0;
+    const at = free.includes(wanted) ? wanted : free[0];
+    const id = ids[at];
+    const caseKind = ids.length === 1 ? 'only' : at === ids.length - 1 ? 'last' : at === 0 ? 'first' : 'middle';
+    const expected = ids.length === 1 ? 'sessions-nav' : at < ids.length - 1 ? ids[at + 1] : ids[at - 1];
+    const focused = await cdp.evaluate(`(() => { const b = document.querySelector('[data-session-open="${id}"]'); b?.focus(); window.__focusLog.length = 0; return ${ACTIVE_NOW}; })()`);
+    const call = `window.refract.sessions.deleteCheck(${JSON.stringify(id)}).then((c) => c.ok ? window.refract.sessions.delete(${JSON.stringify(id)}, { confirmed: true, confirmedCounts: { uncommittedFiles: c.value.uncommittedFiles, unpushedCommits: c.value.unpushedCommits } }) : c)`;
+    const startedAt = Date.now();
+    const result = await cdp.evaluate(call);
+    await cdp.waitFor(`!document.querySelector('[data-session-open="${id}"]')`, { timeoutMs: 60_000, label: `Session ${id} row gone` }).catch(() => {});
+    const goneAt = Date.now();
+    const landed = `(() => { const a = document.activeElement; return ${expected === 'sessions-nav' ? `a === document.querySelector('nav[aria-label="Sessions"]')` : `a?.getAttribute('data-session-open') === ${JSON.stringify(expected)}`}; })()`;
+    const ok = await cdp.waitFor(landed, { timeoutMs: 4000, label: `focus on ${expected}` }).then(() => true, () => false);
+    await sleep(300);
+    const after = await cdp.evaluate(ACTIVE_NOW);
+    const timeline = await cdp.evaluate('window.__focusLog.slice()');
+    const entry = { kind: caseKind, id, expected, focusedBefore: focused, result, startedAt, goneAt, after, timeline, ok };
+    cases.push(entry);
+    console.log(`session-delete-focus ${caseKind} ${id}: expected ${expected}, after ${JSON.stringify(after)}, timeline ${JSON.stringify(timeline)}`);
+    if (result?.ok !== true) {
+      refused.add(id);
+      check(false, `sessions.delete accepted the ${caseKind} Session (${id})`, result);
+      continue;
+    }
+    check(focused.sessionOpen === id, `${caseKind} row: its open button held focus before the delete`, focused);
+    check(ok && (expected === 'sessions-nav' ? after.sessionsNav : after.sessionOpen === expected), `deleting the ${caseKind} Session with its open button focused lands focus on ${expected === 'sessions-nav' ? 'the Sessions nav' : `${at < ids.length - 1 ? 'the next' : 'the previous'} row's open button`}`, { expected, after, timeline });
+  }
+  await cdp.evaluate(`clearInterval(window.__focusPoll)`);
+  writeFileSync(logFile, JSON.stringify({ cases }, null, 2));
+  check(['middle', 'last', 'only'].every((k) => cases.some((c) => c.kind === k)), 'the focus-after-Session-delete run covered the middle, last and only-row cases', cases.map((c) => c.kind));
+  mark('session-delete-focus');
 }
