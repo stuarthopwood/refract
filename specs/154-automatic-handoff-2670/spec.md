@@ -139,3 +139,11 @@ Each answer comes from the grill (decisions 1-5) or the Director's edge cases (1
 - **SC-006**: The forced path runs after the grace at idle, never mid-turn, and says it was forced (Rust tests).
 - **SC-007**: A failed handoff leaves the old Conversation running and the banner shows the error with **Hand off now** (Rust and renderer tests).
 - **SC-008**: The live check proves notice, tool handoff, forced handoff and the banner in the running app (`scripts/verify-tauri-2670.mjs`).
+
+## Round 2 amendments (Decided addendum 3, D1-D9)
+
+- FR-007 (stop and restart): a stop that does not reach Stopped in time fails the run before any launch. If the launch of the new Conversation fails after the stop, Refract resumes the old Conversation by its id, posts the failure notice to the agent and emits `failed`. If that resume also fails, the failure reason says to restart the Session and the renderer hides **Hand off now** while the Session is stopped.
+- FR-010 (one handoff at a time): a manual hand off claims the same guard as an automatic one. `refract_handoff` during a manual handoff is refused "already in progress"; an automatic trigger during a manual handoff starts nothing. An idle Session at or past the threshold with no notice sent yet is told on its next prompt as well as at a settle.
+- FR-011 (failure): any failure (summary, stop, launch) posts the failure notice to the agent when the old Conversation is running. After a failed automatic attempt, including a relaunch of the old Conversation, automatic handoff stands down for that Conversation; only a manual **Hand off now** or a new Conversation can try again. The banner says so.
+- Copy uses "idle", not "safe"; "Conversation" is capitalised; "handoff" is the noun, "hand off" the verb.
+- A debug-only seam, `REFRACT_TEST_AUTO_HANDOFF_FAIL_LAUNCH`, makes the launch of the new Conversation fail once; release builds ignore it.

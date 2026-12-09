@@ -50,3 +50,13 @@ Rust unit tests co-located with each module; renderer vitest on the banner; the 
 ## Files approaching the cap
 
 `src/shared/tokenGuard.ts` (569 lines): no additions. `src-tauri/src/session/agent/mod.rs` (about 570 lines, `with_lane_state!` at line 567): add the new state field via one line and keep the logic in `session/auto_handoff.rs`. `handoff_queue.rs` (439 lines) and `handoff.rs` (112): small additions only.
+
+## Round 2 amendments
+
+- `HandoffSteps::stop_own_process` returns `Result<(), AgentError>`; `run` fails before `launch_new` when it errs.
+- `HandoffSteps` gains `resume_old` (resume the old Conversation by id through the Stopped-launch path), `notify_failed(reason)` (queues the `Handoff failed` notice for the agent) and `emit`. `run` calls `resume_old` after a failed `launch_new`, then `notify_failed` only if the resume succeeded.
+- `State::begin_manual` / `finish_ok` / `finish_failed` guard `SessionAgent::hand_off`.
+- The send path queues the one-time notice when calls reach the threshold and none was sent.
+- `refusal_at(state, calls, setting_on, threshold)` is the pure core of `handoff_tool::refusal`, so tests never read `REFRACT_TEST_AUTO_HANDOFF_CALLS`.
+- `launch_tool_access(agent, session)` builds the `ToolAccess` with `auto_handoff` from the saved setting.
+- `fail_launch_seam(is_debug, env_value) -> bool` is the pure decision behind the debug-only launch failure.

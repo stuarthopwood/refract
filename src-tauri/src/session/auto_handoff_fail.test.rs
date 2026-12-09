@@ -1,4 +1,4 @@
-// Outcome rules of one automatic handoff (#2670, FR-006/FR-007/FR-010/FR-011): guard, carry-over, failure.
+// Outcome rules of one automatic handoff: guard, carry-over, failure.
 use super::{first_turn_text, forced_summary, State};
 
 #[test]

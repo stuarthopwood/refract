@@ -54,3 +54,7 @@ Shared contract: the table in plan.md "Contracts". `src/shared/ipc.ts` and `src/
 ## Dependencies
 
 R01 before R04; R02 before U02 and R10; R03 and R15 before R10; R16 before R10; R06 before R07; R08, R09, R11 before R10/R12; R05 before J02. U01 before U02, U03 before U04, U05 after U04. J needs R and U done.
+
+## Test-file mapping (as built)
+
+The R-task tests live in these files, not in `auto_handoff_{notice,forced,toggle,seam,stop,spawn}.test.rs`: `session/auto_handoff.test.rs`, `auto_handoff_fail.test.rs`, `auto_handoff_settings.test.rs`, `auto_handoff_settle.test.rs`, `auto_handoff_run.test.rs`, `auto_handoff_recovery.test.rs`; `session/agent/auto_handoff_settle.test.rs`, `auto_handoff_gap.test.rs`, `auto_handoff_steps.test.rs`, `auto_handoff_recovery.test.rs`; `agent_tools/handoff_tool.test.rs`, `handoff_tool_gate.test.rs`, `handoff_registration.test.rs`.
