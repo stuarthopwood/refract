@@ -10,10 +10,12 @@ use crate::events::goal::payloads_for_test;
 use crate::session::agent::launch_support::launch_tool_access;
 use crate::session::agent::pause_subagents::fixture::{fixture, Fixture};
 use crate::session::agent::SessionStatus;
-use crate::session::auto_handoff_run::{run, Outcome};
+use crate::session::auto_handoff::State;
+use crate::session::auto_handoff_run::{run, HandoffSteps, Outcome, Resumed};
 use crate::session::token_guard::{on_conversation_reset, on_history_loaded};
 
 use super::super::auto_handoff_steps::AgentHandoffSteps;
+use super::reset_if_new_conversation;
 
 const EVENT: &str = "token-guard:auto-handoff";
 const FAR_PAST: usize = 5000;
@@ -197,5 +199,120 @@ async fn the_launch_registers_the_tool_from_the_saved_setting() {
 
         assert_eq!(access.auto_handoff, saved);
     }
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_manual_hand_off_is_refused_while_an_automatic_run_holds_the_claim() {
+    let fx = fixture(&[], &[]).await;
+    fx.agent.set_status(SessionStatus::Idle, None, None).await;
+    assert!(fx.agent.auto_handoff().lock().unwrap().begin());
+
+    let err = fx.agent.hand_off().await.unwrap_err();
+
+    assert_eq!(err.code, "handoff-in-progress");
+    assert!(
+        fx.agent.auto_handoff().lock().unwrap().in_progress,
+        "a refused click must not release the automatic run's claim"
+    );
+    assert!(prompt_messages(&fx).await.is_empty());
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_failed_manual_hand_off_leaves_automatic_handoff_on() {
+    let fx = fixture(&[], &[]).await;
+    fx.agent.set_status(SessionStatus::Idle, None, None).await;
+    let agent = fx.agent.clone();
+    let handing_off = tokio::spawn(async move { agent.hand_off().await });
+    fx.until_rpc("prompt").await;
+    // The Session stops mid-summary: the manual hand off fails after it has claimed the guard.
+    fx.agent
+        .set_status(SessionStatus::Stopped, None, None)
+        .await;
+
+    let result = tokio::time::timeout(Duration::from_secs(5), handing_off)
+        .await
+        .expect("the manual handoff finishes")
+        .unwrap();
+
+    assert_eq!(result.unwrap_err().code, "handoff-stopped");
+    {
+        let mut state = fx.agent.auto_handoff().lock().unwrap();
+        assert!(!state.in_progress);
+        assert!(!state.failed, "a manual failure must not stand automatic handoff down");
+        assert!(state.begin(), "the automatic handoff can still claim");
+    }
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_manual_hand_off_refused_because_the_session_is_not_idle_leaves_the_state_untouched() {
+    let fx = fixture(&[], &[]).await;
+    fx.agent
+        .set_status(SessionStatus::Stopped, None, None)
+        .await;
+    {
+        let mut state = fx.agent.auto_handoff().lock().unwrap();
+        state.notified_at_calls = Some(7);
+        state.failed = true;
+    }
+    let before = fx.agent.auto_handoff().lock().unwrap().clone();
+
+    let err = fx.agent.hand_off().await.unwrap_err();
+
+    assert_eq!(err.code, "not-idle");
+    assert_eq!(*fx.agent.auto_handoff().lock().unwrap(), before);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_failure_in_the_new_conversation_gives_it_a_fresh_state_and_a_kept_one_stays_failed() {
+    let fx = fixture(&[], &[]).await;
+    let setting_on = fx.agent.settings.lock().await.get().auto_handoff;
+    {
+        let mut state = fx.agent.auto_handoff().lock().unwrap();
+        state.notified_at_calls = Some(520);
+        state.failed = true;
+    }
+
+    reset_if_new_conversation(&fx.agent, &Outcome::Failed("kept".into())).await;
+    assert!(
+        fx.agent.auto_handoff().lock().unwrap().failed,
+        "the old Conversation is still running: automatic handoff stays stood down"
+    );
+
+    reset_if_new_conversation(&fx.agent, &Outcome::FailedInNewConversation("landed".into())).await;
+    assert_eq!(
+        *fx.agent.auto_handoff().lock().unwrap(),
+        State::for_conversation(setting_on)
+    );
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn resuming_finds_the_new_conversation_live_after_a_launch_that_got_that_far() {
+    let fx = fixture(&[], &[]).await;
+    let steps = AgentHandoffSteps::new(fx.agent.clone(), "c1".into());
+
+    assert_eq!(steps.resume_old().await.unwrap(), Resumed::New);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn resuming_without_a_saved_file_refuses_and_says_to_restart_the_session() {
+    let fx = fixture(&[], &[]).await;
+    // The stop already took the process; no file was recorded for the old Conversation.
+    let process = fx.agent.state.lock().await.process.take();
+    let steps = AgentHandoffSteps::new(fx.agent.clone(), "c1".into());
+
+    let err = steps.resume_old().await.unwrap_err();
+
+    assert!(
+        err.message.to_lowercase().contains("restart the session"),
+        "{}",
+        err.message
+    );
+    fx.agent.state.lock().await.process = process;
     fx.finish().await;
 }

@@ -9,7 +9,7 @@ use super::handoff_queue::notice_with;
 use super::start_with_message::FirstMessage;
 use super::{AgentError, SessionAgent, SessionStatus};
 use crate::session::auto_handoff::State;
-use crate::session::auto_handoff_run::{event_payload, HandoffSteps, Phase};
+use crate::session::auto_handoff_run::{event_payload, HandoffSteps, Phase, Resumed};
 
 const STOP_POLL_MS: u64 = 100;
 // A shorter wait under test, so the never-stops case does not take ten seconds.
@@ -48,7 +48,8 @@ impl SessionAgent {
         }
         Err(AgentError::new(
             "handoff-stop-timeout",
-            "The agent process did not stop in time; the new Conversation was not started."
+            "The agent process did not stop in time; the new Conversation was not started. \
+             If it never stops, restart the Session."
                 .to_string(),
         ))
     }
@@ -116,13 +117,22 @@ impl HandoffSteps for AgentHandoffSteps {
             .map_err(handoff_start_error)
     }
 
-    async fn resume_old(&self) -> Result<(), AgentError> {
+    async fn resume_old(&self) -> Result<Resumed, AgentError> {
         // A launch that got as far as the new Conversation left a live process: nothing to bring back.
         if self.agent.has_process().await {
-            return Ok(());
+            return Ok(Resumed::New);
         }
         let path = self.old_conversation.lock().unwrap().clone();
-        self.agent.start_with_conversation(path).await
+        // Without a file, starting would open a different, empty Conversation, not the old one.
+        let Some(path) = path else {
+            return Err(AgentError::new(
+                "handoff-resume-unavailable",
+                "The previous Conversation has no saved file to resume; restart the Session."
+                    .to_string(),
+            ));
+        };
+        self.agent.start_with_conversation(Some(path)).await?;
+        Ok(Resumed::Old)
     }
 
     async fn notify_failed(&self, reason: String) {

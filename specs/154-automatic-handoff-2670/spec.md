@@ -147,3 +147,9 @@ Each answer comes from the grill (decisions 1-5) or the Director's edge cases (1
 - FR-011 (failure): any failure (summary, stop, launch) posts the failure notice to the agent when the old Conversation is running. After a failed automatic attempt, including a relaunch of the old Conversation, automatic handoff stands down for that Conversation; only a manual **Hand off now** or a new Conversation can try again. The banner says so.
 - Copy uses "idle", not "safe"; "Conversation" is capitalised; "handoff" is the noun, "hand off" the verb.
 - A debug-only seam, `REFRACT_TEST_AUTO_HANDOFF_FAIL_LAUNCH`, makes the launch of the new Conversation fail once; release builds ignore it.
+
+## Round 3 amendments
+
+- Decided (Skippy, delegated by Stuart 2026-12-09): a failed manual Hand off releases the one-per-Conversation claim without setting `failed`, so automatic handoff stays on; only an automatic failure stands automatic handoff down for the Conversation. A manual click refused because the Session is not idle never claims at all.
+- Decided (Skippy, delegated by Stuart 2026-12-09): when the launch of the new Conversation fails and the new process is already live, the handoff landed in a new Conversation. The old Conversation's guard is released as failed, then the new Conversation gets a fresh handoff state; the failure notice still goes to it.
+- Decided (Skippy, delegated by Stuart 2026-12-09): when the old Conversation's file is unknown after a failed launch, it cannot be resumed and the reason says to restart the Session; a stop that never lands says the same.

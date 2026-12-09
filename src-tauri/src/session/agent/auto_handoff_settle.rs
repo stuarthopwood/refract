@@ -114,8 +114,13 @@ impl SessionAgent {
 async fn run_handoff(agent: Arc<SessionAgent>, forced: bool) {
     let conversation = current_conversation_id(&agent).await;
     let steps = AgentHandoffSteps::new(agent.clone(), conversation);
-    if run(agent.auto_handoff(), &steps, forced).await == Outcome::Done {
-        // `run` marked the old Conversation done after the new one launched; the new one starts clean.
+    let outcome = run(agent.auto_handoff(), &steps, forced).await;
+    reset_if_new_conversation(&agent, &outcome).await;
+}
+
+/// `run` marked the old Conversation done or failed; when the new one is live it starts clean.
+async fn reset_if_new_conversation(agent: &SessionAgent, outcome: &Outcome) {
+    if matches!(outcome, Outcome::Done | Outcome::FailedInNewConversation(_)) {
         agent.reset_auto_handoff().await;
     }
 }

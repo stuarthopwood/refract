@@ -1,7 +1,7 @@
 // Where a failed handoff stops, what it undoes and who is told, with a recorded fake in place of the agent.
 use std::sync::Mutex;
 
-use super::{run, HandoffSteps, Outcome, Phase};
+use super::{run, HandoffSteps, Outcome, Phase, Resumed};
 use crate::session::agent::AgentError;
 use crate::session::auto_handoff::State;
 
@@ -10,6 +10,8 @@ struct Steps {
     calls: Mutex<Vec<String>>,
     events: Mutex<Vec<(Phase, Option<String>)>>,
     fail: Vec<&'static str>,
+    /// The launch got as far as the new Conversation, so `resume_old` finds it live.
+    new_is_live: bool,
 }
 
 impl Steps {
@@ -65,8 +67,14 @@ impl HandoffSteps for Steps {
     async fn launch_new(&self, _first_turn: String) -> Result<(), AgentError> {
         self.step("launch")
     }
-    async fn resume_old(&self) -> Result<(), AgentError> {
-        self.step("resume")
+    async fn resume_old(&self) -> Result<Resumed, AgentError> {
+        self.step("resume").map(|()| {
+            if self.new_is_live {
+                Resumed::New
+            } else {
+                Resumed::Old
+            }
+        })
     }
     async fn notify_failed(&self, reason: String) {
         self.calls.lock().unwrap().push(format!("notify:{reason}"));
@@ -184,4 +192,36 @@ async fn after_a_relaunch_of_the_old_conversation_only_a_manual_hand_off_can_try
             "Hand off now stays open after {failing:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_launch_that_failed_after_the_new_conversation_started_is_told_apart_and_still_notified() {
+    let steps = Steps {
+        new_is_live: true,
+        ..Steps::failing(&["launch"])
+    };
+    let state = Mutex::new(State::default());
+
+    let outcome = run(&state, &steps, false).await;
+
+    match &outcome {
+        Outcome::FailedInNewConversation(reason) => assert!(reason.contains("launch refused")),
+        other => panic!("expected a failure in the new Conversation, got {other:?}"),
+    }
+    assert!(steps.notice().unwrap().contains("launch refused"));
+    assert!(
+        state.lock().unwrap().failed,
+        "the old Conversation's guard is released as failed"
+    );
+    assert_eq!(steps.events().pop().unwrap().0, Phase::Failed);
+}
+
+#[tokio::test]
+async fn a_launch_failure_that_brought_the_old_conversation_back_is_not_a_new_conversation_failure() {
+    let steps = Steps::failing(&["launch"]);
+    let state = Mutex::new(State::default());
+
+    let outcome = run(&state, &steps, false).await;
+
+    assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
 }

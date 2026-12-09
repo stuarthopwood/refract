@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use serde_json::json;
 use tokio::sync::Notify;
 
-use super::{event_payload, run, HandoffSteps, Outcome, Phase};
+use super::{event_payload, run, HandoffSteps, Outcome, Phase, Resumed};
 use crate::session::agent::AgentError;
 use crate::session::auto_handoff::State;
 
@@ -67,9 +67,9 @@ impl HandoffSteps for Fake {
         }
         Ok(())
     }
-    async fn resume_old(&self) -> Result<(), AgentError> {
+    async fn resume_old(&self) -> Result<Resumed, AgentError> {
         self.log("resume");
-        Ok(())
+        Ok(Resumed::Old)
     }
     async fn notify_failed(&self, _reason: String) {
         self.log("notify");

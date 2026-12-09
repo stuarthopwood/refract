@@ -32,10 +32,25 @@ pub(super) fn handoff_start_error(failed: StartThenSendError) -> AgentError {
     }
 }
 
+fn is_idle_with_process(state: &super::AgentState) -> bool {
+    state.status == SessionStatus::Idle && state.process.is_some()
+}
+
+fn not_idle() -> AgentError {
+    AgentError::new(
+        "not-idle",
+        "Hand off needs the Session to be idle.".to_string(),
+    )
+}
+
 impl SessionAgent {
     /// Only while idle with a live process. A failure before the new Conversation exists leaves the old one intact.
     /// Claims the Conversation's one handoff, so an automatic run or the agent's tool cannot start beside it.
     pub async fn hand_off(&self) -> Result<(), AgentError> {
+        // Refused before claiming, so a click that cannot run leaves the Conversation's guard alone.
+        if !is_idle_with_process(&*self.state.lock().await) {
+            return Err(not_idle());
+        }
         if !self.auto_handoff().lock().unwrap().begin_manual() {
             return Err(AgentError::new(
                 "handoff-in-progress",
@@ -49,7 +64,8 @@ impl SessionAgent {
                 // The new Conversation starts with a clean handoff state.
                 self.reset_auto_handoff().await;
             }
-            Err(_) => self.auto_handoff().lock().unwrap().finish_failed(),
+            // A manual failure keeps automatic handoff on; only an automatic failure stands it down.
+            Err(_) => self.auto_handoff().lock().unwrap().finish_manual_failed(),
         }
         result
     }
@@ -70,11 +86,8 @@ impl SessionAgent {
     pub(super) async fn write_handoff_summary(&self) -> Result<String, AgentError> {
         let before = {
             let state = self.state.lock().await;
-            if state.status != SessionStatus::Idle || state.process.is_none() {
-                return Err(AgentError::new(
-                    "not-idle",
-                    "Hand off needs the Session to be idle.".to_string(),
-                ));
+            if !is_idle_with_process(&state) {
+                return Err(not_idle());
             }
             state.turn_generation
         };

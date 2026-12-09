@@ -24,8 +24,31 @@ pub enum Phase {
 pub enum Outcome {
     Done,
     Failed(String),
+    /// Failed, but the launch got as far as the new Conversation, which is live and needs a fresh state.
+    FailedInNewConversation(String),
     /// Another handoff already claimed this Conversation.
     Skipped,
+}
+
+/// Which Conversation is running after a failed launch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resumed {
+    Old,
+    New,
+}
+
+struct Failure {
+    reason: String,
+    in_new_conversation: bool,
+}
+
+impl Failure {
+    fn old(reason: String) -> Self {
+        Self {
+            reason,
+            in_new_conversation: false,
+        }
+    }
 }
 
 /// The side effects of a handoff; the futures are `Send` so a spawned task can drive `run`.
@@ -38,8 +61,9 @@ pub trait HandoffSteps: Sync {
     fn stop_own_process(&self) -> impl Future<Output = Result<(), AgentError>> + Send;
     fn launch_new(&self, first_turn: String)
         -> impl Future<Output = Result<(), AgentError>> + Send;
-    /// Relaunches the old Conversation after a failed launch left the Session stopped.
-    fn resume_old(&self) -> impl Future<Output = Result<(), AgentError>> + Send;
+    /// Brings the old Conversation back after a failed launch left the Session stopped, or reports
+    /// that the launch had already reached the new Conversation, which is live.
+    fn resume_old(&self) -> impl Future<Output = Result<Resumed, AgentError>> + Send;
     /// Tells the agent, on its next prompt, that the handoff failed.
     fn notify_failed(&self, reason: String) -> impl Future<Output = ()> + Send;
     fn emit(&self, phase: Phase, forced: bool, reason: Option<String>);
@@ -58,23 +82,27 @@ pub async fn run<S: HandoffSteps>(state: &Mutex<State>, steps: &S, forced: bool)
             steps.emit(Phase::Done, forced, None);
             Outcome::Done
         }
-        Err(reason) => {
+        Err(failure) => {
             state.lock().unwrap().finish_failed();
-            steps.emit(Phase::Failed, forced, Some(reason.clone()));
-            Outcome::Failed(reason)
+            steps.emit(Phase::Failed, forced, Some(failure.reason.clone()));
+            if failure.in_new_conversation {
+                Outcome::FailedInNewConversation(failure.reason)
+            } else {
+                Outcome::Failed(failure.reason)
+            }
         }
     }
 }
 
 /// `Err` carries the reason shown to the developer; the agent is told unless nothing is running.
-async fn sequence<S: HandoffSteps>(steps: &S, forced: bool) -> Result<(), String> {
+async fn sequence<S: HandoffSteps>(steps: &S, forced: bool) -> Result<(), Failure> {
     let summary = match steps.write_summary(forced).await {
         Ok(summary) => summary,
-        Err(error) => return Err(tell_agent(steps, error.to_string()).await),
+        Err(error) => return Err(tell_agent(steps, error.to_string(), false).await),
     };
     steps.cancel_subagents().await;
     if let Err(error) = steps.stop_own_process().await {
-        return Err(tell_agent(steps, error.to_string()).await);
+        return Err(tell_agent(steps, error.to_string(), false).await);
     }
     let Err(launch_error) = steps
         .launch_new(first_turn_text(&forced_summary(&summary, forced)))
@@ -84,16 +112,23 @@ async fn sequence<S: HandoffSteps>(steps: &S, forced: bool) -> Result<(), String
     };
     let reason = launch_error.to_string();
     match steps.resume_old().await {
-        Ok(()) => Err(tell_agent(steps, reason).await),
-        Err(_) => Err(format!(
+        Ok(resumed) => Err(tell_agent(steps, reason, resumed == Resumed::New).await),
+        Err(_) => Err(Failure::old(format!(
             "{reason} The previous Conversation could not be resumed either; restart the Session."
-        )),
+        ))),
     }
 }
 
-async fn tell_agent<S: HandoffSteps>(steps: &S, reason: String) -> String {
+async fn tell_agent<S: HandoffSteps>(
+    steps: &S,
+    reason: String,
+    in_new_conversation: bool,
+) -> Failure {
     steps.notify_failed(reason.clone()).await;
-    reason
+    Failure {
+        reason,
+        in_new_conversation,
+    }
 }
 
 /// The `session:autoHandoff` event body the renderer reads.

@@ -228,6 +228,7 @@ async fn the_stop_errors_when_stopped_never_arrives() {
     let err = fx.agent.stop_own_process_for_handoff().await.unwrap_err();
 
     assert_eq!(err.code, "handoff-stop-timeout");
+    assert!(err.message.contains("restart the Session"), "{}", err.message);
 }
 
 #[tokio::test]
@@ -423,7 +424,7 @@ async fn the_notice_queued_at_a_settle_rides_on_the_next_prompt() {
 }
 
 /// A Session that is idle past the threshold with no settle since, as after reopening a long
-/// Conversation, hears the notice on its next prompt even though the notice is queued only at a settle.
+/// Conversation, hears the notice on its next prompt: the send path queues it as well as a settle.
 #[tokio::test]
 async fn an_idle_session_already_past_the_threshold_hears_the_notice_on_its_next_prompt() {
     let fx = fixture(&[], &[]).await;

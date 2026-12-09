@@ -18,9 +18,11 @@ import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-const ROOT = process.env.REFRACT_2670_ROOT;
+const RAW_ROOT = process.env.REFRACT_2670_ROOT;
 const EXE = process.env.REFRACT_2670_EXE;
-if (!ROOT || !EXE || !path.isAbsolute(ROOT) || !path.isAbsolute(EXE)) throw new Error('set absolute REFRACT_2670_ROOT and REFRACT_2670_EXE');
+if (!RAW_ROOT || !EXE || !path.isAbsolute(RAW_ROOT) || !path.isAbsolute(EXE)) throw new Error('set absolute REFRACT_2670_ROOT and REFRACT_2670_EXE');
+// Resolved first, so a `..` segment cannot smuggle a path out of the scratch folder.
+const ROOT = path.resolve(RAW_ROOT);
 if (!/[\\/]scratch[\\/]/.test(ROOT)) throw new Error('REFRACT_2670_ROOT must sit under a scratch folder: its usage.db files are deleted');
 const EVIDENCE = path.join(ROOT, 'evidence');
 const THRESHOLD = 5;

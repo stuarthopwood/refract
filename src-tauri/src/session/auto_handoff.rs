@@ -1,6 +1,8 @@
 // Automatic handoff of a long Conversation (#2670): the pure decision and the texts. Wiring into the
 // turn-settled path, the notice queue and the restart lives with the agent, not here.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::omp::token_guard::counter::{AUTO_HANDOFF_CALLS, AUTO_HANDOFF_GRACE};
 
 /// Per-Conversation handoff bookkeeping; `reset` gives a new Conversation a clean slate.
@@ -63,6 +65,11 @@ impl State {
     pub fn finish_failed(&mut self) {
         self.in_progress = false;
         self.failed = true;
+    }
+
+    /// Releases a failed manual claim; unlike `finish_failed` it leaves automatic handoff on.
+    pub fn finish_manual_failed(&mut self) {
+        self.in_progress = false;
     }
 
     pub fn reset(&mut self) {
@@ -165,14 +172,18 @@ pub fn fail_launch_seam(is_debug: bool, env_value: Option<&str>) -> bool {
 
 /// True once, when a debug build is asked to fail the launch; a shipped Refract never does.
 pub fn take_launch_failure() -> bool {
-    static USED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static USED: AtomicBool = AtomicBool::new(false);
     let env_value = if cfg!(debug_assertions) {
         std::env::var("REFRACT_TEST_AUTO_HANDOFF_FAIL_LAUNCH").ok()
     } else {
         None
     };
-    fail_launch_seam(cfg!(debug_assertions), env_value.as_deref())
-        && !USED.swap(true, std::sync::atomic::Ordering::SeqCst)
+    take_launch_failure_with(cfg!(debug_assertions), env_value.as_deref(), &USED)
+}
+
+/// The one-shot rule with its flag passed in; the flag is spent only when the seam is actually on.
+fn take_launch_failure_with(is_debug: bool, env_value: Option<&str>, used: &AtomicBool) -> bool {
+    fail_launch_seam(is_debug, env_value) && !used.swap(true, Ordering::SeqCst)
 }
 
 /// The one-line notice the agent sees once, at the threshold.
