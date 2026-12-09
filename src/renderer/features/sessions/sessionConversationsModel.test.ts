@@ -11,6 +11,7 @@ import {
   dialogCloseFocus,
   focusAfterDelete,
   focusAfterSwitch,
+  failureFocusTarget,
   focusIsOnRowOrLost,
   onPopoverUnmount,
   planFocusAtRemoval,
@@ -172,6 +173,40 @@ describe('focusIsOnRowOrLost', () => {
   it('Given focus was parked on the panel and the last row goes, Then the plan returns focus to the History button', () => {
     const lost = focusIsOnRowOrLost({ ...away, activeIsPanel: true })
     expect(planFocusAtRemoval({ conversations: [conversation(0)], showAll: false }, 'c0.jsonl', lost)).toEqual({ file: null })
+  })
+})
+
+describe('failureFocusTarget', () => {
+  const failedA = {
+    failedFile: 'a.jsonl',
+    rowPresent: true,
+    activeRowFile: null,
+    activeIsBody: false,
+    activeInDeleteDialog: false,
+    activeIsPanel: false
+  }
+
+  it('Given A failed and focus is on B row, When the failure lands, Then focus is not moved', () => {
+    expect(failureFocusTarget({ ...failedA, activeRowFile: 'b.jsonl' })).toBeNull()
+  })
+
+  it('Given A failed and focus is on A row or lost to the body, When the failure lands, Then focus goes to A', () => {
+    expect(failureFocusTarget({ ...failedA, activeRowFile: 'a.jsonl' })).toBe('a.jsonl')
+    expect(failureFocusTarget({ ...failedA, activeIsBody: true })).toBe('a.jsonl')
+  })
+
+  it('Given A failed and focus is parked on the panel, When the failure lands, Then focus goes to A', () => {
+    expect(failureFocusTarget({ ...failedA, activeIsPanel: true })).toBe('a.jsonl')
+  })
+
+  it('Given A failed and its row is gone, When the failure lands, Then focus is not moved', () => {
+    expect(failureFocusTarget({ ...failedA, rowPresent: false, activeIsBody: true })).toBeNull()
+  })
+
+  // The gate only sees "some delete dialog has focus", not which file it asks about, so a dialog asking about B still
+  // counts as A's closing dialog. This pins that limit; scoping it would need the dialog's target passed in.
+  it('Given A failed and focus is in a delete dialog, When the failure lands, Then focus goes to A whichever file the dialog asks about', () => {
+    expect(failureFocusTarget({ ...failedA, activeInDeleteDialog: true })).toBe('a.jsonl')
   })
 })
 

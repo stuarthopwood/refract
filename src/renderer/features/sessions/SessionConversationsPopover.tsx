@@ -18,7 +18,7 @@ import {
   conversationsLabel,
   dialogCloseFocus,
   focusAfterSwitch,
-  focusIsOnRowOrLost,
+  failureFocusTarget,
   onPopoverUnmount,
   planFocusAtRemoval,
   runSwitch,
@@ -105,22 +105,23 @@ function ConversationsPanel({
     return found ? conversationTitle(found) : null
   }
   // Whether the user is still on `file`'s row (or nowhere): a delete that finishes later must not drag focus away from what they chose since.
-  const focusOnRowOrLost = (file: string) => {
-    const row = listRef.current?.querySelector<HTMLElement>(conversationSelector(file))
+  const focusReading = (file: string) => {
     const active = document.activeElement
-    return focusIsOnRowOrLost({
-      rowPresent: Boolean(row),
-      activeInRow: Boolean(row?.contains(active)),
+    return {
+      failedFile: file,
+      rowPresent: Boolean(listRef.current?.querySelector(conversationSelector(file))),
+      activeRowFile: active?.closest<HTMLElement>('[data-conversation-file]')?.dataset.conversationFile ?? null,
       activeIsBody: active === document.body,
       activeInDeleteDialog: Boolean(active?.closest('[role="alertdialog"]')),
       activeIsPanel: active !== null && active === panelElement()
-    })
+    }
   }
   const baseReports = conversationDeleteReports({
     notifyError: notifyPersistentError,
     notifyFreed: notifyInfo,
     restoreFocus: (file) => {
-      if (focusOnRowOrLost(file)) listRef.current?.querySelector<HTMLElement>(`${conversationSelector(file)} ${DELETE_BUTTON}`)?.focus()
+      const target = failureFocusTarget(focusReading(file))
+      if (target !== null) listRef.current?.querySelector<HTMLElement>(`${conversationSelector(target)} ${DELETE_BUTTON}`)?.focus()
     },
     panelMounted: () => mounted.current,
     titleOf
@@ -138,7 +139,7 @@ function ConversationsPanel({
     setConversations,
     (file) => {
       // The delete runs in the background: only take focus when it was on the deleted row (or lost, or in the closing dialog).
-      pendingFocus.current = planFocusAtRemoval(liveList.current, file, focusOnRowOrLost(file))
+      pendingFocus.current = planFocusAtRemoval(liveList.current, file, failureFocusTarget(focusReading(file)) !== null)
     },
     reports
   )

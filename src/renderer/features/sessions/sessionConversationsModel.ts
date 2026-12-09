@@ -83,6 +83,23 @@ export function focusIsOnRowOrLost(input: {
   return input.rowPresent && (input.activeInRow || input.activeIsBody || input.activeInDeleteDialog || input.activeIsPanel)
 }
 
+/**
+ * The row to hand focus back to after `failedFile`'s delete failed, or null to leave focus alone. Scoped to that file:
+ * focus on another row means the user has moved on (e.g. asked to delete another Conversation), so a late failure of
+ * this one must not pull it back.
+ */
+export function failureFocusTarget(input: {
+  failedFile: string
+  rowPresent: boolean
+  activeRowFile: string | null
+  activeIsBody: boolean
+  activeInDeleteDialog: boolean
+  activeIsPanel: boolean
+}): string | null {
+  const { failedFile, activeRowFile, ...rest } = input
+  return focusIsOnRowOrLost({ ...rest, activeInRow: activeRowFile === failedFile }) ? failedFile : null
+}
+
 /** The focus plan for a removal, from the list as it is NOW: an earlier overlapping delete is already gone from it. */
 export function planFocusAtRemoval(
   live: { conversations: readonly ConversationInfo[]; showAll: boolean },
