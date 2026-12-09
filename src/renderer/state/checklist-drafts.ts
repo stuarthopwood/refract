@@ -47,7 +47,7 @@ interface DraftsState {
   refuse: (key: string, message: string, stamp: NoteStamp) => void
   /** The send went: the draft goes with it. */
   succeed: (key: string, note: ItemNote | null, stamp: NoteStamp) => void
-  /** A send that is not the form's own, like "Do this item", went: whatever is typed stays. */
+  /** A send that is not the form's own, like "Run with agent", went: whatever is typed stays. */
   settle: (key: string, note: ItemNote | null, stamp: NoteStamp) => void
   /** Drops what belongs to Sessions that are gone. */
   pruneSessions: (keepIds: ReadonlySet<string>) => void

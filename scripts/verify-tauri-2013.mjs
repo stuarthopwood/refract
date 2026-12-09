@@ -2,7 +2,7 @@
 // Live CDP check for #2013 (Checklist per-item controls, T022). A serve-mode fake omp (the Session) answers every command and
 // records each `prompt`; the developer side is real CDP input on the panel. The agent's side (creating the checklist) is a
 // replayed `refract_checklist` host_tool_call. Covers: open form, ask on an idle / working / paused Session, value with and
-// without an agent, "Do this item" in progress (aria-disabled, then settle), refusals keeping the draft, Escape focus return, keyboard-only.
+// without an agent, "Run with agent" in progress (aria-disabled, then settle), refusals keeping the draft, Escape focus return, keyboard-only.
 // Usage: REFRACT_2013_ROOT=<task folder> REFRACT_2013_EXE=<private exe copy> node scripts/verify-tauri-2013.mjs
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
@@ -132,7 +132,7 @@ async function main() {
     const buttonNamed = (id, ...names) => `(Array.from(${row(id)}?.querySelectorAll('button') ?? []).find((b) => ${JSON.stringify(names)}.includes(b.getAttribute('aria-label'))) ?? null)`;
     // The Ask / Value trigger reads "Needs a value: ..." while the step still needs a value, else "Ask or provide a value for ...".
     const disclosure = (id) => buttonNamed(id, `Ask or provide a value for ${nameOf[id]}`, `Needs a value: ${nameOf[id]}`);
-    const doBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^(Do this item|Agent is doing this item):/.test(b.getAttribute('aria-label') ?? ''))`;
+    const runBtn = (id) => `Array.from(${row(id)}?.querySelectorAll('[data-slot="checklist-item-controls"] button') ?? []).find((b) => /^Run with agent:/.test(b.getAttribute('aria-label') ?? ''))`;
     const REGION = { schedule: 'Schedule and reminder for', deps: 'Dependencies for', askValue: 'Ask or provide a value for' };
     const regionName = (kind, id) => `${REGION[kind]} ${nameOf[id]}`;
     const region = (id, kind) => `(Array.from(${row(id)}?.querySelectorAll('[role="region"]') ?? []).find((r) => r.getAttribute('aria-label') === ${JSON.stringify(regionName(kind, id))}) ?? null)`;
@@ -144,7 +144,7 @@ async function main() {
     const live = async () => (await cdp.evaluate(`window.refract.checklist.get(${JSON.stringify(sid)})`)).value.checklist;
     const liveItem = async (id) => (await live()).items.find((i) => i.id === id);
     const active = () => cdp.evaluate(`(() => { const e = document.activeElement; return { tag: e?.tagName, label: e?.getAttribute('aria-label'), expanded: e?.getAttribute('aria-expanded') }; })()`);
-    const doState = (id) => cdp.evaluate(`(() => { const b = ${doBtn(id)}; return b ? { label: b.getAttribute('aria-label'), ariaDisabled: b.getAttribute('aria-disabled'), disabled: b.disabled, text: b.textContent.trim() } : null; })()`);
+    const doState = (id) => cdp.evaluate(`(() => { const b = ${runBtn(id)}; return b ? { label: b.getAttribute('aria-label'), ariaDisabled: b.getAttribute('aria-disabled'), disabled: b.disabled, text: b.textContent.trim() } : null; })()`);
     const type = async (id, text) => {
       await cdp.waitFor(`document.activeElement === ${area(id)}`, { timeoutMs: 5000, label: `textarea of ${id} focused` });
       await cdp.send('Input.insertText', { text });
@@ -184,7 +184,7 @@ async function main() {
     // 1. Opening the controls: closed rows show the disclosure, a human item has no Do button, open shows the ask form.
     const closed = await cdp.evaluate(`({ expanded: ${disclosure(i1)}.getAttribute('aria-expanded'), controls: ${disclosure(i1)}.getAttribute('aria-controls'), regions: document.querySelectorAll('[role="region"][data-slot="checklist-drawer"]').length, forms: document.querySelectorAll('form[data-slot="checklist-item-form"]').length })`);
     check(closed.expanded === 'false' && closed.controls === null && closed.regions === 0 && closed.forms === 0, 'before any click no drawer is open and the Ask / Value trigger says aria-expanded=false with no aria-controls', closed);
-    check((await doState(i4)) === null && (await doState(i1)) !== null, 'a human-owned item has no "Do this item"; an either-owned one does', { human: await doState(i4), either: await doState(i1) });
+    check((await doState(i4)) === null && (await doState(i1)) !== null, 'a human-owned item has no "Run with agent"; an either-owned one does', { human: await doState(i4), either: await doState(i1) });
     await cdp.click(disclosure(i1));
     await cdp.waitFor(`!!${form(i1)}`, { timeoutMs: 5000, label: 'form open' });
     const open = await cdp.evaluate(`(() => { const f = ${form(i1)}; const r = ${region(i1, 'askValue')}; const checked = f.querySelector('[role="radio"][aria-checked="true"]'); return { expanded: ${disclosure(i1)}.getAttribute('aria-expanded'), controls: ${disclosure(i1)}.getAttribute('aria-controls'), regionId: r.id, regionName: r.getAttribute('aria-label'), closeButton: Array.from(r.querySelectorAll('button')).some((b) => b.getAttribute('aria-label') === 'Close'), group: r.querySelector('[aria-label="What to send"]')?.querySelectorAll('[role="radio"]').length ?? 0, radio: checked?.textContent.trim(), radios: Array.from(f.querySelectorAll('[role="radio"]')).map((x) => x.textContent.trim()), focusTextarea: document.activeElement === f.querySelector('textarea'), warning: /Do not put secrets here/.test(f.innerText), counter: /0 of 4096 bytes/.test(f.innerText), regions: document.querySelectorAll('[role="region"][data-slot="checklist-drawer"]').length, forms: document.querySelectorAll('form[data-slot="checklist-item-form"]').length }; })()`);
@@ -218,7 +218,7 @@ async function main() {
     const valueMode = await cdp.evaluate(`${form(i3)}.querySelector('[role="radio"][aria-checked="true"]')?.textContent.trim()`);
     check(valueMode === 'Provide value', '"Needs a value: <text>" opens the drawer on Provide value', valueMode);
     const doBefore = await doState(i3);
-    check(doBefore?.ariaDisabled === 'true' && /needs a value before it can be ticked/i.test(await cdp.evaluate(`${row(i3)}.innerText`)), 'before a value "Do this item" is aria-disabled with the row\'s own needs-a-value line beside it', doBefore);
+    check(doBefore?.ariaDisabled === 'true' && /needs a value before it can be ticked/i.test(await cdp.evaluate(`${row(i3)}.innerText`)), 'before a value "Run with agent" is aria-disabled with the row\'s own needs-a-value line beside it', doBefore);
     await type(i3, 'tok-live-2013');
     await ctrlEnter();
     const valuePrompts = await waitPrompts(pid, 2, 'value');
@@ -226,27 +226,27 @@ async function main() {
     const item3 = await liveItem(i3);
     check(valueMatch?.[2] === i3 && valueMatch?.[4] === 'value' && valuePrompts[1].message.includes('tok-live-2013'), 'omp received an action="value" turn for the item carrying the value', valuePrompts[1]);
     check(item3.value === 'tok-live-2013' && item3.valueBy === 'developer', 'the store holds the value, set by the developer', { value: item3.value, valueBy: item3.valueBy });
-    await cdp.waitFor(`${doBtn(i3)}?.getAttribute('aria-disabled') === 'false'`, { timeoutMs: 10_000, label: 'Do this item enabled after a developer value' });
-    check(true, '"Do this item" enabled once the developer has set the value', await doState(i3));
+    await cdp.waitFor(`${runBtn(i3)}?.getAttribute('aria-disabled') === 'false'`, { timeoutMs: 10_000, label: 'Run with agent enabled after a developer value' });
+    check(true, '"Run with agent" enabled once the developer has set the value', await doState(i3));
     await waitForSessionStatus(cdp, sid, 'idle');
 
-    // 4. Do this item: omp gets action="complete"; the item is in progress, its button aria-disabled (not disabled) and inert; settling frees it.
+    // 4. Run with agent: omp gets action="complete"; the item is in progress, its button aria-disabled (not disabled) and inert; settling frees it.
     const promptsBeforeDo = prompts(pid).length;
-    await cdp.click(doBtn(i2));
+    await cdp.click(runBtn(i2));
     const doPrompts = await waitPrompts(pid, promptsBeforeDo + 1, 'do item');
     const doMsg = doPrompts[promptsBeforeDo].message;
     const doMatch = ENVELOPE.exec(doMsg);
     check(doMatch?.[2] === i2 && doMatch?.[4] === 'complete' && doMsg.includes('Review the diff HOLD') && doMsg.endsWith('\n</checklist-item>'), 'omp received an action="complete" turn quoting the step', doMsg);
-    await cdp.waitFor(`/^Agent is doing this item:/.test(${doBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 10_000, label: 'item in progress' });
+    await cdp.waitFor(`/^Run with agent: .*\\(Agent is doing this item\\)$/.test(${runBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 10_000, label: 'item in progress' });
     const working = await doState(i2);
     const stored2 = await liveItem(i2);
-    check(stored2.status === 'in_progress' && working.ariaDisabled === 'true' && working.disabled === false && working.label === 'Agent is doing this item: Review the diff HOLD', 'item is in_progress; its button reads "Agent is doing this item", aria-disabled=true and not disabled', { status: stored2.status, working });
-    await shot('04-do-item-in-progress.png');
-    await cdp.click(doBtn(i2));
+    check(stored2.status === 'in_progress' && working.ariaDisabled === 'true' && working.disabled === false && working.label === 'Run with agent: Review the diff HOLD (Agent is doing this item)', 'item is in_progress; its button is named "Run with agent: … (Agent is doing this item)", aria-disabled=true and not disabled', { status: stored2.status, working });
+    await shot('04-run-with-agent-in-progress.png');
+    await cdp.click(runBtn(i2));
     await sleep(700);
     check(prompts(pid).length === promptsBeforeDo + 1, 'clicking the in-progress button sends nothing more', prompts(pid).length);
-    await cdp.evaluate(`${doBtn(i2)}.focus(); 1`);
-    check((await cdp.evaluate(`document.activeElement === ${doBtn(i2)}`)) === true, 'the aria-disabled button still takes focus (it is not `disabled`)', await active());
+    await cdp.evaluate(`${runBtn(i2)}.focus(); 1`);
+    check((await cdp.evaluate(`document.activeElement === ${runBtn(i2)}`)) === true, 'the aria-disabled button still takes focus (it is not `disabled`)', await active());
 
     // 5. Queued: a send while the turn is held says so in words.
     check((await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.find((s) => s.id === ${JSON.stringify(sid)}).status)`)) === 'working', 'the Session is working while the item is held', 'working');
@@ -260,9 +260,9 @@ async function main() {
     await shot('05-queued-line.png');
     await sleep(1200);
     await waitForSessionStatus(cdp, sid, 'idle', { timeoutMs: 30_000 });
-    await cdp.waitFor(`/^Do this item:/.test(${doBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 15_000, label: 'item settles back' });
+    await cdp.waitFor(`/^Run with agent: (?!.*\\(Agent is doing this item\\))/.test(${runBtn(i2)}?.getAttribute('aria-label') ?? '')`, { timeoutMs: 15_000, label: 'item settles back' });
     const settled = await liveItem(i2);
-    check(settled.status !== 'in_progress' && (await doState(i2)).ariaDisabled === 'false', 'when the turn ended the item left in_progress and "Do this item" is live again', { status: settled.status, state: await doState(i2) });
+    check(settled.status !== 'in_progress' && (await doState(i2)).ariaDisabled === 'false', 'when the turn ended the item left in_progress and "Run with agent" is live again', { status: settled.status, state: await doState(i2) });
     // keep the queued note from masking later lines
     await cdp.evaluate(`${row(i5)}?.querySelector('[data-slot="checklist-item-note"]') ? 1 : 0`);
 
@@ -302,12 +302,12 @@ async function main() {
     await cdp.waitFor(`!${form(i1)}`, { timeoutMs: 10_000, label: 'form closes on the retry' });
     check(true, 'retrying the same draft went through and closed the form', await noteText(i1));
     await waitForSessionStatus(cdp, sid, 'idle', { timeoutMs: 30_000 });
-    // A refused "Do this item": the item stays as it was.
+    // A refused "Run with agent": the item stays as it was.
     writeFileSync(refusalsFile, '1');
-    await cdp.click(doBtn(i5));
+    await cdp.click(runBtn(i5));
     await cdp.waitFor(`/Not sent/.test(${row(i5)}?.innerText ?? '')`, { timeoutMs: 15_000, label: 'do refusal line' });
     const doRefused = { note: await noteText(i5), status: (await liveItem(i5)).status, button: await doState(i5) };
-    check(/Not sent\. The item is unchanged\./.test(doRefused.note) && doRefused.status !== 'in_progress' && doRefused.button.ariaDisabled === 'false', 'a refused "Do this item" says the item is unchanged, and it is not in progress', doRefused);
+    check(/Not sent\. The item is unchanged\./.test(doRefused.note) && doRefused.status !== 'in_progress' && doRefused.button.ariaDisabled === 'false', 'a refused "Run with agent" says the item is unchanged, and it is not in progress', doRefused);
 
     // 8. Escape: closes the form, keeps the draft, focus on the disclosure.
     await cdp.click(disclosure(i4));
@@ -356,7 +356,7 @@ async function main() {
     await cdp.waitFor(`!${form(i1)}`, { timeoutMs: 5000, label: 'Escape closed the Ask / Value drawer on i1' });
     check((await cdp.evaluate(disclosureFocused(i1))) === true && (await regionNames('document')).length === 0, 'Escape in the last open drawer closed it, focus is on its Ask / Value trigger, and no drawer remains', await active());
 
-    // 9. Keyboard only: Tab to the disclosure, Enter opens, type, Ctrl+Enter sends, Tab to Do this item, Space does it.
+    // 9. Keyboard only: Tab to the disclosure, Enter opens, type, Ctrl+Enter sends, Tab to Run with agent, Space does it.
     await cdp.evaluate(`(() => { const sel = 'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'; const all = Array.from(document.querySelectorAll(sel)).filter((e) => e.getClientRects().length); const i = all.findIndex((e) => e.closest('[data-checklist-item]')); all[i - 1].focus(); return 1; })()`);
     const trail = [];
     let reached = false;
@@ -384,10 +384,10 @@ async function main() {
     await shot('08-keyboard-focus-ring.png');
     await press(cdp, 'Tab', 'Tab', 9);
     const next = await active();
-    check(/^Do this item: Tag the release/.test(next.label ?? ''), 'Tab from the disclosure reaches "Do this item"', next);
+    check(/^Run with agent: Tag the release/.test(next.label ?? ''), 'Tab from the disclosure reaches "Run with agent"', next);
     await press(cdp, ' ', 'Space', 32, { text: ' ' });
     const spacePrompts = await waitPrompts(pid, keyCount + 2, 'space do');
-    check(ENVELOPE.exec(spacePrompts[keyCount + 1].message)?.[4] === 'complete' && ENVELOPE.exec(spacePrompts[keyCount + 1].message)?.[2] === i5, 'Space on "Do this item" sent the complete turn', spacePrompts[keyCount + 1].message);
+    check(ENVELOPE.exec(spacePrompts[keyCount + 1].message)?.[4] === 'complete' && ENVELOPE.exec(spacePrompts[keyCount + 1].message)?.[2] === i5, 'Space on "Run with agent" sent the complete turn', spacePrompts[keyCount + 1].message);
     await waitForSessionStatus(cdp, sid, 'idle', { timeoutMs: 30_000 });
     settleTurn(pid);
 
@@ -403,9 +403,9 @@ async function main() {
     check(noAgent.checked === 'Provide value' && noAgent.askFound && noAgent.askDisabled && noAgent.reason && noAgent.button === 'Save value', 'with no agent the drawer opens on Provide value, Ask agent is disabled with its reason visible, the button reads "Save value"', noAgent);
     const doNoAgent = await doState(i3);
     // The not-running hint shows only where the developer is working, so focus the button first.
-    await cdp.evaluate(`${doBtn(i3)}.focus(); 1`);
-    await cdp.waitFor(`/The agent is not running, so it cannot do this item/.test(${row(i3)}.innerText)`, { timeoutMs: 5000, label: 'not-running hint on focus' });
-    check(doNoAgent?.ariaDisabled === 'true', '"Do this item" is aria-disabled with the not-running reason shown on focus', doNoAgent);
+    await cdp.evaluate(`${runBtn(i3)}.focus(); 1`);
+    await cdp.waitFor(`/The agent is not running, so it cannot take this step/.test(${row(i3)}.innerText)`, { timeoutMs: 5000, label: 'not-running hint on focus' });
+    check(doNoAgent?.ariaDisabled === 'true', '"Run with agent" is aria-disabled with the not-running reason shown on focus', doNoAgent);
     await cdp.evaluate(`${form(i1)}.querySelector('textarea').focus(); 1`);
     await type(i1, 'saved-with-no-agent');
     await cdp.click(sendBtn(i1));

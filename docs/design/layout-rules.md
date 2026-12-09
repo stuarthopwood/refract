@@ -15,6 +15,7 @@ A collapsed row in a sidebar list (a Session, a Checklist item, a Stage) takes a
 - **Line 1** is identity: the status icon or checkbox, the full title, and one right-aligned value (a relative time or an owner word).
 - **Line 2** is a quiet metadata rail: one line of secondary context joined by ` · `.
 - Never stack an avatar, a status, a dependency count, a parent name and a chevron on four or five separate lines.
+- The action rail on line 2 (FR-869) may wrap to one more line as a unit when the pane is too narrow; it never truncates a label or splits a word.
 
 The Session row is a 44px two-line row (#567, [Product layout](product-layout.md)). A new row type fits the same budget; it never grows to a third line to make room for a new badge.
 
@@ -24,6 +25,7 @@ In a pane narrower than 420px, line 1 holds the title, its leading status glyph 
 
 - The title keeps at least 65% of the row's content width.
 - Persona names, roles, subagent counts, lane counts, worktree names and a Hidden marker go on line 2.
+- The checklist action rail (FR-869) is the one place line 2 may wrap onto a second line, as a unit.
 
 ```text
 Line 1: [icon] chore: Deploy alert manifest and patched versions        3h
@@ -87,7 +89,7 @@ Colour marks attention and state, and nothing else.
 ### R10. Readable units, explicit ownership, quiet empties
 
 - **Durations read as people say them.** Show 3381 minutes as `2d 8h` and keep the exact minutes in the `title` tooltip. Show "Task 1 of 10" as `1/10` in a narrow rail.
-- **Ownership is explicit.** Where a surface mixes human and agent work, show Human, Shared or Agent as a word beside the avatar, and give an unblocked Shared or Agent item a one-click **Run with agent** (#2755, #2757).
+- **Ownership is explicit.** Where a surface mixes human and agent work, show Human, Shared or Agent as a word beside the avatar. An open Shared or Agent item gets a one-click **Run with agent** (#2755, #2757): shown on an open Shared or Agent item; disabled with its reason when waiting, the agent is stopped or a value is missing; hidden on Human and done items. "Disabled" here means `aria-disabled`: the button stays focusable, and the reason shows as a tooltip plus screen-reader-only text, visible inline only when the item's form is open. While the agent works the item, the same button stays in place as the in-flight indicator (busy, disabled), so focus is not lost.
 - **Empty states stay quiet.** An empty, collapsed group shows `0` beside its name. It does not add a permanent "No sessions yet" row.
 
 ## Blueprints
@@ -112,7 +114,7 @@ Panel and row layout: #2755. Drawers: #2756. Row action: #2757.
 - **Collapsed row (R1, R3, R10).**
   - Line 1: checkbox, `#id` and the full title, and the owner word.
   - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps ready` or "Waiting on #i23", a supplied value).
-  - Line 2, right: Ask or Value and **Run with agent**, which show only on an unblocked Shared or Agent item.
+  - Line 2, right: Ask or Value and **Run with agent**. **Run with agent** is shown on an open Shared or Agent item; disabled with its reason when waiting, the agent is stopped or a value is missing; hidden on Human and done items. In the working state the button stays as the in-flight indicator (busy, disabled). Disabled and its reason work as in the Ownership rule above.
 - **Drawers (R3, R5).** Schedule, Dependencies and Ask or Value open one at a time.
   - Ask or Value: a two-way segmented control, a compact text field, and the byte counter (`0/4096 B`, `tabular-nums`) beside Send on one footer line.
   - Schedule: a four-way segmented control and the fields for the chosen mode, with the bell toggle, the warning lead time and Save on one footer line.

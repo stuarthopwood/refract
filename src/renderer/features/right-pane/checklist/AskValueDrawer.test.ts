@@ -152,4 +152,13 @@ describe('AskValueDrawer', () => {
     choose('')
     expect(checkedLabel(render({ needsValue: false }))).toEqual(['Ask agent'])
   })
+
+  it('the_drawer_offers_no_run_with_agent_and_its_ask_segment_still_sends_an_ask', () => {
+    const onSend = vi.fn<(mode: ItemFormMode) => void>()
+    mount()
+    const html = render({ onSend, needsValue: false })
+    expect(html).not.toContain('Run with agent')
+    captured.onSend?.()
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('ask')
+  })
 })

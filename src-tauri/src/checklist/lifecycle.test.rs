@@ -1,4 +1,4 @@
-// The "Do this item" life cycle end to end over the pure engines: the steps the send path and the
+// The "Run with agent" life cycle end to end over the pure engines: the steps the send path and the
 // session turn hooks run in order, without a live agent.
 
 use serde_json::json;

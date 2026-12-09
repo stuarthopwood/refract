@@ -248,7 +248,7 @@ A step of a **Checklist**, everything it waits on and everything waiting on it, 
 _Avoid_: Path, subtree
 
 **Waiting**:
-The state of a **Checklist item** that lists, in `dependsOn`, an item that is not complete yet (epic #2226, issue #2167). It is derived, never set: Refract computes `waitingOn` (the unfinished ids) on every change and clears it when the last dependency completes. A waiting item shows "Waiting on #2, #3" with a link to each, cannot be moved to `in_progress` by the agent or the developer, and its **Do this item** button is disabled. A loop of dependencies is refused. This is not the `blocked` status, which is set by hand, and not the **Waiting marker** on a Group header.
+The state of a **Checklist item** that lists, in `dependsOn`, an item that is not complete yet (epic #2226, issue #2167). It is derived, never set: Refract computes `waitingOn` (the unfinished ids) on every change and clears it when the last dependency completes. A waiting item shows "Waiting on #2, #3" with a link to each, cannot be moved to `in_progress` by the agent or the developer, and its **Run with agent** button is disabled with that same "Waiting on #2, #3" as its reason. A loop of dependencies is refused. This is not the `blocked` status, which is set by hand, and not the **Waiting marker** on a Group header.
 _Avoid_: Blocked (for a derived wait), pending
 
 **Developer-owned item**:

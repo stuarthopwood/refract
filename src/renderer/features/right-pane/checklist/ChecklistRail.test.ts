@@ -61,7 +61,7 @@ describe('ChecklistRail narrow widths', () => {
   })
 
   it('the_actions_wrap_inside_the_rail_when_they_are_wider_than_the_pane', () => {
-    // Mutation: drop flex-wrap or max-w-full and Schedule + deps + Needs a value + Do this item scroll sideways at 240px.
+    // Mutation: drop flex-wrap or max-w-full and Schedule + deps + Needs a value + Run with agent scroll sideways at 240px.
     const classes = classesOf(render(['time']), 'checklist-rail-actions')
     expect(classes).toEqual(expect.arrayContaining(['flex-wrap', 'max-w-full', 'justify-end']))
   })

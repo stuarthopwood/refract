@@ -26,10 +26,9 @@ const controls = (item: ChecklistItem, overrides: Partial<Props> = {}): string =
         agentRunning: true,
         inFlight: false,
         note: undefined,
-        focused: false,
         onToggle: () => {},
         onNeedsValue: () => {},
-        onDoItem: () => {},
+        onRunWithAgent: () => {},
         onTextChange: () => {},
         onSend: () => {},
         onClose: () => {},
@@ -80,12 +79,12 @@ describe('ChecklistItemControls accessibility', () => {
   })
 
   it('in_progress_uses_text_and_icon', () => {
-    const item = makeItem({ id: 'a', status: 'in_progress' })
+    const item = makeItem({ id: 'a', text: 'Write the spec', status: 'in_progress' })
     const markup = controls(item)
-    // The in-flight control is a spinner icon button named by its aria-label; the row's status line keeps the visible words.
-    const button = /<button(?=[^>]*aria-label="Agent is doing this item: [^"]*")(?=[^>]*aria-disabled="true")[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
+    // The working control is the same labelled button, spinner before the visible words; its name says the agent has the item.
+    const button = /<button(?=[^>]*aria-label="Run with agent: Write the spec \(Agent is doing this item\)")(?=[^>]*aria-disabled="true")(?=[^>]*aria-busy="true")[^>]*>(.*?)<\/button>/.exec(markup)?.[1] ?? ''
     expect(button).toMatch(/<svg/)
-    expect(markupText(button).trim()).toBe('')
+    expect(markupText(button).trim()).toBe('Run with agent')
     const status = /<span id="[^"]*-status"[^>]*>.*?<\/span><\/span>/.exec(row(item))?.[0] ?? ''
     expect(status).toMatch(/<svg[^>]*aria-hidden="true"/)
     expect(markupText(status)).toContain('In progress')
@@ -117,7 +116,7 @@ describe('ChecklistItemControls accessibility', () => {
     expect(markup.match(/aria-label="Ask or provide a value for Write the spec"/g)).toHaveLength(1)
     expect(/role="region"[^>]*aria-label="Ask or provide a value for Write the spec"|aria-label="Ask or provide a value for Write the spec"[^>]*role="region"/.test(markup)).toBe(true)
     expect(markup).toContain('aria-label="Needs a value: Write the spec"')
-    expect(markup).toContain('aria-label="Do this item: Write the spec"')
+    expect(markup).toContain('aria-label="Run with agent: Write the spec"')
     expect(markup).toContain('aria-label="Value for Write the spec"')
     expect(markup).toContain('aria-label="What to send"')
   })
@@ -128,7 +127,7 @@ describe('ChecklistItemControls accessibility', () => {
     const names = focusables(markup).map((control) => control.name)
     expect(names).toEqual([
       'Needs a value: Write the spec',
-      'Do this item: Write the spec',
+      'Run with agent: Write the spec',
       'Ask agent',
       'Provide value',
       'Value for Write the spec',

@@ -1,8 +1,9 @@
 import { BracesIcon, MessageSquareTextIcon, PencilLineIcon } from 'lucide-react'
-import { Spinner } from '@/components/ui/spinner'
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
 import { sendItemAction } from '@/state/checklist-item-send'
@@ -16,16 +17,16 @@ import { DependenciesDrawer } from './DependenciesDrawer'
 import { ScheduleDrawer } from './ScheduleDrawer'
 import { drawerId, drawerLabel, drawerTriggerId, drawerTriggerIds } from './row-drawers'
 import {
-  canDoItem,
   canRefocusAfterSend,
+  canRunWithAgent,
   derivePresentation,
   dismissForm,
-  doItemHint,
-  doItemLabel,
   isNoteStale,
+  RUN_WITH_AGENT_LABEL,
+  runWithAgentName,
+  runWithAgentReason,
   shouldFocusOnOpen,
-  showsDoItem,
-  showsDoItemHint,
+  showsRunWithAgent,
   submitAndRefocus,
   itemTargetSession,
   type ItemFormMode
@@ -38,8 +39,6 @@ interface ControlsViewProps {
   agentRunning: boolean
   inFlight: boolean
   note: ItemNote | undefined
-  /** Focus is somewhere inside this item's controls. */
-  focused: boolean
   rootRef?: Ref<HTMLDivElement>
   disclosureRef?: Ref<HTMLButtonElement>
   /** The Value set control, so closing the form from it returns focus there rather than to Ask. */
@@ -57,13 +56,11 @@ interface ControlsViewProps {
   drawer?: ReactNode
   /** The DOM id of the control that opened the Ask / Value drawer, which a close returns focus to. */
   triggerId?: string
-  onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
-  onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
   /** `returnFocusTo` names which control a close gives focus back to; the default is the form's opener. */
   onToggle: (returnFocusTo?: 'valueSet' | 'disclosure') => void
   /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
   onNeedsValue: (openedFrom?: 'valueSet') => void
-  onDoItem: () => void
+  onRunWithAgent: () => void
   onTextChange: (text: string) => void
   /** Sends in the segment the developer chose in the drawer. */
   onSend: (mode: ItemFormMode) => void
@@ -73,13 +70,6 @@ interface ControlsViewProps {
 /** How much of a value the "Value set" tooltip carries; the full value is in the open form. */
 const VALUE_TITLE_MAX = 200
 
-/** Focus alone floats the hint over what follows: leaving focus hides it between a click's mousedown and mouseup, and an in-flow line would slide the control under the pointer away (#2226). An open form keeps it in flow because the form holds it there. */
-function hintClassName(shown: boolean, open: boolean): string {
-  if (!shown) return 'sr-only'
-  if (open) return 'text-xs text-muted-foreground'
-  return 'pointer-events-none absolute left-0 top-full z-10 mt-1 w-max max-w-full rounded-sm border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md'
-}
-
 /** The per-item buttons and the one open form; a pure view so it can be tested without a DOM. */
 export function ChecklistItemControlsView({
   item,
@@ -88,7 +78,6 @@ export function ChecklistItemControlsView({
   agentRunning,
   inFlight,
   note,
-  focused,
   rootRef,
   disclosureRef,
   valueSetRef,
@@ -99,11 +88,9 @@ export function ChecklistItemControlsView({
   belowRail,
   drawer,
   triggerId,
-  onFocusWithin,
-  onBlurWithin,
   onToggle,
   onNeedsValue,
-  onDoItem,
+  onRunWithAgent,
   onTextChange,
   onSend,
   onClose
@@ -112,16 +99,17 @@ export function ChecklistItemControlsView({
   const triggerIds = { ask: drawerTriggerId('ask', item.id), valueSet: drawerTriggerId('valueSet', item.id) }
   const hintId = `checklist-item-form-${item.id}-do-hint`
   const awaitingInput = derivePresentation(item) === 'awaiting_input'
-  const doItem = showsDoItem(item)
-  const hint = doItem ? doItemHint(item, agentRunning) : null
-  const hintShown = showsDoItemHint(hint, open, focused)
+  const runWithAgent = showsRunWithAgent(item)
+  const reason = runWithAgent ? runWithAgentReason(item, agentRunning) : null
+  const reasonVisible = reason !== null && open
   const working = item.status === 'in_progress'
-  const doBlocked = !canDoItem(item) || !agentRunning || inFlight
+  const busy = inFlight || working
+  const runBlocked = !canRunWithAgent(item) || !agentRunning || inFlight
   const hasValue = item.value !== undefined && item.value !== ''
   const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
   return (
-    <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
+    <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1">
       <ChecklistRail
         metadata={[
           ...metaStart,
@@ -173,44 +161,35 @@ export function ChecklistItemControlsView({
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
           )}
-          {doItem &&
-            (working ? (
-              <IconButton
-                size="icon-xs"
-                label={`${doItemLabel(item)}: ${item.text}`}
-                // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
-                aria-disabled={doBlocked}
-                aria-busy
-                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
-                onClick={() => {
-                  if (!doBlocked) onDoItem()
-                }}
-              >
-                <Spinner />
-              </IconButton>
-            ) : (
-              <Button
-                className="aria-disabled:text-muted-foreground"
-                type="button"
-                variant="ghost"
-                size="xs-compact"
-                aria-disabled={doBlocked}
-                aria-label={`${doItemLabel(item)}: ${item.text}`}
-                aria-describedby={doBlocked && hint !== null ? hintId : undefined}
-                loading={inFlight}
-                onClick={() => {
-                  if (!doBlocked) onDoItem()
-                }}
-              >
-                {doItemLabel(item)}
-              </Button>
-            ))}
+          {runWithAgent && (
+            // One element for idle, in-flight and working, so focus stays on it when the agent takes the item.
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
+                  type="button"
+                  variant="ghost"
+                  size="xs-compact"
+                  aria-disabled={runBlocked}
+                  aria-label={runWithAgentName(item)}
+                  aria-describedby={runBlocked && reason !== null ? hintId : undefined}
+                  loading={busy}
+                  onClick={() => {
+                    if (!runBlocked) onRunWithAgent()
+                  }}
+                >
+                  {RUN_WITH_AGENT_LABEL}
+                </Button>
+              </TooltipTrigger>
+              {reason !== null && <TooltipContent>{reason}</TooltipContent>}
+            </Tooltip>
+          )}
         </>
       </ChecklistRail>
       {belowRail}
-      {hint !== null && (
-        <p id={hintId} className={hintClassName(hintShown, open)}>
-          {hint}
+      {reason !== null && (
+        <p id={hintId} className={reasonVisible ? 'text-xs text-muted-foreground' : 'sr-only'}>
+          {reason}
         </p>
       )}
       <ItemNoteLine note={note} />
@@ -291,7 +270,6 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   const closeTarget = () => (openedFromValueSet.current ? valueSetTarget : disclosureTarget)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
-  const [focused, setFocused] = useState(false)
   const text = draft?.text ?? ''
 
   useEffect(() => {
@@ -326,7 +304,6 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       agentRunning={agentRunning}
       inFlight={inFlight}
       note={note}
-      focused={focused}
       rootRef={rootRef}
       disclosureRef={disclosureRef}
       valueSetRef={valueSetRef}
@@ -337,16 +314,17 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
       belowRail={belowRail}
       drawer={sideDrawer}
       triggerId={openDrawer?.triggerId}
-      onFocusWithin={() => setFocused(true)}
-      onBlurWithin={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
-      }}
       onToggle={(returnFocusTo) => (open ? dismissForm(() => drafts().closeDrawer(key), returnFocusTo === 'valueSet' ? valueSetTarget : returnFocusTo === 'disclosure' ? disclosureTarget : closeTarget()) : openForm())}
       onNeedsValue={(openedFrom) => {
         openForm(openedFrom === 'valueSet')
         textareaRef.current?.focus()
       }}
-      onDoItem={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
+      onRunWithAgent={() => {
+        // Announce only once the send went: a refusal shows its own note, and "Running" would then be false.
+        void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning }).then((sent) => {
+          if (sent) useChecklistStore.getState().announce(sessionId, `Running with agent: ${item.text}`)
+        })
+      }}
       onTextChange={(next) => drafts().setText(key, next)}
       onSend={(sentMode) => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: sentMode, text, agentRunning }), closeTarget(), stillWanted)}
       onClose={() => dismissForm(() => drafts().closeDrawer(key), closeTarget())}

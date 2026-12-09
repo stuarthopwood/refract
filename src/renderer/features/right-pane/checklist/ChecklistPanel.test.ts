@@ -347,13 +347,13 @@ describe('ChecklistPanel Mine tab', () => {
     expect(html).not.toContain('data-checklist-item')
   })
 
-  it('counts_every_item_not_just_the_mine_ones_and_leaves_Do_it_to_the_steps_that_allow_it', () => {
+  it('counts_every_item_not_just_the_mine_ones_and_leaves_Run_with_agent_to_the_steps_that_allow_it', () => {
     seed({ loaded: true, checklist: makeChecklist({ items: [...items, makeItem({ id: 'd', owner: 'human' })] }) })
     setView('mine')
     const html = render()
     expect(textOf(html)).toContain('1 of 4 complete')
-    // Do it shows for the either-owned step only: not for a human-owned one, an agent-owned one is not listed, and the complete one has none.
-    expect(html.match(/aria-label="Do this item: [^"]*"/g)).toEqual(['aria-label="Do this item: Item c"'])
+    // Run with agent shows for the either-owned step only: not for a human-owned one, an agent-owned one is not listed, and the complete one has none.
+    expect(html.match(/aria-label="Run with agent: [^"]*"/g)).toEqual(['aria-label="Run with agent: Item c"'])
   })
 
   it('a_reveal_request_for_an_agent_step_asks_for_All', async () => {

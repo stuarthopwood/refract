@@ -1,7 +1,11 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { buttonVariants } from './button'
+import { cn } from '@/lib/utils'
+import { Button, buttonVariants } from './button'
 
 const SVG_SIZE = "[&_svg:not([class*='size-'])]:size-4"
+const SVG_SIZE_12 = "[&_svg:not([class*='size-'])]:size-3"
 
 // Every existing size's class string, pinned: a new size must not change what any of them render.
 const PINNED_SIZES = {
@@ -25,7 +29,7 @@ describe('buttonVariants size', () => {
     expect(output.endsWith(` ${classes}`)).toBe(true)
   })
 
-  it('the_compact_xs_size_is_xs_with_4px_inline_padding_instead_of_8px', () => {
+  it('the_compact_xs_size_is_xs_with_4px_inline_padding_and_a_12px_default_icon', () => {
     const xs = tokens(buttonVariants({ size: 'xs' }))
     const compact = tokens(buttonVariants({ size: 'xs-compact' }))
 
@@ -34,6 +38,42 @@ describe('buttonVariants size', () => {
     // The icon-slot padding utilities would put 8px back beside an icon.
     expect(compact).not.toContain('has-data-[icon=inline-end]:pr-2')
     expect(compact).not.toContain('has-data-[icon=inline-start]:pl-2')
-    expect(compact.filter((token) => !isHorizontalPadding(token))).toEqual(xs.filter((token) => !isHorizontalPadding(token)))
+    const iconSizes = [SVG_SIZE, SVG_SIZE_12]
+    expect(compact.filter((token) => !isHorizontalPadding(token) && !iconSizes.includes(token))).toEqual(xs.filter((token) => !isHorizontalPadding(token) && !iconSizes.includes(token)))
+    // The base string carries a 16px default, so the size must win once merged the way Button merges it.
+    const merged = tokens(cn(buttonVariants({ size: 'xs-compact' })))
+    expect(merged).toContain(SVG_SIZE_12)
+    expect(merged).not.toContain(SVG_SIZE)
+  })
+})
+
+describe('Button loading', () => {
+  const classesOf = (props: { loading?: boolean }): string[] => {
+    const markup = renderToStaticMarkup(createElement(Button, props, 'Save'))
+    return (/class="([^"]*)"/.exec(markup)?.[1] ?? '').split(' ')
+  }
+
+  it('a_busy_button_dims_but_a_focused_one_returns_to_full_opacity_so_its_ring_is_not_dimmed', () => {
+    // Mutation: drop `focus-visible:opacity-100` from the loading branch.
+    const busy = classesOf({ loading: true })
+    expect(busy).toContain('opacity-50')
+    expect(busy).toContain('focus-visible:opacity-100')
+  })
+
+  it('an_idle_button_gets_neither_loading_class', () => {
+    const idle = classesOf({ loading: false })
+    expect(idle).not.toContain('focus-visible:opacity-100')
+    expect(idle).not.toContain('opacity-50')
+  })
+
+  it('an_xs_compact_loading_button_sizes_its_unsized_spinner_to_12px_without_a_caller_class', () => {
+    // Mutation: put the xs-compact icon size back to size-4.
+    const markup = renderToStaticMarkup(createElement(Button, { loading: true, size: 'xs-compact' }, 'Run')).replaceAll('&#x27;', "'").replaceAll('&amp;', '&')
+    const classes = (/<button[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? '').split(' ')
+    const svgClass = /<svg[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? ''
+    expect(classes).toContain(SVG_SIZE_12)
+    expect(classes).not.toContain(SVG_SIZE)
+    // The spinner carries no size class of its own, so the button's size rule is what sizes it.
+    expect(svgClass).not.toMatch(/(^|\s)size-/)
   })
 })
