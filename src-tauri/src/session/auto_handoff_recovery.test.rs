@@ -20,7 +20,7 @@ impl Steps {
         }
     }
 
-    fn step(&self, call: &str) -> Result<(), AgentError> {
+    fn step(&self, call: &'static str) -> Result<(), AgentError> {
         self.calls.lock().unwrap().push(call.to_string());
         if self.fail.contains(&call) {
             Err(AgentError::new(call, format!("{call} refused")))

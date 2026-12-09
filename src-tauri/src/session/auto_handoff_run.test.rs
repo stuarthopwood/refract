@@ -56,8 +56,9 @@ impl HandoffSteps for Fake {
     async fn cancel_subagents(&self) {
         self.log("cancel");
     }
-    async fn stop_own_process(&self) {
+    async fn stop_own_process(&self) -> Result<(), AgentError> {
         self.log("stop");
+        Ok(())
     }
     async fn launch_new(&self, first_turn: String) -> Result<(), AgentError> {
         self.log(&format!("launch:{first_turn}"));
@@ -65,6 +66,13 @@ impl HandoffSteps for Fake {
             return Err(AgentError::new("start-failed", "no worktree".to_string()));
         }
         Ok(())
+    }
+    async fn resume_old(&self) -> Result<(), AgentError> {
+        self.log("resume");
+        Ok(())
+    }
+    async fn notify_failed(&self, _reason: String) {
+        self.log("notify");
     }
     fn emit(&self, phase: Phase, forced: bool, reason: Option<String>) {
         self.events.lock().unwrap().push((phase, forced, reason));
@@ -126,7 +134,7 @@ async fn a_failed_summary_cancels_and_stops_nothing_and_reports_why() {
         matches!(&outcome, Outcome::Failed(reason) if reason.contains("no summary")),
         "{outcome:?}"
     );
-    assert_eq!(names(&fake.calls()), ["summary"]);
+    assert_eq!(names(&fake.calls()), ["summary", "notify"]);
     let events = fake.events.lock().unwrap().clone();
     assert_eq!(events.last().unwrap().0, Phase::Failed);
     assert!(events
@@ -159,6 +167,10 @@ async fn a_failed_launch_is_reported_and_marks_the_conversation_failed() {
     assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
     assert_eq!(fake.phases().last().unwrap().0, Phase::Failed);
     assert!(state.lock().unwrap().failed);
+    assert_eq!(
+        names(&fake.calls()),
+        ["summary", "cancel", "stop", "launch", "resume", "notify"]
+    );
 }
 
 #[tokio::test]

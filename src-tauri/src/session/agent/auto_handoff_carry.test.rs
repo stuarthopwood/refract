@@ -1,6 +1,6 @@
 // What a handoff's launch step carries into the new Conversation: the goal (and its pause), the
 // summary prompt, the working mode and the checklist. A node stub stands in for omp and logs every RPC.
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::*;
 use crate::checklist::store::LiveSession;
@@ -55,8 +55,9 @@ async fn launch(fx: &Fixture) {
         .unwrap_or_else(|e| panic!("{}", e.message));
 }
 
+/// Drives launch_new from Idle; the Stopped relaunch is proven by the live check.
 #[tokio::test]
-async fn an_active_goal_is_recreated_with_its_budget_before_the_summary_prompt() {
+async fn idle_launch_recreates_an_active_goal_with_its_budget_before_the_summary_prompt() {
     let fx = idle_fixture().await;
     report_goal(&fx, "active").await;
 
@@ -75,8 +76,9 @@ async fn an_active_goal_is_recreated_with_its_budget_before_the_summary_prompt()
     fx.finish().await;
 }
 
+/// Drives launch_new from Idle; the Stopped relaunch is proven by the live check.
 #[tokio::test]
-async fn a_paused_goal_is_recreated_and_paused_again_before_the_prompt() {
+async fn idle_launch_recreates_a_paused_goal_and_pauses_it_again_before_the_prompt() {
     let fx = idle_fixture().await;
     report_goal(&fx, "paused").await;
 
@@ -89,8 +91,9 @@ async fn a_paused_goal_is_recreated_and_paused_again_before_the_prompt() {
     fx.finish().await;
 }
 
+/// Drives launch_new from Idle; the Stopped relaunch is proven by the live check.
 #[tokio::test]
-async fn no_goal_is_created_when_the_conversation_had_none() {
+async fn idle_launch_creates_no_goal_when_the_conversation_had_none() {
     let fx = idle_fixture().await;
 
     launch(&fx).await;
@@ -99,8 +102,9 @@ async fn no_goal_is_created_when_the_conversation_had_none() {
     fx.finish().await;
 }
 
+/// Drives launch_new from Idle; the Stopped relaunch is proven by the live check.
 #[tokio::test]
-async fn away_mode_and_the_checklist_are_intact_after_the_launch() {
+async fn idle_launch_keeps_away_mode_and_the_checklist_intact() {
     let fx = idle_fixture().await;
     working_mode::away::enter_for_test(&fx.agent).await;
     let live = LiveSession::check(fx.agent.session_id(), |_| true, |_| false).unwrap();
@@ -128,8 +132,9 @@ async fn away_mode_and_the_checklist_are_intact_after_the_launch() {
     fx.finish().await;
 }
 
+/// Drives launch_new from Idle; the Stopped relaunch is proven by the live check.
 #[tokio::test]
-async fn plan_mode_survives_and_its_refusal_of_the_goal_never_stops_the_handoff() {
+async fn idle_launch_keeps_plan_mode_and_its_goal_refusal_never_stops_the_handoff() {
     let fx = idle_fixture().await;
     report_goal(&fx, "active").await;
     working_mode::set_launched_plan_for_test(&fx.agent, true).await;
@@ -139,7 +144,14 @@ async fn plan_mode_survives_and_its_refusal_of_the_goal_never_stops_the_handoff(
     assert!(working_mode::is_plan(&fx.agent).await);
     let trace = launch_trace(&fx).await;
     assert_eq!(trace, ["new_session", "prompt"], "no goal RPC in Plan mode");
-    let sent: Vec<Value> = prompts(&fx).await.into_iter().map(Value::from).collect();
-    assert_eq!(sent, [json!(first_turn_text(SUMMARY))]);
+    let sent = prompts(&fx).await;
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    let carried = first_turn_text(SUMMARY);
+    assert!(sent[0].starts_with(&carried), "{}", sent[0]);
+    assert!(
+        sent[0][carried.len()..].contains("Plan mode is on"),
+        "the plan instruction rides on the first prompt: {}",
+        sent[0]
+    );
     fx.finish().await;
 }
