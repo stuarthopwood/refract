@@ -1,4 +1,4 @@
-// FR-925: a message avatar is the Project host's active account, else the profile menu's account, else initials.
+// The avatar must come from the account that stands for the developer on the repository's host, never a stranger's photo.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,9 +10,16 @@ import { useRepositoryAvatarUrl } from './useRepositoryAvatarUrl'
 
 // The `@/state` barrel touches `window` on import, and a server render reads a zustand store's initial state,
 // so the hook's selectors run over the real stores' current state instead.
+const selectors: Array<(state: unknown) => unknown> = []
 vi.mock('@/state', () => ({
-  useAccountsStore: (select: (state: unknown) => unknown) => select(accounts.getState()),
-  useRepositoriesStore: (select: (state: unknown) => unknown) => select(repositories.getState())
+  useAccountsStore: (select: (state: unknown) => unknown) => {
+    selectors.push(select)
+    return select(accounts.getState())
+  },
+  useRepositoriesStore: (select: (state: unknown) => unknown) => {
+    selectors.push(select)
+    return select(repositories.getState())
+  }
 }))
 
 const account = (host: string, login: string, active: boolean, avatarDataUrl: string | null): GitHubAccount => ({
@@ -75,5 +82,30 @@ describe('useRepositoryAvatarUrl', () => {
     accounts.setState({ github: [account('github.com', 'me', true, null), account('github.com', 'other', false, 'photo-other')] })
     expect(avatarFor(null)).toBe('none')
     expect(avatarFor('on-github')).toBe('none')
+  })
+
+  it('shows_initials_when_the_host_account_has_no_photo_even_if_the_profile_account_has_one', () => {
+    accounts.setState({
+      github: [account('github.com', 'me', true, 'photo-me'), account('ghe.example.com', 'work', true, null)]
+    })
+    expect(avatarFor('on-enterprise')).toBe('none')
+  })
+
+  it('selects_a_primitive_that_is_identical_across_equal_but_distinct_store_states', () => {
+    selectors.length = 0
+    accounts.setState({
+      github: [account('github.com', 'me', true, 'photo-me'), account('ghe.example.com', 'work', true, 'photo-work')]
+    })
+    avatarFor('on-enterprise')
+    expect(selectors).toHaveLength(2)
+    const states: object[] = [repositories.getState(), accounts.getState()]
+    for (const [index, original] of states.entries()) {
+      const select = selectors[index] as (state: unknown) => unknown
+      const first = select(original)
+      const copy = Object.fromEntries(Object.entries(original).map(([key, value]) => [key, typeof value === 'function' ? value : structuredClone(value)]))
+      const second = select(copy)
+      expect(['string', 'undefined']).toContain(typeof first)
+      expect(Object.is(first, second)).toBe(true)
+    }
   })
 })
