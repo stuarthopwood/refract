@@ -32,10 +32,40 @@ const CHANGES_STATUS_GIT_ARGS: &[&str] = &[
     "--ignore-submodules=all",
 ];
 
-const STATUS_TIMEOUT: Duration = Duration::from_secs(10);
-const DIFF_TIMEOUT: Duration = Duration::from_secs(5);
-/// The overall budget for one `read_changes_status` call; in-flight work is dropped past it.
-const OVERALL_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long each git call and the whole read may take.
+#[derive(Debug, Clone, Copy)]
+struct ChangesStatusBudgets {
+    status: Duration,
+    diff: Duration,
+    /// In-flight work is dropped past it.
+    overall: Duration,
+}
+
+const PRODUCTION_BUDGETS: ChangesStatusBudgets = ChangesStatusBudgets {
+    status: Duration::from_secs(10),
+    diff: Duration::from_secs(5),
+    overall: Duration::from_secs(10),
+};
+// Tests get longer budgets: a parallel `cargo test` run on Windows can push the git spawns past 10 s (#2813).
+const TEST_BUDGETS: ChangesStatusBudgets = ChangesStatusBudgets {
+    status: Duration::from_secs(60),
+    diff: Duration::from_secs(30),
+    overall: Duration::from_secs(60),
+};
+const BUDGETS: ChangesStatusBudgets = if cfg!(test) {
+    TEST_BUDGETS
+} else {
+    PRODUCTION_BUDGETS
+};
+
+/// Why `read_changes_status` gave no snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangesStatusError {
+    /// The status read or the whole call ran past its budget.
+    TimedOut,
+    /// Not a repository, missing worktree, git failed, or output too large.
+    Unavailable,
+}
 
 /// Matches `status.rs`'s own cap.
 const STATUS_MAX_BUFFER_BYTES: usize = 32 * 1024 * 1024;
@@ -93,7 +123,11 @@ pub struct GitChangesSnapshot {
 /// Past `MAX_FILES` distinct paths, the rest get `partial: true` and no score. The cap counts paths,
 /// not rows, so a partially staged path (a Staged and a Changes row) is scored in full or not at
 /// all, and `changes_summary`'s `partial` agrees with where scoring stopped.
-async fn build_groups(worktree_path: &Path, entries: Vec<ParsedEntry>) -> GitChangesGroups {
+async fn build_groups(
+    worktree_path: &Path,
+    entries: Vec<ParsedEntry>,
+    diff_timeout: Duration,
+) -> GitChangesGroups {
     let mut groups = GitChangesGroups::default();
     if entries.is_empty() {
         return groups;
@@ -115,7 +149,7 @@ async fn build_groups(worktree_path: &Path, entries: Vec<ParsedEntry>) -> GitCha
                 "--numstat",
                 "-z"
             ],
-            Some(DIFF_TIMEOUT)
+            Some(diff_timeout)
         ),
         git_raw(
             worktree_path,
@@ -133,7 +167,7 @@ async fn build_groups(worktree_path: &Path, entries: Vec<ParsedEntry>) -> GitCha
                 "--numstat",
                 "-z"
             ],
-            Some(DIFF_TIMEOUT)
+            Some(diff_timeout)
         ),
     );
     let unstaged_map = if unstaged_result.code == 0 {
@@ -198,13 +232,14 @@ async fn build_groups(worktree_path: &Path, entries: Vec<ParsedEntry>) -> GitCha
 async fn compute_changes_status(
     worktree_path: &Path,
     base_branch: &str,
-) -> Option<GitChangesSnapshot> {
-    let result = git_raw(worktree_path, CHANGES_STATUS_GIT_ARGS, Some(STATUS_TIMEOUT)).await;
-    if result.code != 0 {
-        return None;
+    budgets: ChangesStatusBudgets,
+) -> Result<GitChangesSnapshot, ChangesStatusError> {
+    let result = git_raw(worktree_path, CHANGES_STATUS_GIT_ARGS, Some(budgets.status)).await;
+    if result.timed_out() {
+        return Err(ChangesStatusError::TimedOut);
     }
-    if result.stdout.len() > STATUS_MAX_BUFFER_BYTES {
-        return None;
+    if result.code != 0 || result.stdout.len() > STATUS_MAX_BUFFER_BYTES {
+        return Err(ChangesStatusError::Unavailable);
     }
     let (branch, ahead_behind, parsed_entries) = parse_porcelain_v2(&result.stdout);
     let header = GitChangesHeader {
@@ -212,24 +247,34 @@ async fn compute_changes_status(
         base_branch: base_branch.to_string(),
         ahead_behind,
     };
-    let groups = build_groups(worktree_path, parsed_entries).await;
-    Some(GitChangesSnapshot { header, groups })
+    let groups = build_groups(worktree_path, parsed_entries, budgets.diff).await;
+    Ok(GitChangesSnapshot { header, groups })
 }
 
-/// Returns `None` instead of throwing, so the panel shows "not available". Paths come from the registry, never the renderer.
+/// The panel shows "not available" for either error; `TimedOut` lets callers and tests tell a slow
+/// git from a missing repo. Paths come from the registry, never the renderer.
 pub async fn read_changes_status(
     worktree_path: &Path,
     base_branch: &str,
-) -> Option<GitChangesSnapshot> {
+) -> Result<GitChangesSnapshot, ChangesStatusError> {
+    read_changes_status_with_budgets(worktree_path, base_branch, BUDGETS).await
+}
+
+/// The seam tests use to drive a deadline with a tiny budget instead of racing a sleep.
+async fn read_changes_status_with_budgets(
+    worktree_path: &Path,
+    base_branch: &str,
+    budgets: ChangesStatusBudgets,
+) -> Result<GitChangesSnapshot, ChangesStatusError> {
     if tokio::fs::metadata(worktree_path).await.is_err() {
-        return None;
+        return Err(ChangesStatusError::Unavailable);
     }
     tokio::time::timeout(
-        OVERALL_TIMEOUT,
-        compute_changes_status(worktree_path, base_branch),
+        budgets.overall,
+        compute_changes_status(worktree_path, base_branch, budgets),
     )
     .await
-    .unwrap_or_default()
+    .unwrap_or(Err(ChangesStatusError::TimedOut))
 }
 
 /// The composer pill's count (#2111): distinct paths across the four groups, so a partially staged

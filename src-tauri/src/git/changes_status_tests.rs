@@ -268,10 +268,6 @@ async fn snapshot_of(repo: &Path) -> GitChangesSnapshot {
     }
 }
 
-async fn summary_of(repo: &Path) -> DiffStatResult {
-    changes_summary(&snapshot_of(repo).await)
-}
-
 #[tokio::test]
 async fn a_clean_tree_summarises_to_zero_files() {
     let repo = init_repo().await;
@@ -352,7 +348,7 @@ async fn a_conflicted_path_counts() {
 #[tokio::test]
 async fn more_than_the_cap_of_rows_is_partial_with_the_cap_unchanged() {
     // Tracked edits, not untracked files: scoring an untracked file reads it, and 200 of those take
-    // over a second idle, enough to hit `OVERALL_TIMEOUT` under a loaded parallel run.
+    // over a second idle, enough to hit the overall budget under a loaded parallel run.
     let repo = init_repo().await;
     for i in 0..=MAX_FILES {
         write(&repo, &format!("bulk/f{i:03}.txt"), "orig\n").await;
