@@ -61,10 +61,12 @@ async function main() {
     const shimDir = mk('shim');
     const dataDir = mk('data');
     const importSourceDir = mk('import');
-    const repoDir = makeScratchRepo(mk('repo'), 'verify-1860');
+    // Worktrees land in <repo>/../pinion-worktrees, so repos live under one scratch dir to keep them inside `dirs`.
+    const wsDir = mk('ws');
+    const repoDir = makeScratchRepo(path.join(wsDir, 'verify-1860-repo'), 'verify-1860');
     // With no remote ref, `rev-list HEAD --not --remotes` counts the seed commit as unpushed, so no worktree could ever read clean.
     spawnSync('git', ['-C', repoDir, 'update-ref', 'refs/remotes/origin/main', 'HEAD'], { windowsHide: true });
-    const repoDirQ = makeScratchRepo(mk('repoq'), 'verify-1860q');
+    const repoDirQ = makeScratchRepo(path.join(wsDir, 'verify-1860-repoq'), 'verify-1860q');
     exeDir = mk('exe');
     const launcherDir = mk('launcher');
     const repoName = path.basename(repoDir);
