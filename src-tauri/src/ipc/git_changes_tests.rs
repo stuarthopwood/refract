@@ -139,7 +139,10 @@ fn a_timed_out_status_read_fails_stage_all_like_any_unreadable_status() {
         "Couldn't read this worktree's Git status",
     ));
 
-    for error in [ChangesStatusError::TimedOut, ChangesStatusError::Unavailable] {
+    for error in [
+        ChangesStatusError::TimedOut,
+        ChangesStatusError::Unavailable,
+    ] {
         let err = status_unreadable(error);
 
         assert_eq!(err.code, expected.code, "{error:?}");

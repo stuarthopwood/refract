@@ -150,7 +150,7 @@ pub fn git_changes_list(state: AppState, args: Vec<Value>) -> HandlerFuture {
         let (worktree_path, base_branch, _archived) = session_context(&state, &session_id).await?;
         // Never throws: `None` means a normal "not available" state, not an IPC error.
         let snapshot = match read_guard_bounded(&session_id).await {
-            Ok(_guard) => read_changes_status(&worktree_path, &base_branch).await,
+            Ok(_guard) => read_changes_status(&worktree_path, &base_branch).await.ok(),
             Err(_) => None,
         };
         Ok(json!({ "snapshot": snapshot }))
