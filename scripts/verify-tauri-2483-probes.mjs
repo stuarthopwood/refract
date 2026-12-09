@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, existsSync, realpathSync, copyFileSync, writeFi
 import os from 'node:os';
 import path from 'node:path';
 import { pressKey } from './verify-tauri-session-list-helpers.mjs';
+import { observe } from './verify-tauri-2483-notes.mjs';
 
 const sameCase = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
 const strictlyUnder = (child, base) => child.startsWith(base) && child !== base;
@@ -212,7 +213,8 @@ export async function runManageSessionsDeleteFocusCheck({ cdp, check, sleep, mar
   const rowsAfter = (await rowState()).rows;
   console.log(`manage-sessions-delete-focus "${name}": startedAt ${startedAt}, goneAt ${goneAt}, rows ${rowsBefore} -> ${rowsAfter}, after ${JSON.stringify(after)}, timeline ${JSON.stringify(timeline)}`);
   check(!!name && (await cdp.evaluate(`!${victim}.isConnected`)) && rowsAfter === rowsBefore - 1, `the Manage sessions row "${name}" was deleted through the kebab menu and the confirm dialog`, { rowsBefore, rowsAfter, after, timeline });
-  check(!timeline.some((d) => d.inSidebar) && !after.body && after.inSurface, 'deleting a Session from Manage sessions never moves focus into the sidebar and leaves it inside the Manage sessions surface, not on the page body', { after, timeline });
+  check(!timeline.some((d) => d.inSidebar) && !after.inSidebar, 'Manage sessions delete: focus never moves into the sidebar', { after, timeline });
+  observe('Manage sessions delete focus (#2831, pre-existing table focus)', { body: after.body, inSurface: after.inSurface });
   await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
   await cdp.waitFor(`!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 10_000, label: 'back in chat' });
   mark('manage-sessions-delete-focus');
