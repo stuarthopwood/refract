@@ -12,7 +12,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
 import { runLayoutChecks } from './verify-tauri-2483-layout.mjs';
-import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression } from './verify-tauri-2483-probes.mjs';
+import { assertUnderScratch, prepareEvidenceDir, copyEvidence, hitProbeExpression, toastHitProbeExpression } from './verify-tauri-2483-probes.mjs';
 import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
@@ -516,7 +516,8 @@ async function main() {
     if (toastShown) {
       check((await expanded(d.id)) === 'true' && (await cdp.evaluate(`!!(${POPOVER})`)), 'the modal popover is still open while the failure toast is up');
       const toastClose = `document.querySelector('[data-sonner-toast] [data-close-button]')`;
-      const reachable = await cdp.evaluate(`(() => { const b = ${toastClose}; const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); window.__toastClicked = false; b.addEventListener('click', () => { window.__toastClicked = true; }, { once: true }); return { hit: hit ? hit.tagName : null, onButton: b.contains(hit) }; })()`);
+      const reachable = await cdp.evaluate(toastHitProbeExpression(toastClose));
+      observe('failure toast at rest under the modal popover', reachable);
       await cdp.click(toastClose);
       const clicked = await cdp.evaluate('window.__toastClicked === true');
       check(reachable.onButton && clicked, 'the failure toast\'s close button receives a click while the modal popover is open', { reachable, clicked });
@@ -555,7 +556,8 @@ async function main() {
     for (const kind of ['delete', 'archive']) {
       const s = await newSession(`First message of ${kind}`);
       await openPopover(s.id);
-      const call = kind === 'delete' ? `window.refract.sessions.delete(${JSON.stringify(s.id)}, { confirmed: true })` : `window.refract.sessions.archive(${JSON.stringify(s.id)})`;
+      // The app's own flow: the Delete dialog runs deleteCheck first and sends the counts it showed. A real user cannot click the row menu or the chat Archive under the modal popover, so an external archive stands in for the archive.
+      const call = kind === 'delete' ? `window.refract.sessions.deleteCheck(${JSON.stringify(s.id)}).then((c) => c.ok ? window.refract.sessions.delete(${JSON.stringify(s.id)}, { confirmed: true, confirmedCounts: { uncommittedFiles: c.value.uncommittedFiles, unpushedCommits: c.value.unpushedCommits } }) : c)` : `window.refract.sessions.archive(${JSON.stringify(s.id)})`;
       const result = await cdp.evaluate(call);
       check(result.ok === true, `sessions.${kind} accepted the Session whose popover is open`, result);
       if (result.ok !== true) {
