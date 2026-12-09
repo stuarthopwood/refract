@@ -119,7 +119,15 @@ async function main() {
     const focusOnHistory = (id) => cdp.evaluate(`document.activeElement === (${historyButton(id)})`);
     const newSession = async (message) => {
       const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
-      await createSessionDecliningTrustIfAsked(cdp, repoName);
+      // Focus left on a tooltip trigger and a scrolled list make the "+" press land on a neighbour, so reset both first.
+      await cdp.evaluate(`(() => { document.activeElement?.blur?.(); for (const el of document.querySelectorAll('[data-slot="scroll-area-viewport"]')) el.scrollTop = 0; if (!window.__ev) { window.__ev = []; for (const t of ['pointerdown', 'click']) document.addEventListener(t, (e) => window.__ev.push([t, e.target?.tagName, e.target?.getAttribute?.('aria-label')]), true); } window.__ev.length = 0; })()`);
+      try { await createSessionDecliningTrustIfAsked(cdp, repoName); } catch (e) {
+        const dbg = await cdp.evaluate(`(() => { const q = Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('[data-quick-create-session]'); const r = q.getBoundingClientRect(); const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).map((e) => e.tagName + '.' + String(e.className).slice(0, 60) + '|' + (e.getAttribute('data-slot') ?? '')); return { ev: window.__ev, rect: [r.left, r.top], inert: q.hasAttribute('inert'), stack }; })()`);
+        const list = await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => [s.id.slice(0, 6), s.status, s.name]))`);
+        console.log('DBG', JSON.stringify({ dbg, before, list }));
+        await shot('dbg-newSession-fail.png');
+        throw e;
+      }
       const found = await latestSessionIdAndName(cdp, repoName, before);
       await waitForSessionStatus(cdp, found.id, 'idle');
       if (message) {
@@ -286,6 +294,11 @@ async function main() {
       await cdp.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
       await sleep(400);
     }
+    // The fresh open in the short window reset the 5-row cap; the delete step below plans its next row from all 7 rows.
+    if (await cdp.evaluate(`!!(${popoverButton('Show all')})`)) {
+      await cdp.click(popoverButton('Show all'));
+      await cdp.waitFor(`${ROW_BUTTONS}.length === 7`, { timeoutMs: 10_000, label: '7 rows after Show all in the reopened popover' }).catch(() => {});
+    }
     mark('height');
     const del = `(${entry(3)})?.querySelector('button[aria-label^="Delete "]')`;
     const colour = (finder) => cdp.evaluate(`getComputedStyle(${finder}).color`);
@@ -396,6 +409,7 @@ async function main() {
     const held = await cdp.evaluate(`window.refract.chat.send(${JSON.stringify(busy.id)}, 'HOLD while I work')`);
     if (!held.ok) throw new Error(`chat.send failed: ${JSON.stringify(held)}`);
     await waitForSessionStatus(cdp, busy.id, 'working');
+    await hoverRow(cdp, historyButton(busy.id));
     await cdp.click(historyButton(busy.id));
     await cdp.waitFor(`!!(${popoverButton('New conversation')})`, { timeoutMs: 20_000, label: 'New conversation button' });
     const reason = await cdp.evaluate(`(() => { const b = ${popoverButton('New conversation')}; const id = b?.getAttribute('aria-describedby'); return { disabled: b?.getAttribute('aria-disabled'), text: id ? (document.getElementById(id)?.textContent.trim() ?? null) : null }; })()`);
@@ -413,6 +427,7 @@ async function main() {
     const currentD = (await ipc(d.id)).find((c) => c.isCurrent)?.file ?? null;
     const openPopover = async (id) => {
       if (await cdp.evaluate(`!!(${POPOVER})`)) return;
+      await hoverRow(cdp, historyButton(id));
       await cdp.click(historyButton(id));
       await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length > 0`, { timeoutMs: 20_000, label: 'popover rows' });
     };
