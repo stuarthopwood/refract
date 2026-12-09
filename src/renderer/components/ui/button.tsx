@@ -36,8 +36,8 @@ const buttonVariants = cva(
         default:
           "h-8 gap-2 px-2 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         xs: "min-h-6 gap-1 rounded-md px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
-        // `xs` with 4px inline padding, for text buttons packed into a dense rail; the icon-slot padding tokens are dropped because they would put 8px back.
-        "xs-compact": "min-h-6 gap-1 rounded-md px-1 text-xs in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-4",
+        // `xs` with 4px inline padding and a 12px default icon (matching its text-xs label), for text buttons packed into a dense rail; the icon-slot padding tokens are dropped because they would put 8px back.
+        "xs-compact": "min-h-6 gap-1 rounded-md px-1 text-xs in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         sm: "min-h-6 gap-1 rounded-md px-2 text-compact in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
         lg: "h-9 gap-2 px-2 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         icon: "size-8",
