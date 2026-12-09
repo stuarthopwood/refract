@@ -90,9 +90,9 @@ export async function hoverRow(cdp, finderExpr) {
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
 }
 
-/** Real keydown/keyup pair; Chromium needs both `key` and `code` set, not just `windowsVirtualKeyCode`. `modifiers` is CDP's bitmask (Shift=8). */
-export async function pressKey(cdp, windowsVirtualKeyCode, key, code, modifiers = 0) {
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', windowsVirtualKeyCode, key, code, modifiers });
+/** Real keydown/keyup pair; Chromium needs both `key` and `code` set, not just `windowsVirtualKeyCode`. `modifiers` is CDP's bitmask (Shift=8). `text` is the character a printing or activating key produces (Enter on a button needs '\r', or no keypress and no click follow). */
+export async function pressKey(cdp, windowsVirtualKeyCode, key, code, modifiers = 0, text = undefined) {
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', windowsVirtualKeyCode, key, code, modifiers, ...(text === undefined ? {} : { text, unmodifiedText: text }) });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode, key, code, modifiers });
 }
 
@@ -155,6 +155,20 @@ export async function createSessionDecliningTrust(cdp, repoName) {
     `(() => { const count = ${rowSelector}; const msg = document.querySelector('[aria-label="Message"]'); return count > ${before} && !!msg && !msg.disabled; })()`,
     { timeoutMs: 60_000, label: `Session created in ${repoName} (row count ${before} -> ${before + 1}), composer enabled` }
   );
+}
+
+/** Like `createSessionViaQuickCreate`, for a scratch Project that may or may not ask for trust (the prompt shows once per Project per app run): declines "Start without trusting" if it appears, then waits for the new row and enabled composer. */
+export async function createSessionDecliningTrustIfAsked(cdp, repoName) {
+  const rowSelector = `Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelectorAll('li').length ?? 0`;
+  const before = await cdp.evaluate(rowSelector);
+  const decline = `Array.from(document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent.trim() === 'Start without trusting')`;
+  await clickQuickCreate(cdp, repoName);
+  const created = `(() => { const count = ${rowSelector}; const msg = document.querySelector('[aria-label="Message"]'); return count > ${before} && !!msg && !msg.disabled; })()`;
+  const state = await cdp.waitFor(`${created} ? 'created' : (${decline} ? 'asked' : false)`, { timeoutMs: 60_000, label: `Session created in ${repoName} or trust prompt shown` });
+  if (state === 'asked') {
+    await cdp.click(decline);
+    await cdp.waitFor(created, { timeoutMs: 60_000, label: `Session created in ${repoName} (row count ${before} -> ${before + 1}), composer enabled` });
+  }
 }
 
 /** Finder for the first (most recent) Session row's "..." trigger in the named Project's group. */
@@ -308,8 +322,8 @@ export async function buildMixedStateAndCheckDecision29(cdp, log, { repoAName, r
 }
 
 /** Live check at the panel's 220px `minSize` floor that the "..." trigger is vertically centred on line 1 and the title never overlaps the trailing group.
- * The "with Resume" sizing (`pr-16`/`pr-24`) is checked statically: a resumable Session needs `stopReason: 'agent-exited'` or
- * `terminatedUnexpectedly` (`canResumeSession.ts`), and this real-`omp` harness has no safe way to simulate a crash. */
+ * The "with Resume" sizing is checked statically (a project row with History and Resume, no running agents: `pr-22` under hover:hover, `pr-28` under hover:none, per `sessionRowReserve.ts`):
+ * a resumable Session needs `stopReason: 'agent-exited'` or `terminatedUnexpectedly` (`canResumeSession.ts`), and this real-`omp` harness has no safe way to simulate a crash. */
 export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFinder }) {
   const resizeHandleFinder = `document.querySelector('[aria-label="Resize session list"]')`;
   async function dragResizeHandleBy(deltaX) {
@@ -327,7 +341,7 @@ export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFind
   }
   function measureLine1() {
     return cdp.evaluate(
-      `(() => { const row = ${rowFinder}; const surface = row.querySelector(':scope > div'); const nameSpan = row.querySelector('.session-open-button > span:first-child span.truncate'); const trailingGroup = surface.querySelector('.absolute.right-2.top-1'); const sr = surface.getBoundingClientRect(); const nr = nameSpan.getBoundingClientRect(); const tr = trailingGroup ? trailingGroup.getBoundingClientRect() : null; return { surfaceWidth: sr.width, titleWidth: nr.width, overlap: tr ? nr.right > tr.left : false }; })()`
+      `(() => { const row = ${rowFinder}; const surface = row.querySelector(':scope > div'); const nameSpan = row.querySelector('.session-open-button > span:first-child span.truncate'); const trailingGroup = surface.querySelector(':scope > span.absolute.right-2'); const sr = surface.getBoundingClientRect(); const nr = nameSpan.getBoundingClientRect(); const tr = trailingGroup ? trailingGroup.getBoundingClientRect() : null; return { surfaceWidth: sr.width, titleWidth: nr.width, clusterFound: !!tr, overlap: tr ? nr.right > tr.left : null }; })()`
     );
   }
   await createSessionViaQuickCreate(cdp, repoName);
@@ -340,20 +354,21 @@ export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFind
   );
   const narrowNoResume = await measureLine1();
   log(`verify-tauri-567: 220px-minimum measurement, no Resume: ${JSON.stringify(narrowNoResume)}`);
-  assertTrue(!narrowNoResume.overlap, `the title must never overlap the trailing group at the 220px minimum, no Resume, got ${JSON.stringify(narrowNoResume)}`);
+  assertTrue(narrowNoResume.clusterFound, `the trailing cluster (surface > span.absolute.right-2) must be found, or the overlap check is vacuous, got ${JSON.stringify(narrowNoResume)}`);
+  assertTrue(narrowNoResume.overlap === false, `the title must never overlap the trailing group at the 220px minimum, no Resume, got ${JSON.stringify(narrowNoResume)}`);
   assertTrue(narrowNoResume.titleWidth > 40, `the title must keep meaningfully more than decision 25's old ~36px floor without Resume, got ${narrowNoResume.titleWidth}px`);
   log('STEP PASS: line 1 never overlaps the trailing group at the 220px minimum (no Resume, live-measured).');
 
-  // Static check: confirms `pr-16`/`pr-24` compiled into the running bundle's CSS.
+  // Static check: confirms `pr-22`/`pr-28` (a project row's History + Resume reserve, `sessionRowReserve.ts`) compiled into the running bundle's CSS.
   const resumePaddingRules = await cdp.evaluate(
-    `(() => { const out = []; function walk(rules) { for (const rule of rules || []) { if (!rule.media && rule.selectorText === '.pr-16') out.push({ selector: rule.selectorText, media: null, css: rule.style.cssText }); if (rule.media && /hover\\s*:\\s*none/.test(rule.media.mediaText)) { for (const inner of rule.cssRules || []) { if (inner.selectorText && inner.selectorText.endsWith('pr-24')) out.push({ selector: inner.selectorText, media: rule.media.mediaText, css: inner.style.cssText }); } } if (rule.cssRules) walk(rule.cssRules); } } for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch {} } return out; })()`
+    `(() => { const out = []; function walk(rules) { for (const rule of rules || []) { if (!rule.media && rule.selectorText === '.pr-22') out.push({ selector: rule.selectorText, media: null, css: rule.style.cssText }); if (rule.media && /hover\\s*:\\s*none/.test(rule.media.mediaText)) { for (const inner of rule.cssRules || []) { if (inner.selectorText && inner.selectorText.endsWith('pr-28')) out.push({ selector: inner.selectorText, media: rule.media.mediaText, css: inner.style.cssText }); } } if (rule.cssRules) walk(rule.cssRules); } } for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch {} } return out; })()`
   );
-  log(`verify-tauri-567: static pr-16/pr-24 rules: ${JSON.stringify(resumePaddingRules)}`);
-  const pr16 = resumePaddingRules.find((r) => r.selector === '.pr-16' && !r.media);
-  const pr24 = resumePaddingRules.find((r) => r.selector.endsWith('pr-24') && r.media && /hover\s*:\s*none/.test(r.media));
-  assertTrue(pr16 && /calc\(var\(--spacing\)\s*\*\s*16\)/.test(pr16.css), `.pr-16 (the "with Resume" hover:hover reservation) must compile to 16 spacing units (64px), got ${JSON.stringify(pr16)}`);
-  assertTrue(pr24 && /calc\(var\(--spacing\)\s*\*\s*24\)/.test(pr24.css), `the (hover:none) "with Resume" reservation must compile to 24 spacing units (96px), got ${JSON.stringify(pr24)}`);
-  log('STEP PASS (code-verified, not live-driven -- see the function\'s own comment above): the "with Resume" pr-16/pr-24 reservations compiled to the expected 64px/96px.');
+  log(`verify-tauri-567: static pr-22/pr-28 rules: ${JSON.stringify(resumePaddingRules)}`);
+  const pr22 = resumePaddingRules.find((r) => r.selector === '.pr-22' && !r.media);
+  const pr28 = resumePaddingRules.find((r) => r.selector.endsWith('pr-28') && r.media && /hover\s*:\s*none/.test(r.media));
+  assertTrue(pr22 && /calc\(var\(--spacing\)\s*\*\s*22\)/.test(pr22.css), `.pr-22 (the History + Resume hover:hover reservation) must compile to 22 spacing units (88px), got ${JSON.stringify(pr22)}`);
+  assertTrue(pr28 && /calc\(var\(--spacing\)\s*\*\s*28\)/.test(pr28.css), `the (hover:none) History + Resume reservation must compile to 28 spacing units (112px), got ${JSON.stringify(pr28)}`);
+  log('STEP PASS (code-verified, not live-driven -- see the function\'s own comment above): the History + Resume pr-22/pr-28 reservations compiled to the expected 88px/112px.');
 
   // Vertical centring is measured against line 1's icon/title span, which is always visible (unlike the time it replaces on hover).
   const rowRect = await cdp.waitFor(

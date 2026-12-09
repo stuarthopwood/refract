@@ -47,6 +47,69 @@ describe('buttonVariants size', () => {
   })
 })
 
+describe('buttonVariants ghost-destructive-muted', () => {
+  const classes = tokens(buttonVariants({ variant: 'ghost-destructive-muted' }))
+
+  it('rests_muted_and_turns_destructive_on_hover_and_keyboard_focus', () => {
+    expect(classes).toContain('text-muted-foreground')
+    expect(classes).toContain('hover:text-destructive')
+    expect(classes).toContain('focus-visible:text-destructive')
+  })
+
+  it('an_aria_disabled_button_stays_muted_and_unfilled_on_hover_and_focus', () => {
+    // Mutation: drop either `aria-disabled:` neutraliser; a delete in flight would then turn red like a live one.
+    expect(classes).toContain('aria-disabled:hover:text-muted-foreground')
+    expect(classes).toContain('aria-disabled:focus-visible:text-muted-foreground')
+    expect(classes).toContain('aria-disabled:hover:bg-transparent')
+  })
+
+  it('the_hover_wash_is_the_menu_token_with_no_muted_or_dark_row_twin', () => {
+    // Mutation: put `hover:bg-muted` back; it is invisible on the popover's `--menu-surface`.
+    expect(classes).toContain('hover:bg-menu-hover')
+    expect(classes).not.toContain('hover:bg-muted')
+    expect(classes.some((token) => token.startsWith('dark:') && token.includes('hover'))).toBe(false)
+  })
+})
+
+describe('buttonVariants ghost-menu', () => {
+  const classes = tokens(buttonVariants({ variant: 'ghost-menu' }))
+
+  it('hover_and_the_current_fill_wash_with_the_menu_token_never_muted', () => {
+    // Mutation: swap any `menu-hover` for `muted`; the wash then vanishes on `--menu-surface`.
+    expect(classes).toContain('hover:bg-menu-hover')
+    expect(classes).toContain('aria-[current=true]:bg-menu-hover')
+    expect(classes.filter((token) => token.includes('bg-muted'))).toEqual([])
+  })
+
+  it('a_current_aria_disabled_row_keeps_its_fill_on_hover_while_other_disabled_rows_stay_clear', () => {
+    // Mutation: drop either token; the Current row's fill would clear on hover (or a busy row would light up).
+    expect(classes).toContain('aria-[current=true]:aria-disabled:hover:bg-menu-hover')
+    expect(classes).toContain('aria-disabled:hover:bg-transparent')
+  })
+})
+
+describe('buttonVariants row size', () => {
+  it('is_the_one_full_height_left_marker_geometry_the_popover_rows_and_actions_share', () => {
+    // Mutation: change the height, marker edge or padding; the actions and rows would no longer start on one edge.
+    const row = tokens(buttonVariants({ size: 'row' }))
+    for (const token of ['h-7', 'justify-start', 'rounded-none', 'border-0', 'border-l-2', 'px-2', 'text-xs']) expect(row).toContain(token)
+  })
+})
+
+describe('buttonVariants ghost current row', () => {
+  const classes = tokens(buttonVariants({ variant: 'ghost' }))
+
+  it('a_current_aria_disabled_ghost_keeps_its_selected_fill_on_hover_in_both_themes', () => {
+    // Mutation: drop either twin; hovering the Current row would then clear its fill (the aria-disabled neutraliser outranks `aria-[current=true]:bg-muted`).
+    expect(classes).toContain('aria-[current=true]:aria-disabled:hover:bg-muted')
+    expect(classes).toContain('dark:aria-[current=true]:aria-disabled:hover:bg-muted')
+  })
+
+  it('a_destructive_muted_ghost_has_no_unpaired_expanded_fill', () => {
+    expect(tokens(buttonVariants({ variant: 'ghost-destructive-muted' }))).not.toContain('aria-expanded:bg-muted')
+  })
+})
+
 describe('Button loading', () => {
   const classesOf = (props: { loading?: boolean }): string[] => {
     const markup = renderToStaticMarkup(createElement(Button, props, 'Save'))

@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConversationInfo } from '../../../shared/model'
 import { CompactConversationRow, ConversationRow } from './ConversationRow'
+import { deleteDescription } from './ConversationDeleteDialog'
 import { ConversationSwitcher } from './ConversationSwitcher'
 
 const session = vi.hoisted(() => ({ status: 'idle', idleSeen: [] as boolean[] }))
@@ -77,23 +78,62 @@ describe('Conversation size and total (SC-032)', () => {
 })
 
 describe('Compact Conversation row', () => {
-  function compact(info: ConversationInfo, over: { deleting?: boolean; role?: string; tabIndex?: number } = {}): string {
+  function compact(info: ConversationInfo, over: { deleting?: boolean } = {}): string {
     const props = { conversation: info, title: 'Fix the build', size: '2.0 KB', openDisabled: false, deleting: false, onOpen: () => undefined, onDelete: () => undefined, ...over }
     return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CompactConversationRow, props)))
   }
 
-  it('Given the current Conversation, When the compact row renders, Then it shows the title, marker and size on one line with a delete button', () => {
+  const DELETE_NAME = `Delete Fix the build, ${formatFullDateTime('2026-11-01T10:00:00Z')}`
+
+  function deleteButtonTag(html: string): string {
+    const tag = html.match(new RegExp(`<button[^>]*aria-label="${DELETE_NAME}"[^>]*>`))
+    if (!tag) throw new Error('no delete button')
+    return tag[0]
+  }
+
+  it('Given the current Conversation, When the compact row renders, Then it shows the title, marker, size and short age in fixed right-aligned tracks', () => {
     const html = compact(conversation({ isCurrent: true }))
     expect(html).toContain('Fix the build')
     expect(html).toContain('Current')
-    expect(html).toContain('2.0 KB')
-    expect(html).toContain('aria-label="Delete Fix the build"')
+    const size = html.match(/<span class="([^"]*)">2\.0 KB<\/span>/)?.[1] ?? ''
+    expect(size).toContain('shrink-0')
+    expect(size).toContain('min-w-14')
+    expect(size).toContain('text-right')
+    expect(size).toContain('tabular-nums')
+    expect(html.indexOf('2.0 KB')).toBeLessThan(html.indexOf('<time'))
+    expect(html).toContain(`aria-label="${DELETE_NAME}"`)
+    const time = html.match(/<time[^>]*>[^<]*<\/time>/)?.[0] ?? ''
+    expect(time).toContain('min-w-14')
+    expect(time).toContain('text-right')
+    expect(time).toContain('tabular-nums')
+    expect(time).not.toMatch(/ title=/)
+    expect(time).not.toMatch(/ago/)
   })
 
-  it('Given a tree, When it overrides role and tabIndex, Then the row carries them', () => {
-    const html = compact(conversation(), { role: 'treeitem', tabIndex: -1 })
-    expect(html).toContain('role="treeitem"')
-    expect(html).toContain('tabindex="-1"')
+  it('Given a compact row, When it renders, Then its open button uses the shared row geometry and menu-hover wash', () => {
+    const tag = compact(conversation()).match(/<button[^>]*data-choice-item[^>]*>/)?.[0] ?? ''
+    expect(tag).toContain('data-size="row"')
+    expect(tag).toContain('data-variant="ghost-menu"')
+  })
+
+  it('Given two Conversations with one title, When each delete confirmation is described, Then the created dates tell them apart', () => {
+    const first = deleteDescription({ createdAt: '2026-11-01T10:00:00Z', sizeBytes: 2048 })
+    const second = deleteDescription({ createdAt: '2026-11-02T10:00:00Z', sizeBytes: 2048 })
+    expect(first).toContain(formatFullDateTime('2026-11-01T10:00:00Z'))
+    expect(first).not.toBe(second)
+    expect(first).toContain('2.0 KB')
+  })
+
+  it('Given a compact row, When it renders, Then the delete icon is the muted-until-hover destructive variant (FR-915)', () => {
+    expect(deleteButtonTag(compact(conversation()))).toContain('data-variant="ghost-destructive-muted"')
+  })
+
+  it('Given a delete in flight, When the compact row renders, Then the delete icon keeps its name and is aria-disabled', () => {
+    expect(deleteButtonTag(compact(conversation(), { deleting: true }))).toContain('aria-disabled="true"')
+  })
+
+  it('Given the dialog row, When it renders, Then its delete icon stays the destructive variant (FR-918)', () => {
+    expect(row(conversation())).toContain('data-variant="ghost-destructive"')
   })
 
   it('Given a delete in flight, When the compact row renders, Then it reads Deleting', () => {

@@ -26,7 +26,7 @@ vi.mock('./useSessionRowActions', () => {
 })
 vi.mock('./useSessionRowActivity', () => ({ useSessionRowActivity: () => null }))
 vi.mock('./SessionDetailsCard', () => ({ SessionDetailsCard: ({ children }: { children: unknown }) => children }))
-vi.mock('./SessionConversationTree', () => ({ SessionConversationTree: () => null }))
+vi.mock('./SessionConversationsPopover', () => ({ SessionConversationsPopover: () => null }))
 vi.mock('./SessionAgentsButton', () => ({ SessionAgentsButton: () => null }))
 vi.mock('./ArchiveParentDialog', () => ({ ArchiveParentDialog: () => null }))
 vi.mock('@/features/sessions/DeleteDialog', () => ({ DeleteDialog: () => null }))

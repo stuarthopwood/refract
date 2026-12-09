@@ -5,11 +5,13 @@ import {
   useReadoutStore,
   useTranscriptStore
 } from '@/state'
+import { firstMessageAnnouncer } from '@/state/first-message-announcer'
 import type { SessionSnapshot } from '../../../shared/ipc'
 
 function applySnapshotParts(sessionId: string, snapshot: SessionSnapshot, options: { transcript: boolean }): void {
   if (options.transcript) {
     useTranscriptStore.getState().reset(sessionId, snapshot.runtime.transcript)
+    firstMessageAnnouncer.onSnapshot(sessionId, snapshot.runtime.transcript)
   }
   useQueueStore.getState().apply(sessionId, snapshot.runtime.queue.followUp, snapshot.runtime.queue.steering)
   usePendingRequestsStore.getState().setForSession(sessionId, snapshot.runtime.pending)

@@ -11,9 +11,9 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
-import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget, assertExeUnchanged } from './verify-tauri-scratch-helpers.mjs';
+import { gitHead, buildLauncher, makeScratchRepo, resolveVerifyExe, safeRmSync, requireSharedCargoTarget, assertExeUnchanged } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
-import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,8 +42,9 @@ const rowOf = (text) => `Array.from(document.querySelectorAll('[role="dialog"] [
 const treeButton = (id) => `document.querySelector('[data-session-pane="${id}"] [aria-label="Conversation history"]') ?? document.querySelector('[aria-label="Conversation history"]')`;
 const composer = (id) => `document.querySelector('[data-session-pane="${id}"] [aria-label="Message"]')`;
 const sessionLi = (id) => `document.querySelector('[data-session-open="${id}"]')?.closest('li')`;
-const chevron = (id) => `(${sessionLi(id)})?.querySelector('[data-testid="session-conversations"] button[aria-expanded]')`;
-const groupOf = (id) => `document.getElementById('${id}-conversations')`;
+// The History button in a Session row opens the popover that lists its Conversations (accessible name "Conversations (N)").
+const historyButton = (id) => `Array.from((${sessionLi(id)})?.querySelectorAll('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Conversations'))`;
+const POPOVER = `document.querySelector('[data-slot="popover-content"]')`;
 
 async function main() {
   const failures = [];
@@ -62,7 +63,7 @@ async function main() {
   const shots = [];
   try {
     mkdirSync(EVIDENCE_DIR, { recursive: true });
-    const buildOutputDir = requireSharedCargoTarget(REPO_ROOT);
+    const buildOutputDir = process.env.REFRACT_696_EXE ? null : requireSharedCargoTarget(REPO_ROOT);
     runDir = mkdtempSync(path.join(TASK_DIR, 'run-'));
     const dirs = Object.fromEntries(['shim', 'data', 'import', 'repo', 'exe', 'launcher', 'serve'].map((n) => [n, path.join(runDir, n)]));
     for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
@@ -77,7 +78,7 @@ async function main() {
 
     buildOmpShim(dirs.shim);
     const launcherExe = buildLauncher(dirs.launcher);
-    const built = buildAndCopyExeFresh(dirs.exe, buildOutputDir, REPO_ROOT, { label: LOG });
+    const built = resolveVerifyExe('REFRACT_696_EXE', dirs.exe, buildOutputDir, REPO_ROOT, { label: LOG });
     exeHash = built.hash;
     const port = await getFreePort();
     const launched = await launchBuiltExeWithEnv(launcherExe, built.dest, {
@@ -108,8 +109,16 @@ async function main() {
       await cdp.screenshot(path.join(EVIDENCE_DIR, name));
       shots.push(name);
     };
+    // A failed scenario can leave a popover or dialog open; a modal layer would swallow the next scenario's clicks.
+    const dismissOverlays = async () => {
+      for (let i = 0; i < 3 && (await cdp.evaluate(`!!(${POPOVER}) || !!document.querySelector('[role="dialog"], [role="alertdialog"]')`)); i++) {
+        await pressKey(cdp, 27, 'Escape', 'Escape');
+        await sleep(400);
+      }
+    };
     const scenario = async (name, title, fn) => {
       current = { name, title, pass: [], fail: [] };
+      await dismissOverlays();
       try {
         await fn();
       } catch (err) {
@@ -147,7 +156,7 @@ async function main() {
     };
     const newSession = async (label) => {
       const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
-      await createSessionViaQuickCreate(cdp, repoName);
+      await createSessionDecliningTrustIfAsked(cdp, repoName);
       const found = await latestSessionIdAndName(cdp, repoName, before);
       const pid = await newPid();
       await waitForSessionStatus(cdp, found.id, 'idle');
@@ -213,7 +222,8 @@ async function main() {
     const selectConversation = async (file) => {
       await cdp.click(`(${liOf(file)}).querySelector('[aria-label^="Select "]')`);
       await cdp.waitFor(`(${liOf(file)}).querySelector('[aria-label^="Select "]').getAttribute('aria-pressed') === 'true'`, { timeoutMs: 10_000, label: 'row selected' });
-      await cdp.waitFor(`document.querySelectorAll('[role="dialog"] [data-slot="conversation-tree-pane"] [data-slot="conversation-tree-row"]').length > 0 || !!document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"] [role="alert"]')`, { timeoutMs: 15_000, label: 'selected tree settled' });
+      const settled = `(() => { const p = document.querySelector('[role="dialog"] [data-slot="conversation-tree-pane"]'); const t = (${liOf(file)}).querySelector('[aria-label^="Select "]').getAttribute('aria-label').slice('Select '.length); return !!p && p.textContent.includes(t) && !p.textContent.includes('Loading…') && !!p.querySelector('[data-slot="conversation-tree-row"], [role="alert"]'); })()`;
+      await cdp.waitForStable(settled, { timeoutMs: 15_000, label: 'selected tree settled' });
     };
     const currentFileOf = async (id) => (await ipcConversations(id)).find((x) => x.isCurrent)?.file ?? null;
 
@@ -249,6 +259,7 @@ async function main() {
 
     await scenario('s2-label-set-and-clear', 'set a label inline, then clear it', async () => {
       const labelOf = async () => (await ipcTree(a.id)).entries.find((e) => e.id === ID.a2)?.label ?? null;
+      await openTree(a.id);
       check((await labelOf()) === null, 'the target message has no label before');
       await cdp.click(`(${rowOf('Tests added.')}).querySelector('[aria-label^="Add label"]')`);
       await cdp.click(`(${rowOf('Tests added.')}).querySelector('[aria-label^="Label for"]')`);
@@ -317,8 +328,12 @@ async function main() {
     const c = await newSession('C');
     await openSession(c.id);
     await scenario('s4-fork-switcher-current', 'Fork shows the new Conversation as current, with no reattach mismatch', async () => {
-      await cdp.click(chevron(c.id));
-      await cdp.waitFor(`(${groupOf(c.id)})?.querySelectorAll('[data-conversation-file]').length === 1`, { timeoutMs: 20_000, label: 'nested list expanded with one Conversation' });
+      await hoverRow(cdp, sessionLi(c.id));
+      await cdp.click(historyButton(c.id));
+      await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length === 1`, { timeoutMs: 20_000, label: 'History popover open with one Conversation' });
+      // Escape, not a trigger click: Radix sets body pointer-events:none while the modal popover is open.
+      await pressKey(cdp, 27, 'Escape', 'Escape');
+      await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'History popover closed before the tree dialog opens' });
       const before = await ipcConversations(c.id);
       const oldFile = before.find((x) => x.isCurrent)?.file;
       await openTree(c.id);
@@ -335,10 +350,15 @@ async function main() {
       check(!/mismatch|Reattach verification/i.test(page), 'no reattach mismatch notice is shown');
       await waitForSessionStatus(cdp, c.id, 'idle');
 
-      // The expanded nested list in the Session row follows the fork without a reload.
-      await cdp.waitFor(`(${groupOf(c.id)})?.querySelectorAll('[data-conversation-file]').length === 2`, { timeoutMs: 20_000, label: 'nested list shows 2 Conversations' });
-      const nestedCurrent = await cdp.evaluate(`(${groupOf(c.id)}).querySelector('[data-conversation-file] [aria-current="true"]')?.closest('li')?.dataset.conversationFile ?? null`);
-      check(nestedCurrent === currents[0]?.file, `the Session row's nested list marks the forked Conversation current (${nestedCurrent})`);
+      // The History popover reads the new Conversation list without a reload.
+      await hoverRow(cdp, sessionLi(c.id));
+      await cdp.click(historyButton(c.id));
+      await cdp.waitFor(`(${POPOVER})?.querySelectorAll('[data-conversation-file]').length === 2`, { timeoutMs: 20_000, label: 'History popover shows 2 Conversations' });
+      const popoverCurrent = await cdp.evaluate(`(${POPOVER}).querySelector('[data-conversation-file] [aria-current="true"]')?.closest('li')?.dataset.conversationFile ?? null`);
+      check(popoverCurrent === currents[0]?.file, `the History popover marks the forked Conversation current (${popoverCurrent})`);
+      check((await cdp.evaluate(`(${historyButton(c.id)})?.getAttribute('aria-label')`)) === 'Conversations (2)', 'the History button name carries the new count');
+      await pressKey(cdp, 27, 'Escape', 'Escape');
+      await cdp.waitFor(`!(${POPOVER})`, { timeoutMs: 10_000, label: 'History popover closed' });
 
       // The header switcher's history dialog does the same.
       await cdp.click(`document.querySelector('[data-session-pane="${c.id}"] [aria-label="Conversation history"]') ?? document.querySelector('[aria-label="Conversation history"]')`);
@@ -453,7 +473,7 @@ async function main() {
       const openLabel = await cdp.evaluate(`(${liOf(target.file)}).querySelector('[data-action="open"]')?.getAttribute('aria-label') ?? null`);
       check(openLabel === `Open ${target.title}`, `the non-current row offers "Open ${target.title}" (got ${JSON.stringify(openLabel)})`);
       check(await cdp.evaluate(`!(${liOf(original.file)}).querySelector('[data-action="open"]')`), 'the current row has no Open button');
-      await cdp.click(`(${liOf(target.file)}).querySelector('[data-action="open"]')`);
+      await cdp.click(`(${liOf(target.file)}).querySelector('[data-action="open"]')`, { requireHit: true });
       await cdp.waitFor(`!${DIALOG}`, { timeoutMs: 30_000, label: 'dialog closed after Open' });
       await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(c.id)}).then((r) => r.ok && r.value.find((x) => x.isCurrent)?.file === ${JSON.stringify(target.file)})`, { timeoutMs: 30_000, label: 'target is the current Conversation' });
       await waitForSessionStatus(cdp, c.id, 'idle', { timeoutMs: 30_000 });

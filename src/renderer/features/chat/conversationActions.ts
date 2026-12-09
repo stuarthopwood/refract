@@ -1,6 +1,7 @@
 // The two Conversation switches (start a new one, open an earlier one), shared by the chat header's
 // switcher and the Session row's nested list so both clear scroll state and reattach the same way.
 import { notify, useChatScrollStore } from '@/state'
+import { firstMessageAnnouncer } from '@/state/first-message-announcer'
 import { applySnapshot } from './applySnapshot'
 import { emitConversationsChanged } from './conversationChanges'
 
@@ -28,7 +29,9 @@ export async function startNewConversation(sessionId: string): Promise<boolean> 
 }
 
 export async function switchToConversation(sessionId: string, file: string): Promise<boolean> {
-  // Clear BEFORE awaiting below (not after), same reasoning as `startNewConversation`.
+  // Clear BEFORE awaiting below (not after), same reasoning as `startNewConversation`. The backend's reset of the
+  // opened Conversation can land before the reply, so the announcer learns of the switch first.
+  firstMessageAnnouncer.onConversationSwitch(sessionId)
   useChatScrollStore.getState().clear(sessionId)
   useChatScrollStore.getState().setInFlight(sessionId, true)
   try {

@@ -26,6 +26,7 @@ import { useAlarmFiredStore } from './alarm-fired-store'
 import { liveParentIds, useSessionsStore } from './sessions-store'
 import { handleConversationChanged } from './conversation-changed'
 import { useTranscriptStore } from './transcript-store'
+import { firstMessageAnnouncer, isUnstartedSession } from './first-message-announcer'
 import { useReadoutStore } from './readout-store'
 import { useAdvisorStore } from './advisor-store'
 import { usePrewalkStore } from './prewalk-store'
@@ -91,6 +92,7 @@ export function initStores(): void {
   window.refract.terminal.onTabState((event) => useTerminalStore.getState().applyTabState(event))
   window.refract.onSessionStatus((event) => {
     useSessionsStore.getState().applyStatus(event)
+    firstMessageAnnouncer.onStatus(event.sessionId, event.status)
     // The agent process exited, so a `running` side-chat record can never settle and must not block Send/Retry.
     if (event.status === 'stopped') {
       useSideChatStore.getState().reconcileInterrupted(event.sessionId)
@@ -126,7 +128,12 @@ export function initStores(): void {
     useSessionsStore.getState().applyActivity(sessionId, activity)
   })
   window.refract.onTranscriptPatch(({ sessionId, ops }) => {
+    const hadUserBefore = useTranscriptStore.getState().bySession[sessionId]?.items.some((item) => item.kind === 'user') ?? false
+    const hasTranscript = useTranscriptStore.getState().bySession[sessionId] !== undefined
+    const currentConversation = useSessionsStore.getState().sessions.find((s) => s.id === sessionId)?.currentConversation
+    if (isUnstartedSession(hasTranscript, currentConversation)) firstMessageAnnouncer.onUnstarted(sessionId)
     useTranscriptStore.getState().applyOps(sessionId, ops)
+    firstMessageAnnouncer.onPatch(sessionId, hadUserBefore, ops)
   })
   window.refract.onQueueUpdate(({ sessionId, followUp, steering }) => {
     useQueueStore.getState().apply(sessionId, followUp, steering)
@@ -360,8 +367,6 @@ export function initStores(): void {
     resolveRestored()
     // Only on a real load: the `[]` fallback would wipe the saved parent collapse.
     if (sessionsLoad.ok) useSessionListStore.getState().pruneParents(liveParentIds(sessionsLoad.value))
-    // Same reason for a deleted Session's remembered Conversation list state (#472).
-    if (sessionsLoad.ok) useSessionListStore.getState().pruneConversationLists(new Set(sessionsLoad.value.map((session) => session.id)))
     // Restoring against the `[]` fallback would make panes see a deleted session and erase a valid persisted split.
     if (sessionsLoad.ok) {
       useSplitStore.getState().restoreFromSettings(settingsLoad.value.split)
