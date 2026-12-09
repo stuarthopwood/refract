@@ -120,7 +120,13 @@ mod tests {
     #[test]
     fn parse_id_defaults_to_bolt_and_maps_unknown_or_malformed_values_to_it() {
         assert_eq!(parse_id(&Map::new()), "bot-1");
-        for bad in [json!("skippy"), json!("default"), json!(""), json!(3), json!(null)] {
+        for bad in [
+            json!("skippy"),
+            json!("default"),
+            json!(""),
+            json!(3),
+            json!(null),
+        ] {
             let object = json!({ ID_KEY: bad });
             assert_eq!(parse_id(object.as_object().unwrap()), "bot-1", "{object}");
         }
@@ -139,7 +145,10 @@ mod tests {
         let dir = scratch_dir().await;
         let mut store = SettingsStore::open(&dir).await.unwrap();
         store.set_personal_agent_character(false).await.unwrap();
-        let saved = store.set_personal_agent_character_id("holo-1").await.unwrap();
+        let saved = store
+            .set_personal_agent_character_id("holo-1")
+            .await
+            .unwrap();
         assert_eq!(saved.personal_agent_character_id, "holo-1");
 
         let reopened = SettingsStore::open(&dir).await.unwrap();

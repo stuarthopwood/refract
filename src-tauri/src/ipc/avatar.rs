@@ -37,7 +37,12 @@ pub fn avatar_get_characters(_state: AppState, _args: Vec<Value>) -> HandlerFutu
 /// The manifest of the selected character; the catalog is validated once at first use.
 pub fn avatar_get_manifest(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let id = state.settings.lock().await.get().personal_agent_character_id;
+        let id = state
+            .settings
+            .lock()
+            .await
+            .get()
+            .personal_agent_character_id;
         Ok(serde_json::to_value(bundled_catalog().resolve(&id).view())
             .expect("the view is always JSON-serialisable"))
     })

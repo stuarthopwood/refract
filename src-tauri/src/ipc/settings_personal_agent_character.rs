@@ -34,16 +34,18 @@ pub fn settings_set_personal_agent_character(state: AppState, args: Vec<Value>) 
     })
 }
 
-pub fn settings_set_personal_agent_character_id(state: AppState, args: Vec<Value>) -> HandlerFuture {
+pub fn settings_set_personal_agent_character_id(
+    state: AppState,
+    args: Vec<Value>,
+) -> HandlerFuture {
     Box::pin(async move {
-        let id = match arg_str(&args, 0) {
-            Some(id) if is_known_character_id(id) => id.to_string(),
-            _ => {
-                return Err(invalid_argument(
+        let id =
+            match arg_str(&args, 0) {
+                Some(id) if is_known_character_id(id) => id.to_string(),
+                _ => return Err(invalid_argument(
                     "settings.setPersonalAgentCharacterId expects the id of a bundled character",
-                ))
-            }
-        };
+                )),
+            };
         let value = state
             .settings
             .lock()
@@ -173,7 +175,12 @@ mod tests {
             assert_eq!(err.code, "invalid-argument", "{args:?}");
         }
         assert_eq!(
-            state.settings.lock().await.get().personal_agent_character_id,
+            state
+                .settings
+                .lock()
+                .await
+                .get()
+                .personal_agent_character_id,
             "bot-1"
         );
         assert!(emitted.lock().unwrap().is_empty());
@@ -192,7 +199,12 @@ mod tests {
 
         assert_eq!(result["personalAgentCharacterId"], json!("girl-1"));
         assert_eq!(
-            state.settings.lock().await.get().personal_agent_character_id,
+            state
+                .settings
+                .lock()
+                .await
+                .get()
+                .personal_agent_character_id,
             "girl-1"
         );
         let emitted = emitted.lock().unwrap();

@@ -15,7 +15,10 @@ async fn get_characters_lists_the_six_bundled_characters_and_the_default() {
         .iter()
         .map(|c| c["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["bot-1", "bot-2", "bot-3", "bot-4", "girl-1", "holo-1"]);
+    assert_eq!(
+        ids,
+        ["bot-1", "bot-2", "bot-3", "bot-4", "girl-1", "holo-1"]
+    );
     assert_eq!(view["characters"][0]["frames"]["idle"], "idle.png");
 }
 

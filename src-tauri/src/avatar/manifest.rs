@@ -344,10 +344,7 @@ mod tests {
             reject(|d| d["characters"][1]["id"] = json!("bot-1")),
             "characters.id"
         );
-        assert_eq!(
-            reject(|d| d["characters"] = json!([])),
-            "characters"
-        );
+        assert_eq!(reject(|d| d["characters"] = json!([])), "characters");
         assert_eq!(
             reject(|d| d["defaultCharacterId"] = json!("skippy")),
             "defaultCharacterId"
