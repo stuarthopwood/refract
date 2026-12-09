@@ -6,6 +6,7 @@ import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { ORB_SETTING_KEY, orbPlacementEnabled } from '@/features/personal-agent/useAgentOrb'
 import { useSettingsStore } from '@/state'
 import type { PersonalAgentOrbPlacement } from '../../../shared/model'
+import { CharacterPicker } from './CharacterPicker'
 import { PersonalAgentNameGroup } from './PersonalAgentNameGroup'
 import { ReplyVoiceCredit } from './ReplyVoiceCredit'
 import { SpokenRepliesGroup } from './SpokenRepliesGroup'
@@ -36,6 +37,7 @@ export function PersonalAgentSection() {
           checked={settings.personalAgentCharacter ?? true}
           onCheckedChange={(checked) => void setPersonalAgentCharacter(checked)}
         />
+        <CharacterPicker />
       </SettingsGroup>
       <SettingsGroup title="State orb">
         {ORB_TOGGLES.map((toggle) => (

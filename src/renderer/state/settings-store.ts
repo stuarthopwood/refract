@@ -52,6 +52,7 @@ interface SettingsState {
   setStackedPullRequests(enabled: boolean): Promise<void>
   setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
   setPersonalAgentCharacter(enabled: boolean): Promise<void>
+  setPersonalAgentCharacterId(id: string): Promise<void>
   setPersonalAgentMessageable(enabled: boolean): Promise<void>
   /** #2500: each resolves `true` on success; `false` when Rust refused or the shell ships no voice bridge. */
   setVoiceInputEnabled(enabled: boolean): Promise<boolean>
@@ -335,6 +336,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setPersonalAgentCharacter: async (enabled) => {
     const result = await window.refract.settings.setPersonalAgentCharacter(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentCharacterId: async (id) => {
+    const result = await window.refract.settings.setPersonalAgentCharacterId(id)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },

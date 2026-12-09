@@ -23,6 +23,7 @@ vi.mock('@/state', () => ({
       setPersonalAgentMessageable: vi.fn()
     })
 }))
+vi.mock('./CharacterPicker', () => ({ CharacterPicker: () => createElement('div', { 'data-testid': 'character-picker' }) }))
 vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
   const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()
   return {
@@ -71,6 +72,15 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
     row('character-toggle').onCheckedChange(false)
     expect(mocks.setPersonalAgentCharacter).toHaveBeenCalledExactlyOnceWith(false)
     expect(mocks.setPersonalAgentOrb).not.toHaveBeenCalled()
+  })
+
+  it('puts_the_character_picker_in_the_Character_group_directly_under_the_switch', () => {
+    const html = render({})
+    const toggle = html.indexOf('id="character-toggle"')
+    const picker = html.indexOf('data-testid="character-picker"')
+    expect(toggle).toBeGreaterThan(-1)
+    expect(picker).toBeGreaterThan(toggle)
+    expect(picker).toBeLessThan(html.indexOf('State orb'))
   })
 
   it.each([
