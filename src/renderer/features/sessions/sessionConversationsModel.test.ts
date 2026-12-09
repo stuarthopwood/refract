@@ -4,10 +4,16 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ConversationInfo } from '../../../shared/model'
 import { capConversations } from './SessionConversationListView'
 import {
+  buttonGoneUnderOpenPopover,
+  conversationDeleteReports,
   conversationsBlockedReason,
   conversationsLabel,
-  deleteStartedUnderOpenPopover,
+  dialogCloseFocus,
   focusAfterDelete,
+  focusAfterSwitch,
+  focusIsOnRowOrLost,
+  planFocusAtRemoval,
+  rescueStep,
   runSwitch,
   shownConversationCount,
   showsConversationsButton,
@@ -139,19 +145,112 @@ describe('showsConversationsButton', () => {
   })
 })
 
-describe('deleteStartedUnderOpenPopover', () => {
-  const none = new Set<string>()
-  const input = { deleting: new Set(['s1']), prevDeleting: none, sessionId: 's1', open: true }
-
-  it('Given the Session just entered the deleting set with its popover open, Then the focus rescue runs', () => {
-    expect(deleteStartedUnderOpenPopover(input)).toBe(true)
+describe('buttonGoneUnderOpenPopover', () => {
+  it('Given the button just went away with the popover open (deleted or archived), Then the focus rescue runs', () => {
+    expect(buttonGoneUnderOpenPopover({ open: true, shownBefore: true, shownNow: false })).toBe(true)
   })
 
   it.each([
-    ['the popover is closed', { ...input, open: false }],
-    ['another Session is deleting', { ...input, deleting: new Set(['s2']) }],
-    ['the Session was already deleting', { ...input, prevDeleting: new Set(['s1']) }]
+    ['the popover is closed', { open: false, shownBefore: true, shownNow: false }],
+    ['the button was already gone', { open: true, shownBefore: false, shownNow: false }],
+    ['the button is still there', { open: true, shownBefore: true, shownNow: true }]
   ])('Given %s, Then no rescue runs', (_name, state) => {
-    expect(deleteStartedUnderOpenPopover(state)).toBe(false)
+    expect(buttonGoneUnderOpenPopover(state)).toBe(false)
+  })
+})
+
+describe('rescueStep', () => {
+  it('waits while the panel is still mounted, since Radix would pull focus back', () => {
+    expect(rescueStep({ panelConnected: true, focusLost: true, framesLeft: 5 })).toBe('wait')
+  })
+
+  it('gives up on a panel that never unmounts', () => {
+    expect(rescueStep({ panelConnected: true, focusLost: true, framesLeft: 0 })).toBe('stop')
+  })
+
+  it('rescues lost focus once the panel is gone, and leaves focus the user already placed', () => {
+    expect(rescueStep({ panelConnected: false, focusLost: true, framesLeft: 3 })).toBe('rescue')
+    expect(rescueStep({ panelConnected: false, focusLost: false, framesLeft: 3 })).toBe('stop')
+  })
+})
+
+describe('focusIsOnRowOrLost', () => {
+  const away = { rowPresent: true, activeInRow: false, activeIsBody: false, activeInDeleteDialog: false }
+
+  it('Given focus still inside the delete dialog (its exit animation), Then the delete still moves focus on', () => {
+    expect(focusIsOnRowOrLost({ ...away, activeInDeleteDialog: true })).toBe(true)
+  })
+
+  it('counts focus on the row or lost to the body, and not focus the user moved elsewhere', () => {
+    expect(focusIsOnRowOrLost({ ...away, activeInRow: true })).toBe(true)
+    expect(focusIsOnRowOrLost({ ...away, activeIsBody: true })).toBe(true)
+    expect(focusIsOnRowOrLost(away)).toBe(false)
+  })
+
+  it('never moves focus for a row that is already gone', () => {
+    expect(focusIsOnRowOrLost({ ...away, rowPresent: false, activeIsBody: true })).toBe(false)
+  })
+})
+
+describe('planFocusAtRemoval', () => {
+  it('Given B is deleted after A, its next row, already left the live list, Then the neighbour is not the removed A', () => {
+    const all = [conversation(3), conversation(2), conversation(1), conversation(0)]
+    const afterA = all.filter((entry) => entry.file !== 'c1.jsonl')
+    expect(planFocusAtRemoval({ conversations: all, showAll: false }, 'c2.jsonl', true)).toEqual({ file: 'c1.jsonl' })
+    expect(planFocusAtRemoval({ conversations: afterA, showAll: false }, 'c2.jsonl', true)).toEqual({ file: 'c0.jsonl' })
+  })
+
+  it('closes (History button) only when no row is left, and leaves focus alone when it was elsewhere', () => {
+    expect(planFocusAtRemoval({ conversations: [conversation(0)], showAll: false }, 'c0.jsonl', true)).toEqual({ file: null })
+    expect(planFocusAtRemoval({ conversations: [conversation(0), conversation(1)], showAll: false }, 'c0.jsonl', false)).toBeNull()
+  })
+})
+
+describe('dialogCloseFocus', () => {
+  const base = { askedButtonUsable: false, deleteInFlight: false, focusInPanel: false }
+
+  it('Given a cancel or refusal, Then focus returns to the asked row delete button', () => {
+    expect(dialogCloseFocus({ ...base, askedButtonUsable: true })).toBe('asked-delete-button')
+  })
+
+  it('Given a confirm whose delete is still running, Then the removal or failure places focus', () => {
+    expect(dialogCloseFocus({ ...base, deleteInFlight: true })).toBe('keep')
+  })
+
+  it('Given the row is gone, Then focus inside the panel stays and focus outside it is rescued', () => {
+    expect(dialogCloseFocus({ ...base, focusInPanel: true })).toBe('keep')
+    expect(dialogCloseFocus(base)).toBe('rescue')
+  })
+})
+
+describe('focusAfterSwitch', () => {
+  it('moves focus into the chat after a switch when its pane is there, else leaves it to the History button', () => {
+    expect(focusAfterSwitch({ switched: true, chatFocusable: true })).toBe('chat')
+    expect(focusAfterSwitch({ switched: true, chatFocusable: false })).toBe('history-button')
+    expect(focusAfterSwitch({ switched: false, chatFocusable: true })).toBe('history-button')
+  })
+})
+
+describe('conversationDeleteReports', () => {
+  function setup() {
+    const calls: string[] = []
+    const reports = conversationDeleteReports({
+      notifyError: (message) => calls.push(`error:${message}`),
+      notifyFreed: (message) => calls.push(`freed:${message}`),
+      restoreFocus: () => calls.push('focus')
+    })
+    return { calls, reports }
+  }
+
+  it('Given a failed delete, Then the persistent error carries the message and focus goes back to the row', () => {
+    const { calls, reports } = setup()
+    reports.onFailure('disk is read-only')
+    expect(calls).toEqual(['error:disk is read-only', 'focus'])
+  })
+
+  it('Given a delete that freed space, Then the success is announced through the global announcer', () => {
+    const { calls, reports } = setup()
+    reports.onFreed('Deleted “x”, freed 1 KB')
+    expect(calls).toEqual(['freed:Deleted “x”, freed 1 KB'])
   })
 })

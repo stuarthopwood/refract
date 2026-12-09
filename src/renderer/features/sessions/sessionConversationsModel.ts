@@ -1,7 +1,7 @@
 import type { SessionSummary } from '../../../shared/ipc'
 import type { ConversationInfo } from '../../../shared/model'
 import { hasConversationList } from './conversationTreeFocus'
-import { fileAfterDelete } from './SessionConversationListView'
+import { capConversations, fileAfterDelete } from './SessionConversationListView'
 
 /** The History button's accessible name: the count joins it once it is known. */
 export function conversationsLabel(count: number | null): string {
@@ -68,12 +68,73 @@ export function showsConversationsButton(session: Pick<SessionSummary, 'kind' | 
   return !deleting && hasConversationList(session)
 }
 
-/** True only on the store update that adds the Session to the deleting set while its popover is open: that unmounts the popover with its focus. */
-export function deleteStartedUnderOpenPopover(input: {
-  deleting: ReadonlySet<string>
-  prevDeleting: ReadonlySet<string>
-  sessionId: string
-  open: boolean
+/**
+ * Focus counts as "on the deleted row" when it is on the row, lost to the body, or still inside the delete dialog: a
+ * delete that lands while the dialog's exit animation runs must still move focus on instead of closing the popover.
+ */
+export function focusIsOnRowOrLost(input: {
+  rowPresent: boolean
+  activeInRow: boolean
+  activeIsBody: boolean
+  activeInDeleteDialog: boolean
 }): boolean {
-  return input.open && input.deleting.has(input.sessionId) && !input.prevDeleting.has(input.sessionId)
+  return input.rowPresent && (input.activeInRow || input.activeIsBody || input.activeInDeleteDialog)
+}
+
+/** The focus plan for a removal, from the list as it is NOW: an earlier overlapping delete is already gone from it. */
+export function planFocusAtRemoval(
+  live: { conversations: readonly ConversationInfo[]; showAll: boolean },
+  deleted: string,
+  focusWasOnRowOrLost: boolean
+): DeleteFocus | null {
+  const visibleFiles = capConversations(live.conversations, live.showAll).visible.map((conversation) => conversation.file)
+  return focusAfterDelete({ visibleFiles, deleted, focusWasOnRowOrLost })
+}
+
+export type DialogCloseFocus = 'asked-delete-button' | 'keep' | 'rescue'
+
+/**
+ * Where focus goes when the delete dialog closes. Cancel and a refusal return to the asked row's delete button (the
+ * dialog opens from a state flag, so Radix has no trigger to give it back to); a confirm leaves it for the removal or
+ * the failure to place; otherwise a panel that lost focus is rescued.
+ */
+export function dialogCloseFocus(input: { askedButtonUsable: boolean; deleteInFlight: boolean; focusInPanel: boolean }): DialogCloseFocus {
+  if (input.askedButtonUsable) return 'asked-delete-button'
+  return input.deleteInFlight || input.focusInPanel ? 'keep' : 'rescue'
+}
+
+/** True only on the store update that takes the History button away (Session deleting or archived) while its popover is open. */
+export function buttonGoneUnderOpenPopover(input: { open: boolean; shownBefore: boolean; shownNow: boolean }): boolean {
+  return input.open && input.shownBefore && !input.shownNow
+}
+
+export type RescueStep = 'wait' | 'rescue' | 'stop'
+
+/**
+ * The panel is portaled and modal, so focus can only be moved once it has unmounted (Radix would pull it back before):
+ * wait for that, then rescue only focus that is truly lost, and give up after a bounded number of frames.
+ */
+export function rescueStep(input: { panelConnected: boolean; focusLost: boolean; framesLeft: number }): RescueStep {
+  if (input.panelConnected) return input.framesLeft > 0 ? 'wait' : 'stop'
+  return input.focusLost ? 'rescue' : 'stop'
+}
+
+/** After a successful switch focus follows the user into the chat when its pane is there; otherwise Radix returns it to the History button. */
+export function focusAfterSwitch(input: { switched: boolean; chatFocusable: boolean }): 'chat' | 'history-button' {
+  return input.switched && input.chatFocusable ? 'chat' : 'history-button'
+}
+
+/** The delete's own reports: they fire from its success and failure branches, so they survive the popover closing mid-delete. */
+export function conversationDeleteReports(hooks: {
+  notifyError(message: string): void
+  notifyFreed(message: string): void
+  restoreFocus(): void
+}): { onFailure(message: string): void; onFreed(message: string): void } {
+  return {
+    onFailure: (message) => {
+      hooks.notifyError(message)
+      hooks.restoreFocus()
+    },
+    onFreed: hooks.notifyFreed
+  }
 }

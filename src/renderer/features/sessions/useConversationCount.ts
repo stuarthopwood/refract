@@ -15,6 +15,8 @@ export interface ConversationCountController {
   arm(): void
   /** While the open list supplies the count itself, events and responses are ignored so one change costs one read. */
   hold(held: boolean): void
+  /** The popover opens: holds, then arms, so opening costs no read of its own. */
+  open(): void
   dispose(): void
 }
 
@@ -32,17 +34,25 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
     if (!disposed && !held && guard.isCurrent(ticket) && result.ok) deps.onCount(result.value.length)
   }
 
+  const arm = () => {
+    if (unsubscribe || disposed) return
+    unsubscribe = deps.subscribe((changed) => {
+      if (changed === deps.sessionId && !held) void read()
+    })
+    if (!held) void read()
+  }
+  const hold = (next: boolean) => {
+    held = next
+    if (next) guard.next()
+  }
+
   return {
-    arm() {
-      if (unsubscribe || disposed) return
-      unsubscribe = deps.subscribe((changed) => {
-        if (changed === deps.sessionId && !held) void read()
-      })
-      if (!held) void read()
-    },
-    hold(next) {
-      held = next
-      if (next) guard.next()
+    arm,
+    hold,
+    // Held first: the list that opens reads for itself, so arming must not issue a second read.
+    open() {
+      hold(true)
+      arm()
     },
     dispose() {
       disposed = true
@@ -53,6 +63,11 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
   }
 }
 
+/** A count read for another Session is never shown on this one (the row's Session can change under the same component). */
+export function visibleCount(state: { sessionId: string; count: number | null }, sessionId: string): number | null {
+  return state.sessionId === sessionId ? state.count : null
+}
+
 /**
  * A Session's Conversation count, read lazily: nothing is fetched until `arm` runs (first hover or focus of the
  * row or button), because every Session row has the button and most are never touched. While `open` the list's
@@ -61,7 +76,7 @@ export function createConversationCount(deps: ConversationCountDeps): Conversati
 export function useConversationCount(
   sessionId: string,
   open: boolean
-): { count: number | null; arm(): void; report(count: number): void } {
+): { count: number | null; arm(): void; beginOpen(): void; report(count: number): void } {
   const [state, setState] = useState<{ sessionId: string; count: number | null }>({ sessionId, count: null })
   const controller = useRef<ConversationCountController | null>(null)
   const openRef = useRef(open)
@@ -87,8 +102,8 @@ export function useConversationCount(
   }, [open])
 
   const arm = useCallback(() => controller.current?.arm(), [])
+  const beginOpen = useCallback(() => controller.current?.open(), [])
   const report = useCallback((count: number) => setState({ sessionId, count }), [sessionId])
 
-  // A count read for another Session is never shown on this one.
-  return { count: state.sessionId === sessionId ? state.count : null, arm, report }
+  return { count: visibleCount(state, sessionId), arm, beginOpen, report }
 }

@@ -1,22 +1,28 @@
 import { HistoryIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, KeyboardEvent, PointerEvent, RefObject } from 'react'
-import { isOpening, notifyPersistentError, useSessionsStore } from '@/state'
+import { isOpening, notifyInfo, notifyPersistentError, useSessionsStore } from '@/state'
 import { IconButton } from '@/components/IconButton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { focusSessionRow } from '@/lib/focus'
+import { focusNeighbourSessionRow, focusSessionPane, focusSessionRow } from '@/lib/focus'
 import type { SessionSummary } from '../../../shared/ipc'
 import { ConversationDeleteDialog } from '../chat/ConversationDeleteDialog'
 import { startNewConversation, switchToConversation } from '../chat/conversationActions'
 import { useConversationDelete } from '../chat/useConversationDelete'
-import { SessionConversationListView, capConversations } from './SessionConversationListView'
+import { SessionConversationListView } from './SessionConversationListView'
 import {
+  buttonGoneUnderOpenPopover,
+  conversationDeleteReports,
   conversationsBlockedReason,
   conversationsLabel,
-  deleteStartedUnderOpenPopover,
-  focusAfterDelete,
+  dialogCloseFocus,
+  focusAfterSwitch,
+  focusIsOnRowOrLost,
+  planFocusAtRemoval,
+  rescueStep,
   runSwitch,
   shownConversationCount,
+  showsConversationsButton,
   sortNewestFirst
 } from './sessionConversationsModel'
 import { useConversationCount } from './useConversationCount'
@@ -32,7 +38,8 @@ const LOADING: ListState = { loading: true, error: null, length: 0 }
 
 // The panel is portaled, but React still bubbles its events to the Session row, whose context menu and open
 // button would otherwise react to clicks, right-clicks and keys that belong to the popover. Only propagation
-// stops: the default action must survive so the native and Radix layers still behave.
+// stops: the default action must survive so the native and Radix layers still behave. Keydown stops too because
+// the row handles keys itself (its roving arrows, Enter and Delete).
 export const STOP_AT_POPOVER = {
   onContextMenu: (event: Pick<MouseEvent, 'stopPropagation'>) => event.stopPropagation(),
   onClick: (event: Pick<MouseEvent, 'stopPropagation'>) => event.stopPropagation(),
@@ -42,9 +49,29 @@ export const STOP_AT_POPOVER = {
 
 /** Bounded by the room Radix reports, so a long list scrolls inside the panel instead of running off the window. */
 export const POPOVER_PANEL_CLASS =
-  'max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[min(20rem,var(--radix-popover-content-available-width))] overflow-y-auto p-1'
+  'max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[min(20rem,var(--radix-popover-content-available-width))] overflow-y-auto p-0'
+
+/** Frames the rescue waits for the portaled panel to unmount before it gives up. */
+const RESCUE_FRAMES = 30
 
 const conversationSelector = (file: string) => `[data-conversation-file="${CSS.escape(file)}"]`
+const DELETE_BUTTON = 'button[aria-label^="Delete "]'
+
+/** Radix pulls focus back into a modal panel while it is mounted, so the Session row only gets it once the panel is gone. */
+function rescueFocusOnceUnmounted(sessionId: string, panel: Element | null): void {
+  let framesLeft = RESCUE_FRAMES
+  const tick = () => {
+    const active = document.activeElement
+    const step = rescueStep({ panelConnected: Boolean(panel?.isConnected), focusLost: !active || active === document.body, framesLeft })
+    if (step === 'wait') {
+      framesLeft -= 1
+      requestAnimationFrame(tick)
+    } else if (step === 'rescue' && !focusSessionRow(sessionId)) {
+      focusNeighbourSessionRow(sessionId)
+    }
+  }
+  requestAnimationFrame(tick)
+}
 
 function ConversationsPanel({
   session,
@@ -67,21 +94,46 @@ function ConversationsPanel({
   const idle = session.status === 'idle' || session.status === 'stopped'
   const [showAll, setShowAll] = useState(false)
   const [switching, setSwitching] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const pendingFocus = useRef<{ file: string | null } | null>(null)
   const lastAsked = useRef<string | null>(null)
 
   const sorted = useMemo(() => sortNewestFirst(conversations), [conversations])
-  const remove = useConversationDelete(sessionId, idle, setConversations, (file) => {
-    const row = listRef.current?.querySelector<HTMLElement>(conversationSelector(file))
-    const active = document.activeElement
-    pendingFocus.current = focusAfterDelete({
-      visibleFiles: capConversations(sorted, showAll).visible.map((conversation) => conversation.file),
-      deleted: file,
-      // The delete runs in the background: only take focus when it was on the deleted row (or lost).
-      focusWasOnRowOrLost: Boolean(row) && (row!.contains(active) || active === document.body)
-    })
+  // A delete's callbacks are closures from the render that confirmed it; the neighbour must come from the list as it is when the file goes.
+  const liveList = useRef({ conversations: sorted, showAll })
+  liveList.current = { conversations: sorted, showAll }
+
+  const askedDeleteButton = () => {
+    const file = lastAsked.current
+    return file ? listRef.current?.querySelector<HTMLElement>(`${conversationSelector(file)} ${DELETE_BUTTON}`) : null
+  }
+  const reports = conversationDeleteReports({
+    notifyError: notifyPersistentError,
+    notifyFreed: notifyInfo,
+    restoreFocus: () => askedDeleteButton()?.focus()
   })
+  const remove = useConversationDelete(
+    sessionId,
+    idle,
+    setConversations,
+    (file) => {
+      const row = listRef.current?.querySelector<HTMLElement>(conversationSelector(file))
+      const active = document.activeElement
+      // The delete runs in the background: only take focus when it was on the deleted row (or lost, or in the closing dialog).
+      pendingFocus.current = planFocusAtRemoval(
+        liveList.current,
+        file,
+        focusIsOnRowOrLost({
+          rowPresent: Boolean(row),
+          activeInRow: Boolean(row?.contains(active)),
+          activeIsBody: active === document.body,
+          activeInDeleteDialog: Boolean(active?.closest('[role="alertdialog"]'))
+        })
+      )
+    },
+    reports
+  )
 
   useEffect(() => {
     const pending = pendingFocus.current
@@ -99,22 +151,18 @@ function ConversationsPanel({
 
   useEffect(() => onListState({ loading, error, length: conversations.length }), [loading, error, conversations.length, onListState])
 
-  const busy = remove.target !== null || remove.deleting.size > 0
+  // Only the confirm dialog pins the popover open (outside clicks would unmount it); a running delete reports from its own branches, so it may outlive the panel.
+  const confirming = remove.target !== null
   useEffect(() => {
-    onBusyChange(busy)
+    onBusyChange(confirming)
     return () => onBusyChange(false)
-  }, [busy, onBusyChange])
-
-  // The persistent toast outlives the popover, so a failure is never lost when it closes.
-  useEffect(() => {
-    if (remove.failure) notifyPersistentError(remove.failure)
-  }, [remove.failure])
+  }, [confirming, onBusyChange])
 
   const blockedReason = conversationsBlockedReason({ idle, opening, switching })
   const run = (action: () => Promise<boolean>) => void runSwitch(action, { setSwitching, close: onClose, onSelect })
 
   return (
-    <div {...STOP_AT_POPOVER}>
+    <div ref={rootRef} {...STOP_AT_POPOVER}>
       <SessionConversationListView
         sessionName={session.name}
         loading={loading}
@@ -140,15 +188,30 @@ function ConversationsPanel({
         <ConversationDeleteDialog
           remove={remove}
           onCloseAutoFocus={() => {
-            const file = lastAsked.current
-            // The row the dialog was opened from is still there: let Radix hand focus back to it.
-            if (file && listRef.current?.querySelector(conversationSelector(file))) return false
-            if (!listRef.current?.contains(document.activeElement)) onClose()
+            const asked = askedDeleteButton()
+            const content = rootRef.current?.closest('[data-slot="popover-content"]')
+            const plan = dialogCloseFocus({
+              askedButtonUsable: Boolean(asked) && asked!.getAttribute('aria-disabled') !== 'true',
+              deleteInFlight: remove.deleting.size > 0,
+              focusInPanel: Boolean(content?.contains(document.activeElement))
+            })
+            if (plan === 'asked-delete-button') asked!.focus()
+            else if (plan === 'rescue') onClose()
           }}
         />
       )}
     </div>
   )
+}
+
+interface SessionVisibility {
+  sessions: readonly SessionSummary[]
+  deletingIds: ReadonlySet<string>
+}
+
+const shownOn = (state: SessionVisibility, sessionId: string): boolean => {
+  const found = state.sessions.find((entry) => entry.id === sessionId)
+  return found !== undefined && showsConversationsButton(found, state.deletingIds.has(sessionId))
 }
 
 /** The History icon beside a Session row's ellipsis and the popover listing that Session's Conversations. */
@@ -167,25 +230,25 @@ export function SessionConversationsPopover({
   const sessionId = session.id
   const [open, setOpen] = useState(false)
   const [list, setList] = useState<ListState>(LOADING)
-  const { count, arm, report } = useConversationCount(sessionId, open)
+  const { count, arm, beginOpen, report } = useConversationCount(sessionId, open)
   const busyRef = useRef(false)
+  const switchedRef = useRef(false)
   const openRef = useRef(open)
   openRef.current = open
   const buttonRef: RefObject<HTMLButtonElement | null> = useRef(null)
+  const contentRef: RefObject<HTMLDivElement | null> = useRef(null)
 
   useEffect(() => {
     if (armed) arm()
   }, [armed, arm])
 
-  // The row's own rescue only covers focus inside the row; this panel is portaled, so its focus is stranded when the Session goes.
+  // The row's own rescue only covers focus inside the row; this panel is portaled, so its focus is stranded when the Session is deleted or archived.
   useEffect(
     () =>
       useSessionsStore.subscribe((state, prev) => {
-        if (state.deletingIds === prev.deletingIds) return
-        if (!deleteStartedUnderOpenPopover({ deleting: state.deletingIds, prevDeleting: prev.deletingIds, sessionId, open: openRef.current })) return
-        requestAnimationFrame(() => {
-          if (!document.activeElement || document.activeElement === document.body) focusSessionRow(sessionId)
-        })
+        if (state.deletingIds === prev.deletingIds && state.sessions === prev.sessions) return
+        const gone = buttonGoneUnderOpenPopover({ open: openRef.current, shownBefore: shownOn(prev, sessionId), shownNow: shownOn(state, sessionId) })
+        if (gone) rescueFocusOnceUnmounted(sessionId, contentRef.current)
       }),
     [sessionId]
   )
@@ -199,11 +262,13 @@ export function SessionConversationsPopover({
       modal
       open={open}
       onOpenChange={(next) => {
-        // A delete in flight (or awaiting its confirmation) keeps the list, and its dialog, mounted.
+        // The confirm dialog keeps the list, and itself, mounted.
         if (!next && busyRef.current) return
         if (next) {
           setList(LOADING)
-          arm()
+          switchedRef.current = false
+          // Held before arming: the list that opens reads for itself, so opening must not issue a second read.
+          beginOpen()
         }
         setOpen(next)
       }}
@@ -214,13 +279,32 @@ export function SessionConversationsPopover({
         </IconButton>
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
         align="end"
         collisionPadding={8}
         className={POPOVER_PANEL_CLASS}
         aria-label={`Conversations of ${session.name}`}
-        {...STOP_AT_POPOVER}
+        // A switch moves the user into the chat; any other close hands focus back to the History button.
+        onCloseAutoFocus={(event) => {
+          const switched = switchedRef.current
+          switchedRef.current = false
+          const chatFocusable = document.querySelector(`[data-session-pane="${CSS.escape(sessionId)}"]`) !== null
+          if (focusAfterSwitch({ switched, chatFocusable }) !== 'chat') return
+          event.preventDefault()
+          focusSessionPane(sessionId)
+        }}
       >
-        <ConversationsPanel session={session} onClose={onClose} onSelect={onSelect} onListState={setList} onBusyChange={onBusyChange} onCount={report} />
+        <ConversationsPanel
+          session={session}
+          onClose={onClose}
+          onSelect={() => {
+            switchedRef.current = true
+            onSelect()
+          }}
+          onListState={setList}
+          onBusyChange={onBusyChange}
+          onCount={report}
+        />
       </PopoverContent>
     </Popover>
   )

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ConversationInfo } from '../../../shared/model'
-import { createConversationCount } from './useConversationCount'
+import { createConversationCount, visibleCount } from './useConversationCount'
 
 type ReadResult = { ok: true; value: ConversationInfo[] } | { ok: false; message: string }
 
@@ -114,5 +114,24 @@ describe('createConversationCount', () => {
     t.controller.hold(false)
     t.emit('s1')
     expect(t.read).toHaveBeenCalledTimes(2)
+  })
+
+  it('Given the popover opens on an unarmed row, When open runs, Then no read is issued but changes are still watched', () => {
+    const t = setup()
+    t.controller.open()
+    expect(t.read).not.toHaveBeenCalled()
+    expect(t.subscribe).toHaveBeenCalledTimes(1)
+    t.emit('s1')
+    expect(t.read).not.toHaveBeenCalled()
+    t.controller.hold(false)
+    t.emit('s1')
+    expect(t.read).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('visibleCount', () => {
+  it('Given a count read for another Session, When this Session shows its label, Then the stale count is hidden', () => {
+    expect(visibleCount({ sessionId: 's1', count: 4 }, 's1')).toBe(4)
+    expect(visibleCount({ sessionId: 's1', count: 4 }, 's2')).toBeNull()
   })
 })
