@@ -56,7 +56,7 @@ describe('Settings > Automatic handoff', () => {
 
   it('describes_the_threshold_idle_summary_subagents_and_when_each_state_applies', () => {
     expect(helpText(render({}))).toBe(
-      'At 500 model calls, the agent hands off to a fresh Conversation when it is idle and carries a summary. Running subagents are stopped. On applies from the next Conversation. Off applies at once.'
+      'At 500 model calls, Refract hands off to a fresh Conversation when the Session is idle, carrying a summary, and stops running subagents. Turning it on takes effect in the next Conversation; turning it off takes effect straight away.'
     )
   })
 

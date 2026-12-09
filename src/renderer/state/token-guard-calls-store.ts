@@ -56,7 +56,7 @@ export const useTokenGuardCallsStore = create<CallsState>((set, get) => ({
     }),
   applyAutoHandoff: ({ sessionId, phase, reason }) =>
     set((s) => {
-      if (phase === 'notified') return { handoffNotice: { ...s.handoffNotice, [sessionId]: 'Asked the agent to hand off' } }
+      if (phase === 'notified') return { handoffNotice: { ...s.handoffNotice, [sessionId]: 'Refract asked the agent to hand off' } }
       if (phase === 'started') {
         return {
           handingOff: { ...s.handingOff, [sessionId]: true },

@@ -29,7 +29,7 @@ describe('token-guard-calls-store, event token-guard:auto-handoff', () => {
     useTokenGuardCallsStore.setState({ handoffError: { s1: 'earlier failure' } })
     useTokenGuardCallsStore.getState().applyAutoHandoff(event('notified'))
     const { handingOff, error, notice } = s1()
-    expect(notice).toBe('Asked the agent to hand off')
+    expect(notice).toBe('Refract asked the agent to hand off')
     expect(handingOff).toBeFalsy()
     expect(error).toBe('earlier failure')
   })

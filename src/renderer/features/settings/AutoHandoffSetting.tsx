@@ -1,4 +1,4 @@
-// At 500 model calls the agent hands off to a fresh Conversation by itself; this switch turns that off.
+// At 500 model calls Refract hands off to a fresh Conversation by itself; this switch turns that off.
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 
@@ -9,7 +9,7 @@ export function AutoHandoffSetting() {
     <SettingSwitchRow
       id="auto-handoff-toggle"
       label="Automatic handoff"
-      description="At 500 model calls, the agent hands off to a fresh Conversation when it is idle and carries a summary. Running subagents are stopped. On applies from the next Conversation. Off applies at once."
+      description="At 500 model calls, Refract hands off to a fresh Conversation when the Session is idle, carrying a summary, and stops running subagents. Turning it on takes effect in the next Conversation; turning it off takes effect straight away."
       checked={autoHandoff}
       onCheckedChange={(checked) => void setAutoHandoff(checked)}
     />
