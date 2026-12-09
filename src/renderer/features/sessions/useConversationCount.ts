@@ -1,34 +1,94 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ConversationInfo } from '../../../shared/model'
 import { subscribeConversationsChanged } from '../chat/conversationChanges'
 import { createStaleGuard, readConversations } from './useSessionConversations'
 
+interface ConversationCountDeps {
+  sessionId: string
+  read(sessionId: string): Promise<{ ok: true; value: ConversationInfo[] } | { ok: false; message: string }>
+  subscribe(listener: (changedSessionId: string) => void): () => void
+  onCount(count: number): void
+}
+
+export interface ConversationCountController {
+  /** Starts reading: the first call reads once and watches for changes; later calls do nothing. */
+  arm(): void
+  /** While the open list supplies the count itself, events and responses are ignored so one change costs one read. */
+  hold(held: boolean): void
+  dispose(): void
+}
+
+/** The read-on-demand count for one Session, free of React so its ordering rules can be tested. */
+export function createConversationCount(deps: ConversationCountDeps): ConversationCountController {
+  const guard = createStaleGuard()
+  let unsubscribe: (() => void) | null = null
+  let held = false
+  let disposed = false
+
+  const read = async () => {
+    const ticket = guard.next()
+    const result = await deps.read(deps.sessionId)
+    // A failed read keeps the last known count: the popover itself shows the error.
+    if (!disposed && !held && guard.isCurrent(ticket) && result.ok) deps.onCount(result.value.length)
+  }
+
+  return {
+    arm() {
+      if (unsubscribe || disposed) return
+      unsubscribe = deps.subscribe((changed) => {
+        if (changed === deps.sessionId && !held) void read()
+      })
+      if (!held) void read()
+    },
+    hold(next) {
+      held = next
+      if (next) guard.next()
+    },
+    dispose() {
+      disposed = true
+      guard.next()
+      unsubscribe?.()
+      unsubscribe = null
+    }
+  }
+}
+
 /**
  * A Session's Conversation count, read lazily: nothing is fetched until `arm` runs (first hover or focus of the
- * row, or the popover opening), because every Session row has the button and most are never touched.
+ * row or button), because every Session row has the button and most are never touched. While `open` the list's
+ * own read feeds `report` instead.
  */
-export function useConversationCount(sessionId: string): { count: number | null; arm(): void } {
-  const [armed, setArmed] = useState(false)
-  const [count, setCount] = useState<number | null>(null)
-  const guard = useRef(createStaleGuard()).current
-
-  const arm = useCallback(() => setArmed(true), [])
+export function useConversationCount(
+  sessionId: string,
+  open: boolean
+): { count: number | null; arm(): void; report(count: number): void } {
+  const [state, setState] = useState<{ sessionId: string; count: number | null }>({ sessionId, count: null })
+  const controller = useRef<ConversationCountController | null>(null)
+  const openRef = useRef(open)
+  openRef.current = open
 
   useEffect(() => {
-    if (!armed) return
-    const read = async () => {
-      const ticket = guard.next()
-      const result = await readConversations(sessionId)
-      // A failed read keeps the last known count: the popover itself shows the error.
-      if (guard.isCurrent(ticket) && result.ok) setCount(result.value.length)
-    }
-    void read()
-    return subscribeConversationsChanged((changed) => {
-      if (changed === sessionId) void read()
+    const created = createConversationCount({
+      sessionId,
+      read: readConversations,
+      subscribe: subscribeConversationsChanged,
+      onCount: (count) => setState({ sessionId, count })
     })
-  }, [armed, guard, sessionId])
+    created.hold(openRef.current)
+    controller.current = created
+    return () => {
+      created.dispose()
+      controller.current = null
+    }
+  }, [sessionId])
 
-  // A response that lands after unmount must not set state.
-  useEffect(() => () => void guard.next(), [guard])
+  useEffect(() => {
+    controller.current?.hold(open)
+  }, [open])
 
-  return { count, arm }
+  const arm = useCallback(() => controller.current?.arm(), [])
+  const report = useCallback((count: number) => setState({ sessionId, count }), [sessionId])
+
+  // A count read for another Session is never shown on this one.
+  return { count: state.sessionId === sessionId ? state.count : null, arm, report }
 }

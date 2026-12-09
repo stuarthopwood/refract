@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSessionListStore } from '@/state'
 import { useEnterOnAppear } from '@/components/useEnterOnAppear'
@@ -65,7 +65,8 @@ import {
 import type { SessionRowTreeProps } from './SessionRowTree'
 import { IconButton } from '@/components/IconButton'
 import { SessionConversationsPopover } from './SessionConversationsPopover'
-import { hasConversationList } from './conversationTreeFocus'
+import { showsConversationsButton } from './sessionConversationsModel'
+import { nameReserveClass } from './sessionRowReserve'
 
 // The menu trigger stays in the DOM and focusable (opacity/pointer-events swap, overlaid on the time cell under
 // hover:hover) because a `hidden` trigger can't take focus, stranding keyboard close paths. `group-has[...]`
@@ -129,6 +130,10 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // One shared app-level tick forces the once-a-minute re-render for the relative time text.
   useMinuteTick()
 
+  const showsHistory = showsConversationsButton(session, deleting)
+  // The first hover or focus on the row starts the History button's count read (no read for rows nobody touches).
+  const [rowTouched, setRowTouched] = useState(false)
+  const touchRow = useCallback(() => setRowTouched(true), [])
   const runningAgents = session.status === 'stopped' ? 0 : (session.activity?.runningSubagents ?? 0)
   const activityText = useSessionRowActivity(session)
   const rowOrb = useAgentOrb(session, 'row')
@@ -225,6 +230,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
       <ContextMenu onOpenChange={(open) => onContextMenuOpenChange(row, open)}>
         <ContextMenuTrigger asChild disabled={isRowContextMenuDisabled({ deleting, renaming })}>
           <div
+            onPointerEnter={showsHistory ? touchRow : undefined}
+            onFocus={showsHistory ? touchRow : undefined}
             className={cn(
               'relative flex w-full items-start gap-1 pr-2 py-1',
               rowKeepsTwoLines(lineTwo, Boolean(from)) && 'min-h-11',
@@ -278,13 +285,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                   <span
                     className={cn(
                       'flex min-w-0 items-center gap-2',
-                      runningAgents > 0
-                        ? canResume
-                          ? 'pr-36'
-                          : 'pr-28 [@media(hover:none)]:pr-26'
-                        : canResume
-                          ? 'pr-26 [@media(hover:none)]:pr-32'
-                          : 'pr-18 [@media(hover:none)]:pr-26'
+                      nameReserveClass({ history: showsHistory, resume: canResume, agents: runningAgents > 0 })
                     )}
                   >
                     {busyDeleting || session.startProgress ? (
@@ -343,9 +344,10 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                 }}
                 className={ROW_ACTION_HOVER_CLASS}
               />
-              {hasConversationList(session) && (
+              {showsHistory && (
                 <SessionConversationsPopover
                   session={session}
+                  armed={rowTouched}
                   buttonClassName={ROW_ACTION_REVEAL_CLASS}
                   onSelect={() => {
                     replaceFocused(session.id)

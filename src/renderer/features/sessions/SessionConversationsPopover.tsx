@@ -1,143 +1,221 @@
 import { HistoryIcon } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isOpening, useSessionsStore } from '@/state'
+import type { MouseEvent, KeyboardEvent, PointerEvent, RefObject } from 'react'
+import { isOpening, notifyPersistentError, useSessionsStore } from '@/state'
 import { IconButton } from '@/components/IconButton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { focusSessionRow } from '@/lib/focus'
 import type { SessionSummary } from '../../../shared/ipc'
-import type { ConversationInfo } from '../../../shared/model'
 import { ConversationDeleteDialog } from '../chat/ConversationDeleteDialog'
 import { startNewConversation, switchToConversation } from '../chat/conversationActions'
 import { useConversationDelete } from '../chat/useConversationDelete'
-import { SessionConversationListView, fileAfterDelete } from './SessionConversationListView'
+import { SessionConversationListView, capConversations } from './SessionConversationListView'
+import {
+  conversationsBlockedReason,
+  conversationsLabel,
+  focusAfterDelete,
+  runSwitch,
+  shownConversationCount,
+  sortNewestFirst
+} from './sessionConversationsModel'
 import { useConversationCount } from './useConversationCount'
 import { useSessionConversations } from './useSessionConversations'
 
-const newestFirst = (a: ConversationInfo, b: ConversationInfo) => b.createdAt.localeCompare(a.createdAt)
+interface ListState {
+  loading: boolean
+  error: string | null
+  length: number
+}
 
-/** Where focus goes after a delete: the row that took the deleted row's place, or the History button once the list is empty. */
-type PendingFocus = { file: string | null }
+const LOADING: ListState = { loading: true, error: null, length: 0 }
 
-/** The History icon beside a Session row's ellipsis and the popover listing that Session's Conversations. */
-export function SessionConversationsPopover({
+// The panel is portaled, but React still bubbles its events to the Session row, whose context menu and open
+// button would otherwise react to clicks, right-clicks and keys that belong to the popover.
+const STOP_AT_POPOVER = {
+  onContextMenu: (event: MouseEvent) => event.stopPropagation(),
+  onClick: (event: MouseEvent) => event.stopPropagation(),
+  onPointerDown: (event: PointerEvent) => event.stopPropagation(),
+  onKeyDown: (event: KeyboardEvent) => event.stopPropagation()
+}
+
+const conversationSelector = (file: string) => `[data-conversation-file="${CSS.escape(file)}"]`
+
+function ConversationsPanel({
   session,
-  buttonClassName,
-  onSelect
+  onClose,
+  onSelect,
+  onListState,
+  onBusyChange,
+  onCount
 }: {
   session: SessionSummary
-  buttonClassName?: string
+  onClose(): void
   onSelect(): void
+  onListState(state: ListState): void
+  onBusyChange(busy: boolean): void
+  onCount(count: number): void
 }) {
   const sessionId = session.id
-  const [open, setOpen] = useState(false)
   const opening = useSessionsStore((state) => isOpening(state, sessionId))
-  const { count, arm } = useConversationCount(sessionId)
-  const { conversations, setConversations, loading, error, reload } = useSessionConversations(sessionId, open)
+  const { conversations, setConversations, loading, error, reload } = useSessionConversations(sessionId, true)
   const idle = session.status === 'idle' || session.status === 'stopped'
   const [showAll, setShowAll] = useState(false)
   const [switching, setSwitching] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const pendingFocus = useRef<PendingFocus | null>(null)
+  const pendingFocus = useRef<{ file: string | null } | null>(null)
+  const lastAsked = useRef<string | null>(null)
 
-  const sorted = useMemo(() => [...conversations].sort(newestFirst), [conversations])
+  const sorted = useMemo(() => sortNewestFirst(conversations), [conversations])
   const remove = useConversationDelete(sessionId, idle, setConversations, (file) => {
-    const list = listRef.current
-    const row = list?.querySelector<HTMLElement>(`[data-conversation-file="${CSS.escape(file)}"]`)
+    const row = listRef.current?.querySelector<HTMLElement>(conversationSelector(file))
     const active = document.activeElement
-    // Only take focus when it was on the deleted row (or lost); the delete runs in the background.
-    if (!row || !(row.contains(active) || active === document.body)) return
-    pendingFocus.current = { file: fileAfterDelete(sorted.map((conversation) => conversation.file), file) }
+    pendingFocus.current = focusAfterDelete({
+      visibleFiles: capConversations(sorted, showAll).visible.map((conversation) => conversation.file),
+      deleted: file,
+      // The delete runs in the background: only take focus when it was on the deleted row (or lost).
+      focusWasOnRowOrLost: Boolean(row) && (row!.contains(active) || active === document.body)
+    })
   })
 
   useEffect(() => {
     const pending = pendingFocus.current
     if (!pending) return
     pendingFocus.current = null
-    const row = pending.file === null ? null : listRef.current?.querySelector<HTMLElement>(`[data-conversation-file="${CSS.escape(pending.file)}"] [data-choice-item]`)
-    ;(row ?? buttonRef.current)?.focus()
-  }, [conversations])
+    const row = pending.file === null ? null : listRef.current?.querySelector<HTMLElement>(`${conversationSelector(pending.file)} [data-choice-item]`)
+    // The modal popover traps focus, so the History button is reached by closing it: Radix returns focus to its trigger.
+    if (row) row.focus()
+    else onClose()
+  }, [conversations, onClose])
 
-  const blockedReason = !idle ? 'The agent is working' : opening ? 'The Session is starting' : switching ? 'Switching conversation…' : null
+  useEffect(() => {
+    if (!loading && !error) onCount(conversations.length)
+  }, [loading, error, conversations.length, onCount])
 
-  const run = useCallback(
-    async (action: () => Promise<boolean>) => {
-      setSwitching(true)
-      try {
-        if (await action()) {
-          setOpen(false)
-          onSelect()
-        }
-      } finally {
-        setSwitching(false)
-      }
-    },
-    [onSelect]
-  )
-  const handleOpen = useCallback((file: string) => void run(() => switchToConversation(sessionId, file)), [run, sessionId])
-  const handleNew = useCallback(() => void run(() => startNewConversation(sessionId)), [run, sessionId])
+  useEffect(() => onListState({ loading, error, length: conversations.length }), [loading, error, conversations.length, onListState])
 
-  // While the list is open its own read is the freshest count.
-  const shownCount = open && !loading && !error ? conversations.length : count
-  const label = shownCount === null ? 'Conversations' : `Conversations (${shownCount})`
+  const busy = remove.target !== null || remove.deleting.size > 0
+  useEffect(() => {
+    onBusyChange(busy)
+    return () => onBusyChange(false)
+  }, [busy, onBusyChange])
+
+  // The persistent toast outlives the popover, so a failure is never lost when it closes.
+  useEffect(() => {
+    if (remove.failure) notifyPersistentError(remove.failure)
+  }, [remove.failure])
+
+  const blockedReason = conversationsBlockedReason({ idle, opening, switching })
+  const run = (action: () => Promise<boolean>) => void runSwitch(action, { setSwitching, close: onClose, onSelect })
 
   return (
-    <>
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next)
-          if (next) arm()
-          else setShowAll(false)
+    <div {...STOP_AT_POPOVER}>
+      <SessionConversationListView
+        sessionName={session.name}
+        loading={loading}
+        error={error}
+        conversations={sorted}
+        showAll={showAll}
+        blockedReason={blockedReason}
+        deleting={remove.deleting}
+        listRef={listRef}
+        onReload={() => void reload()}
+        onShowAll={() => setShowAll(true)}
+        onNew={() => run(() => startNewConversation(sessionId))}
+        onOpen={(file) => run(() => switchToConversation(sessionId, file))}
+        onDelete={(conversation) => {
+          lastAsked.current = conversation.file
+          remove.ask(conversation)
         }}
-      >
-        <PopoverTrigger asChild>
-          <IconButton
-            ref={buttonRef}
-            size="icon-xs"
-            label={label}
-            aria-haspopup="dialog"
-            // The tooltip already carries the name; a second description would repeat it.
-            aria-describedby={undefined}
-            onPointerEnter={arm}
-            onFocus={arm}
-            className={buttonClassName}
-          >
-            <HistoryIcon aria-hidden className="size-4" />
-          </IconButton>
-        </PopoverTrigger>
-        <PopoverContent
-          align="end"
-          className="w-80 max-w-[calc(100vw-1rem)] p-1"
-          aria-label={`Conversations of ${session.name}`}
-          // The delete confirmation lives outside the popover; interacting with it must not dismiss the list.
-          onInteractOutside={(event) => {
-            if (remove.target !== null) event.preventDefault()
+      />
+      <p role="status" className="sr-only">
+        {remove.status}
+      </p>
+      {(remove.target !== null || remove.deleting.size > 0) && (
+        <ConversationDeleteDialog
+          remove={remove}
+          onCloseAutoFocus={() => {
+            const file = lastAsked.current
+            // The row the dialog was opened from is still there: let Radix hand focus back to it.
+            if (file && listRef.current?.querySelector(conversationSelector(file))) return false
+            if (!listRef.current?.contains(document.activeElement)) onClose()
           }}
-        >
-          <SessionConversationListView
-            sessionName={session.name}
-            loading={loading}
-            error={error}
-            conversations={sorted}
-            showAll={showAll}
-            blockedReason={blockedReason}
-            deleting={remove.deleting}
-            listRef={listRef}
-            onReload={() => void reload()}
-            onShowAll={() => setShowAll(true)}
-            onNew={handleNew}
-            onOpen={handleOpen}
-            onDelete={remove.ask}
-          />
-          <p role="status" className="sr-only">
-            {remove.status}
-          </p>
-          <p role="alert" className="sr-only">
-            {remove.failure}
-          </p>
-        </PopoverContent>
-      </Popover>
-      {(remove.target !== null || remove.deleting.size > 0) && <ConversationDeleteDialog remove={remove} />}
-    </>
+        />
+      )}
+    </div>
+  )
+}
+
+/** The History icon beside a Session row's ellipsis and the popover listing that Session's Conversations. */
+export function SessionConversationsPopover({
+  session,
+  buttonClassName,
+  armed = false,
+  onSelect
+}: {
+  session: SessionSummary
+  buttonClassName?: string
+  /** True once the row was hovered or focused: the count starts reading before the button is touched. */
+  armed?: boolean
+  onSelect(): void
+}) {
+  const sessionId = session.id
+  const [open, setOpen] = useState(false)
+  const [list, setList] = useState<ListState>(LOADING)
+  const { count, arm, report } = useConversationCount(sessionId, open)
+  const busyRef = useRef(false)
+  const openRef = useRef(open)
+  openRef.current = open
+  const buttonRef: RefObject<HTMLButtonElement | null> = useRef(null)
+
+  useEffect(() => {
+    if (armed) arm()
+  }, [armed, arm])
+
+  // The row's own rescue only covers focus inside the row; this panel is portaled, so its focus is stranded when the Session goes.
+  useEffect(
+    () =>
+      useSessionsStore.subscribe((state, prev) => {
+        if (state.deletingIds === prev.deletingIds) return
+        if (!state.deletingIds.has(sessionId) || prev.deletingIds.has(sessionId) || !openRef.current) return
+        requestAnimationFrame(() => {
+          if (!document.activeElement || document.activeElement === document.body) focusSessionRow(sessionId)
+        })
+      }),
+    [sessionId]
+  )
+
+  const onBusyChange = useCallback((busy: boolean) => void (busyRef.current = busy), [])
+  const onClose = useCallback(() => setOpen(false), [])
+  const label = conversationsLabel(shownConversationCount({ open, loading: list.loading, error: list.error, listLength: list.length, count }))
+
+  return (
+    <Popover
+      modal
+      open={open}
+      onOpenChange={(next) => {
+        // A delete in flight (or awaiting its confirmation) keeps the list, and its dialog, mounted.
+        if (!next && busyRef.current) return
+        if (next) {
+          setList(LOADING)
+          arm()
+        }
+        setOpen(next)
+      }}
+    >
+      <PopoverTrigger asChild>
+        <IconButton ref={buttonRef} size="icon-xs" label={label} onPointerEnter={arm} onFocus={arm} className={buttonClassName}>
+          <HistoryIcon aria-hidden className="size-4" />
+        </IconButton>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        collisionPadding={8}
+        className="max-h-[min(30rem,var(--radix-popover-content-available-height))] w-[min(20rem,var(--radix-popover-content-available-width))] overflow-y-auto p-1"
+        aria-label={`Conversations of ${session.name}`}
+        {...STOP_AT_POPOVER}
+      >
+        <ConversationsPanel session={session} onClose={onClose} onSelect={onSelect} onListState={setList} onBusyChange={onBusyChange} onCount={report} />
+      </PopoverContent>
+    </Popover>
   )
 }

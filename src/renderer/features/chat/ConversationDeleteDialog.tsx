@@ -4,7 +4,14 @@ import { conversationTitle } from './conversationDelete'
 import type { ConversationDelete } from './useConversationDelete'
 
 /** Confirm, or explain why the picked Conversation cannot be deleted; shared by the header switcher and the Session row's list. */
-export function ConversationDeleteDialog({ remove }: { remove: ConversationDelete }) {
+export function ConversationDeleteDialog({
+  remove,
+  onCloseAutoFocus = () => false
+}: {
+  remove: ConversationDelete
+  /** Returning false lets Radix hand focus back to the element that opened the dialog. */
+  onCloseAutoFocus?(event: Event): boolean | void
+}) {
   return (
     <ConfirmAlertDialog
       open={remove.target !== null}
@@ -18,7 +25,7 @@ export function ConversationDeleteDialog({ remove }: { remove: ConversationDelet
       tone="destructive"
       onCancel={remove.cancel}
       onConfirm={() => void remove.confirm()}
-      onCloseAutoFocus={() => false}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   )
 }
