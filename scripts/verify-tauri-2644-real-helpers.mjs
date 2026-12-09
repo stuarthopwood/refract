@@ -1,5 +1,6 @@
 // Pure helpers for verify-tauri-2644-real.mjs: log parsing and assertions over the wire log, the mock model's request log
-// and the app log, split out so they are unit-tested without an app.
+// and the app log, plus its scratch-isolation guards, split out so they are unit-tested without an app.
+import path from 'node:path';
 
 /** The reaper's first tick is 60 s after launch and it then ticks every 60 s, so a 5 minute limit must stop a quiet Session within this. */
 export const IDLE_DEADLINE_MS = 6.5 * 60_000;
@@ -67,12 +68,39 @@ export function reaperReport(lines) {
   return lines.length ? lines.map((l) => l.raw).slice(-8) : ['no idle_reaper lines for this Session in the app log (debug logging off, or the reaper never listed it)'];
 }
 
-/** Pids of `refract-tauri.exe` in `tasklist /FO CSV /NH` output; the "no tasks" notice has none. */
-export function parseTasklistPids(stdout) {
-  return stdout.split(/\r?\n/).flatMap((line) => {
-    const m = /^"refract-tauri\.exe","(\d+)"/i.exec(line.trim());
-    return m ? [Number(m[1])] : [];
-  });
+/** The prefix every directory this live check writes to or launches from must sit under; Stuart's own Refract never does. */
+export const SCRATCH_PREFIX = 'C:/Users/shopwood/AppData/Local/Temp/scratch/2644-';
+
+// Why: these are Windows paths whatever host runs the unit test, so the win32 flavour is used throughout.
+const normalize = (p) => path.win32.resolve(p).replace(/\\/g, '/').toLowerCase();
+
+/** True when `p` is an absolute path under SCRATCH_PREFIX, after `..` segments, slash style and case are normalised. */
+export function isUnderScratch(p) {
+  return typeof p === 'string' && path.win32.isAbsolute(p) && normalize(p).startsWith(SCRATCH_PREFIX.toLowerCase());
+}
+
+/** Throws, naming each entry of `{label: path}` that is relative or outside SCRATCH_PREFIX; call it before any write or launch. */
+export function assertUnderScratch(paths) {
+  const bad = Object.entries(paths).filter(([, p]) => !isUnderScratch(p));
+  if (bad.length) throw new Error(`not under ${SCRATCH_PREFIX}: ${bad.map(([label, p]) => `${label}=${p}`).join(', ')}`);
+}
+
+/** True when `child` is `parent` itself or sits below it. */
+export function isInside(parent, child) {
+  const [p, c] = [normalize(parent), normalize(child)];
+  return c === p || c.startsWith(`${p}/`);
+}
+
+/** Rows of `ConvertTo-Json` output for `Select ProcessId,ExecutablePath`: PowerShell emits nothing, one object, or an array. */
+export function parseProcessList(stdout) {
+  if (!stdout.trim()) return [];
+  const parsed = JSON.parse(stdout);
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+/** Pids of running refract-tauri.exe copies that live under the scratch prefix, i.e. leftovers of an earlier run of this check. Every other instance is ignored. */
+export function leftoverScratchPids(processes) {
+  return processes.filter((proc) => isUnderScratch(proc?.ExecutablePath)).map((proc) => proc.ProcessId);
 }
 
 // Only these parent variables reach the real omp; credential-shaped names (tokens, secrets, SSH agent, cloud logins) are dropped by omission.

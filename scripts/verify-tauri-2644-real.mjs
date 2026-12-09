@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Live check of scheduled checklist-step auto-run against the REAL omp, pointed at a scratch HOME and an in-process mock model.
-// The fake-omp check is verify-tauri-2644.mjs; this one proves: (1) an unwatched quiet Session idle-stops within 6.5 min at a 5 min
-// limit, (2) a due agent-owned step wakes that stopped Session, (3) a due step arriving mid-turn is a `steer` prompt on the wire,
-// (4) a step armed before a quit still fires after a relaunch. About 20 minutes; exit 0 only when every check PASSes.
-// Env: REFRACT_2644_EXE (required: a private exe copy outside the scratch root), REFRACT_2644_EXE_HEAD (git head it was built from;
-// must equal HEAD), REFRACT_2644_OMP_EXE (default: `where omp`). The scratch root must be empty at start; the controller deletes it after.
+// Live check of scheduled checklist-step auto-run against the REAL omp, a scratch HOME and an in-process mock model (fake-omp check: verify-tauri-2644.mjs).
+// Proves: an unwatched quiet Session idle-stops at a 5 min limit; a due agent step wakes it, steers into a running turn, and fires after a relaunch (~20 min, exit 0 only when all PASS).
+// Env: REFRACT_2644_EXE (required: private exe copy in its own scratch/2644-* folder, outside the scratch root), REFRACT_2644_EXE_HEAD (must equal HEAD), REFRACT_2644_OMP_EXE (default `where omp`).
+// Isolation: every path is asserted under scratch/2644-* before any write; only a leftover scratch refract-tauri.exe aborts the run, Stuart's own instance is never touched.
+// The scratch root must be empty at start; the controller deletes it after.
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -15,7 +14,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitForSessionStatus, pressRealEnter } from './verify-tauri-560-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
-import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, parseTasklistPids } from './verify-tauri-2644-real-helpers.mjs';
+import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids } from './verify-tauri-2644-real-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -59,9 +58,14 @@ async function waitUntil(predicate, label, timeoutMs, intervalMs = 500) {
 async function main() {
   if (!EXE) throw new Error('REFRACT_2644_EXE is not set: point it at a private copy of the built exe outside the scratch root');
   if (existsSync(ROOT) && readdirSync(ROOT).length > 0) throw new Error(`${ROOT} is not empty: delete it first, it holds a previous run's data`);
-  const tasklist = spawnSync('tasklist', ['/FI', 'IMAGENAME eq refract-tauri.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true });
-  const running = parseTasklistPids(tasklist.stdout ?? '');
-  if (running.length > 0) throw new Error(`refract-tauri.exe is already running (pid ${running.join(', ')}): close it first; this script never kills an app it did not start`);
+  // Why: launchBuiltExe also writes its pid file and a webview2 folder next to the exe, so the exe's folder must be scratch too.
+  assertUnderScratch({ ROOT, DATA, webview2: `${ROOT}/webview2`, import: `${ROOT}/import`, EXE, 'EXE folder': path.dirname(EXE) });
+  if (isInside(ROOT, EXE)) throw new Error(`${EXE} is inside the scratch root ${ROOT}, which must start empty: copy the exe to its own scratch/2644-* folder`);
+  // Why: Stuart's own Refract is always running, so only a leftover copy of THIS check (an exe under the scratch prefix) aborts; every other instance is left alone.
+  const listing = spawnSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'refract-tauri.exe' } | Select-Object ProcessId,ExecutablePath | ConvertTo-Json -Compress"], { encoding: 'utf8', windowsHide: true });
+  if (listing.status !== 0) throw new Error(`could not list refract-tauri.exe processes: ${listing.stderr}`);
+  const leftovers = leftoverScratchPids(parseProcessList(listing.stdout ?? ''));
+  if (leftovers.length > 0) throw new Error(`a scratch refract-tauri.exe from an earlier run is still running (pid ${leftovers.join(', ')}): stop it first; this script never touches any other instance`);
   for (const d of ['data', 'webview2', 'import', 'home', 'repo', 'shim', 'launcher', 'evidence']) mkdirSync(`${ROOT}/${d}`, { recursive: true });
   for (const f of [WIRE_LOG, MOCK_LOG]) writeFileSync(f, '');
   const ompExe = resolveOmp();
@@ -105,6 +109,7 @@ async function main() {
   };
 
   const owned = [];
+  const firstLaunchAt = Date.now();
   try {
     mock = await startMockModel({ port: mockPort, logFile: MOCK_LOG });
     await launch('app.log');
@@ -122,11 +127,12 @@ async function main() {
     await sleep(1500);
     await cdp.waitFor(`document.body.innerText.includes(${J(repoName)}) && !document.body.innerText.includes('Not trusted')`, { timeoutMs: 30_000, label: 'Project trusted' });
     await cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 30_000, label: 'bridge after reload' });
-    // Why: the registry file only exists once the app has saved something, so its presence under the scratch dir is checked after the add.
+    // Why: the app logs no data-dir line, so the proof is the registry file under the scratch dir, written after this launch (not Stuart's).
     const repoIds = (await cdp.evaluate(`window.refract.repositories.list().then((r) => (r.ok ? r.value.map((x) => x.id) : null))`)) ?? [];
     const registryFile = `${DATA}/registry.json`;
-    const isolated = existsSync(registryFile) && repoIds.length === 1 && repoIds[0] === repoId;
-    check(isolated, 'Isolation: the registry file is under the scratch data dir and lists only the Project this run added', { registryFile, entries: readdirSync(DATA), repoIds, repoId });
+    const writtenByThisLaunch = existsSync(registryFile) && statSync(registryFile).mtimeMs >= firstLaunchAt;
+    const isolated = writtenByThisLaunch && repoIds.length === 1 && repoIds[0] === repoId;
+    check(isolated, 'Isolation: the registry file under the scratch data dir was written by this launch and lists only the Project this run added', { registryFile, writtenByThisLaunch, entries: readdirSync(DATA), repoIds, repoId });
     if (!isolated) throw new Error('isolation failed: aborting before any Session is created');
 
     const setIdle = await cdp.evaluate(`window.refract.settings.setIdleStopMinutes(5)`);

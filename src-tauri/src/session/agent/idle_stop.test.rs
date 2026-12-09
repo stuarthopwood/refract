@@ -13,14 +13,17 @@ async fn quiet_fixture() -> AgentFixture {
     // Loads the persisted pause first, so a later `hold_for_test` is not overwritten by it.
     fx.agent.ensure_pause_loaded().await;
     fx.agent.state.lock().await.status = SessionStatus::Idle;
-    assert!(fx.agent.is_quiet().await, "the baseline must be quiet");
+    assert!(
+        fx.agent.quiet_breakdown().await.is_quiet(),
+        "the baseline must be quiet"
+    );
     fx
 }
 
 async fn blocks_quiet(mutate: impl FnOnce(&mut AgentState)) -> bool {
     let fx = quiet_fixture().await;
     mutate(&mut *fx.agent.state.lock().await);
-    !fx.agent.is_quiet().await
+    !fx.agent.quiet_breakdown().await.is_quiet()
 }
 
 fn approval() -> PendingRequest {
@@ -132,7 +135,7 @@ async fn a_prompt_sent_longer_ago_than_the_grace_period_no_longer_blocks_the_sto
 async fn a_running_subagent_blocks_the_stop() {
     let fx = quiet_fixture().await;
     seed_running_subagent(&fx.agent).await;
-    assert!(!fx.agent.is_quiet().await);
+    assert!(!fx.agent.quiet_breakdown().await.is_quiet());
 }
 
 #[tokio::test]
@@ -141,7 +144,7 @@ async fn a_side_chat_question_in_flight_blocks_the_stop() {
     fx.agent
         .with_side_chat_state(|side_chat| side_chat.mark_running_for_test("topic-1"))
         .await;
-    assert!(!fx.agent.is_quiet().await);
+    assert!(!fx.agent.quiet_breakdown().await.is_quiet());
 }
 
 #[tokio::test]
@@ -287,24 +290,6 @@ async fn queued_work_and_running_helpers_are_named_as_blockers() {
         breakdown.blockers().collect::<Vec<_>>(),
         vec!["running-side-chat"]
     );
-}
-
-#[tokio::test]
-async fn the_breakdown_and_the_quiet_answer_never_disagree() {
-    let fx = quiet_fixture().await;
-    for status in [
-        SessionStatus::Idle,
-        SessionStatus::Working,
-        SessionStatus::NeedsYou,
-        SessionStatus::Stopped,
-    ] {
-        fx.agent.state.lock().await.status = status;
-        assert_eq!(
-            fx.agent.is_quiet().await,
-            fx.agent.quiet_breakdown().await.is_quiet(),
-            "status {status:?}"
-        );
-    }
 }
 
 #[test]

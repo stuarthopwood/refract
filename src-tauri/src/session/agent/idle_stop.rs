@@ -182,13 +182,6 @@ impl SessionAgent {
         Self::quiet_breakdown_locked(&*self.state.lock().await)
     }
 
-    /// Whether nothing is in flight: idle, no approval or question pending, empty queues, not paused,
-    /// no handoff, no running subagent or side question.
-    pub(in crate::session) async fn is_quiet(&self) -> bool {
-        self.ensure_pause_loaded().await;
-        Self::quiet_locked(&*self.state.lock().await)
-    }
-
     /// Re-checks quiet and claims the stop in one lock section; false means something arrived first.
     async fn begin_idle_stop(&self) -> bool {
         self.ensure_pause_loaded().await;

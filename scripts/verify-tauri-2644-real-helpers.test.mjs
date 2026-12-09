@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, parseTasklistPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
@@ -63,10 +63,46 @@ test('freshDataProblems passes only empty lists and names a failed or populated 
   assert.deepEqual(freshDataProblems({ repositories: null, sessions: [] }), ['repositories.list failed']);
 });
 
-test('parseTasklistPids finds refract-tauri.exe pids and ignores other images and the no-tasks notice', () => {
-  const out = ['"refract-tauri.exe","4242","Console","1","90,000 K"', '"other.exe","7","Console","1","1 K"', '"Refract-Tauri.exe","99","Console","1","2 K"'].join('\r\n');
-  assert.deepEqual(parseTasklistPids(out), [4242, 99]);
-  assert.deepEqual(parseTasklistPids('INFO: No tasks are running which match the specified criteria.\r\n'), []);
+test('leftoverScratchPids matches only copies under the scratch prefix, never Stuart’s own install or an unreadable path', () => {
+  const procs = [
+    { ProcessId: 1, ExecutablePath: 'C:\\Users\\shopwood\\AppData\\Local\\Temp\\scratch\\2644-live\\exe\\refract-tauri.exe' },
+    { ProcessId: 2, ExecutablePath: 'C:/Users/shopwood/AppData/Local/Refract/refract-tauri.exe' },
+    { ProcessId: 3, ExecutablePath: 'C:\\Program Files\\Refract\\refract-tauri.exe' },
+    { ProcessId: 4, ExecutablePath: null },
+    { ProcessId: 5, ExecutablePath: 'c:/users/SHOPWOOD/appdata/local/temp/SCRATCH/2644-fix4/refract-tauri.exe' },
+    { ProcessId: 6, ExecutablePath: 'C:/Users/shopwood/AppData/Local/Temp/scratch/other-task/refract-tauri.exe' }
+  ];
+  assert.deepEqual(leftoverScratchPids(procs), [1, 5]);
+});
+
+test('isUnderScratch normalises slashes, case and dot-dot, and refuses a path that escapes through them', () => {
+  assert.equal(isUnderScratch('C:\\Users\\shopwood\\AppData\\Local\\Temp\\Scratch\\2644-live\\data'), true);
+  assert.equal(isUnderScratch('C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/../../Roaming/refract-tauri'), false);
+  assert.equal(isUnderScratch('C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/../2644-x/data'), true);
+  assert.equal(isUnderScratch('C:/Users/shopwood/AppData/Roaming/refract-tauri'), false);
+  assert.equal(isUnderScratch('2644-live/data'), false);
+  assert.equal(isUnderScratch(undefined), false);
+});
+
+test('assertUnderScratch passes scratch paths and names every path that is outside or relative', () => {
+  assert.doesNotThrow(() => assertUnderScratch({ DATA: 'C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/data' }));
+  assert.throws(
+    () => assertUnderScratch({ DATA: 'C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/data', webview2: 'C:/Users/shopwood/AppData/Local/Refract/EBWebView', import: 'rel/import' }),
+    (err) => /webview2=C:\/Users\/shopwood\/AppData\/Local\/Refract\/EBWebView/.test(err.message) && /import=rel\/import/.test(err.message) && !/DATA=/.test(err.message)
+  );
+});
+
+test('isInside is true for the folder itself and its children, false for a sibling sharing a name prefix', () => {
+  const root = 'C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live';
+  assert.equal(isInside(root, `${root}/exe/refract-tauri.exe`), true);
+  assert.equal(isInside(root, root.toUpperCase()), true);
+  assert.equal(isInside(root, `${root}-exe/refract-tauri.exe`), false);
+});
+
+test('parseProcessList accepts no output, a single object and an array', () => {
+  assert.deepEqual(parseProcessList(' \r\n'), []);
+  assert.deepEqual(parseProcessList('{"ProcessId":7,"ExecutablePath":null}'), [{ ProcessId: 7, ExecutablePath: null }]);
+  assert.deepEqual(parseProcessList('[{"ProcessId":7,"ExecutablePath":"a"},{"ProcessId":8,"ExecutablePath":"b"}]').length, 2);
 });
 
 test('buildWrapperEnv drops credentials and points every per-user location at the scratch home', () => {
