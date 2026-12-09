@@ -2,11 +2,15 @@
 // specs/152-personal-agent-character-2512/contracts/avatar-ipc.md.
 
 import type { Result, Unsubscribe } from './ipc'
+import type { Settings } from './model'
 
 export const IPC_AVATAR_REQUESTS = {
+  AVATAR_GET_CHARACTERS: 'avatar.getCharacters',
   AVATAR_GET_MANIFEST: 'avatar.getManifest',
   AVATAR_GET_STATE: 'avatar.getState',
-  AVATAR_USER_ACTIVE: 'avatar.userActive'
+  AVATAR_USER_ACTIVE: 'avatar.userActive',
+  SETTINGS_SET_PERSONAL_AGENT_CHARACTER: 'settings.setPersonalAgentCharacter',
+  SETTINGS_SET_PERSONAL_AGENT_CHARACTER_ID: 'settings.setPersonalAgentCharacterId'
 } as const
 
 export const IPC_AVATAR_EVENTS = {
@@ -53,8 +57,22 @@ export interface AvatarManifestView {
   emotionToFrame: Record<AvatarEmotion, AvatarFrameKey>
 }
 
+/** The bundled catalog in picker order; `defaultCharacterId` is what an unknown stored id resolves to. */
+export interface AvatarCharactersView {
+  defaultCharacterId: string
+  characters: AvatarManifestView[]
+}
+
+export interface AvatarSettingsApi {
+  setPersonalAgentCharacter(enabled: boolean): Promise<Result<Settings>>
+  /** Rejects an id the bundled catalog does not hold with `invalid-argument`. */
+  setPersonalAgentCharacterId(id: string): Promise<Result<Settings>>
+}
+
 export interface AvatarApi {
   getManifest(): Promise<Result<AvatarManifestView>>
+  /** Every bundled character, for the Settings picker. */
+  getCharacters(): Promise<Result<AvatarCharactersView>>
   /** The last snapshot, or `null` for a Project Session or an unknown id. */
   getState(sessionId: string): Promise<Result<AvatarStateEvent | null>>
   /** Reports only that the composer became active or inactive, never its text. */
