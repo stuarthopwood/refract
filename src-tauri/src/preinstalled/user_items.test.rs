@@ -143,7 +143,112 @@ async fn an_oversized_file_is_cut_at_the_cap_and_a_split_character_is_safe() {
         "Seen at the top."
     );
     let split = rows.iter().find(|r| r.name == "split").unwrap();
-    assert_eq!(split.description.chars().count(), MAX_DESCRIPTION_CHARS);
+    assert_eq!(
+        split.description.chars().count(),
+        MAX_LISTED_DESCRIPTION_CHARS + 1
+    );
+    assert!(split.description.ends_with('…'));
+}
+
+const LISTED: usize = 1024;
+
+/// The listed description of a skill whose frontmatter `description` is `text`.
+async fn skill_description(text: &str) -> String {
+    let agent = scratch("skill-desc");
+    write(
+        &agent,
+        "skills/s/SKILL.md",
+        &format!("---\nname: s\ndescription: {text}\n---\nbody\n"),
+    );
+    list(&agent).await.remove(0).description
+}
+
+/// The listed description of a hook whose header comment is the single line `text`.
+async fn hook_description(text: &str) -> String {
+    let agent = scratch("hook-desc");
+    write(
+        &agent,
+        "hooks/h.js",
+        &format!("// {text}\nmodule.exports = {{}};\n"),
+    );
+    list(&agent).await.remove(0).description
+}
+
+#[tokio::test]
+async fn a_skill_description_of_exactly_the_limit_is_returned_unchanged() {
+    let text = format!("{}a", "ab ".repeat(341));
+    assert_eq!(text.chars().count(), LISTED);
+
+    assert_eq!(skill_description(&text).await, text);
+}
+
+#[tokio::test]
+async fn a_300_char_skill_description_is_listed_whole() {
+    let text = "abcd ".repeat(60).trim_end().to_string();
+    assert!(text.chars().count() > 200);
+
+    assert_eq!(skill_description(&text).await, text);
+}
+
+#[tokio::test]
+async fn a_longer_skill_description_is_cut_at_the_last_space_with_an_ellipsis() {
+    let text = format!("{}  {}", "a".repeat(990), "b".repeat(33));
+    assert_eq!(text.chars().count(), LISTED + 1);
+
+    assert_eq!(
+        skill_description(&text).await,
+        format!("{}…", "a".repeat(990))
+    );
+}
+
+#[tokio::test]
+async fn a_long_skill_description_with_no_space_in_the_limit_is_hard_cut() {
+    let unbroken = "x".repeat(1500);
+    let space_after_limit = format!("{} tail", "x".repeat(1100));
+    let expected = format!("{}…", "x".repeat(LISTED));
+
+    assert_eq!(skill_description(&unbroken).await, expected);
+    assert_eq!(skill_description(&space_after_limit).await, expected);
+}
+
+#[tokio::test]
+async fn multi_byte_skill_text_is_cut_by_characters_at_the_limit() {
+    let spaced = "é😀 ".repeat(400);
+    let cut_at_space = skill_description(&spaced).await;
+    assert_eq!(cut_at_space, format!("{}é😀…", "é😀 ".repeat(340)));
+    assert!(cut_at_space.chars().count() <= LISTED + 1);
+
+    let emoji = skill_description(&"😀".repeat(1100)).await;
+    assert_eq!(emoji, format!("{}…", "😀".repeat(LISTED)));
+
+    let accented = skill_description(&"é".repeat(1100)).await;
+    assert_eq!(accented, format!("{}…", "é".repeat(LISTED)));
+}
+
+#[tokio::test]
+async fn a_300_char_hook_header_comment_is_listed_whole() {
+    let text = "word ".repeat(60).trim_end().to_string();
+
+    assert_eq!(hook_description(&text).await, text);
+}
+
+// A word ending exactly at the cap and followed by whitespace is dropped: the cut is at the last whitespace within the first 1,024 characters, as specified.
+#[tokio::test]
+async fn a_long_hook_header_comment_is_cut_at_the_last_space_with_an_ellipsis() {
+    let text = "word ".repeat(300).trim_end().to_string();
+
+    assert_eq!(
+        hook_description(&text).await,
+        format!("{}word…", "word ".repeat(203))
+    );
+}
+
+#[tokio::test]
+async fn a_long_hook_header_comment_with_no_space_in_the_limit_is_hard_cut() {
+    assert_eq!(
+        hook_description(&"é".repeat(1300)).await,
+        format!("{}…", "é".repeat(LISTED))
+    );
 }
 
 #[tokio::test]
