@@ -190,12 +190,19 @@ async function main() {
     check(token === `${SKILLS[2].description.slice(0, MAX_LISTED)}\u2026` && token === expectedListed(SKILLS[2].description), 'the unbroken token description is 1,024 characters plus the ellipsis', { length: token.length, tail: token.slice(-24) });
     summary.tokenChars = token.length;
 
-    // 2. Three widths (viewport override; CDP cannot resize the window): no sideways overflow and no squeezed action buttons for every seeded row.
+    // 2. Three widths of the settings content pane (viewport override; CDP cannot resize the window). The window is widened by the fixed chrome
+    // (nav + page padding, measured live) so a 390px pane is not a 48px sliver: no sideways overflow and no squeezed action buttons for every seeded row.
     const rows = [['medium', mediumId], ['long', longId], ['hook', hookId], ['token', tokenId]];
     summary.widths = {};
+    const chrome = await cdp.evaluate(`(() => {
+      const section = document.querySelector('nav[aria-label="Settings sections"]').nextElementSibling;
+      const cs = getComputedStyle(section);
+      return window.innerWidth - (section.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+    })()`);
+    summary.paneChrome = chrome;
     for (const width of [390, 448, 640]) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
-      await cdp.waitFor(`window.innerWidth === ${width}`, { timeoutMs: 5_000, label: `viewport is ${width}px wide` });
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: width + chrome, height: 800, deviceScaleFactor: 1, mobile: false });
+      await cdp.waitFor(`window.innerWidth === ${width + chrome}`, { timeoutMs: 5_000, label: `viewport is ${width + chrome}px wide` });
       await sleep(600);
       const measured = {};
       for (const [label, id] of rows) {
