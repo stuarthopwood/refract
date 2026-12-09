@@ -127,10 +127,11 @@ async function deleteThroughKebabAndDialog(cdp, kebabExpr) {
   await cdp.evaluate(`(${kebabExpr})?.focus()`);
   await pressKey(cdp, 13, 'Enter', 'Enter');
   await cdp.waitFor(`!!document.querySelector('[role="menu"][data-state="open"]')`, { timeoutMs: 10_000, label: 'row kebab menu open' });
+  await cdp.waitFor(`(() => { const m = document.querySelector('[role="menu"][data-state="open"]'); return !!m && m.getAnimations().length === 0; })()`, { timeoutMs: 5_000, label: 'row kebab menu open animation settled' });
   await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => /^Delete/.test(el.textContent.trim()))`);
   await cdp.waitFor(`!!(${DELETE_CONFIRM})`, { timeoutMs: 20_000, label: 'Delete confirmation enabled' });
   await cdp.evaluate(`(${DELETE_CONFIRM})?.focus()`);
-  await pressKey(cdp, 13, 'Enter', 'Enter');
+  await pressKey(cdp, 13, 'Enter', 'Enter', 0, '\r');
 }
 
 /**
