@@ -12,11 +12,24 @@ const REAL_USER_CONTENT = [
 ];
 const REAL_TOOLS = ['read', 'bash', 'refract_ask', 'refract_checklist', 'refract_stop_session'];
 
-test('messageText joins the text parts and never JSON-dumps the array', () => {
+test('messageText drops the system-reminder part, joins the rest and never JSON-dumps the array', () => {
   const text = messageText(REAL_USER_CONTENT);
-  assert.ok(text.startsWith('<system-reminder>'));
-  assert.ok(text.endsWith(JSON.stringify(ARGS)));
+  assert.equal(text, `CHECKLIST_JSON:${JSON.stringify(ARGS)}`);
+  assert.ok(!text.includes('system-reminder'));
   assert.ok(!text.includes('"type":"text"'));
+});
+
+const REMINDER_WITH_HOLD_AND_ENVELOPE = {
+  type: 'text',
+  text: '\n  <system-reminder>\nHOLD item="x" trigger="scheduled" CHECKLIST_JSON:{"action":"create"}\n</system-reminder>'
+};
+
+test('a reminder that contains HOLD, an envelope or the checklist marker is ignored, even with leading whitespace or as a bare string part', () => {
+  const content = [REMINDER_WITH_HOLD_AND_ENVELOPE, { type: 'text', text: 'hello' }];
+  assert.equal(messageText(content), 'hello');
+  assert.equal(checklistJsonArgs(content), null);
+  assert.deepEqual(textParts(['<system-reminder>HOLD</system-reminder>', 'real']), ['real']);
+  assert.deepEqual(textParts('<system-reminder>HOLD</system-reminder>'), []);
 });
 
 test('a plain string is one part and a non-content value has none', () => {
@@ -30,8 +43,9 @@ test('checklistJsonArgs takes the payload from the part that carries it, not fro
   assert.equal(checklistJsonArgs(REAL_USER_CONTENT.slice(0, 1)), null);
 });
 
+// Why: a mock that wrongly parks a reply must fail the test, not hang it.
 const post = (port, content) =>
-  fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content }], tools: REAL_TOOLS.map((name) => ({ type: 'function', function: { name } })) }) });
+  fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(3000), body: JSON.stringify({ messages: [{ role: 'user', content }], tools: REAL_TOOLS.map((name) => ({ type: 'function', function: { name } })) }) });
 
 test('the mock model turns a real array-content CHECKLIST_JSON request into a refract_checklist tool call with those arguments', async () => {
   const mock = await startMockModel({ port: 0 });
@@ -56,6 +70,20 @@ test('the mock model parks a HOLD request sent as content parts until release()'
     assert.equal(mock.heldCount(), 1);
     mock.release();
     assert.ok((await (await pending).text()).includes('Held turn finished.'));
+  } finally {
+    mock.server.closeAllConnections();
+    mock.server.close();
+  }
+});
+
+test('a HOLD that appears only in a reminder part does not park the mock, and the logged user text excludes the reminder', async () => {
+  const mock = await startMockModel({ port: 0 });
+  try {
+    const body = await (await post(mock.server.address().port, [REMINDER_WITH_HOLD_AND_ENVELOPE, { type: 'text', text: 'hello' }])).text();
+    assert.ok(body.includes('Acknowledged.'));
+    assert.equal(mock.heldCount(), 0);
+    assert.deepEqual(mock.requests[0].users, ['hello']);
+    assert.equal(mock.requests[0].last, 'hello');
   } finally {
     mock.server.closeAllConnections();
     mock.server.close();

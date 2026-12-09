@@ -32,9 +32,12 @@ export function promptFrames(wireLines, { since = 0, itemId = null, trigger = nu
   });
 }
 
-/** Mock-model requests whose user-side text carries the checklist envelope for `itemId` with `trigger`. */
+/** Mock-model requests whose LAST user message carries the checklist envelope for `itemId` with `trigger`; an envelope that only sits in the history of an earlier turn does not count. */
 export function modelRequestsFor(requests, itemId, trigger, since = 0) {
-  return requests.filter((r) => r.at >= since && (r.users ?? []).some((t) => t.includes(`item="${itemId}"`) && t.includes(`trigger="${trigger}"`)));
+  return requests.filter((r) => {
+    const lastUser = (r.users ?? []).at(-1) ?? '';
+    return r.at >= since && lastUser.includes(`item="${itemId}"`) && lastUser.includes(`trigger="${trigger}"`);
+  });
 }
 
 /** Reaper diagnostic lines for one Session, parsed into fields; the line format is the `log::debug!` in `idle_reaper.rs`. */
@@ -151,4 +154,34 @@ export function exeStaleFiles(changedFiles, packageJsonOutsideScripts = false) {
       if (f === 'package.json') return packageJsonOutsideScripts;
       return !/\.md$/i.test(f);
     });
+}
+
+const SPAWN_ENV_KEYS = ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'OMP_PROFILE', 'COPILOT_HOME'];
+
+/** The line the wrapper logs per omp spawn: the child's pid, the resolved omp exe and only the per-user locations it was given, never the rest of its environment. */
+export function spawnRecord(env, ompExe, pid) {
+  return { pid: pid ?? null, ompExe, ...Object.fromEntries(SPAWN_ENV_KEYS.map((k) => [k, env[k] ?? null])) };
+}
+
+/** Why each logged omp spawn did NOT run in the scratch home and profile; none means every one did, and there was at least one. */
+export function isolationProblems(spawns, { home, profile }) {
+  if (spawns.length === 0) return ['no omp spawn was logged, so nothing proves which home the real omp ran in'];
+  const problems = [];
+  for (const s of spawns) {
+    for (const key of ['HOME', 'USERPROFILE']) {
+      if (typeof s[key] !== 'string' || normalize(s[key]) !== normalize(home)) problems.push(`pid ${s.pid}: ${key}=${s[key]} is not the scratch home ${home}`);
+    }
+    for (const key of ['APPDATA', 'LOCALAPPDATA', 'COPILOT_HOME']) {
+      if (typeof s[key] !== 'string' || !isInside(home, s[key])) problems.push(`pid ${s.pid}: ${key}=${s[key]} is outside the scratch home ${home}`);
+    }
+    if (s.OMP_PROFILE !== profile) problems.push(`pid ${s.pid}: OMP_PROFILE=${s.OMP_PROFILE} is not ${profile}`);
+  }
+  return problems;
+}
+
+/** Why the scratch profile's agent db does not prove the real omp wrote it this run; `files` are `{path, mtimeMs}` of the db and its -wal that exist. */
+export function agentDbProblems(files, sinceMs) {
+  if (files.length === 0) return ['no agent db exists under the scratch profile'];
+  const newest = Math.max(...files.map((f) => f.mtimeMs));
+  return newest >= sinceMs ? [] : [`newest agent db file is from ${isoZ(newest)}, before the first launch at ${isoZ(sinceMs)}`];
 }

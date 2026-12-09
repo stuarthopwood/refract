@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
@@ -36,6 +36,40 @@ test('modelRequestsFor needs both the item and the trigger in a user message', (
   ];
   assert.deepEqual(modelRequestsFor(requests, 'i2', 'scheduled').map((r) => r.at), [30]);
   assert.deepEqual(modelRequestsFor(requests, 'i2', 'scheduled', 31), []);
+});
+
+test('modelRequestsFor ignores an envelope that only sits in the history before a later user message', () => {
+  const requests = [{ at: 40, users: [envelope('i2', 'scheduled'), 'a later, unrelated message'] }];
+  assert.deepEqual(modelRequestsFor(requests, 'i2', 'scheduled'), []);
+});
+
+const HOME = 'C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/home';
+const PROFILE = 'refract-2644-verify';
+const goodSpawn = (pid) => spawnRecord(buildWrapperEnv({ PATH: 'p', GITHUB_TOKEN: 'secret' }, HOME, PROFILE), 'C:/bin/omp.exe', pid);
+
+test('spawnRecord logs the pid, the omp exe and the six per-user locations only', () => {
+  const record = goodSpawn(7);
+  assert.deepEqual(Object.keys(record).sort(), ['APPDATA', 'COPILOT_HOME', 'HOME', 'LOCALAPPDATA', 'OMP_PROFILE', 'USERPROFILE', 'ompExe', 'pid'].sort());
+  assert.ok(!JSON.stringify(record).includes('secret'));
+});
+
+test('isolationProblems passes spawns that all ran in the scratch home and profile', () => {
+  assert.deepEqual(isolationProblems([goodSpawn(1), goodSpawn(2)], { home: HOME, profile: PROFILE }), []);
+});
+
+test('isolationProblems fails with no spawn, a real home, a real profile or a real appdata', () => {
+  assert.equal(isolationProblems([], { home: HOME, profile: PROFILE }).length, 1);
+  const real = { ...goodSpawn(3), HOME: 'C:/Users/shopwood', USERPROFILE: 'C:/Users/shopwood' };
+  assert.equal(isolationProblems([goodSpawn(1), real], { home: HOME, profile: PROFILE }).length, 2);
+  assert.equal(isolationProblems([{ ...goodSpawn(4), OMP_PROFILE: 'default' }], { home: HOME, profile: PROFILE }).length, 1);
+  assert.equal(isolationProblems([{ ...goodSpawn(5), APPDATA: 'C:\\Users\\shopwood\\AppData\\Roaming' }], { home: HOME, profile: PROFILE }).length, 1);
+  assert.equal(isolationProblems([{ pid: 6 }], { home: HOME, profile: PROFILE }).length, 6);
+});
+
+test('agentDbProblems needs a db file written at or after the first launch', () => {
+  assert.equal(agentDbProblems([], 100).length, 1);
+  assert.equal(agentDbProblems([{ path: 'a', mtimeMs: 99 }], 100).length, 1);
+  assert.deepEqual(agentDbProblems([{ path: 'a', mtimeMs: 50 }, { path: 'a-wal', mtimeMs: 100 }], 100), []);
 });
 
 test('reaperLines keeps only the named Session and parses quiet, watched and the decision', () => {

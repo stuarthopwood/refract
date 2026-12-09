@@ -2,12 +2,14 @@
 // Why: the installed omp sends user content as an ARRAY of parts (a `<system-reminder>` text part, then the real text), not a string.
 
 const CHECKLIST_MARKER = 'CHECKLIST_JSON:';
+const REMINDER_OPEN = '<system-reminder>';
 
-/** The text of each text part of `content`, in order; a string is one part, anything else with no text parts is none. */
+/** The text of each text part of `content`, in order, minus `<system-reminder>` parts; a string is one part, anything else with no text parts is none. */
 export function textParts(content) {
-  if (typeof content === 'string') return [content];
-  if (!Array.isArray(content)) return [];
-  return content.filter((p) => typeof p === 'string' || (p?.type === 'text' && typeof p.text === 'string')).map((p) => (typeof p === 'string' ? p : p.text));
+  // Why: omp injects its own reminders (date, cwd) as extra parts; a reminder that quotes HOLD or an envelope must never steer the mock or count as the Session's input.
+  const isReminder = (text) => text.trimStart().startsWith(REMINDER_OPEN);
+  const parts = typeof content === 'string' ? [content] : Array.isArray(content) ? content.filter((p) => typeof p === 'string' || (p?.type === 'text' && typeof p.text === 'string')).map((p) => (typeof p === 'string' ? p : p.text)) : [];
+  return parts.filter((text) => !isReminder(text));
 }
 
 /** All text of `content` joined with newlines; never a JSON dump of the parts. */

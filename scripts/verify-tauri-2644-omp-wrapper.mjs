@@ -1,12 +1,12 @@
 // Stands in for `omp` (via verify-tauri-omp-shim.exe): runs the REAL omp binary against a scratch HOME and profile,
 // passing frames through line by line while teeing each to a wire log.
-// Env: REFRACT_2644_OMP_EXE, REFRACT_2644_OMP_HOME, REFRACT_2644_WIRE_LOG, REFRACT_2644_MODEL, REFRACT_2644_PROFILE.
+// Env: REFRACT_2644_OMP_EXE, REFRACT_2644_OMP_HOME, REFRACT_2644_WIRE_LOG, REFRACT_2644_SPAWN_LOG, REFRACT_2644_MODEL, REFRACT_2644_PROFILE.
 import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { buildWrapperEnv } from './verify-tauri-2644-real-helpers.mjs';
+import { buildWrapperEnv, spawnRecord } from './verify-tauri-2644-real-helpers.mjs';
 
-const { REFRACT_2644_OMP_EXE: exe, REFRACT_2644_OMP_HOME: home, REFRACT_2644_WIRE_LOG: wireLog, REFRACT_2644_MODEL: model, REFRACT_2644_PROFILE: profile } = process.env;
-if (!exe || !home || !wireLog || !model || !profile) {
+const { REFRACT_2644_OMP_EXE: exe, REFRACT_2644_OMP_HOME: home, REFRACT_2644_WIRE_LOG: wireLog, REFRACT_2644_SPAWN_LOG: spawnLog, REFRACT_2644_MODEL: model, REFRACT_2644_PROFILE: profile } = process.env;
+if (!exe || !home || !wireLog || !spawnLog || !model || !profile) {
   console.error('verify-tauri-2644-omp-wrapper: missing REFRACT_2644_* environment');
   process.exit(1);
 }
@@ -16,11 +16,14 @@ const isRpc = args.includes('rpc-ui');
 if (isRpc) args.push('--model', model);
 
 // Why: the child gets an allowlisted environment with every per-user location in the scratch home, so no real credential or profile reaches it.
+const childEnv = buildWrapperEnv(process.env, home, profile);
 const child = spawn(exe, args, {
   windowsHide: true,
   stdio: ['pipe', 'pipe', 'inherit'],
-  env: buildWrapperEnv(process.env, home, profile)
+  env: childEnv
 });
+// Why: the run asserts from this log that every real omp, including the short `omp config get` ones, ran in the scratch home.
+appendFileSync(spawnLog, JSON.stringify(spawnRecord(childEnv, exe, child.pid)) + '\n');
 
 function wire(dir, frame) {
   // Why: Refract also runs short `omp config get` children through this wrapper; only the RPC process is evidence.

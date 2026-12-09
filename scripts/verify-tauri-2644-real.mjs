@@ -14,7 +14,8 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitForSessionStatus, pressRealEnter } from './verify-tauri-560-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
-import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, exeStaleFiles, packageJsonChangedOutsideScripts } from './verify-tauri-2644-real-helpers.mjs';
+import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems } from './verify-tauri-2644-real-helpers.mjs';
+import { exeHeadDiff } from './verify-tauri-2644-exe-head.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -26,6 +27,7 @@ const PROFILE = 'refract-2644-verify';
 const MODEL = 'probe-mock/probe-model';
 const WIRE_LOG = `${EVIDENCE}/wire.jsonl`;
 const MOCK_LOG = `${EVIDENCE}/mock-requests.jsonl`;
+const SPAWN_LOG = `${EVIDENCE}/omp-spawns.jsonl`;
 const J = JSON.stringify;
 const SECTION = `document.querySelector('section[aria-label="Checklist"]')`;
 
@@ -55,18 +57,16 @@ async function waitUntil(predicate, label, timeoutMs, intervalMs = 500) {
   return null;
 }
 
-/** Files that differ between the exe's build head and HEAD, and which of them make the exe stale. */
-function exeHeadDiff(exeHead, head) {
-  if (exeHead === head) return { changed: [], stale: [] };
-  const git = (...args) => {
-    const r = spawnSync('git', ['-C', REPO_ROOT, ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
-    return r.stdout;
-  };
-  const changed = git('diff', '--name-only', exeHead, head).split('\n').filter(Boolean);
-  const packageJsonChanged = changed.includes('package.json') && packageJsonChangedOutsideScripts(git('show', `${exeHead}:package.json`), git('show', `${head}:package.json`));
-  return { changed, stale: exeStaleFiles(changed, packageJsonChanged) };
-}
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+// Every process this run started; the usage db is deleted only after all of them are gone.
+const startedPids = [];
 
 async function main() {
   if (!EXE) throw new Error('REFRACT_2644_EXE is not set: point it at a private copy of the built exe outside the scratch root');
@@ -80,14 +80,14 @@ async function main() {
   const leftovers = leftoverScratchPids(parseProcessList(listing.stdout ?? ''));
   if (leftovers.length > 0) throw new Error(`a scratch refract-tauri.exe from an earlier run is still running (pid ${leftovers.join(', ')}): stop it first; this script never touches any other instance`);
   for (const d of ['data', 'webview2', 'import', 'home', 'repo', 'shim', 'launcher', 'evidence']) mkdirSync(`${ROOT}/${d}`, { recursive: true });
-  for (const f of [WIRE_LOG, MOCK_LOG]) writeFileSync(f, '');
+  for (const f of [WIRE_LOG, MOCK_LOG, SPAWN_LOG]) writeFileSync(f, '');
   const ompExe = resolveOmp();
   if (!existsSync(EXE) || !existsSync(ompExe)) throw new Error(`exe ${EXE} or omp ${ompExe} missing`);
   const head = gitHead(REPO_ROOT);
   const exeHead = process.env.REFRACT_2644_EXE_HEAD;
   if (!exeHead) throw new Error('REFRACT_2644_EXE_HEAD is unset: set it to the commit the exe was built from');
   // Why: the app logs no git head, so the exe's own build head is declared by the person who built it; a later commit may differ only in files the exe was not built from.
-  const headDiff = exeHeadDiff(exeHead, head);
+  const headDiff = exeHeadDiff(REPO_ROOT, exeHead, head);
   if (headDiff.stale.length > 0) throw new Error(`exe built from ${exeHead}, repo HEAD is ${head}: rebuild, the exe's inputs changed: ${headDiff.stale.join(', ')}`);
   const exeSha = sha256OfFile(EXE);
   report.push({ step: 'provenance', ok: true, evidence: { head, exeHead, diffFromExeHead: headDiff.changed, exe: EXE, exeSha256: exeSha, exeMtime: statSync(EXE).mtime.toISOString(), omp: ompExe, ompSha256: sha256OfFile(ompExe) } });
@@ -110,6 +110,7 @@ async function main() {
     REFRACT_2644_OMP_EXE: ompExe,
     REFRACT_2644_OMP_HOME: `${ROOT}/home`,
     REFRACT_2644_WIRE_LOG: WIRE_LOG,
+    REFRACT_2644_SPAWN_LOG: SPAWN_LOG,
     REFRACT_2644_MODEL: MODEL,
     REFRACT_2644_PROFILE: PROFILE
   };
@@ -119,6 +120,7 @@ async function main() {
     const port = await getFreePort();
     // Why: the handle is assigned before any wait so `finally` kills the app when a later step throws.
     app = await launchBuiltExe(launcherExe, EXE, { port, dataDir: DATA, importSourceDir: `${ROOT}/import`, pathPrepend: `${ROOT}/shim`, logFile: `${EVIDENCE}/${logName}`, extraEnv });
+    startedPids.push(app.targetPid, app.child.pid);
     app.cdp = await connectCdp(port, app.targetPid);
     assertExeMatchesProcess(app.targetPid, EXE, exeSha);
     await app.cdp.waitFor(`!!window.refract?.checklist`, { timeoutMs: 60_000, label: 'bridge mounted' });
@@ -250,14 +252,6 @@ async function main() {
     await sleep(1500);
     cdp.evaluate('window.close()').catch(() => {});
     // Why: closing the window is the app's own quit path; the launcher's job-object kill is only the fallback.
-    const alive = (pid) => {
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
     const quitDeadline = Date.now() + 15_000;
     while (alive(app.targetPid) && Date.now() < quitDeadline) await sleep(300);
     const quitGracefully = !alive(app.targetPid);
@@ -287,7 +281,22 @@ async function main() {
     mock?.server.closeAllConnections();
     mock?.server.close();
     for (const sessionId of owned) writeFileSync(`${EVIDENCE}/reaper-${sessionId}.txt`, reaperLines(appLogText(), sessionId).map((l) => l.raw).join('\n'));
+    try {
+      const spawns = existsSync(SPAWN_LOG) ? parseJsonl(readFileSync(SPAWN_LOG, 'utf8')) : [];
+      const homeProblems = isolationProblems(spawns, { home: `${ROOT}/home`, profile: PROFILE });
+      // Why: only the real omp writes agent.db (its WAL may hold the newest writes), so a fresh one proves it ran against this scratch profile.
+      const dbFiles = ['agent.db', 'agent.db-wal'].map((n) => `${ROOT}/home/.omp/profiles/${PROFILE}/agent/${n}`).filter((p) => existsSync(p)).map((p) => ({ path: p, mtimeMs: statSync(p).mtimeMs }));
+      const dbProblems = agentDbProblems(dbFiles, firstLaunchAt);
+      check(homeProblems.length === 0 && dbProblems.length === 0, `5. Isolation: all ${spawns.length} omp spawns ran in the scratch home and profile, and the scratch agent db was written this run`, { homeProblems, dbProblems, dbFiles });
+    } catch (err) {
+      check(false, '5. Isolation proof ran', String(err?.stack ?? err));
+    }
     writeFileSync(`${EVIDENCE}/report.json`, J(report, null, 2));
+    // Why: a still-running process holds usage.db open, so each deletion below waits for every process this run started.
+    const exitDeadline = Date.now() + 30_000;
+    while (startedPids.some(alive) && Date.now() < exitDeadline) await sleep(300);
+    const stillRunning = startedPids.filter(alive);
+    if (stillRunning.length > 0) console.log(`verify-2644-real: pids still running after 30 s, usage.db may stay locked: ${stillRunning.join(', ')}`);
     // Why: the usage db is the only file here a later real run could read as its own; each delete names its literal path.
     try {
       rmSync('C:/Users/shopwood/AppData/Local/Temp/scratch/2644-live/data/usage.db', { force: true });
