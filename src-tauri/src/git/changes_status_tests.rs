@@ -268,6 +268,10 @@ async fn snapshot_of(repo: &Path) -> GitChangesSnapshot {
     }
 }
 
+async fn summary_of(repo: &Path) -> DiffStatResult {
+    changes_summary(&snapshot_of(repo).await)
+}
+
 #[tokio::test]
 async fn a_clean_tree_summarises_to_zero_files() {
     let repo = init_repo().await;
