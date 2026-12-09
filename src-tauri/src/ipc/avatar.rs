@@ -41,8 +41,8 @@ pub fn avatar_get_manifest(state: AppState, _args: Vec<Value>) -> HandlerFuture 
             .settings
             .lock()
             .await
-            .get()
-            .personal_agent_character_id;
+            .personal_agent_character_id()
+            .to_owned();
         Ok(serde_json::to_value(bundled_catalog().resolve(&id).view())
             .expect("the view is always JSON-serialisable"))
     })

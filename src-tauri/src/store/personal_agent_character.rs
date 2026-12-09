@@ -32,6 +32,11 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &Settings) {
 }
 
 impl SettingsStore {
+    /// The stored character id, without cloning the whole `Settings` just to read it.
+    pub fn personal_agent_character_id(&self) -> &str {
+        &self.data.personal_agent_character_id
+    }
+
     /// `settings.setPersonalAgentCharacter(enabled)`.
     pub async fn set_personal_agent_character(
         &mut self,
@@ -172,5 +177,19 @@ mod tests {
         .unwrap();
         let store = SettingsStore::open(&dir).await.unwrap();
         assert_eq!(store.get().personal_agent_character_id, "bot-1");
+        assert_eq!(store.personal_agent_character_id(), "bot-1");
+    }
+
+    #[tokio::test]
+    async fn opening_with_an_unknown_id_does_not_rewrite_the_file() {
+        let dir = scratch_dir().await;
+        let file = dir.join("settings.json");
+        let stored = json!({ ID_KEY: "skippy" }).to_string();
+        tokio::fs::write(&file, &stored).await.unwrap();
+
+        let store = SettingsStore::open(&dir).await.unwrap();
+
+        assert_eq!(store.personal_agent_character_id(), "bot-1");
+        assert_eq!(tokio::fs::read_to_string(&file).await.unwrap(), stored);
     }
 }
