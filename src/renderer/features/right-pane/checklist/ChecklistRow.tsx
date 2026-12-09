@@ -98,7 +98,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       className={cn('relative flex flex-col gap-1 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', INSET_FOCUS_RING_CLASS, highlight !== undefined && 'ring-2 ring-inset ring-ring')}
     >
       {highlight !== undefined && (
-        <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-foreground">
+        <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-accent-text forced-colors:text-[CanvasText]">
           {highlight.relation === 'blocks' ? 'Blocks' : 'Depends on'} #{highlight.of}
         </span>
       )}
