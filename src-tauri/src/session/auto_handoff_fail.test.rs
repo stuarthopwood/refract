@@ -31,12 +31,18 @@ fn a_failure_releases_the_guard_so_the_manual_hand_off_now_still_works_but_block
 fn a_failed_manual_hand_off_releases_the_claim_and_keeps_automatic_handoff_on() {
     let mut state = State::default();
     assert!(state.begin_manual());
-    assert!(!state.begin(), "the claim is held while the manual run goes");
+    assert!(
+        !state.begin(),
+        "the claim is held while the manual run goes"
+    );
 
     state.finish_manual_failed();
 
     assert!(!state.in_progress);
-    assert!(!state.failed, "a manual failure must not stand automatic handoff down");
+    assert!(
+        !state.failed,
+        "a manual failure must not stand automatic handoff down"
+    );
     assert!(state.begin(), "the automatic handoff can still claim");
 }
 

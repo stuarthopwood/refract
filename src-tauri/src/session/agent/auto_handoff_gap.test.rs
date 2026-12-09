@@ -228,7 +228,11 @@ async fn the_stop_errors_when_stopped_never_arrives() {
     let err = fx.agent.stop_own_process_for_handoff().await.unwrap_err();
 
     assert_eq!(err.code, "handoff-stop-timeout");
-    assert!(err.message.contains("restart the Session"), "{}", err.message);
+    assert!(
+        err.message.contains("restart the Session"),
+        "{}",
+        err.message
+    );
 }
 
 #[tokio::test]

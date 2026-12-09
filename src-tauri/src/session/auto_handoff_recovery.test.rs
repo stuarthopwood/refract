@@ -195,7 +195,8 @@ async fn after_a_relaunch_of_the_old_conversation_only_a_manual_hand_off_can_try
 }
 
 #[tokio::test]
-async fn a_launch_that_failed_after_the_new_conversation_started_is_told_apart_and_still_notified() {
+async fn a_launch_that_failed_after_the_new_conversation_started_is_told_apart_and_still_notified()
+{
     let steps = Steps {
         new_is_live: true,
         ..Steps::failing(&["launch"])
@@ -217,7 +218,8 @@ async fn a_launch_that_failed_after_the_new_conversation_started_is_told_apart_a
 }
 
 #[tokio::test]
-async fn a_launch_failure_that_brought_the_old_conversation_back_is_not_a_new_conversation_failure() {
+async fn a_launch_failure_that_brought_the_old_conversation_back_is_not_a_new_conversation_failure()
+{
     let steps = Steps::failing(&["launch"]);
     let state = Mutex::new(State::default());
 

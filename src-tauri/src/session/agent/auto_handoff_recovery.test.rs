@@ -240,7 +240,10 @@ async fn a_failed_manual_hand_off_leaves_automatic_handoff_on() {
     {
         let mut state = fx.agent.auto_handoff().lock().unwrap();
         assert!(!state.in_progress);
-        assert!(!state.failed, "a manual failure must not stand automatic handoff down");
+        assert!(
+            !state.failed,
+            "a manual failure must not stand automatic handoff down"
+        );
         assert!(state.begin(), "the automatic handoff can still claim");
     }
     fx.finish().await;
@@ -282,7 +285,11 @@ async fn a_failure_in_the_new_conversation_gives_it_a_fresh_state_and_a_kept_one
         "the old Conversation is still running: automatic handoff stays stood down"
     );
 
-    reset_if_new_conversation(&fx.agent, &Outcome::FailedInNewConversation("landed".into())).await;
+    reset_if_new_conversation(
+        &fx.agent,
+        &Outcome::FailedInNewConversation("landed".into()),
+    )
+    .await;
     assert_eq!(
         *fx.agent.auto_handoff().lock().unwrap(),
         State::for_conversation(setting_on)
