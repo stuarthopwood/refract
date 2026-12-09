@@ -11,7 +11,7 @@ import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, assertEx
 import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { observations, notCovered, observe, skipCheck } from './verify-tauri-2483-notes.mjs';
-import { addRepository, createSessionDecliningTrustIfAsked, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
+import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -62,7 +62,7 @@ const KEY = { tab: [9, 'Tab', 'Tab'], enter: [13, 'Enter', 'Enter'], escape: [27
 const press = (cdp, k) => pressKey(cdp, ...k);
 const POPOVER = `document.querySelector('[data-slot="popover-content"]')`;
 const sessionLi = (id) => `document.querySelector('[data-session-open="${id}"]')?.closest('li')`;
-const historyButton = (id) => `Array.from((${sessionLi(id)})?.querySelectorAll('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Conversations ('))`;
+const historyButton = (id) => `Array.from((${sessionLi(id)})?.querySelectorAll('button') ?? []).find((b) => /^Conversations( \\(\\d+\\))?$/.test(b.getAttribute('aria-label') ?? ''))`;
 const ellipsisButton = (id) => `Array.from((${sessionLi(id)})?.querySelectorAll('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('More actions for'))`;
 const entry = (n) => `(${POPOVER})?.querySelector('[data-conversation-file*="_seed-0${n}.jsonl"]')`;
 const SEED_MS = Date.UTC(2026, 0, 1);
@@ -147,7 +147,9 @@ async function main() {
     await cdp.waitFor(`window.refract.conversations.list(${JSON.stringify(a.id)}).then((r) => r.ok && r.value.length === 7)`, { timeoutMs: 20_000, label: '7 Conversations listed' });
 
     // Story-only marker: the History button, by accessible name, must exist before anything else is judged.
-    const marker = await cdp.waitFor(`(${historyButton(a.id)})?.getAttribute('aria-label') ?? false`, { timeoutMs: 30_000, label: 'History button "Conversations (7)"' }).catch(() => null);
+    // The count is read lazily on the first hover or focus of the row, so a real pointer arms it before the name is judged.
+    await hoverRow(cdp, historyButton(a.id));
+    const marker = await cdp.waitFor(`(() => { const l = (${historyButton(a.id)})?.getAttribute('aria-label') ?? ''; return /\\(\\d+\\)$/.test(l) ? l : false; })()`, { timeoutMs: 30_000, label: 'History button "Conversations (7)"' }).catch(() => null);
     check(marker === 'Conversations (7)', 'story marker: the History button is named "Conversations (7)"', marker);
     if (marker !== 'Conversations (7)') throw new Error('History button missing: this build does not carry #2483');
     check((await cdp.evaluate(`!(${sessionLi(a.id)})?.querySelector('[aria-label^="Show conversations for"], [role="group"]')`)) === true, 'the row renders no inline Conversations line, chevron or group');
@@ -338,7 +340,8 @@ async function main() {
 
     // 6. A Session with no Conversation: "Conversations (0)" and only New conversation.
     check((await ipc(empty.id)).length === 0, 'the empty Session really has no Conversation (IPC)');
-    const zero = await cdp.waitFor(`(${historyButton(empty.id)})?.getAttribute('aria-label') ?? false`, { timeoutMs: 20_000, label: 'zero History button' }).catch(() => null);
+    await hoverRow(cdp, historyButton(empty.id));
+    const zero = await cdp.waitFor(`(() => { const l = (${historyButton(empty.id)})?.getAttribute('aria-label') ?? ''; return /\\(\\d+\\)$/.test(l) ? l : false; })()`, { timeoutMs: 20_000, label: 'zero History button' }).catch(() => null);
     check(zero === 'Conversations (0)', 'the empty Session shows the History button "Conversations (0)"', zero);
     check((await axName(historyButton(empty.id))) === 'Conversations (0)', 'AX tree name of the empty Session History button is "Conversations (0)"');
     if (zero) {
