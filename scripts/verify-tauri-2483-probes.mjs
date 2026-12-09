@@ -110,7 +110,25 @@ const openById = (id) => `document.querySelector('[data-session-open="' + CSS.es
 const MANAGE_LIST = `document.querySelector('[aria-label="All sessions across projects"]')`;
 const MANAGE_ACTIVE = `(() => { const a = document.activeElement; const nav = document.querySelector('nav[aria-label="Sessions"]'); const list = ${MANAGE_LIST}; const back = document.querySelector('[aria-label="Back to chat"]'); let root = list; while (root && back && !root.contains(back)) root = root.parentElement; return { t: Date.now(), tag: a?.tagName ?? null, label: a?.getAttribute?.('aria-label') ?? null, placeholder: a?.getAttribute?.('placeholder') ?? null, body: a === document.body, inSidebar: !!nav && !!a && nav.contains(a), inSurface: !!root && !!a && root.contains(a) && !(nav && nav.contains(a)) }; })()`;
 
-/** Deletes every Session through the app's own deleteCheck + delete flow while its row's open button holds focus (middle row, then last, then first, ending with the only row), and asserts focus lands on the next row's open button, the previous one for the last row, or the Sessions nav for the only row. Writes the timestamped activeElement log to `logFile`. Run last: it removes every Session. */
+const KEBAB_OF = (liExpr) => `Array.from((${liExpr})?.querySelectorAll('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('More actions for'))`;
+const DELETE_CONFIRM = `Array.from(document.querySelectorAll('[data-slot="alert-dialog-action"]')).find((el) => el.textContent.trim() === 'Delete' && !el.disabled && el.getAttribute('aria-disabled') !== 'true')`;
+
+/** The real user path for one Session delete: kebab menu opened by keyboard, Delete, then Enter on the enabled confirm button. The caller focuses the kebab first. */
+async function deleteThroughKebabAndDialog(cdp, kebabExpr) {
+  await cdp.evaluate(`(${kebabExpr})?.focus()`);
+  await pressKey(cdp, 13, 'Enter', 'Enter');
+  await cdp.waitFor(`!!document.querySelector('[role="menu"][data-state="open"]')`, { timeoutMs: 10_000, label: 'row kebab menu open' });
+  await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => /^Delete/.test(el.textContent.trim()))`);
+  await cdp.waitFor(DELETE_CONFIRM, { timeoutMs: 20_000, label: 'Delete confirmation enabled' });
+  await cdp.evaluate(`(${DELETE_CONFIRM})?.focus()`);
+  await pressKey(cdp, 13, 'Enter', 'Enter');
+}
+
+/**
+ * Deletes every Session and asserts where focus lands: the next row's open button, the previous one for the last row, the Sessions nav for the only row.
+ * The first (middle-row) delete takes the real user path (kebab menu, Delete, Enter in the dialog); the dialog's close focus walks the row's next sibling first, and all Sessions here share one repository group.
+ * The rest call sessions.delete with the row's open button focused. Writes the timestamped activeElement log to `logFile`. Run last: it removes every Session.
+ */
 export async function runSessionDeleteFocusChecks({ cdp, check, sleep, mark, logFile }) {
   const cases = [];
   await runManageSessionsDeleteFocusCheck({ cdp, check, sleep, mark });
@@ -126,10 +144,12 @@ export async function runSessionDeleteFocusChecks({ cdp, check, sleep, mark, log
     const id = ids[at];
     const caseKind = ids.length === 1 ? 'only' : at === ids.length - 1 ? 'last' : at === 0 ? 'first' : 'middle';
     const expected = ids.length === 1 ? 'sessions-nav' : at < ids.length - 1 ? ids[at + 1] : ids[at - 1];
-    const focused = await cdp.evaluate(`(() => { const b = ${openById(id)}; b?.focus(); window.__focusLog.length = 0; return ${ACTIVE_NOW}; })()`);
+    const viaKebab = step === 0 && ids.length >= 3;
+    const kebabExpr = KEBAB_OF(`(${openById(id)})?.closest('li')`);
+    const focused = await cdp.evaluate(`(() => { const b = ${viaKebab ? kebabExpr : openById(id)}; b?.focus(); window.__focusLog.length = 0; return ${ACTIVE_NOW}; })()`);
     const call = `window.refract.sessions.deleteCheck(${JSON.stringify(id)}).then((c) => c.ok ? window.refract.sessions.delete(${JSON.stringify(id)}, { confirmed: true, confirmedCounts: { uncommittedFiles: c.value.uncommittedFiles, unpushedCommits: c.value.unpushedCommits } }) : c)`;
     const startedAt = Date.now();
-    const result = await cdp.evaluate(call);
+    const result = viaKebab ? await deleteThroughKebabAndDialog(cdp, kebabExpr).then(() => ({ ok: true, via: 'kebab menu, Delete, Enter in the dialog' })) : await cdp.evaluate(call);
     await cdp.waitFor(`!${openById(id)}`, { timeoutMs: 60_000, label: `Session ${id} row gone` }).catch(() => {});
     const goneAt = Date.now();
     const landed = `(() => { const a = document.activeElement; return ${expected === 'sessions-nav' ? `a === document.querySelector('nav[aria-label="Sessions"]')` : `a?.getAttribute('data-session-open') === ${JSON.stringify(expected)}`}; })()`;
@@ -137,7 +157,7 @@ export async function runSessionDeleteFocusChecks({ cdp, check, sleep, mark, log
     await sleep(300);
     const after = await cdp.evaluate(ACTIVE_NOW);
     const timeline = await cdp.evaluate('window.__focusLog.slice()');
-    const entry = { kind: caseKind, id, expected, focusedBefore: focused, result, startedAt, goneAt, after, timeline, ok };
+    const entry = { kind: caseKind, via: viaKebab ? 'kebab' : 'api', id, expected, focusedBefore: focused, result, startedAt, goneAt, after, timeline, ok };
     cases.push(entry);
     console.log(`session-delete-focus ${caseKind} ${id}: expected ${expected}, after ${JSON.stringify(after)}, timeline ${JSON.stringify(timeline)}`);
     if (result?.ok !== true) {
@@ -145,12 +165,13 @@ export async function runSessionDeleteFocusChecks({ cdp, check, sleep, mark, log
       check(false, `sessions.delete accepted the ${caseKind} Session (${id})`, result);
       continue;
     }
-    check(focused.sessionOpen === id, `${caseKind} row: its open button held focus before the delete`, focused);
-    check(ok && (expected === 'sessions-nav' ? after.sessionsNav : after.sessionOpen === expected), `deleting the ${caseKind} Session with its open button focused lands focus on ${expected === 'sessions-nav' ? 'the Sessions nav' : `${at < ids.length - 1 ? 'the next' : 'the previous'} row's open button`}`, { expected, after, timeline });
+    check(viaKebab ? (focused.label ?? '').startsWith('More actions for') : focused.sessionOpen === id, `${caseKind} row: its ${viaKebab ? 'kebab button' : 'open button'} held focus before the delete`, focused);
+    check(ok && (expected === 'sessions-nav' ? after.sessionsNav : after.sessionOpen === expected), `deleting the ${caseKind} Session ${viaKebab ? 'through its kebab menu and the Delete dialog' : 'with its open button focused'} lands focus on ${expected === 'sessions-nav' ? 'the Sessions nav' : `${at < ids.length - 1 ? 'the next' : 'the previous'} row's open button`}`, { expected, after, timeline });
   }
   await cdp.evaluate(`clearInterval(window.__focusPoll)`);
   writeFileSync(logFile, JSON.stringify({ cases }, null, 2));
   check(['first', 'middle', 'last', 'only'].every((k) => cases.some((c) => c.kind === k)), 'the focus-after-Session-delete run covered the first, middle, last and only-row cases', cases.map((c) => c.kind));
+  check(cases.some((c) => c.via === 'kebab' && c.ok), 'a Session delete through the row kebab menu and the Delete dialog was observed landing focus on its next row', cases.map((c) => ({ kind: c.kind, via: c.via, ok: c.ok })));
   mark('session-delete-focus');
 }
 
@@ -162,18 +183,10 @@ export async function runManageSessionsDeleteFocusCheck({ cdp, check, sleep, mar
   await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => el.textContent.trim() === 'Manage sessions')`);
   await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]') && ${rowIds}.length >= 2`, { timeoutMs: 15_000, label: 'Manage sessions open with at least two rows' });
   const id = (await cdp.evaluate(rowIds))[0];
-  const li = `(${inList(id)})?.closest('li')`;
-  const kebab = `Array.from((${li})?.querySelectorAll('button') ?? []).find((b) => (b.getAttribute('aria-label') ?? '').startsWith('More actions for'))`;
-  const confirm = `Array.from(document.querySelectorAll('[data-slot="alert-dialog-action"]')).find((el) => el.textContent.trim() === 'Delete' && !el.disabled && el.getAttribute('aria-disabled') !== 'true')`;
+  const kebab = KEBAB_OF(`(${inList(id)})?.closest('li')`);
   await cdp.evaluate(`(() => { clearInterval(window.__manageFocusPoll); window.__manageFocus = []; let last = ''; window.__manageFocusPoll = setInterval(() => { const d = ${MANAGE_ACTIVE}; const k = JSON.stringify([d.tag, d.label, d.body, d.inSidebar, d.inSurface]); if (k !== last) { last = k; window.__manageFocus.push(d); } }, 25); })()`);
   const startedAt = Date.now();
-  await cdp.evaluate(`(${kebab})?.focus()`);
-  await pressKey(cdp, 13, 'Enter', 'Enter');
-  await cdp.waitFor(`!!document.querySelector('[role="menu"][data-state="open"]')`, { timeoutMs: 10_000, label: 'row kebab menu open' });
-  await cdp.click(`Array.from(document.querySelectorAll('[role="menuitem"]')).find((el) => /^Delete/.test(el.textContent.trim()))`);
-  await cdp.waitFor(confirm, { timeoutMs: 20_000, label: 'Delete confirmation enabled' });
-  await cdp.evaluate(`(${confirm})?.focus()`);
-  await pressKey(cdp, 13, 'Enter', 'Enter');
+  await deleteThroughKebabAndDialog(cdp, kebab);
   await cdp.waitFor(`!${inList(id)}`, { timeoutMs: 60_000, label: `Manage sessions row ${id} gone` }).catch(() => {});
   const goneAt = Date.now();
   await sleep(1000);
