@@ -322,8 +322,8 @@ export async function buildMixedStateAndCheckDecision29(cdp, log, { repoAName, r
 }
 
 /** Live check at the panel's 220px `minSize` floor that the "..." trigger is vertically centred on line 1 and the title never overlaps the trailing group.
- * The "with Resume" sizing (`pr-16`/`pr-24`) is checked statically: a resumable Session needs `stopReason: 'agent-exited'` or
- * `terminatedUnexpectedly` (`canResumeSession.ts`), and this real-`omp` harness has no safe way to simulate a crash. */
+ * The "with Resume" sizing is checked statically (a project row with History and Resume, no running agents: `pr-22` under hover:hover, `pr-28` under hover:none, per `sessionRowReserve.ts`):
+ * a resumable Session needs `stopReason: 'agent-exited'` or `terminatedUnexpectedly` (`canResumeSession.ts`), and this real-`omp` harness has no safe way to simulate a crash. */
 export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFinder }) {
   const resizeHandleFinder = `document.querySelector('[aria-label="Resize session list"]')`;
   async function dragResizeHandleBy(deltaX) {
@@ -358,16 +358,16 @@ export async function proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFind
   assertTrue(narrowNoResume.titleWidth > 40, `the title must keep meaningfully more than decision 25's old ~36px floor without Resume, got ${narrowNoResume.titleWidth}px`);
   log('STEP PASS: line 1 never overlaps the trailing group at the 220px minimum (no Resume, live-measured).');
 
-  // Static check: confirms `pr-16`/`pr-24` compiled into the running bundle's CSS.
+  // Static check: confirms `pr-22`/`pr-28` (a project row's History + Resume reserve, `sessionRowReserve.ts`) compiled into the running bundle's CSS.
   const resumePaddingRules = await cdp.evaluate(
-    `(() => { const out = []; function walk(rules) { for (const rule of rules || []) { if (!rule.media && rule.selectorText === '.pr-16') out.push({ selector: rule.selectorText, media: null, css: rule.style.cssText }); if (rule.media && /hover\\s*:\\s*none/.test(rule.media.mediaText)) { for (const inner of rule.cssRules || []) { if (inner.selectorText && inner.selectorText.endsWith('pr-24')) out.push({ selector: inner.selectorText, media: rule.media.mediaText, css: inner.style.cssText }); } } if (rule.cssRules) walk(rule.cssRules); } } for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch {} } return out; })()`
+    `(() => { const out = []; function walk(rules) { for (const rule of rules || []) { if (!rule.media && rule.selectorText === '.pr-22') out.push({ selector: rule.selectorText, media: null, css: rule.style.cssText }); if (rule.media && /hover\\s*:\\s*none/.test(rule.media.mediaText)) { for (const inner of rule.cssRules || []) { if (inner.selectorText && inner.selectorText.endsWith('pr-28')) out.push({ selector: inner.selectorText, media: rule.media.mediaText, css: inner.style.cssText }); } } if (rule.cssRules) walk(rule.cssRules); } } for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch {} } return out; })()`
   );
-  log(`verify-tauri-567: static pr-16/pr-24 rules: ${JSON.stringify(resumePaddingRules)}`);
-  const pr16 = resumePaddingRules.find((r) => r.selector === '.pr-16' && !r.media);
-  const pr24 = resumePaddingRules.find((r) => r.selector.endsWith('pr-24') && r.media && /hover\s*:\s*none/.test(r.media));
-  assertTrue(pr16 && /calc\(var\(--spacing\)\s*\*\s*16\)/.test(pr16.css), `.pr-16 (the "with Resume" hover:hover reservation) must compile to 16 spacing units (64px), got ${JSON.stringify(pr16)}`);
-  assertTrue(pr24 && /calc\(var\(--spacing\)\s*\*\s*24\)/.test(pr24.css), `the (hover:none) "with Resume" reservation must compile to 24 spacing units (96px), got ${JSON.stringify(pr24)}`);
-  log('STEP PASS (code-verified, not live-driven -- see the function\'s own comment above): the "with Resume" pr-16/pr-24 reservations compiled to the expected 64px/96px.');
+  log(`verify-tauri-567: static pr-22/pr-28 rules: ${JSON.stringify(resumePaddingRules)}`);
+  const pr22 = resumePaddingRules.find((r) => r.selector === '.pr-22' && !r.media);
+  const pr28 = resumePaddingRules.find((r) => r.selector.endsWith('pr-28') && r.media && /hover\s*:\s*none/.test(r.media));
+  assertTrue(pr22 && /calc\(var\(--spacing\)\s*\*\s*22\)/.test(pr22.css), `.pr-22 (the History + Resume hover:hover reservation) must compile to 22 spacing units (88px), got ${JSON.stringify(pr22)}`);
+  assertTrue(pr28 && /calc\(var\(--spacing\)\s*\*\s*28\)/.test(pr28.css), `the (hover:none) History + Resume reservation must compile to 28 spacing units (112px), got ${JSON.stringify(pr28)}`);
+  log('STEP PASS (code-verified, not live-driven -- see the function\'s own comment above): the History + Resume pr-22/pr-28 reservations compiled to the expected 88px/112px.');
 
   // Vertical centring is measured against line 1's icon/title span, which is always visible (unlike the time it replaces on hover).
   const rowRect = await cdp.waitFor(
