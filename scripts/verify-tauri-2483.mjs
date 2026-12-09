@@ -119,15 +119,11 @@ async function main() {
     const focusOnHistory = (id) => cdp.evaluate(`document.activeElement === (${historyButton(id)})`);
     const newSession = async (message) => {
       const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
-      // Focus left on a tooltip trigger and a scrolled list make the "+" press land on a neighbour, so reset both first.
+      // The blur closes a tooltip whose exit animation keeps it hit-testable over the "+" for a moment, so the press must wait for it to unmount.
       await cdp.evaluate(`(() => { document.activeElement?.blur?.(); for (const el of document.querySelectorAll('[data-slot="scroll-area-viewport"]')) el.scrollTop = 0; if (!window.__ev) { window.__ev = []; for (const t of ['pointerdown', 'click']) document.addEventListener(t, (e) => window.__ev.push([t, e.target?.tagName, e.target?.getAttribute?.('aria-label')]), true); } window.__ev.length = 0; })()`);
-      try { await createSessionDecliningTrustIfAsked(cdp, repoName); } catch (e) {
-        const dbg = await cdp.evaluate(`(() => { const q = Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('[data-quick-create-session]'); const r = q.getBoundingClientRect(); const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).map((e) => e.tagName + '.' + String(e.className).slice(0, 60) + '|' + (e.getAttribute('data-slot') ?? '')); return { ev: window.__ev, rect: [r.left, r.top], inert: q.hasAttribute('inert'), stack }; })()`);
-        const list = await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => [s.id.slice(0, 6), s.status, s.name]))`);
-        console.log('DBG', JSON.stringify({ dbg, before, list }));
-        await shot('dbg-newSession-fail.png');
-        throw e;
-      }
+      const quickCreate = `Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('[data-quick-create-session]')`;
+      await cdp.waitFor(`(() => { const q = ${quickCreate}; if (!q) return false; q.scrollIntoView({ block: 'nearest' }); const r = q.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === q; })()`, { timeoutMs: 10_000, label: 'the "+" is the topmost element at its centre' });
+      await createSessionDecliningTrustIfAsked(cdp, repoName);
       const found = await latestSessionIdAndName(cdp, repoName, before);
       await waitForSessionStatus(cdp, found.id, 'idle');
       if (message) {
@@ -479,7 +475,7 @@ async function main() {
     mark('fast-delete');
     // Finn M2 / Bea L: Escape while a delete is in flight. The call is held back through the probe so the in-flight state can be observed; this is recorded, not judged.
     await openPopover(d.id);
-    await cdp.evaluate(`window.__deleteGate = new Promise((resolve) => { window.__releaseDelete = resolve; })`);
+    await cdp.evaluate(`(() => { window.__deleteGate = new Promise((resolve) => { window.__releaseDelete = resolve; }); })()`);
     await cdp.click(deleteOf(3));
     await cdp.waitFor(`!!(${alert})`, { timeoutMs: 20_000, label: 'delete confirmation for seed-03' });
     await cdp.click(confirmButton);
