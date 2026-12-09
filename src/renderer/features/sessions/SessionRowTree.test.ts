@@ -10,7 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SessionSummary } from '../../../shared/ipc'
 import { buildSessionTree, fromLabel, type FromLabel, type SessionTreeNode } from './sessionTree'
 import type { ConversationInfo } from '../../../shared/model'
-import { SessionConversationListView, capConversations, type SessionConversationListViewProps } from './SessionConversationListView'
+import { SessionConversationListView, capConversations, fileAfterDelete, type SessionConversationListViewProps } from './SessionConversationListView'
 import { hasConversationList } from './conversationTreeFocus'
 import {
   TreeFromLine,
@@ -203,7 +203,7 @@ describe('TreeFromLine', () => {
   })
 })
 
-describe('the nested Conversation list', () => {
+describe('the History popover Conversation list', () => {
   function conversation(index: number, over: Partial<ConversationInfo> = {}): ConversationInfo {
     return {
       file: `c${index}.jsonl`,
@@ -221,101 +221,70 @@ describe('the nested Conversation list', () => {
   function view(over: Partial<SessionConversationListViewProps> = {}): string {
     return render(
       createElement(SessionConversationListView, {
-        sessionId: 's1',
         sessionName: 'Session s1',
-        tree: true,
-        open: false,
-        total: null,
         loading: false,
         error: null,
         conversations: [],
         showAll: false,
         blockedReason: null,
         deleting: new Set<string>(),
-        onToggle: () => undefined,
         onReload: () => undefined,
         onShowAll: () => undefined,
         onNew: () => undefined,
         onOpen: () => undefined,
         onDelete: () => undefined,
-        onKeyDown: () => undefined,
         ...over
       })
     )
   }
 
-  it('is collapsed by default: a named, unexpanded chevron and no group', () => {
+  it('Given no Conversations, When the list renders, Then only New conversation is offered and there is no chevron toggle', () => {
     const html = view()
-    expect(html).toContain('aria-label="Show conversations for Session s1"')
-    expect(html).toContain('aria-expanded="false"')
-    expect(html).not.toContain('role="group"')
-    expect(html).not.toContain('aria-controls')
-  })
-
-  it('shows the count badge only once the list has loaded', () => {
-    expect(view()).not.toContain('session-conversation-count')
-    expect(view({ total: 7 })).toContain('7 conversations')
-  })
-
-  it('expands into a group of treeitems that are not Tab stops', () => {
-    const html = view({ open: true, total: 2, conversations: [conversation(1, { isCurrent: true }), conversation(0)] })
-    expect(html).toContain('aria-expanded="true"')
-    expect(html).toContain('aria-controls="s1-conversations"')
-    expect(html).toContain('role="group"')
-    expect(html.match(/role="treeitem"/g)).toHaveLength(3)
-    expect(html).not.toMatch(/tabindex="0"/)
     expect(html).toContain('New conversation')
-    expect(html).toContain('aria-current="true"')
-  })
-
-  it('in a flat group renders a plain list: no tree roles, buttons keep their own semantics, entries stay reachable by arrows', () => {
-    const html = view({ tree: false, open: true, total: 7, conversations: many })
+    expect(html).not.toContain('data-conversation-file=')
+    expect(html).not.toContain('Show conversations for')
     expect(html).not.toContain('role="treeitem"')
-    expect(html).not.toContain('role="group"')
-    expect(html).toContain('<ul id="s1-conversations"')
-    expect(html.match(/data-conversation-entry=""/g)).toHaveLength(7)
-    expect(html).toContain('Show all (7)')
-    expect(html).toContain('New conversation')
   })
 
-  it('caps a long history at 5 and offers Show all with the total', () => {
+  it('Given two Conversations, When the list renders, Then the current one is marked and New conversation comes first', () => {
+    const html = view({ conversations: [conversation(1, { isCurrent: true }), conversation(0)] })
+    expect(html).toContain('aria-current="true"')
+    expect(html.indexOf('New conversation')).toBeLessThan(html.indexOf('data-conversation-file='))
+    expect(html.match(/data-conversation-file=/g)).toHaveLength(2)
+  })
+
+  it('Given a long history, When the list renders, Then it caps at 5 and offers Show all with the total', () => {
     expect(capConversations(many, false)).toMatchObject({ hidden: 2 })
     expect(capConversations(many, false).visible).toHaveLength(5)
     expect(capConversations(many, true)).toMatchObject({ hidden: 0 })
-    const html = view({ open: true, total: 7, conversations: many })
+    const html = view({ conversations: many })
     expect(html).toContain('Show all (7)')
     expect(html.match(/data-conversation-file=/g)).toHaveLength(5)
-    expect(view({ open: true, total: 7, conversations: many, showAll: true })).not.toContain('Show all')
+    expect(view({ conversations: many, showAll: true })).not.toContain('Show all')
   })
 
-  it('says why an entry cannot be opened', () => {
-    const html = view({ open: true, total: 1, conversations: [conversation(0)], blockedReason: 'The agent is working' })
+  it('Given a working Session, When the list renders, Then the visible reason is shown and New conversation is aria-disabled', () => {
+    const html = view({ conversations: [conversation(0)], blockedReason: 'The agent is working' })
     expect(html).toContain('The agent is working')
-    expect(html).toContain('aria-describedby="s1-conversations-reason"')
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>)[\s\S])*New conversation/)
   })
 
-  it('has a loading row and an error row with retry', () => {
-    expect(view({ open: true, loading: true })).toContain('Loading conversations')
-    const html = view({ open: true, error: 'disk' })
-    expect(html).toContain('Could not load conversations: disk')
-    expect(html).toContain('Retry')
-  })
-
-  it('keeps the error announcement beside the Retry button, so the button is named just "Retry"', () => {
-    const html = view({ open: true, error: 'disk' })
+  it('Given a load in flight or a failed load, When the list renders, Then it shows Loading or the error with a Retry named just "Retry"', () => {
+    expect(view({ loading: true })).toContain('Loading conversations')
+    const html = view({ error: 'disk' })
     expect(html).toMatch(/<span role="alert"[^>]*>Could not load conversations: disk\.<\/span>/)
-    expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>)[\s\S])*role="alert"/)
-    expect(html).toMatch(/data-conversation-action="retry"/)
     expect(html).toMatch(/<button[^>]*>Retry<\/button>/)
   })
 
-  it('excludes Archived Sessions and the Personal Agent', () => {
+  it('Given a deleted row, When picking where focus goes, Then the next row takes it, else the previous, else none', () => {
+    expect(fileAfterDelete(['a', 'b', 'c'], 'b')).toBe('c')
+    expect(fileAfterDelete(['a', 'b', 'c'], 'c')).toBe('b')
+    expect(fileAfterDelete(['a'], 'a')).toBeNull()
+  })
+
+  it('Given Archived Sessions and the Personal Agent, When asked, Then they have no Conversation list', () => {
     expect(hasConversationList(session('a'))).toBe(true)
     expect(hasConversationList(session('a', { archivedAt: '2026-01-02T00:00:00Z' }))).toBe(false)
     expect(hasConversationList({ kind: 'personal', archivedAt: null })).toBe(false)
-  })
-
-  it('does not animate the chevron under reduced motion', () => {
-    expect(view()).toContain('motion-reduce:transition-none')
   })
 })

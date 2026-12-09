@@ -64,7 +64,7 @@ import {
 } from './SessionRowTree'
 import type { SessionRowTreeProps } from './SessionRowTree'
 import { IconButton } from '@/components/IconButton'
-import { SessionConversationTree } from './SessionConversationTree'
+import { SessionConversationsPopover } from './SessionConversationsPopover'
 import { hasConversationList } from './conversationTreeFocus'
 
 // The menu trigger stays in the DOM and focusable (opacity/pointer-events swap, overlaid on the time cell under
@@ -73,11 +73,10 @@ import { hasConversationList } from './conversationTreeFocus'
 // visible and tappable beside the time, so both show.
 const ROW_ACTION_HOVER_CLASS =
   'text-muted-foreground hover:bg-sidebar-border dark:hover:bg-sidebar-border hover:text-foreground'
-const TRAILING_MENU_BUTTON_CLASS = cn(
+const ROW_ACTION_REVEAL_CLASS = cn(
   'opacity-0 pointer-events-none',
   ROW_ACTION_HOVER_CLASS,
   'aria-expanded:bg-sidebar-border',
-  '[@media(hover:hover)]:absolute [@media(hover:hover)]:top-1/2 [@media(hover:hover)]:-translate-y-1/2 [@media(hover:hover)]:right-0',
   '[@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto',
   '[@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-focus-within:pointer-events-auto',
   '[@media(hover:hover)]:group-has-[[aria-expanded="true"]]:opacity-100',
@@ -85,8 +84,13 @@ const TRAILING_MENU_BUTTON_CLASS = cn(
   '[@media(hover:hover)]:group-has-[[data-slot="context-menu-trigger"][data-state="open"]]:opacity-100',
   '[@media(hover:hover)]:group-has-[[data-slot="context-menu-trigger"][data-state="open"]]:pointer-events-auto',
   'focus-visible:opacity-100 focus-visible:pointer-events-auto',
-  '[@media(hover:none)]:static [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto',
+  '[@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto',
   COMPOSER_BUTTON_FOCUS_CLASS
+)
+const TRAILING_MENU_BUTTON_CLASS = cn(
+  ROW_ACTION_REVEAL_CLASS,
+  '[@media(hover:hover)]:absolute [@media(hover:hover)]:top-1/2 [@media(hover:hover)]:-translate-y-1/2 [@media(hover:hover)]:right-0',
+  '[@media(hover:none)]:static'
 )
 // The time cell sizes the trailing slot under hover:hover; `invisible` (not `hidden`) keeps its box so the swap never resizes.
 const TRAILING_TIME_CLASS = cn(
@@ -276,11 +280,11 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                       'flex min-w-0 items-center gap-2',
                       runningAgents > 0
                         ? canResume
-                          ? 'pr-28'
-                          : 'pr-20 [@media(hover:none)]:pr-18'
+                          ? 'pr-36'
+                          : 'pr-28 [@media(hover:none)]:pr-26'
                         : canResume
-                          ? 'pr-18 [@media(hover:none)]:pr-24'
-                          : 'pr-10 [@media(hover:none)]:pr-18'
+                          ? 'pr-26 [@media(hover:none)]:pr-32'
+                          : 'pr-18 [@media(hover:none)]:pr-26'
                     )}
                   >
                     {busyDeleting || session.startProgress ? (
@@ -339,6 +343,16 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                 }}
                 className={ROW_ACTION_HOVER_CLASS}
               />
+              {hasConversationList(session) && (
+                <SessionConversationsPopover
+                  session={session}
+                  buttonClassName={ROW_ACTION_REVEAL_CLASS}
+                  onSelect={() => {
+                    replaceFocused(session.id)
+                    if (isFocusedPane) void open(session.id)
+                  }}
+                />
+              )}
               <span className="relative flex min-h-4 min-w-6 shrink-0 items-center justify-end gap-1">
                 <span aria-hidden className={cn(TRAILING_TIME_CLASS, runningAgents > 0 && '[@media(hover:none)]:hidden')}>
                   {formatRelativeTimeShort(session.lastActivityAt)}
@@ -380,19 +394,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
       <ArchiveParentDialog controls={row.archiveDialog} />
     </>
   )
-  // Selecting a Conversation selects its Session the way a click on the row does.
-  const conversations =
-    hasConversationList(session) && !deleting ? (
-      <SessionConversationTree
-        session={session}
-        tree={Boolean(tree)}
-        onSelect={() => {
-          replaceFocused(session.id)
-          if (isFocusedPane) void open(session.id)
-        }}
-      />
-    ) : null
-  if (!tree && !conversations) {
+  if (!tree) {
     return (
       <li ref={rowRef} data-choice-item className="group relative w-full">
         {body}
@@ -402,9 +404,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // The tree item is the `<li>`, but hover, the active bar and the menu's `group-has` rules must stop at
   // this Session's own row, so `group` sits on an inner element and the nested lists sit beside it.
   return (
-    <li ref={rowRef} data-choice-item className="relative w-full" {...(tree ? treeItemAttributes(tree, session.id) : {})}>
+    <li ref={rowRef} data-choice-item className="relative w-full" {...treeItemAttributes(tree, session.id)}>
       <div className="group relative w-full">{body}</div>
-      {conversations}
       {children}
     </li>
   )
