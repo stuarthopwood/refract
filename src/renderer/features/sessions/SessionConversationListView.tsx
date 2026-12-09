@@ -1,22 +1,31 @@
 import { PlusIcon } from 'lucide-react'
-import { useId } from 'react'
-import type { ReactNode, Ref } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
+import type { KeyboardEvent, Ref } from 'react'
+import { DialogError } from '@/components/DialogError'
+import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { formatByteSize } from '@/lib/formatBytes'
-import { cn } from '@/lib/utils'
 import type { ConversationInfo } from '../../../shared/model'
+import { stepRowIndex } from '../chat-nav/outlineModel'
 import { CompactConversationRow } from '../chat/ConversationRow'
 import { conversationTitle } from '../chat/conversationDelete'
 
 /** The newest Conversations shown before "Show all (N)". */
 const CONVERSATION_CAP = 5
 
-const ACTION_CLASS = 'h-7 min-w-0 flex-1 justify-start gap-2 rounded-none px-2 text-xs text-muted-foreground aria-disabled:opacity-50'
+const ROW_STEP_KEYS: readonly string[] = ['ArrowUp', 'ArrowDown', 'Home', 'End']
+const OPEN_BUTTONS = '[data-conversation-file] [data-choice-item]'
 
-/** The entries a collapsed-to-the-cap list shows, and how many are held back. */
-export function capConversations<T>(conversations: readonly T[], showAll: boolean): { visible: readonly T[]; hidden: number } {
+// Same inset as a row's open button (2px current-marker border, 8px padding) so every line starts on one edge.
+const ACTION_CLASS = 'h-7 w-full justify-start gap-2 rounded-none border-0 border-l-2 border-transparent px-2 text-xs text-muted-foreground aria-disabled:opacity-50'
+const STATUS_INSET_CLASS = 'border-l-2 border-transparent px-2'
+
+/** The entries a collapsed-to-the-cap list shows, and how many are held back. The current one always stays visible, replacing the last slot when it falls beyond the cap. */
+export function capConversations<T extends { isCurrent: boolean }>(conversations: readonly T[], showAll: boolean): { visible: readonly T[]; hidden: number } {
   if (showAll || conversations.length <= CONVERSATION_CAP) return { visible: conversations, hidden: 0 }
-  return { visible: conversations.slice(0, CONVERSATION_CAP), hidden: conversations.length - CONVERSATION_CAP }
+  const head = conversations.slice(0, CONVERSATION_CAP)
+  const current = head.some((entry) => entry.isCurrent) ? undefined : conversations.find((entry) => entry.isCurrent)
+  return { visible: current ? [...head.slice(0, CONVERSATION_CAP - 1), current] : head, hidden: conversations.length - CONVERSATION_CAP }
 }
 
 /** The file that takes focus once `deleted` is gone: its next neighbour, else the previous one, else none. */
@@ -26,24 +35,17 @@ export function fileAfterDelete(files: readonly string[], deleted: string): stri
   return files[index + 1] ?? files[index - 1] ?? null
 }
 
-function ActionEntry({ onClick, disabled, note, describedBy, children }: { onClick(): void; disabled?: boolean; note?: ReactNode; describedBy?: string; children: ReactNode }) {
-  return (
-    <li className="flex min-w-0 items-center px-1">
-      {note}
-      <Button
-        variant="ghost"
-        aria-disabled={disabled || undefined}
-        aria-describedby={disabled ? describedBy : undefined}
-        data-choice-item
-        onClick={() => {
-          if (!disabled) onClick()
-        }}
-        className={cn(ACTION_CLASS, note !== undefined && 'flex-none')}
-      >
-        {children}
-      </Button>
-    </li>
-  )
+/** The first row Show all adds: the first file in `after` that `before` did not show. */
+export function firstRevealedFile(before: readonly string[], after: readonly string[]): string | null {
+  const shown = new Set(before)
+  return after.find((file) => !shown.has(file)) ?? null
+}
+
+/** Which open button a roving-focus key lands on, or null when the key is not a step key or focus is not on an open button. */
+export function rowStepTarget(current: number, key: string, count: number): number | null {
+  if (current === -1 || !ROW_STEP_KEYS.includes(key)) return null
+  const target = stepRowIndex(current, key as 'ArrowUp' | 'ArrowDown' | 'Home' | 'End', count)
+  return target === -1 ? null : target
 }
 
 export interface SessionConversationListViewProps {
@@ -64,56 +66,116 @@ export interface SessionConversationListViewProps {
   onDelete(conversation: ConversationInfo): void
 }
 
-/** A Session's Conversations as the History popover's plain list: New conversation, the newest rows, then Show all or the load error. */
+/** A Session's Conversations as the History popover's plain list: New conversation and its status line, the newest rows, then Show all. */
 export function SessionConversationListView(props: SessionConversationListViewProps) {
-  const { sessionName, loading, error, conversations, showAll, blockedReason, deleting } = props
+  const { loading, error, conversations, showAll, blockedReason, deleting } = props
   const reasonId = useId()
+  const rootRef = useRef<HTMLDivElement>(null)
+  const newRef = useRef<HTMLButtonElement>(null)
+  const revealedFrom = useRef<readonly string[] | null>(null)
   const { visible, hidden } = capConversations(conversations, showAll)
+
+  // Show all unmounts the button that has focus, so focus moves to the first row it adds in the same commit.
+  useLayoutEffect(() => {
+    const before = revealedFrom.current
+    if (!before || !showAll) return
+    revealedFrom.current = null
+    const file = firstRevealedFile(before, conversations.map((conversation) => conversation.file))
+    const row = file === null ? null : rootRef.current?.querySelector<HTMLElement>(`[data-conversation-file="${CSS.escape(file)}"] [data-choice-item]`)
+    ;(row ?? newRef.current)?.focus()
+  }, [showAll, conversations])
+
+  function handleKeyDown(event: KeyboardEvent<HTMLUListElement>) {
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(OPEN_BUTTONS))
+    const target = rowStepTarget(buttons.indexOf(event.target as HTMLElement), event.key, buttons.length)
+    if (target === null) return
+    event.preventDefault()
+    buttons[target]?.focus()
+  }
+
   return (
-    <div data-testid="session-conversations" className="w-full">
-      {loading && (
-        <p role="status" className="px-2 pb-1 text-xs text-muted-foreground">
-          Loading conversations…
-        </p>
-      )}
-      {blockedReason && (
-        <p id={reasonId} className="px-2 pb-1 text-xs text-muted-foreground">
-          {blockedReason}
-        </p>
-      )}
-      <ul ref={props.listRef} aria-label={`Conversations of ${sessionName}`} className="flex flex-col gap-0">
-        <ActionEntry onClick={props.onNew} disabled={blockedReason !== null} describedBy={reasonId}>
+    <div ref={rootRef} data-testid="session-conversations" className="w-full divide-y divide-divider">
+      <div className="px-1">
+        <Button
+          ref={newRef}
+          variant="ghost"
+          aria-disabled={blockedReason !== null || undefined}
+          aria-describedby={blockedReason !== null ? reasonId : undefined}
+          data-choice-item
+          onClick={() => {
+            if (blockedReason === null) props.onNew()
+          }}
+          className={ACTION_CLASS}
+        >
           <PlusIcon aria-hidden className="size-4" />
           New conversation
-        </ActionEntry>
-        {visible.map((conversation) => (
-          <CompactConversationRow
-            key={conversation.file}
-            conversation={conversation}
-            title={conversationTitle(conversation)}
-            size={formatByteSize(conversation.sizeBytes)}
-            openDisabled={blockedReason !== null || conversation.isCurrent}
-            deleting={deleting.has(conversation.file)}
-            onOpen={props.onOpen}
-            onDelete={props.onDelete}
-            describedBy={reasonId}
-            className="px-1"
-          />
-        ))}
-        {hidden > 0 && <ActionEntry onClick={props.onShowAll}>Show all ({conversations.length})</ActionEntry>}
-        {error && (
-          <ActionEntry
-            onClick={props.onReload}
-            note={
-              <span role="alert" className="min-w-0 flex-1 truncate px-2 text-xs text-muted-foreground">
-                Could not load conversations: {error}.
-              </span>
-            }
+        </Button>
+        {/* Reserved so the rows below never jump while a status comes and goes. */}
+        <div className="min-h-6">
+          {blockedReason !== null ? (
+            <InlineStatus density="compact" id={reasonId} className={STATUS_INSET_CLASS}>
+              {blockedReason}
+            </InlineStatus>
+          ) : (
+            loading && (
+              <InlineStatus tone="loading" density="compact" className={STATUS_INSET_CLASS}>
+                Loading conversations…
+              </InlineStatus>
+            )
+          )}
+          <div className={error ? `${STATUS_INSET_CLASS} py-1` : undefined}>
+            <DialogError message={error ? `Could not load conversations: ${error}.` : null} />
+            {error && (
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-disabled={loading || undefined}
+                onClick={() => {
+                  if (loading) return
+                  // Retry unmounts as soon as the reload clears the error.
+                  newRef.current?.focus()
+                  props.onReload()
+                }}
+              >
+                Retry
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+      {visible.length > 0 && (
+        <ul ref={props.listRef} onKeyDown={handleKeyDown} className="flex flex-col gap-0 divide-y divide-divider">
+          {visible.map((conversation) => (
+            <CompactConversationRow
+              key={conversation.file}
+              conversation={conversation}
+              title={conversationTitle(conversation)}
+              size={formatByteSize(conversation.sizeBytes)}
+              openDisabled={blockedReason !== null || conversation.isCurrent}
+              deleting={deleting.has(conversation.file)}
+              onOpen={props.onOpen}
+              onDelete={props.onDelete}
+              describedBy={blockedReason !== null ? reasonId : undefined}
+              className="px-1"
+            />
+          ))}
+        </ul>
+      )}
+      {hidden > 0 && (
+        <div className="px-1">
+          <Button
+            variant="ghost"
+            data-choice-item
+            onClick={() => {
+              revealedFrom.current = visible.map((conversation) => conversation.file)
+              props.onShowAll()
+            }}
+            className={`${ACTION_CLASS} tabular-nums`}
           >
-            Retry
-          </ActionEntry>
-        )}
-      </ul>
+            Show all ({conversations.length})
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

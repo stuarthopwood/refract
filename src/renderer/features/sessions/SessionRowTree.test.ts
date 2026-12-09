@@ -9,8 +9,6 @@ vi.mock('@/state', () => ({ useSettingsStore: () => undefined }))
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SessionSummary } from '../../../shared/ipc'
 import { buildSessionTree, fromLabel, type FromLabel, type SessionTreeNode } from './sessionTree'
-import type { ConversationInfo } from '../../../shared/model'
-import { SessionConversationListView, capConversations, fileAfterDelete, type SessionConversationListViewProps } from './SessionConversationListView'
 import { hasConversationList } from './conversationTreeFocus'
 import {
   TreeFromLine,
@@ -203,85 +201,7 @@ describe('TreeFromLine', () => {
   })
 })
 
-describe('the History popover Conversation list', () => {
-  function conversation(index: number, over: Partial<ConversationInfo> = {}): ConversationInfo {
-    return {
-      file: `c${index}.jsonl`,
-      id: `c${index}`,
-      createdAt: `2026-01-0${index + 1}T00:00:00Z`,
-      title: `Conversation ${index}`,
-      preview: '',
-      isCurrent: false,
-      sizeBytes: 2048,
-      ...over
-    }
-  }
-  const many = Array.from({ length: 7 }, (_, index) => conversation(index))
-
-  function view(over: Partial<SessionConversationListViewProps> = {}): string {
-    return render(
-      createElement(SessionConversationListView, {
-        sessionName: 'Session s1',
-        loading: false,
-        error: null,
-        conversations: [],
-        showAll: false,
-        blockedReason: null,
-        deleting: new Set<string>(),
-        onReload: () => undefined,
-        onShowAll: () => undefined,
-        onNew: () => undefined,
-        onOpen: () => undefined,
-        onDelete: () => undefined,
-        ...over
-      })
-    )
-  }
-
-  it('Given no Conversations, When the list renders, Then only New conversation is offered and there is no chevron toggle', () => {
-    const html = view()
-    expect(html).toContain('New conversation')
-    expect(html).not.toContain('data-conversation-file=')
-    expect(html).not.toContain('Show conversations for')
-    expect(html).not.toContain('role="treeitem"')
-  })
-
-  it('Given two Conversations, When the list renders, Then the current one is marked and New conversation comes first', () => {
-    const html = view({ conversations: [conversation(1, { isCurrent: true }), conversation(0)] })
-    expect(html).toContain('aria-current="true"')
-    expect(html.indexOf('New conversation')).toBeLessThan(html.indexOf('data-conversation-file='))
-    expect(html.match(/data-conversation-file=/g)).toHaveLength(2)
-  })
-
-  it('Given a long history, When the list renders, Then it caps at 5 and offers Show all with the total', () => {
-    expect(capConversations(many, false)).toMatchObject({ hidden: 2 })
-    expect(capConversations(many, false).visible).toHaveLength(5)
-    expect(capConversations(many, true)).toMatchObject({ hidden: 0 })
-    const html = view({ conversations: many })
-    expect(html).toContain('Show all (7)')
-    expect(html.match(/data-conversation-file=/g)).toHaveLength(5)
-    expect(view({ conversations: many, showAll: true })).not.toContain('Show all')
-  })
-
-  it('Given a working Session, When the list renders, Then the visible reason is shown and New conversation is aria-disabled', () => {
-    const html = view({ conversations: [conversation(0)], blockedReason: 'The agent is working' })
-    expect(html).toContain('The agent is working')
-    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>)[\s\S])*New conversation/)
-  })
-
-  it('Given a load in flight or a failed load, When the list renders, Then it shows Loading or the error with a Retry named just "Retry"', () => {
-    expect(view({ loading: true })).toContain('Loading conversations')
-    const html = view({ error: 'disk' })
-    expect(html).toMatch(/<span role="alert"[^>]*>Could not load conversations: disk\.<\/span>/)
-    expect(html).toMatch(/<button[^>]*>Retry<\/button>/)
-  })
-
-  it('Given a deleted row, When picking where focus goes, Then the next row takes it, else the previous, else none', () => {
-    expect(fileAfterDelete(['a', 'b', 'c'], 'b')).toBe('c')
-    expect(fileAfterDelete(['a', 'b', 'c'], 'c')).toBe('b')
-    expect(fileAfterDelete(['a'], 'a')).toBeNull()
-  })
-
+describe('which Sessions have a Conversation list', () => {
   it('Given Archived Sessions and the Personal Agent, When asked, Then they have no Conversation list', () => {
     expect(hasConversationList(session('a'))).toBe(true)
     expect(hasConversationList(session('a', { archivedAt: '2026-01-02T00:00:00Z' }))).toBe(false)

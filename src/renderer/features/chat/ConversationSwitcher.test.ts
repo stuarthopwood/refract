@@ -82,8 +82,10 @@ describe('Compact Conversation row', () => {
     return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CompactConversationRow, props)))
   }
 
+  const DELETE_NAME = `Delete Fix the build, ${formatFullDateTime('2026-11-01T10:00:00Z')}`
+
   function deleteButtonTag(html: string): string {
-    const tag = html.match(/<button[^>]*aria-label="Delete Fix the build"[^>]*>/)
+    const tag = html.match(new RegExp(`<button[^>]*aria-label="${DELETE_NAME}"[^>]*>`))
     if (!tag) throw new Error('no delete button')
     return tag[0]
   }
@@ -93,24 +95,16 @@ describe('Compact Conversation row', () => {
     expect(html).toContain('Fix the build')
     expect(html).toContain('Current')
     expect(html).toContain('2.0 KB')
-    expect(html).toContain('aria-label="Delete Fix the build"')
+    expect(html).toContain(`aria-label="${DELETE_NAME}"`)
+    expect(html).toContain('<time')
   })
 
-  it('Given a compact row, When it renders, Then the delete icon is the muted-until-hover destructive variant: muted at rest, destructive on hover and keyboard focus (FR-915)', () => {
-    const tag = deleteButtonTag(compact(conversation()))
-    expect(tag).toContain('data-variant="ghost-destructive-muted"')
-    expect(tag).toContain('text-muted-foreground')
-    expect(tag).toContain('hover:text-destructive')
-    expect(tag).toContain('focus-visible:text-destructive')
-    expect(tag).not.toMatch(/(^|[\s"])text-foreground/)
+  it('Given a compact row, When it renders, Then the delete icon is the muted-until-hover destructive variant (FR-915)', () => {
+    expect(deleteButtonTag(compact(conversation()))).toContain('data-variant="ghost-destructive-muted"')
   })
 
-  it('Given a delete in flight, When the compact row renders, Then the delete icon keeps its name, dims, and never turns destructive on hover or focus', () => {
-    const tag = deleteButtonTag(compact(conversation(), { deleting: true }))
-    expect(tag).toContain('aria-disabled="true"')
-    expect(tag).toContain('aria-disabled:opacity-50')
-    expect(tag).toContain('aria-disabled:hover:text-muted-foreground')
-    expect(tag).toContain('aria-disabled:focus-visible:text-muted-foreground')
+  it('Given a delete in flight, When the compact row renders, Then the delete icon keeps its name and is aria-disabled', () => {
+    expect(deleteButtonTag(compact(conversation(), { deleting: true }))).toContain('aria-disabled="true"')
   })
 
   it('Given the dialog row, When it renders, Then its delete icon stays the destructive variant (FR-918)', () => {

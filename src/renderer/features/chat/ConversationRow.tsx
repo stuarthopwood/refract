@@ -14,6 +14,8 @@ import { conversationTitle } from './conversationDelete'
 export const SWITCH_BLOCKED_REASON = 'Switching is unavailable while the agent is working.'
 export const DELETING_REASON = 'This Conversation is being deleted.'
 
+const ROW_TOOLTIP_CLASS = 'flex-col items-start [overflow-wrap:anywhere] max-w-[min(20rem,var(--radix-tooltip-content-available-width))]'
+
 export type RowStepKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End'
 const STEP_KEYS: readonly string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End']
 
@@ -79,12 +81,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, ope
             </span>
           </Button>
         </TooltipTrigger>
-        <TooltipContent
-          side="right"
-          sideOffset={22}
-          collisionPadding={8}
-          className="flex-col items-start [overflow-wrap:anywhere] max-w-[min(20rem,var(--radix-tooltip-content-available-width))]"
-        >
+        <TooltipContent side="right" sideOffset={22} collisionPadding={8} className={ROW_TOOLTIP_CLASS}>
           <p>{title}</p>
           <p className="tabular-nums text-muted-foreground">
             {created} · {size}
@@ -139,7 +136,7 @@ interface CompactConversationRowProps {
   className?: string
 }
 
-/** One-line variant for the Session row's nested list: title, current marker, size and a delete button. */
+/** One-line variant for the Session row's nested list: title, current marker, age, size and a delete button. */
 export const CompactConversationRow = memo(function CompactConversationRow({
   conversation,
   title,
@@ -152,26 +149,39 @@ export const CompactConversationRow = memo(function CompactConversationRow({
   className
 }: CompactConversationRowProps) {
   const blocked = openDisabled || deleting
+  const created = useMemo(() => formatFullDateTime(conversation.createdAt), [conversation.createdAt])
   return (
     <li data-conversation-file={conversation.file} className={cn('flex min-w-0 items-center gap-1', className)}>
-      <Button
-        variant="ghost"
-        aria-describedby={blocked ? describedBy : undefined}
-        aria-disabled={blocked}
-        aria-current={conversation.isCurrent}
-        onClick={() => {
-          if (!blocked) onOpen(conversation.file)
-        }}
-        data-choice-item
-        className="h-7 min-w-0 flex-1 justify-start gap-2 rounded-none border-0 border-l-2 border-transparent px-2 text-left text-xs focus-visible:border-ring aria-disabled:opacity-50 aria-[current=true]:border-l-active-indicator aria-[current=true]:bg-muted aria-[current=true]:opacity-100"
-      >
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        {conversation.isCurrent && <Badge variant="secondary">Current</Badge>}
-        <span className="shrink-0 text-muted-foreground">{deleting ? 'Deleting…' : size}</span>
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild aria-describedby={undefined}>
+          <Button
+            variant="ghost"
+            // The current row is disabled because it is already open, not for the blocked reason.
+            aria-describedby={blocked && !conversation.isCurrent ? describedBy : undefined}
+            aria-disabled={blocked}
+            aria-current={conversation.isCurrent}
+            onClick={() => {
+              if (!blocked) onOpen(conversation.file)
+            }}
+            data-choice-item
+            className="h-7 min-w-0 flex-1 justify-start gap-2 rounded-none border-0 border-l-2 border-transparent px-2 text-left text-xs focus-visible:border-ring aria-disabled:opacity-50 aria-[current=true]:border-l-active-indicator aria-[current=true]:bg-muted aria-[current=true]:opacity-100"
+          >
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            {conversation.isCurrent && <Badge variant="secondary">Current</Badge>}
+            <RelativeTime value={conversation.createdAt} focusable={false} className="shrink-0 font-normal tabular-nums text-muted-foreground" />
+            <span className="min-w-12 shrink-0 text-right tabular-nums text-muted-foreground">{deleting ? 'Deleting…' : size}</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={22} collisionPadding={8} className={ROW_TOOLTIP_CLASS}>
+          <p>{title}</p>
+          <p className="tabular-nums text-muted-foreground">
+            {created} · {size}
+          </p>
+        </TooltipContent>
+      </Tooltip>
       <IconButton
         variant="ghost-destructive-muted"
-        label={`Delete ${title}`}
+        label={`Delete ${title}, ${created}`}
         aria-disabled={deleting}
         className="aria-disabled:opacity-50"
         onClick={() => !deleting && onDelete(conversation)}
