@@ -57,6 +57,7 @@ async function main() {
     const exePath = path.join(dirs.exe, 'refract-tauri.exe');
     exeHash = sha256OfFile(exePath);
     const callsFile = path.join(dirs.exe, 'host-calls.jsonl');
+    writeFileSync(path.join(dirs.data, 'settings.json'), JSON.stringify({ personalAgentCharacterId: 'skippy' }));
     writeFileSync(callsFile, '');
 
     buildOmpShim(dirs.shim);
@@ -116,6 +117,7 @@ async function main() {
 
     // Counts every rAF request and every canvas drawImage, so a "draws nothing" claim has a number behind it.
     await q(`(() => { if (window.__n) return true; window.__n = { raf: 0, draws: 0 }; const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => { window.__n.raf++; return raf(cb); }; const di = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (...a) { window.__n.draws++; return di.apply(this, a); }; return true; })()`);
+    await q(`(() => { if (window.__errs) return true; window.__errs = []; window.addEventListener('error', (e) => window.__errs.push(String(e.message))); window.addEventListener('unhandledrejection', (e) => window.__errs.push(String(e.reason))); return true; })()`);
     const count = async (ms) => { await q(`(window.__n.raf = 0, window.__n.draws = 0, true)`); await sleep(ms); return q(`({ ...window.__n })`); };
     const label = () => q(`document.querySelector('${CHARACTER}')?.getAttribute('aria-label') ?? null`);
     const waitPose = async (emotion, timeoutMs = 15_000) => {
@@ -240,6 +242,22 @@ async function main() {
       await cdp.click(item);
       await cdp.waitFor(`${item}?.getAttribute('aria-current') === 'page'`, { timeoutMs: 10_000, label: `${sectionLabel} selected` });
     };
+    // The scratch settings.json is seeded with a retired id ("skippy"), so everything before the `characters` scenario also runs on the fallback.
+    await scenario('unknown-stored-id', 'a stored id outside the catalogue resolves to Bolt in the picker and on the canvas', async () => {
+      const stored = await q(`window.refract.settings.get().then((r) => r.ok && r.value.personalAgentCharacterId)`);
+      const manifest = await q(`window.refract.avatar.getManifest().then((r) => r.ok ? { id: r.value.id, name: r.value.name } : null)`);
+      check(manifest?.id === 'bot-1', `the corner manifest is bot-1 (settings read ${JSON.stringify(stored)}): ${JSON.stringify(manifest)}`);
+      const canvas = await q(`(() => { const c = document.querySelector('${CHARACTER}'); if (!c) return null; const blank = document.createElement('canvas'); blank.width = c.width; blank.height = c.height; return { w: c.width, h: c.height, drawn: c.toDataURL() !== blank.toDataURL() }; })()`);
+      check(canvas?.drawn === true, `the corner canvas shows drawn art, not a blank: ${JSON.stringify(canvas)}`);
+      check((await q(`window.__errs.length`)) === 0, `no page error or unhandled rejection since launch: ${JSON.stringify(await q(`window.__errs`))}`);
+      await openSettingsSection('Personal Agent');
+      await cdp.waitFor(`document.querySelectorAll('button[role="radio"]').length === 6`, { timeoutMs: 15_000, label: 'six picker tiles' });
+      const checked = await q(`Array.from(document.querySelectorAll('button[role="radio"]')).filter((el) => el.getAttribute('aria-checked') === 'true').map((el) => el.getAttribute('aria-label'))`);
+      check(checked.length === 1 && checked[0] === manifest?.name, `exactly one tile is checked and it is ${manifest?.name}: ${JSON.stringify(checked)}`);
+      await shot('picker-unknown-stored-id.png');
+      await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
+      await showPane();
+    });
     await scenario('settings-switch', 'Settings > Personal Agent > Show character, off then on', async () => {
       await openSettingsSection('Personal Agent');
       await cdp.waitFor(`!!document.getElementById('character-toggle')`, { timeoutMs: 15_000, label: 'Personal Agent settings' });
@@ -247,6 +265,9 @@ async function main() {
       check((await on()) === 'true', `the switch starts on: ${await on()}`);
       await cdp.click(`document.getElementById('character-toggle')`);
       await cdp.waitFor(`document.getElementById('character-toggle').getAttribute('aria-checked') === 'false'`, { timeoutMs: 5000, label: 'switch off' });
+      const pickerOff = await q(`(() => { const tiles = Array.from(document.querySelectorAll('button[role="radio"]')); return { count: tiles.length, enabled: tiles.filter((t) => !t.disabled && t.getAttribute('aria-disabled') !== 'true').length, note: /Turn on Show character/.test(document.body.textContent) }; })()`);
+      check(pickerOff.count === 6 && pickerOff.enabled === 0 && pickerOff.note, `Show character off: the picker is disabled with its note: ${JSON.stringify(pickerOff)}`);
+      await shot('picker-disabled.png');
       await shot('settings-off.png');
       await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
       await showPane();
