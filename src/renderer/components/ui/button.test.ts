@@ -65,6 +65,20 @@ describe('buttonVariants ghost-destructive-muted', () => {
   })
 })
 
+describe('buttonVariants ghost current row', () => {
+  const classes = tokens(buttonVariants({ variant: 'ghost' }))
+
+  it('a_current_aria_disabled_ghost_keeps_its_selected_fill_on_hover_in_both_themes', () => {
+    // Mutation: drop either twin; hovering the Current row would then clear its fill (the aria-disabled neutraliser outranks `aria-[current=true]:bg-muted`).
+    expect(classes).toContain('aria-[current=true]:aria-disabled:hover:bg-muted')
+    expect(classes).toContain('dark:aria-[current=true]:aria-disabled:hover:bg-muted')
+  })
+
+  it('a_destructive_muted_ghost_has_no_unpaired_expanded_fill', () => {
+    expect(tokens(buttonVariants({ variant: 'ghost-destructive-muted' }))).not.toContain('aria-expanded:bg-muted')
+  })
+})
+
 describe('Button loading', () => {
   const classesOf = (props: { loading?: boolean }): string[] => {
     const markup = renderToStaticMarkup(createElement(Button, props, 'Save'))

@@ -19,7 +19,7 @@ const buttonVariants = cva(
         secondary:
           "bg-button-secondary-bg text-button-secondary-fg hover:bg-button-secondary-hover-bg aria-expanded:bg-button-secondary-bg aria-expanded:text-button-secondary-fg aria-disabled:hover:bg-button-secondary-bg",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent font-normal",
+          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-[current=true]:aria-disabled:hover:bg-muted dark:aria-[current=true]:aria-disabled:hover:bg-muted font-normal",
         destructive:
           "bg-button-destructive-bg text-button-destructive-fg hover:bg-button-destructive-hover-bg focus-visible:border-invalid-ring focus-visible:ring-destructive-hover-bg aria-disabled:hover:bg-button-destructive-bg",
         // Borderless, red label: a destructive action that must not compete with the surface's one filled button (#1387).
@@ -27,7 +27,7 @@ const buttonVariants = cva(
           "text-destructive hover:bg-muted hover:text-destructive aria-expanded:bg-muted dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent font-normal",
         // Muted icon that reddens only on hover or keyboard focus: a destructive icon in a dense row that must not shout at rest. The disabled neutralisers keep an in-flight action muted.
         "ghost-destructive-muted":
-          "text-muted-foreground hover:bg-muted hover:text-destructive focus-visible:text-destructive aria-expanded:bg-muted dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground aria-disabled:focus-visible:text-muted-foreground font-normal",
+          "text-muted-foreground hover:bg-muted hover:text-destructive focus-visible:text-destructive dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground aria-disabled:focus-visible:text-muted-foreground font-normal",
         link: "text-primary underline underline-offset-4 font-normal",
         // Non-primary action beside a `ghost` primary (#746); underlines on hover and focus, with a ring since it has no border.
         text: "min-h-6 rounded-md text-foreground hover:underline focus-visible:underline focus-visible:ring-(length:--focus-ring-width) underline-offset-2 aria-disabled:hover:no-underline",
