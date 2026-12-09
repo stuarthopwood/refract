@@ -148,7 +148,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p2 later | #2806 | **Chore, Chat (p2, child of #2225):** follow-ups from the merged Conversations dialog (#2535): `conversations.treeOf` TOCTOU, IPC length caps, a shared split-pane component, polish, verify-696 and a flaky terminal test | Filed 2026-12-08; `todo`; milestone `v1` |
 | p2 later | #2817 | **Chore, Chat (p2, `chore`):** follow-ups from the #2670 (automatic handoff) review gate: manual Hand off now does not tree-kill omp, guard reset on a failed manual handoff, stale-flag window, and other Medium and Low findings | Filed 2026-12-09 from PR #2816's review; `todo`; `ready-for-agent`; milestone `v1`; follows #2670 |
 | p2 later | #2536 | **Feat, Chat (p2, child of #2223):** Rewind, Fork, Copy and Edit actions on chat log messages | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2685 (`3c7a64b29`); milestone `v1` |
-| p2 later | #2539 | **UI Polish, Checklist (p2, child of #2227):** dependency labels ("Blocks", "Depends on") in the accent text colour | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
+| p2 later | #2539 | **UI Polish, Checklist (p2, child of #2227):** dependency labels ("Blocks", "Depends on") in the accent text colour | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2828 (`2d39754d7`) 2026-12-09; milestone `v1` |
 | p2 later | #2543 | **Feat, Right pane (p2, child of #2227):** remember the open state, panel tabs and active tab per Session | Filed 2026-12-02 (Stuart); `todo`; milestone `v1` |
 | p2 later | #2563 | **Feat, Settings (p2, child of #2223):** auto-prewalk: a Settings switch, and plain-language chat lines with role chips | Filed 2026-12-02 (Stuart); **Done**: merged via PR #2686 (`4834cdace`); milestone `v1` |
 | p2 later | #2669 | **UI Polish, Chat (p2, child of #2229):** mute the info banner and Find bar borders | Filed 2026-12-04 (Stuart); **Done**: merged via PR #2699 (`ac9f16ff1`); milestone `v1` |
@@ -168,6 +168,7 @@ v1 is cleared as of 2026-11-30 (the milestone `v1` has 0 open issues). The activ
 | p3 later | #2768 | **Bug, Subagents (p3, `security`):** strip bidi and control characters from synthesis titles, goals and roles | Filed 2026-12-07 (#2564 review, PR #2770); `todo`; no milestone |
 | p3 later | #2779 | **Chore, Advisor (p3, follow-up to #2631):** follow-ups from the #2631 gate | Filed 2026-12-08 (#2631 gate, PR #2781); `todo`; no milestone |
 | p3 later | #2812 | **Chore, Checklist row (p3, `chore`):** follow-ups from the #2757 review gate: Medium and Low findings, including the replaced-checklist hc-4 step that `verify-tauri-2014` does not drive | Filed 2026-12-09 from PR #2814's review; `todo`; `ready-for-agent`; milestone `v1`; follows #2757 |
+| p3 later | #2829 | **UI Polish, Checklist (p3, `right-pane`):** keep the linked-row outline in forced colours (`ring-2 ring-inset ring-ring` is a box-shadow that forced-colours mode strips) | Filed 2026-12-09 from the #2539 gate; `todo`; milestone `v2`; follows #2539 |
 
 **Wave 2 (Stuart, 2026-11-12), in this order:** #1858 (P0, specify route, grill first), #1890, #1876 + #1877 (one PR), #1872, #1935. Rows marked `next W2.n` above (and row 1c.2 for #1858) are the active wave; take them in order.
 
