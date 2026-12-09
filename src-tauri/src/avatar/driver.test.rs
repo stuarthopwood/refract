@@ -1,5 +1,5 @@
 use super::*;
-use crate::avatar::emotion::AvatarEmotion;
+use crate::avatar::emotion::{AvatarEmotion, ReactionEmotion};
 
 struct Rig {
     driver: AvatarDriver,
@@ -157,4 +157,65 @@ fn emitted_json_never_carries_a_reason_and_seq_increases() {
         let json = serde_json::to_value(event).unwrap();
         assert!(json.get("reason").is_none(), "{json}");
     }
+}
+
+/// Raises a reaction on the pose's machine, as a future caller of `ManualReaction` would.
+fn raise_reaction(rig: &Rig, secs: u64) {
+    let mut poses = rig.driver.poses.lock().unwrap();
+    let pose = poses.get_mut("p1").expect("p1 is tracked");
+    pose.machine.apply_at(
+        AgentLifecycleEvent::ManualReaction {
+            emotion: ReactionEmotion::Surprised,
+            ttl_ms: Some(60_000),
+        },
+        rig.at(secs),
+    );
+}
+
+#[test]
+fn a_tick_or_a_repeated_signal_does_not_cut_a_live_reaction_short() {
+    let rig = Rig::new();
+    rig.send(S::ToolRunning, 1);
+    raise_reaction(&rig, 2);
+    let emitted = rig.sink.lock().unwrap().len();
+
+    rig.driver.tick(rig.at(3));
+    rig.send(S::ToolRunning, 4);
+    rig.driver.tick(rig.at(8));
+
+    assert_eq!(
+        rig.sink.lock().unwrap().len(),
+        emitted,
+        "an unchanged rest publishes nothing"
+    );
+    let state = rig.driver.state("p1").unwrap();
+    assert_eq!(state.emotion, AvatarEmotion::Surprised);
+    assert_eq!(state.rest_emotion, RestEmotion::Working);
+}
+
+#[test]
+fn a_changed_rest_still_replaces_a_live_reaction() {
+    let rig = Rig::new();
+    rig.send(S::ToolRunning, 1);
+    raise_reaction(&rig, 2);
+    rig.send(S::StatusChanged(SessionStatus::NeedsYou), 3);
+    let state = rig.driver.state("p1").unwrap();
+    assert_eq!(state.emotion, AvatarEmotion::Waiting);
+}
+
+#[test]
+fn untracking_drops_the_pose_so_state_is_none_and_signals_and_ticks_skip_it() {
+    let rig = Rig::new();
+    rig.send(S::ToolRunning, 1);
+    assert!(rig.driver.state("p1").is_some());
+    let emitted = rig.sink.lock().unwrap().len();
+
+    rig.driver.untrack("p1");
+
+    assert!(!rig.driver.is_tracked("p1"));
+    assert!(rig.driver.state("p1").is_none());
+    rig.send(S::TurnError, 2);
+    rig.driver.tick(rig.at(400));
+    assert_eq!(rig.sink.lock().unwrap().len(), emitted);
+    assert!(rig.driver.state("p1").is_none());
 }

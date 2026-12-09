@@ -81,8 +81,14 @@ impl Pose {
         }
     }
 
+    /// Only a rest that differs from the machine's (or the first event) is published, because a rest
+    /// event also clears a live reaction: a repeated one must not cut a reaction short.
     fn publish(&mut self, now: Instant) -> Option<AvatarStateEvent> {
-        let event = match self.rest() {
+        let rest = self.rest();
+        if rest == self.machine.rest_emotion() && self.machine.snapshot().is_some() {
+            return None;
+        }
+        let event = match rest {
             RestEmotion::Idle => AgentLifecycleEvent::SessionIdle,
             RestEmotion::Listening => AgentLifecycleEvent::UserTypingOrSpeaking,
             RestEmotion::Thinking => AgentLifecycleEvent::ReasoningStarted,
@@ -126,6 +132,14 @@ impl AvatarDriver {
                 sleepy: false,
                 last_signal: now,
             });
+    }
+
+    /// Stops tracking a Session that ended or was deleted; its pose and last snapshot are dropped.
+    pub fn untrack(&self, session_id: &str) {
+        self.poses
+            .lock()
+            .expect("avatar poses mutex poisoned")
+            .remove(session_id);
     }
 
     pub fn is_tracked(&self, session_id: &str) -> bool {

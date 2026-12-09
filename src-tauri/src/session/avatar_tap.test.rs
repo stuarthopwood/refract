@@ -48,11 +48,11 @@ async fn a_status_walk_drives_the_character_idle_working_waiting_idle() {
         Duration::from_secs(3600),
         Instant::now,
     ));
-    until("tracking", || driver.is_tracked("p1")).await;
+    until("the seed", || sink.lock().unwrap().len() == 1).await;
     for (status, seen) in [
-        (SessionStatus::Working, 1),
-        (SessionStatus::NeedsYou, 2),
-        (SessionStatus::Idle, 3),
+        (SessionStatus::Working, 2),
+        (SessionStatus::NeedsYou, 3),
+        (SessionStatus::Idle, 4),
     ] {
         tx.send(status).unwrap();
         until("the status to emit", || sink.lock().unwrap().len() == seen).await;
@@ -60,6 +60,7 @@ async fn a_status_walk_drives_the_character_idle_working_waiting_idle() {
     assert_eq!(
         rests(&sink),
         [
+            RestEmotion::Idle,
             RestEmotion::Thinking,
             RestEmotion::Waiting,
             RestEmotion::Idle
@@ -69,21 +70,44 @@ async fn a_status_walk_drives_the_character_idle_working_waiting_idle() {
 }
 
 #[tokio::test]
-async fn the_tap_stops_when_the_session_is_dropped() {
+async fn the_tap_stops_and_untracks_when_the_session_is_dropped() {
     let (driver, _sink) = recording_driver();
     let (tx, rx) = watch::channel(SessionStatus::Idle);
     let task = tokio::spawn(run(
-        driver,
+        driver.clone(),
         "p1".into(),
         rx,
         Duration::from_secs(3600),
         Instant::now,
     ));
+    until("the seed", || driver.state("p1").is_some()).await;
     drop(tx);
     tokio::time::timeout(Duration::from_secs(5), task)
         .await
         .expect("the tap ends once the status sender is gone")
         .expect("the tap does not panic");
+    assert!(!driver.is_tracked("p1"));
+    assert!(driver.state("p1").is_none());
+}
+
+#[tokio::test]
+async fn the_pose_starts_from_the_status_the_session_already_has() {
+    let (driver, sink) = recording_driver();
+    let (_tx, rx) = watch::channel(SessionStatus::Working);
+    let task = tokio::spawn(run(
+        driver.clone(),
+        "p1".into(),
+        rx,
+        Duration::from_secs(3600),
+        Instant::now,
+    ));
+    until("the seed", || !rests(&sink).is_empty()).await;
+    assert_eq!(rests(&sink), [RestEmotion::Thinking]);
+    assert_eq!(
+        driver.state("p1").map(|event| event.rest_emotion),
+        Some(RestEmotion::Thinking)
+    );
+    task.abort();
 }
 
 #[tokio::test]
@@ -100,13 +124,16 @@ async fn the_periodic_tick_puts_a_silent_idle_session_to_sleep() {
         Duration::from_millis(10),
         move || base + Duration::from_secs(skew.load(Ordering::SeqCst)),
     ));
-    until("tracking", || driver.is_tracked("p1")).await;
+    until("the seed", || rests(&sink) == [RestEmotion::Idle]).await;
     offset.store(301, Ordering::SeqCst);
-    until("sleepy", || rests(&sink) == [RestEmotion::Sleepy]).await;
+    until("sleepy", || {
+        rests(&sink) == [RestEmotion::Idle, RestEmotion::Sleepy]
+    })
+    .await;
     // Any later signal wakes it.
     tx.send(SessionStatus::Working).unwrap();
-    until("the wake", || rests(&sink).len() == 2).await;
-    assert_eq!(rests(&sink)[1], RestEmotion::Thinking);
+    until("the wake", || rests(&sink).len() == 3).await;
+    assert_eq!(rests(&sink)[2], RestEmotion::Thinking);
     task.abort();
 }
 
@@ -154,8 +181,11 @@ async fn only_a_personal_agent_session_gets_a_tap() {
 
     let _project_agent = manager.get_or_create_agent(&project);
     let _personal_agent = manager.get_or_create_agent(&personal);
-    until("the personal tap", || driver.is_tracked(&personal)).await;
-    // The Project check ran in the same task order as the Personal one, so give it a beat too.
+    assert!(
+        driver.is_tracked(&personal),
+        "a Personal Session is tracked before its agent can emit a frame"
+    );
+    // A contended registry would settle in a task instead; give that a beat before the last check.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!driver.is_tracked(&project));
 }

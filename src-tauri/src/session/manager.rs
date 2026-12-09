@@ -426,6 +426,7 @@ impl SessionManager {
             .expect("agents mutex poisoned")
             .remove(session_id);
         self.focus.forget(session_id);
+        self.avatar.untrack(session_id);
         self.schedule_agents_update();
     }
 
