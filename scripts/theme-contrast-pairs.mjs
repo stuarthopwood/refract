@@ -63,6 +63,8 @@ export const PAIRS = [
   { fg: 'active-indicator', bg: 'menu-hover', on: 'menu-surface', min: 3 },
   { fg: 'ring', bg: 'menu-hover', on: 'menu-surface', min: 3 }, // the command palette's selected row paints `ring-2 ring-ring` over the wash
   { fg: 'destructive', bg: 'row-hover-bg', on: 'menu-surface', min: 4.5 }, // the History popover's delete icon turns destructive on the dark ghost hover wash (light themes paint opaque `muted`, gated below)
+  { fg: 'foreground', bg: 'row-hover-bg', on: 'menu-surface', min: 4.5 }, // the History popover's row text on the same ghost hover wash
+  { fg: 'muted-foreground', bg: 'row-hover-bg', on: 'menu-surface', min: 4.5 }, // the muted delete icon on that wash
   { fg: 'active-indicator', bg: 'accent', min: 3 }, // #1122: ActiveIndicatorBar now also sits on bg-accent
   { fg: 'active-indicator', bg: 'muted', min: 3 }, // #1122: SubagentPanel.tsx's `hover:bg-muted/50` row hover can paint under a selected row's bar
   { fg: 'ring', bg: 'accent', min: 3 }, // #1122: focus-visible:ring-ring now paints while focused on an accent-filled selected row
