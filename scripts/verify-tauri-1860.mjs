@@ -5,6 +5,7 @@
 // pause/resume states, the delete card in yolo with re-rooting and the background removal, the refusals, and no toast.
 // Usage: CARGO_TARGET_DIR=<shared target dir> REFRACT_1860_SHOTS_DIR=<evidence dir> node scripts/verify-tauri-1860.mjs
 
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -61,6 +62,8 @@ async function main() {
     const dataDir = mk('data');
     const importSourceDir = mk('import');
     const repoDir = makeScratchRepo(mk('repo'), 'verify-1860');
+    // With no remote ref, `rev-list HEAD --not --remotes` counts the seed commit as unpushed, so no worktree could ever read clean.
+    spawnSync('git', ['-C', repoDir, 'update-ref', 'refs/remotes/origin/main', 'HEAD'], { windowsHide: true });
     const repoDirQ = makeScratchRepo(mk('repoq'), 'verify-1860q');
     exeDir = mk('exe');
     const launcherDir = mk('launcher');
@@ -189,6 +192,44 @@ async function main() {
       const pid = await pidAfter();
       return { ...res.body, pid };
     };
+    const createKid = async (caller, yolo, name) => {
+      if (!yolo) {
+        const made = await create(caller, { prompt: `Do ${name}`, name });
+        await waitForSessionStatus(cdp, made.id, 'idle');
+        return { id: made.id, name, pid: made.pid };
+      }
+      await openSession(caller.id);
+      const res = await resultFor(post('refract_create_session', { prompt: `Do ${name}`, name }, caller.pid));
+      const kid = { id: res.body.id, name, pid: await pidAfter() };
+      await waitForSessionStatus(cdp, kid.id, 'idle');
+      return kid;
+    };
+    const waitRemoved = async (id, worktreePath) => {
+      await cdp.waitFor(`window.refract.sessions.list().then((r) => r.ok && !r.value.some((s) => s.id === ${JSON.stringify(id)}))`, { timeoutMs: 60_000, label: `row ${id} removed` });
+      const end = Date.now() + 30_000;
+      while (existsSync(worktreePath) && Date.now() < end) await sleep(300);
+      return !existsSync(worktreePath);
+    };
+    // #2822: a clean descendant is deleted with no card in every mode; one with an uncommitted file asks, and once the file is gone it does not.
+    const ownTreeDelete = async (caller, yolo, tag) => {
+      const mode = yolo ? 'yolo' : 'ask mode';
+      const removeNoCard = async (kid, what) => {
+        const before = await listRow(kid.id);
+        const r = await noCard(caller, 'refract_delete_session', { id: kid.id });
+        const removed = await waitRemoved(kid.id, before.worktreePath);
+        check(!r.isError && r.cards === 0 && r.body.outcome === 'deleting' && removed, `In ${mode}, ${what} was deleted with no card: outcome "deleting", row and worktree gone.`, `${mode} ${what}: ${JSON.stringify(r)} removed=${removed}`);
+      };
+      await removeNoCard(await createKid(caller, yolo, `${tag}-clean`), `a clean child of ${caller.name ?? 'the caller'}`);
+      const dirty = await createKid(caller, yolo, `${tag}-dirty`);
+      const dirtyFile = path.join((await listRow(dirty.id)).worktreePath, 'uncommitted-2822.txt');
+      writeFileSync(dirtyFile, 'left behind\n');
+      const denied = await withCard(caller, 'refract_delete_session', { id: dirty.id }, 'Deny', (text, count) => {
+        check(count === 1 && inOrder(text, [`Delete Session ${headline(dirty)}`, 'Below the calling Session', '1 uncommitted file']), `In ${mode}, deleting a child with an uncommitted file raised ONE card naming it and "1 uncommitted file".`, `${mode} dirty card (${count} cards): ${text.slice(0, 400)}`);
+      });
+      check(denied.isError && code(denied) === 'denied' && !!(await listRow(dirty.id)) && existsSync(dirtyFile), `In ${mode}, Deny on the dirty child's card returned denied and the Session and its file stayed.`, `${mode} dirty deny: ${JSON.stringify(denied.body)}`);
+      await safeRmSync(dirtyFile, 'verify-1860');
+      await removeNoCard(dirty, 'the same child once its file was removed');
+    };
 
     // ---- Project Q: a parent with four live children, for the unarchive gate.
     await addRepository(cdp, repoDirQ);
@@ -221,6 +262,7 @@ async function main() {
     const cRes = await create(B, { prompt: 'Do task C', name: 'child-c' });
     const C = { id: cRes.id, name: 'child-c', pid: cRes.pid };
     check(bRes.parentId === A.id && cRes.parentId === B.id, 'Seed: B is a child of A and C a child of B.', `seed parents: ${JSON.stringify({ bRes, cRes })}`);
+    await ownTreeDelete(A, false, 'ask');
     const settingsSet = await cdp.evaluate(`window.refract.settings.setApprovalMode('auto')`);
     if (!settingsSet?.ok) throw new Error(`setApprovalMode(auto) failed: ${JSON.stringify(settingsSet)}`);
     await createSessionViaQuickCreate(cdp, repoName);
@@ -313,6 +355,7 @@ async function main() {
     check(!yoloPause.isError && yoloPause.cards === 0 && (await statusOf(A, D.id)) === 'paused', 'In yolo, pause of D (outside the tree) raised no card and D is paused.', `yolo pause: ${JSON.stringify(yoloPause)}`);
     const yoloResume2 = await noCard(Y, 'refract_resume_session', { id: D.id });
     check(!yoloResume2.isError && yoloResume2.cards === 0, 'D was resumed again in yolo, no card.', `yolo resume 2: ${JSON.stringify(yoloResume2)}`);
+    await ownTreeDelete(Y, true, 'yolo');
 
     // ---- a. Archive cascade: one card listing the target and every descendant.
     await sleep(500);
