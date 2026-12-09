@@ -204,7 +204,7 @@ export function AutoRunFieldsView({ itemText, choices, draft, error, saving, onT
     >
       <legend className="text-sm font-medium">Run automatically</legend>
       <div className="flex items-center gap-2">
-        <Switch id={`${id}-on`} size="sm" checked={draft.on} aria-busy={saving || undefined} aria-label={`${AUTO_RUN_SWITCH_LABEL}: ${itemText}`} onCheckedChange={onToggle} />
+        <Switch id={`${id}-on`} size="sm" checked={draft.on} aria-busy={saving || undefined} onCheckedChange={onToggle} />
         <FieldLabel htmlFor={`${id}-on`}>{AUTO_RUN_SWITCH_LABEL}</FieldLabel>
       </div>
       {draft.on && (

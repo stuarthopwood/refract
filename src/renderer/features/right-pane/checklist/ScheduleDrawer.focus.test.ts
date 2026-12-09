@@ -278,9 +278,12 @@ describe('the Run automatically fields in the Schedule drawer', () => {
     const elements = rerender(createElement(ScheduleDrawer, { sessionId: 's1', checklistId: 'p1', item }))
     const fields = named(elements, 'AutoRunFields')
     const view = named(elements, 'AutoRunFieldsView')
-    const switchEl = elements.find((element) => typeof element.props['aria-label'] === 'string' && element.props['aria-label'].startsWith('Send this step to the agent by itself'))
+    const switchEl = elements.find((element) => typeof element.props.id === 'string' && element.props.id.endsWith('-on') && typeof element.props.onCheckedChange === 'function')
+    const saveButton = elements.find((element) => element.props.children === 'Save run')
     return {
       key: fields?.key ?? null,
+      hasSwitch: switchEl !== undefined,
+      hasSaveRun: saveButton !== undefined,
       on: switchEl?.props.checked as boolean | undefined,
       error: (view?.props.error ?? null) as string | null,
       toggle: (on: boolean): void => (switchEl?.props.onCheckedChange as (on: boolean) => void)(on),
@@ -289,11 +292,34 @@ describe('the Run automatically fields in the Schedule drawer', () => {
     }
   }
 
-  // Focus survives a re-render only while React keeps the same element, so the form's key must not follow the saved run.
-  it('toggling_off_and_saving_a_run_keep_the_forms_key_so_focus_stays_on_the_switch_and_on_save_run', () => {
-    const keys = [armed, unarmed, makeItem({ ...unarmed, autoRun: { when: 'at', at: '2026-12-04T10:30:00Z' } }), makeItem({ ...unarmed, autoRun: { when: 'due' } })].map((item) => runForm(item).key)
-    expect(keys[0]).not.toBeNull()
-    expect(new Set(keys).size).toBe(1)
+  // There is no DOM here: React keeps the focused node exactly while the form's element keeps its key, so an unchanged key across the re-render is what keeps document.activeElement where the developer put it.
+  it('toggling_a_saved_run_off_keeps_the_form_element_so_focus_stays_on_the_switch', async () => {
+    const saved = makeItem({ ...unarmed, autoRun: { when: 'at', at: '2099-01-01T10:30:00Z' } })
+    holdItem(saved)
+    const before = runForm(saved)
+    before.toggle(false)
+    holdItem(unarmed)
+    await Promise.resolve()
+    const after = runForm(unarmed)
+    expect(before.key).not.toBeNull()
+    expect(after.key).toBe(before.key)
+    expect(after.hasSwitch).toBe(true)
+    expect(after.on).toBe(false)
+  })
+
+  it('a_successful_save_that_changes_the_saved_run_keeps_the_form_element_so_focus_stays_on_save_run', () => {
+    holdItem(armed)
+    runForm(armed).change({ when: 'at', date: '2099-01-01', time: '10:30' })
+    const before = runForm(armed)
+    before.saveRun()
+    expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, { when: 'at', at: new Date(2099, 0, 1, 10, 30).toISOString().replace(/\.\d{3}Z$/, 'Z') })
+    const saved = makeItem({ ...armed, autoRun: { when: 'at', at: '2099-01-01T10:30:00Z' } })
+    holdItem(saved)
+    const after = runForm(saved)
+    expect(before.key).not.toBeNull()
+    expect(after.key).toBe(before.key)
+    expect(after.hasSaveRun).toBe(true)
+    expect(after.on).toBe(true)
   })
 
   it('a_new_time_box_kind_still_gives_the_form_a_fresh_key_so_its_choices_match_the_box', () => {

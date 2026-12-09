@@ -88,7 +88,11 @@ describe('AutoRunFieldsView', () => {
     const html = render(step(), { on: false, when: 'due', date: '', time: '' })
     const visible = 'Send this step to the agent by itself'
     expect(textOf(html)).toContain(visible)
-    expect(html).toContain(`aria-label="${visible}: Item a"`)
+    const switchTag = /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? ''
+    const switchId = /\bid="([^"]+)"/.exec(switchTag)?.[1]
+    expect(switchId).toBeDefined()
+    expect(switchTag).not.toContain('aria-label')
+    expect(new RegExp(`<label[^>]*for="${switchId}"[^>]*>\\s*${visible}\\s*</label>`).test(html)).toBe(true)
     expect(textOf(html)).not.toContain('Save run')
   })
 
