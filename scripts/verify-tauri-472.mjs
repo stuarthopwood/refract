@@ -159,6 +159,9 @@ async function main() {
     };
     const newSession = async (label) => {
       const before = (await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.map((s) => s.id))`)) ?? [];
+      // The History button's tooltip (still hovered from the earlier scenarios) can sit over the header "+" and swallow its click, so move off and wait until the "+" is the hit-test target.
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+      await cdp.waitFor(`(() => { const plus = Array.from(document.querySelectorAll('[data-repository-id]')).find((el) => el.textContent.includes(${JSON.stringify(repoName)}))?.querySelector('[data-quick-create-session]'); if (!plus) return false; const r = plus.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!top && plus.contains(top); })()`, { timeoutMs: 10_000, label: 'header "+" is not covered by a tooltip' });
       await createSessionDecliningTrustIfAsked(cdp, repoName);
       const found = await latestSessionIdAndName(cdp, repoName, before);
       await waitForSessionStatus(cdp, found.id, 'idle');
@@ -214,6 +217,7 @@ async function main() {
 
     // --- 3. Activate a non-current entry: it switches and closes the popover. ---
     await scenario('s3-activate', 'activating a non-current entry makes it current and closes the popover; header switcher agrees', async () => {
+      await openPopover(a.id);
       const target = seedFile(6);
       const title = await cdp.evaluate(`(${entryByName(6)})?.querySelector('button span')?.textContent ?? null`);
       check(!!title, `entry for seed-06 found with title ${JSON.stringify(title)}`);
