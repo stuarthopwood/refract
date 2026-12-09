@@ -136,7 +136,7 @@ interface CompactConversationRowProps {
   className?: string
 }
 
-/** One-line variant for the Session row's nested list: title, current marker, short age and a delete button. The size lives in the tooltip and the delete dialog. */
+/** One-line variant for the Session row's nested list: title, current marker, size, short age and a delete button. The created date stays in the tooltip and the delete dialog. */
 export const CompactConversationRow = memo(function CompactConversationRow({
   conversation,
   title,
@@ -169,6 +169,7 @@ export const CompactConversationRow = memo(function CompactConversationRow({
           >
             <span className="min-w-0 flex-1 truncate">{title}</span>
             {conversation.isCurrent && <Badge variant="secondary">Current</Badge>}
+            <span className="min-w-14 shrink-0 text-right tabular-nums text-muted-foreground">{size}</span>
             {deleting ? (
               <span className="min-w-14 shrink-0 text-right tabular-nums text-muted-foreground">Deleting…</span>
             ) : (

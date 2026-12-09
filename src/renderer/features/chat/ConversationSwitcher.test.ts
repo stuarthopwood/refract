@@ -91,11 +91,16 @@ describe('Compact Conversation row', () => {
     return tag[0]
   }
 
-  it('Given the current Conversation, When the compact row renders, Then it shows the title, marker and short age in a fixed right-aligned track, and no size', () => {
+  it('Given the current Conversation, When the compact row renders, Then it shows the title, marker, size and short age in fixed right-aligned tracks', () => {
     const html = compact(conversation({ isCurrent: true }))
     expect(html).toContain('Fix the build')
     expect(html).toContain('Current')
-    expect(html).not.toContain('2.0 KB')
+    const size = html.match(/<span class="([^"]*)">2\.0 KB<\/span>/)?.[1] ?? ''
+    expect(size).toContain('shrink-0')
+    expect(size).toContain('min-w-14')
+    expect(size).toContain('text-right')
+    expect(size).toContain('tabular-nums')
+    expect(html.indexOf('2.0 KB')).toBeLessThan(html.indexOf('<time'))
     expect(html).toContain(`aria-label="${DELETE_NAME}"`)
     const time = html.match(/<time[^>]*>[^<]*<\/time>/)?.[0] ?? ''
     expect(time).toContain('min-w-14')

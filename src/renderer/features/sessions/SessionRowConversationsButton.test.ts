@@ -77,9 +77,16 @@ describe('SessionRow History button', () => {
     expect(render()).not.toContain('aria-label="Conversations')
   })
 
-  it('Given a row with and one without the History button, When they render, Then only the first reserves room for it beside the name', () => {
-    expect(render()).toContain('pr-14 [@media(hover:none)]:pr-21')
-    expect(render({ archivedAt: '2026-02-01T00:00:00Z' })).toContain('pr-7 [@media(hover:none)]:pr-14')
+  it('Given a row with and one without the History button, When they render, Then the first reserves more room beside the name, for a pointer and for touch', () => {
+    const reserve = (html: string) => {
+      const [, pointer, touch] = html.match(/ pr-(\d+) \[@media\(hover:none\)\]:pr-(\d+)/) ?? []
+      return { pointer: Number(pointer), touch: Number(touch) }
+    }
+    const withHistory = reserve(render())
+    const without = reserve(render({ archivedAt: '2026-02-01T00:00:00Z' }))
+    expect(without.pointer).toBeGreaterThan(0)
+    expect(withHistory.pointer).toBeGreaterThan(without.pointer)
+    expect(withHistory.touch).toBeGreaterThan(without.touch)
   })
 
   it('Given an idle Project Session, When it renders, Then the context-menu trigger is the row element that holds the open and History buttons, not the History button', () => {

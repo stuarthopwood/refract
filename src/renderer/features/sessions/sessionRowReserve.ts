@@ -16,7 +16,6 @@ const HOVER_CLASSES: Record<number, string> = {
   31: 'pr-31'
 }
 const TOUCH_CLASSES: Record<number, string> = {
-  7: '[@media(hover:none)]:pr-7',
   14: '[@media(hover:none)]:pr-14',
   17: '[@media(hover:none)]:pr-17',
   21: '[@media(hover:none)]:pr-21',
