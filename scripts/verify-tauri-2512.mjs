@@ -370,6 +370,8 @@ async function main() {
           // 200% zoom is half the CSS viewport at twice the pixel density, the layout a browser zoom produces.
           await cdp.send('Emulation.setDeviceMetricsOverride', { width: Math.round(w / zoom), height: Math.round(h / zoom), deviceScaleFactor: zoom, mobile: false });
           await sleep(600);
+          await q(`(document.querySelector('[role="radiogroup"][aria-labelledby="personal-agent-character-label"]')?.scrollIntoView({ block: 'center' }), true)`);
+          await sleep(300);
           const overflow = await q(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
           check(overflow <= 0, `${zoom * 100}% zoom: the page has no horizontal overflow (${overflow}px)`);
           await shot(`character-picker-${zoom * 100}.png`);
