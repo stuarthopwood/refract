@@ -7976,3 +7976,24 @@ Assessment: written before the build. Today `changes_status.rs` has one set of b
 - [x] T2108 [US1] #2813: the full `pnpm ci:local` at the final HEAD, under the build slot; #2766 is the only allowed failure, per SC-242
 
 Coverage (manual analyze, 2026-12-09): FR-910 T2098, T2099, T2100, T2101, T2102, T2103, T2104. SC-242 T2098, T2099, T2100, T2104, T2105, T2106, T2107, T2108. AC108 T2098, T2099, T2100, T2105. Phase 252 runs T2098..T2108.
+
+## Phase 254: Convergence (2026-12-09, issue #2487, Settings skill and hook descriptions cut at 200 characters, FR-921 to FR-923, SC-247; clarification "Session 2026-12-09 (Settings skill and hook descriptions cut at 200 characters, issue #2487 ...)", US1 scenario 110, RUST plus one live script; the renderer is unchanged)
+
+### Group A: RED tests (before any fix)
+
+- [ ] T2130 [US1] #2487: RED tests in `src-tauri/src/preinstalled/user_items.test.rs`: a skill and a hook whose description is exactly 1,024 characters list it whole with no ellipsis; one of 1,025 characters is cut on the last whitespace at or before character 1,024, trailing whitespace trimmed, and ends with "…" (U+2026); a description with no whitespace in its first 1,024 characters is cut at 1,024 characters plus "…"; asserted by variant, per FR-921, FR-923, SC-247, AC110 (missing)
+- [ ] T2131 [US1] #2487: RED test in `user_items.test.rs`: multi-byte text (accents, CJK, an emoji straddling the limit) is counted and cut in characters and never inside a character, per FR-921, FR-923, SC-247, AC110 (missing)
+- [ ] T2132 [US1] #2487: update the test at `user_items.test.rs:146` that pins `MAX_DESCRIPTION_CHARS` for a listed item so it asserts the new listing limit, and add a test in `commands.test.rs` (or confirm the existing one) that a Refract command description over 200 characters is still refused, per FR-922, FR-923, AC110 (partial)
+
+### Group B: the fix
+
+- [ ] T2133 [US1] #2487: `src-tauri/src/preinstalled/user_items.rs`: add `MAX_LISTED_DESCRIPTION_CHARS = 1024` and a description clip that cuts on the last whitespace at or before character 1,024 (characters, not bytes), trims trailing whitespace and appends "…", or hard-cuts at 1,024 characters plus "…" when there is no whitespace; 1,024 or fewer is unchanged; use it in `skills()` (about line 158) and `hooks()` (about line 180); drop the `MAX_DESCRIPTION_CHARS` import so only `MAX_NAME_CHARS` comes from `commands.rs`; `commands.rs` stays unchanged; every T2130 to T2132 test goes GREEN, each shown RED by mutation (log under `%TEMP%\scratch\2487-fix\evidence`), per FR-921, FR-922, SC-247, AC110 (missing)
+- [ ] T2134 [US1] #2487: confirm no renderer change is needed: `SettingRow.tsx` (about lines 58 to 60) wraps the full description with no clamp and no Show more, and no renderer file, IPC contract or `FILE_VERSION` changes, per FR-922, AC110 (partial)
+
+### Group C: live check and verification
+
+- [ ] T2135 [US1] #2487: new `scripts/verify-tauri-2487.mjs` (follow `scripts/verify-tauri-2757.mjs`: scratch `REFRACT_DATA_DIR`, ROOT guard under the real scratch base, `node --check` only): a scratch agent dir holds a user skill whose description is exactly 1,024 characters and one longer; Settings shows the first whole and the second ending "…", and at 390 px the row wraps with no clipping, no sideways scroll and no clamp or Show more; screenshots and `report.json` under `%TEMP%\scratch\2487-live\evidence`, per FR-921, FR-922, SC-247, AC110 (missing)
+- [ ] T2136 [US1] #2487: `cargo test preinstalled::user_items`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `pnpm check:file-size` (nothing added to `scripts/file-size-baseline.json`) and `pnpm check:comment-density` pass, per SC-247
+- [ ] T2137 [US1] #2487: docs and verify: `docs/PLAN.md` row for #2487 set to the right status and `docs/plan.html` rebuilt per the plan rules; `CONTEXT.md` and `docs/` updated only where they describe the 200-character listing cut (none found in a search of `docs/` and `CONTEXT.md` for the old limit, so expect no other change); then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-247
+
+Coverage (manual analyze, 2026-12-09): FR-921 T2130, T2131, T2133, T2135. FR-922 T2132, T2133, T2134, T2135. FR-923 T2130, T2131, T2132. SC-247 T2130, T2131, T2133, T2135, T2136, T2137. AC110 T2130 to T2135. Phase 254 runs T2130..T2137.
