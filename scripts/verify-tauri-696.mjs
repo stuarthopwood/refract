@@ -11,7 +11,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLauncher, sleep } from './verify-tauri-cdp.mjs';
-import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSync, requireSharedCargoTarget, assertExeUnchanged } from './verify-tauri-scratch-helpers.mjs';
+import { gitHead, buildLauncher, makeScratchRepo, resolveVerifyExe, safeRmSync, requireSharedCargoTarget, assertExeUnchanged } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { addRepository, createSessionDecliningTrustIfAsked, hoverRow, pressKey } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, waitForSessionStatus } from './verify-tauri-560-helpers.mjs';
@@ -63,7 +63,7 @@ async function main() {
   const shots = [];
   try {
     mkdirSync(EVIDENCE_DIR, { recursive: true });
-    const buildOutputDir = requireSharedCargoTarget(REPO_ROOT);
+    const buildOutputDir = process.env.REFRACT_696_EXE ? null : requireSharedCargoTarget(REPO_ROOT);
     runDir = mkdtempSync(path.join(TASK_DIR, 'run-'));
     const dirs = Object.fromEntries(['shim', 'data', 'import', 'repo', 'exe', 'launcher', 'serve'].map((n) => [n, path.join(runDir, n)]));
     for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
@@ -78,7 +78,7 @@ async function main() {
 
     buildOmpShim(dirs.shim);
     const launcherExe = buildLauncher(dirs.launcher);
-    const built = buildAndCopyExeFresh(dirs.exe, buildOutputDir, REPO_ROOT, { label: LOG });
+    const built = resolveVerifyExe('REFRACT_696_EXE', dirs.exe, buildOutputDir, REPO_ROOT, { label: LOG });
     exeHash = built.hash;
     const port = await getFreePort();
     const launched = await launchBuiltExeWithEnv(launcherExe, built.dest, {
