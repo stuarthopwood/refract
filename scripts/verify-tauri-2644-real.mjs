@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Live check of scheduled checklist-step auto-run against the REAL omp, a scratch HOME and an in-process mock model (fake-omp check: verify-tauri-2644.mjs).
 // Proves: an unwatched quiet Session idle-stops at a 5 min limit; a due agent step wakes it, steers into a running turn, and fires after a relaunch (~20 min, exit 0 only when all PASS).
-// Env: REFRACT_2644_EXE (required: private exe copy in its own scratch/2644-* folder, outside the scratch root), REFRACT_2644_EXE_HEAD (must equal HEAD), REFRACT_2644_OMP_EXE (default `where omp`).
+// Env: REFRACT_2644_EXE (required: private exe copy in its own scratch/2644-* folder, outside the scratch root), REFRACT_2644_EXE_HEAD (the commit the exe was built from; HEAD may be later when nothing under src/, src-tauri/ or the root config changed), REFRACT_2644_OMP_EXE (default `where omp`).
 // Isolation: every path is asserted under scratch/2644-* before any write; only a leftover scratch refract-tauri.exe aborts the run, Stuart's own instance is never touched.
 // The scratch root must be empty at start; the controller deletes it after.
 
@@ -14,7 +14,7 @@ import { gitHead, buildLauncher, makeScratchRepo, sha256OfFile } from './verify-
 import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitForSessionStatus, pressRealEnter } from './verify-tauri-560-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
-import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids } from './verify-tauri-2644-real-helpers.mjs';
+import { IDLE_DEADLINE_MS, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, exeStaleFiles, packageJsonChangedOutsideScripts } from './verify-tauri-2644-real-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -55,6 +55,19 @@ async function waitUntil(predicate, label, timeoutMs, intervalMs = 500) {
   return null;
 }
 
+/** Files that differ between the exe's build head and HEAD, and which of them make the exe stale. */
+function exeHeadDiff(exeHead, head) {
+  if (exeHead === head) return { changed: [], stale: [] };
+  const git = (...args) => {
+    const r = spawnSync('git', ['-C', REPO_ROOT, ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  const changed = git('diff', '--name-only', exeHead, head).split('\n').filter(Boolean);
+  const packageJsonChanged = changed.includes('package.json') && packageJsonChangedOutsideScripts(git('show', `${exeHead}:package.json`), git('show', `${head}:package.json`));
+  return { changed, stale: exeStaleFiles(changed, packageJsonChanged) };
+}
+
 async function main() {
   if (!EXE) throw new Error('REFRACT_2644_EXE is not set: point it at a private copy of the built exe outside the scratch root');
   if (existsSync(ROOT) && readdirSync(ROOT).length > 0) throw new Error(`${ROOT} is not empty: delete it first, it holds a previous run's data`);
@@ -71,10 +84,13 @@ async function main() {
   const ompExe = resolveOmp();
   if (!existsSync(EXE) || !existsSync(ompExe)) throw new Error(`exe ${EXE} or omp ${ompExe} missing`);
   const head = gitHead(REPO_ROOT);
-  // Why: the app logs no git head, so the exe's own build head is declared by the person who built it and compared here.
-  if (process.env.REFRACT_2644_EXE_HEAD !== head) throw new Error(`exe built from ${process.env.REFRACT_2644_EXE_HEAD ?? '(REFRACT_2644_EXE_HEAD unset)'}, repo HEAD is ${head}: rebuild`);
+  const exeHead = process.env.REFRACT_2644_EXE_HEAD;
+  if (!exeHead) throw new Error('REFRACT_2644_EXE_HEAD is unset: set it to the commit the exe was built from');
+  // Why: the app logs no git head, so the exe's own build head is declared by the person who built it; a later commit may differ only in files the exe was not built from.
+  const headDiff = exeHeadDiff(exeHead, head);
+  if (headDiff.stale.length > 0) throw new Error(`exe built from ${exeHead}, repo HEAD is ${head}: rebuild, the exe's inputs changed: ${headDiff.stale.join(', ')}`);
   const exeSha = sha256OfFile(EXE);
-  report.push({ step: 'provenance', ok: true, evidence: { head, exe: EXE, exeSha256: exeSha, exeMtime: statSync(EXE).mtime.toISOString(), omp: ompExe, ompSha256: sha256OfFile(ompExe) } });
+  report.push({ step: 'provenance', ok: true, evidence: { head, exeHead, diffFromExeHead: headDiff.changed, exe: EXE, exeSha256: exeSha, exeMtime: statSync(EXE).mtime.toISOString(), omp: ompExe, ompSha256: sha256OfFile(ompExe) } });
 
   const agentDir = `${ROOT}/home/.omp/profiles/${PROFILE}/agent`;
   mkdirSync(agentDir, { recursive: true });

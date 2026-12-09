@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
@@ -140,4 +140,24 @@ test('parseJsonl skips a half-written last line', () => {
 test('wholeSecond rounds up and isoZ drops milliseconds', () => {
   assert.equal(wholeSecond(1001), 2000);
   assert.equal(isoZ(Date.UTC(2026, 0, 2, 3, 4, 5, 678)), '2026-01-02T03:04:05Z');
+});
+
+test('exeStaleFiles lets docs, specs and scripts differ from the exe head but blocks src, src-tauri and root config', () => {
+  const harnessOnly = ['scripts/verify-tauri-2644-mock-model.mjs', 'docs/PLAN.md', 'specs/001/spec.md', 'CONTEXT.md', '.github/ci-local.yml'];
+  assert.deepEqual(exeStaleFiles(harnessOnly), []);
+  assert.deepEqual(exeStaleFiles(['scripts/a.mjs', 'src/renderer/x.tsx', 'src-tauri/src/lib.rs', 'pnpm-lock.yaml', 'vite.config.ts']), ['src/renderer/x.tsx', 'src-tauri/src/lib.rs', 'pnpm-lock.yaml', 'vite.config.ts']);
+});
+
+test('exeStaleFiles tolerates Windows separators and blank lines, and matches the src/ directory only', () => {
+  assert.deepEqual(exeStaleFiles(['src\\shared\\x.ts', '', 'srcfoo/a.ts', 'scripts/src/a.mjs']), ['src/shared/x.ts']);
+});
+
+test('package.json blocks only when something other than scripts changed', () => {
+  const base = JSON.stringify({ name: 'r', scripts: { a: 'x' }, dependencies: { d: '1' } });
+  const scriptEdit = JSON.stringify({ name: 'r', scripts: { a: 'x', b: 'y' }, dependencies: { d: '1' } });
+  const depEdit = JSON.stringify({ name: 'r', scripts: { a: 'x' }, dependencies: { d: '2' } });
+  assert.equal(packageJsonChangedOutsideScripts(base, scriptEdit), false);
+  assert.equal(packageJsonChangedOutsideScripts(base, depEdit), true);
+  assert.deepEqual(exeStaleFiles(['package.json'], false), []);
+  assert.deepEqual(exeStaleFiles(['package.json'], true), ['package.json']);
 });

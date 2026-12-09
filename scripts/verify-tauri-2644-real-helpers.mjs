@@ -126,3 +126,29 @@ export function buildWrapperEnv(parentEnv, home, profile) {
     OMP_PROFILE: profile
   };
 }
+
+/** True when two `package.json` texts differ anywhere other than `scripts`, since a script edit cannot change what the built exe does. */
+export function packageJsonChangedOutsideScripts(oldText, newText) {
+  const strip = (text) => {
+    const { scripts: _scripts, ...rest } = JSON.parse(text);
+    return JSON.stringify(rest);
+  };
+  return strip(oldText) !== strip(newText);
+}
+
+/**
+ * Files from `git diff --name-only <exeHead> HEAD` that make the exe stale: anything under `src/` or `src-tauri/` and any root file
+ * except Markdown. `package.json` is only a blocker when `packageJsonOutsideScripts` says more than its scripts changed.
+ * Docs, specs and `scripts/` may differ, so a harness-only fix can reuse the same exe.
+ */
+export function exeStaleFiles(changedFiles, packageJsonOutsideScripts = false) {
+  return changedFiles
+    .map((f) => f.trim().replace(/\\/g, '/'))
+    .filter(Boolean)
+    .filter((f) => {
+      if (f.startsWith('src/') || f.startsWith('src-tauri/')) return true;
+      if (f.includes('/')) return false;
+      if (f === 'package.json') return packageJsonOutsideScripts;
+      return !/\.md$/i.test(f);
+    });
+}
