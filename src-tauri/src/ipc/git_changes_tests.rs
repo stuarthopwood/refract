@@ -131,3 +131,18 @@ async fn generating_a_commit_message_is_refused_for_a_session_in_an_untrusted_pr
 
     assert_eq!(err.code, "untrusted-project");
 }
+
+#[test]
+fn a_timed_out_status_read_fails_stage_all_like_any_unreadable_status() {
+    let expected = map_git_error(GitError::new(
+        GitErrorCode::GitFailed,
+        "Couldn't read this worktree's Git status",
+    ));
+
+    for error in [ChangesStatusError::TimedOut, ChangesStatusError::Unavailable] {
+        let err = status_unreadable(error);
+
+        assert_eq!(err.code, expected.code, "{error:?}");
+        assert_eq!(err.message, expected.message, "{error:?}");
+    }
+}
