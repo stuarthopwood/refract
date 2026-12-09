@@ -258,6 +258,7 @@ async function main() {
 
     await scenario('s2-label-set-and-clear', 'set a label inline, then clear it', async () => {
       const labelOf = async () => (await ipcTree(a.id)).entries.find((e) => e.id === ID.a2)?.label ?? null;
+      await openTree(a.id);
       check((await labelOf()) === null, 'the target message has no label before');
       await cdp.click(`(${rowOf('Tests added.')}).querySelector('[aria-label^="Add label"]')`);
       await cdp.click(`(${rowOf('Tests added.')}).querySelector('[aria-label^="Label for"]')`);
