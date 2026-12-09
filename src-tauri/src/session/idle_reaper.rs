@@ -109,7 +109,22 @@ async fn tick(manager: &SessionManager) {
     for agent in manager.live_agents() {
         candidates.push(candidate(manager, &agent).await);
     }
-    for id in select_idle(Trigger::Timer, now_ms(), limit_ms, &candidates) {
+    let now = now_ms();
+    let stopping = select_idle(Trigger::Timer, now, limit_ms, &candidates);
+    // Diagnostic for live checks: shows which input kept a Session from being stopped.
+    for c in &candidates {
+        log::debug!(
+            "idle_reaper: session={} quiet={} watched={} last_activity_ms={:?} last_shown_ms={:?} focus_lost_ms={:?} limit_ms={limit_ms} now_ms={now} decision={}",
+            c.id,
+            c.quiet,
+            c.watched,
+            c.last_activity_ms,
+            c.last_shown_ms,
+            c.focus_lost_ms,
+            if stopping.contains(&c.id) { "stop" } else { "keep" }
+        );
+    }
+    for id in stopping {
         stop_if_still_idle(manager, &id).await;
     }
 }
