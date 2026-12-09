@@ -23,9 +23,10 @@ export type AutoRunResolution = { ok: true; autoRun: AutoRun | null } | { ok: fa
 /** Only a step the agent can do, that the developer has not kept, and that has a time box to run against. */
 export const showsAutoRun = (item: ChecklistItem): boolean => showsRunWithAgent(item) && item.timeBox !== undefined
 
-/** What the polite region says when the run switch is used: the new state, or why a change made during a save was not taken. */
-export function autoRunToggleAnnouncement(itemText: string, change: 'on' | 'off' | 'saving'): string {
+/** What the polite region says when the run switch is used: the new state, why a change made during a save was not taken, or that a refused turn-off left the run on. */
+export function autoRunToggleAnnouncement(itemText: string, change: 'on' | 'off' | 'kept' | 'saving'): string {
   if (change === 'saving') return `Still saving the scheduled run for ${itemText}; try again in a moment`
+  if (change === 'kept') return `Could not turn off the scheduled run for ${itemText}; it stays on`
   return change === 'on' ? `Scheduled run on for ${itemText}; choose when, then save` : `Scheduled run turned off for ${itemText}`
 }
 

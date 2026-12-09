@@ -20,7 +20,7 @@ const KINDS: readonly { value: TimeBoxKind; label: string }[] = [
 
 const DATE_HINT = 'YYYY-MM-DD, or empty for the next time it is'
 
-// The switch's name starts with this visible label (WCAG 2.5.3), then names the step.
+// The switch is named by this visible label alone (WCAG 2.5.3); the choice group below names the step.
 const AUTO_RUN_SWITCH_LABEL = 'Send this step to the agent by itself'
 
 /** Enter inside a text field saves the time box; the surrounding form would otherwise send its note instead. */
@@ -202,8 +202,8 @@ export function AutoRunFieldsView({ itemText, choices, draft, error, saving, onT
         onSave()
       }}
     >
-      <legend className="text-sm font-medium">Run automatically</legend>
-      <div className="flex items-center gap-2">
+      <legend className="sr-only">Run automatically</legend>
+      <div className="flex items-start gap-2">
         <Switch id={`${id}-on`} size="sm" checked={draft.on} aria-busy={saving || undefined} onCheckedChange={onToggle} />
         <FieldLabel htmlFor={`${id}-on`}>{AUTO_RUN_SWITCH_LABEL}</FieldLabel>
       </div>
@@ -231,7 +231,7 @@ export function AutoRunFieldsView({ itemText, choices, draft, error, saving, onT
               {error}
             </InlineStatus>
           )}
-          <div>
+          <div className="flex justify-end">
             <Button type="button" size="sm" variant="outline" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
               Save run
             </Button>

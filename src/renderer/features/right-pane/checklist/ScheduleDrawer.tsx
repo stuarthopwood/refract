@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
-import type { ChecklistItem } from '../../../../shared/checklist'
+import type { AutoRun, ChecklistItem } from '../../../../shared/checklist'
 import { autoRunChoices, autoRunToggleAnnouncement, draftFromAutoRun, resolveAutoRun, showsAutoRun, type AutoRunDraft } from './auto-run-input'
 import { AutoRunFieldsView, TimeBoxFieldsView } from './TimeBoxFields'
 import { draftFromItem, resolveTimeBox } from './time-box-input'
+
+// Two runs are the same when they fire on the same trigger at the same instant; `at` is absent for the box-relative ones.
+const runSource = (run: AutoRun | undefined): string => `${run?.when}|${run?.at}`
 
 /** A change the developer made, tied to the saved run it was made against; once the step's run changes, the form shows the step again. */
 interface RunEdit {
@@ -19,11 +22,21 @@ function AutoRunFields({ sessionId, item }: { sessionId: string; item: Checklist
   const [edit, setEdit] = useState<RunEdit | null>(null)
   const [error, setError] = useState<string | null>(null)
   const saving = useChecklistStore((state) => selectSessionChecklist(state, sessionId).pending[item.id] === true)
-  const source = `${item.autoRun?.when}|${item.autoRun?.at}`
+  const source = runSource(item.autoRun)
   const draft = edit !== null && edit.source === source ? edit.draft : draftFromAutoRun(item)
   const change = (delta: Partial<AutoRunDraft>): void => {
     setEdit((current) => ({ source, draft: { ...(current !== null && current.source === source ? current.draft : draftFromAutoRun(item)), ...delta } }))
     setError(null)
+  }
+  /** Sends the run and resolves true when the step holds it afterwards; a refusal or a failed call leaves the step as it was. */
+  const applyRun = async (autoRun: AutoRun | null): Promise<boolean> => {
+    try {
+      await useChecklistStore.getState().setAutoRun(sessionId, item.id, autoRun)
+    } catch {
+      return false
+    }
+    const held = selectSessionChecklist(useChecklistStore.getState(), sessionId).checklist?.items.find((candidate) => candidate.id === item.id)?.autoRun
+    return runSource(held) === runSource(autoRun ?? undefined)
   }
   const save = (): void => {
     if (saving) return
@@ -33,7 +46,8 @@ function AutoRunFields({ sessionId, item }: { sessionId: string; item: Checklist
       return
     }
     setError(null)
-    void useChecklistStore.getState().setAutoRun(sessionId, item.id, resolved.autoRun)
+    // A refused save keeps what was typed so it can be corrected; an accepted one hands the form back to the step.
+    void applyRun(resolved.autoRun).then((accepted) => accepted && setEdit(null))
   }
   return (
     <AutoRunFieldsView
@@ -50,14 +64,15 @@ function AutoRunFields({ sessionId, item }: { sessionId: string; item: Checklist
           return
         }
         change({ on })
-        if (!on && item.autoRun !== undefined) {
-          // Whatever the answer, the switch then shows what the step holds: off when Rust cleared it, on when it refused.
-          void useChecklistStore
-            .getState()
-            .setAutoRun(sessionId, item.id, null)
-            .then(() => setEdit(null))
+        if (on || item.autoRun === undefined) {
+          announce(sessionId, autoRunToggleAnnouncement(item.text, on ? 'on' : 'off'))
+          return
         }
-        announce(sessionId, autoRunToggleAnnouncement(item.text, on ? 'on' : 'off'))
+        // Rust decides: afterwards the switch shows what the step holds, and the announcement says the same.
+        void applyRun(null).then((accepted) => {
+          setEdit(null)
+          announce(sessionId, autoRunToggleAnnouncement(item.text, accepted ? 'off' : 'kept'))
+        })
       }}
       onDraftChange={change}
       onSave={save}
@@ -87,7 +102,7 @@ export function ScheduleDrawer({ sessionId, item }: ScheduleDrawerProps) {
     void useChecklistStore.getState().setTimeBox(sessionId, item.id, resolved.change)
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <TimeBoxFieldsView
         itemText={item.text}
         draft={draft}

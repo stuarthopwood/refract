@@ -6,7 +6,6 @@ import type { ChecklistItem } from '../../../../shared/checklist'
 import { AutoRunFieldsView } from './TimeBoxFields'
 import { autoRunChoices, autoRunToggleAnnouncement, draftFromAutoRun, PAST_RUN_MESSAGE, resolveAutoRun, showsAutoRun, type AutoRunDraft } from './auto-run-input'
 import { makeItem } from './checklist-fixtures'
-import { showsRunWithAgent } from './item-controls'
 
 const due = { kind: 'due', at: '2026-12-04T10:00:00Z' } as const
 const windowBox = { kind: 'window', start: '2026-12-04T09:00:00Z', end: '2026-12-04T11:00:00Z' } as const
@@ -20,13 +19,6 @@ describe('showsAutoRun', () => {
     expect(showsAutoRun(step({ agentCompletable: false }))).toBe(false)
     expect(showsAutoRun(makeItem({ id: 'a', owner: 'agent' }))).toBe(false)
     expect(showsAutoRun(step({ status: 'complete' }))).toBe(false)
-  })
-
-  // The past-time message points at Run with agent, so every step that shows the run fields must show that button too.
-  it('every_step_that_shows_the_run_fields_also_shows_run_with_agent', () => {
-    const steps = [step(), step({ timeBox: windowBox }), step({ timeBox: duration }), step({ owner: 'either' }), step({ status: 'in_progress' }), step({ owner: 'human' }), step({ agentCompletable: false }), step({ status: 'complete' }), makeItem({ id: 'a', owner: 'agent' })]
-    for (const candidate of steps) if (showsAutoRun(candidate)) expect(showsRunWithAgent(candidate)).toBe(true)
-    expect(steps.filter(showsAutoRun).length).toBeGreaterThan(0)
   })
 })
 
@@ -103,8 +95,8 @@ describe('AutoRunFieldsView', () => {
   })
 
   it('each_switch_use_has_its_own_spoken_line_that_names_the_step', () => {
-    const lines = (['on', 'off', 'saving'] as const).map((change) => autoRunToggleAnnouncement('Deploy', change))
-    expect(new Set(lines).size).toBe(3)
+    const lines = (['on', 'off', 'kept', 'saving'] as const).map((change) => autoRunToggleAnnouncement('Deploy', change))
+    expect(new Set(lines).size).toBe(4)
     for (const line of lines) expect(line).toContain('Deploy')
   })
 

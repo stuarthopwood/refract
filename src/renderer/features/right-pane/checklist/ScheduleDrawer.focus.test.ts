@@ -272,6 +272,8 @@ describe('the Run automatically fields in the Schedule drawer', () => {
     useChecklistStore.setState({ ...originals, bySession: {} })
   })
 
+  // The drawer awaits the store and then the answer, so a single microtask is not enough.
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
   const named = (elements: ReactElement<Props>[], name: string): ReactElement<Props> | undefined => elements.find((element) => typeof element.type === 'function' && element.type.name === name)
   /** The run form as the drawer currently renders it, with the controls a user acts on. */
   const runForm = (item: ChecklistItem) => {
@@ -285,6 +287,7 @@ describe('the Run automatically fields in the Schedule drawer', () => {
       hasSwitch: switchEl !== undefined,
       hasSaveRun: saveButton !== undefined,
       on: switchEl?.props.checked as boolean | undefined,
+      draft: view?.props.draft as { on: boolean; when: string; date: string; time: string } | undefined,
       error: (view?.props.error ?? null) as string | null,
       toggle: (on: boolean): void => (switchEl?.props.onCheckedChange as (on: boolean) => void)(on),
       change: (change: object): void => (view?.props.onDraftChange as (change: object) => void)(change),
@@ -299,7 +302,7 @@ describe('the Run automatically fields in the Schedule drawer', () => {
     const before = runForm(saved)
     before.toggle(false)
     holdItem(unarmed)
-    await Promise.resolve()
+    await settled()
     const after = runForm(unarmed)
     expect(before.key).not.toBeNull()
     expect(after.key).toBe(before.key)
@@ -307,19 +310,20 @@ describe('the Run automatically fields in the Schedule drawer', () => {
     expect(after.on).toBe(false)
   })
 
-  it('a_successful_save_that_changes_the_saved_run_keeps_the_form_element_so_focus_stays_on_save_run', () => {
+  it('a_successful_save_that_changes_the_saved_run_keeps_the_form_element_so_focus_stays_on_save_run', async () => {
     holdItem(armed)
     runForm(armed).change({ when: 'at', date: '2099-01-01', time: '10:30' })
     const before = runForm(armed)
     before.saveRun()
     expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, { when: 'at', at: new Date(2099, 0, 1, 10, 30).toISOString().replace(/\.\d{3}Z$/, 'Z') })
-    const saved = makeItem({ ...armed, autoRun: { when: 'at', at: '2099-01-01T10:30:00Z' } })
-    holdItem(saved)
-    const after = runForm(saved)
+    // Rust answers with a different moment than the one typed, so the form can only agree with the step by following it.
+    holdItem(makeItem({ ...armed, autoRun: { when: 'at', at: new Date(2099, 1, 3, 12, 0).toISOString().replace(/\.\d{3}Z$/, 'Z') } }))
+    await settled()
+    const after = runForm(makeItem({ ...armed, autoRun: { when: 'at', at: new Date(2099, 1, 3, 12, 0).toISOString().replace(/\.\d{3}Z$/, 'Z') } }))
     expect(before.key).not.toBeNull()
     expect(after.key).toBe(before.key)
     expect(after.hasSaveRun).toBe(true)
-    expect(after.on).toBe(true)
+    expect(after.draft).toEqual({ on: true, when: 'at', date: '2099-02-03', time: '12:00' })
   })
 
   it('a_new_time_box_kind_still_gives_the_form_a_fresh_key_so_its_choices_match_the_box', () => {
@@ -327,29 +331,64 @@ describe('the Run automatically fields in the Schedule drawer', () => {
   })
 
   it('when_the_saved_run_changes_the_draft_follows_it_without_remounting', () => {
-    expect(runForm(armed).on).toBe(true)
-    runForm(unarmed)
-    expect(runForm(unarmed).on).toBe(false)
-    runForm(armed)
-    expect(runForm(armed).on).toBe(true)
+    holdItem(armed)
+    runForm(armed).change({ when: 'at', date: '2099-01-01', time: '10:30' })
+    expect(runForm(armed).draft).toMatchObject({ on: true, when: 'at', date: '2099-01-01' })
+    const moved = makeItem({ ...armed, autoRun: { when: 'at', at: new Date(2099, 4, 6, 7, 45).toISOString().replace(/\.\d{3}Z$/, 'Z') } })
+    expect(runForm(moved).draft).toEqual({ on: true, when: 'at', date: '2099-05-06', time: '07:45' })
+    expect(runForm(unarmed).draft).toMatchObject({ on: false })
   })
 
-  it('a_refused_toggle_off_puts_the_switch_back_to_what_the_step_holds', async () => {
+  // The form kept the edit from before the save, so a run that later returns to the saved source (Rust cleared it) must not bring the edit back.
+  it('after_a_successful_save_a_later_change_to_the_step_is_not_hidden_by_the_old_edit', async () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).saveRun()
+    holdItem(armed)
+    await settled()
+    expect(runForm(armed).draft).toMatchObject({ on: true, when: 'due' })
+    holdItem(unarmed)
+    expect(runForm(unarmed).on).toBe(false)
+  })
+
+  it('a_refused_save_keeps_what_the_developer_typed_so_they_can_correct_it', async () => {
+    holdItem(unarmed)
+    runForm(unarmed).toggle(true)
+    runForm(unarmed).saveRun()
+    await settled()
+    expect(runForm(unarmed).on).toBe(true)
+  })
+
+  it('a_refused_toggle_off_puts_the_switch_back_and_says_the_run_stays_on', async () => {
     holdItem(armed)
     runForm(armed).toggle(false)
     expect(runForm(armed).on).toBe(false)
-    await Promise.resolve()
+    expect(announce).not.toHaveBeenCalled()
+    await settled()
     expect(setAutoRun).toHaveBeenCalledExactlyOnceWith('s1', ITEM_ID, null)
     expect(runForm(armed).on).toBe(true)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'kept'))
   })
 
-  it('a_toggle_off_that_took_effect_stays_off', async () => {
+  it('a_toggle_off_that_fails_outright_resets_the_switch_and_says_the_run_stays_on', async () => {
+    holdItem(armed)
+    setAutoRun.mockImplementationOnce(() => Promise.reject(new Error('bridge down')))
+    runForm(armed).toggle(false)
+    await settled()
+    await settled()
+    expect(runForm(armed).on).toBe(true)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'kept'))
+  })
+
+  it('a_toggle_off_that_took_effect_stays_off_and_is_announced_once_it_did', async () => {
     holdItem(armed)
     runForm(armed).toggle(false)
     holdItem(unarmed)
-    await Promise.resolve()
+    expect(announce).not.toHaveBeenCalled()
+    await settled()
     runForm(unarmed)
     expect(runForm(unarmed).on).toBe(false)
+    expect(announce).toHaveBeenCalledExactlyOnceWith('s1', autoRunToggleAnnouncement('Write the spec', 'off'))
   })
 
   it('a_save_in_flight_announces_it_and_leaves_the_switch_and_the_store_alone', () => {
