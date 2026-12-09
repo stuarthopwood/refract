@@ -5,12 +5,14 @@ import type { ConversationInfo } from '../../../shared/model'
 import { capConversations } from './SessionConversationListView'
 import {
   conversationDeleteReports,
+  deleteFailureText,
   conversationsBlockedReason,
   conversationsLabel,
   dialogCloseFocus,
   focusAfterDelete,
   focusAfterSwitch,
   focusIsOnRowOrLost,
+  onPopoverUnmount,
   planFocusAtRemoval,
   runSwitch,
   shownConversationCount,
@@ -144,7 +146,7 @@ describe('showsConversationsButton', () => {
 })
 
 describe('focusIsOnRowOrLost', () => {
-  const away = { rowPresent: true, activeInRow: false, activeIsBody: false, activeInDeleteDialog: false }
+  const away = { rowPresent: true, activeInRow: false, activeIsBody: false, activeInDeleteDialog: false, activeIsPanel: false }
 
   it('Given focus still inside the delete dialog (its exit animation), Then the delete still moves focus on', () => {
     expect(focusIsOnRowOrLost({ ...away, activeInDeleteDialog: true })).toBe(true)
@@ -158,6 +160,18 @@ describe('focusIsOnRowOrLost', () => {
 
   it('never moves focus for a row that is already gone', () => {
     expect(focusIsOnRowOrLost({ ...away, rowPresent: false, activeIsBody: true })).toBe(false)
+  })
+
+  it('Given the confirmed delete parked focus on the panel, When the delete lands, Then focus counts as lost and moves to the neighbour row', () => {
+    const lost = focusIsOnRowOrLost({ ...away, activeIsPanel: true })
+    const list = [conversation(2), conversation(1), conversation(0)]
+    expect(lost).toBe(true)
+    expect(planFocusAtRemoval({ conversations: list, showAll: false }, 'c1.jsonl', lost)).toEqual({ file: 'c0.jsonl' })
+  })
+
+  it('Given focus was parked on the panel and the last row goes, Then the plan returns focus to the History button', () => {
+    const lost = focusIsOnRowOrLost({ ...away, activeIsPanel: true })
+    expect(planFocusAtRemoval({ conversations: [conversation(0)], showAll: false }, 'c0.jsonl', lost)).toEqual({ file: null })
   })
 })
 
@@ -205,25 +219,47 @@ describe('focusAfterSwitch', () => {
 })
 
 describe('conversationDeleteReports', () => {
-  function setup() {
+  function setup(panelMounted: boolean) {
     const calls: string[] = []
     const reports = conversationDeleteReports({
       notifyError: (message) => calls.push(`error:${message}`),
       notifyFreed: (message) => calls.push(`freed:${message}`),
-      restoreFocus: () => calls.push('focus')
+      restoreFocus: (file) => calls.push(`focus:${file}`),
+      panelMounted: () => panelMounted,
+      titleOf: (file) => (file === 'a.jsonl' ? 'Plan' : null)
     })
     return { calls, reports }
   }
 
-  it('Given a failed delete, Then the persistent error carries the message and focus goes back to the row', () => {
-    const { calls, reports } = setup()
-    reports.onFailure('disk is read-only')
-    expect(calls).toEqual(['error:disk is read-only', 'focus'])
+  it('Given a failed delete with the popover closed, Then the persistent error names the Conversation and focus is restored for that file', () => {
+    const { calls, reports } = setup(false)
+    reports.onFailure('disk is read-only', 'a.jsonl')
+    expect(calls).toEqual(['error:Could not delete “Plan”: disk is read-only', 'focus:a.jsonl'])
+  })
+
+  it('Given a failed delete while the panel is mounted, Then its own alert announces it and no toast repeats it', () => {
+    const { calls, reports } = setup(true)
+    reports.onFailure('disk is read-only', 'a.jsonl')
+    expect(calls).toEqual(['focus:a.jsonl'])
+  })
+
+  it('Given a Conversation whose title is unknown, Then the failure text is the bare message', () => {
+    expect(deleteFailureText(null, 'no space')).toBe('no space')
+    expect(deleteFailureText('Plan', 'no space')).toBe('Could not delete “Plan”: no space')
   })
 
   it('Given a delete that freed space, Then the success is announced through the global announcer', () => {
-    const { calls, reports } = setup()
+    const { calls, reports } = setup(true)
     reports.onFreed('Deleted “x”, freed 1 KB')
     expect(calls).toEqual(['freed:Deleted “x”, freed 1 KB'])
+  })
+})
+
+describe('onPopoverUnmount', () => {
+  it('hands focus on only when the popover was open', () => {
+    const handed: string[] = []
+    onPopoverUnmount(true, 's1', (id) => handed.push(id))
+    onPopoverUnmount(false, 's2', (id) => handed.push(id))
+    expect(handed).toEqual(['s1'])
   })
 })

@@ -7,16 +7,19 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { focusSessionPane } from '@/lib/focus'
 import type { SessionSummary } from '../../../shared/ipc'
 import { ConversationDeleteDialog } from '../chat/ConversationDeleteDialog'
+import { conversationTitle } from '../chat/conversationDelete'
 import { startNewConversation, switchToConversation } from '../chat/conversationActions'
 import { useConversationDelete } from '../chat/useConversationDelete'
 import { SessionConversationListView } from './SessionConversationListView'
 import {
   conversationDeleteReports,
+  deleteFailureText,
   conversationsBlockedReason,
   conversationsLabel,
   dialogCloseFocus,
   focusAfterSwitch,
   focusIsOnRowOrLost,
+  onPopoverUnmount,
   planFocusAtRemoval,
   runSwitch,
   shownConversationCount,
@@ -80,6 +83,12 @@ function ConversationsPanel({
   const listRef = useRef<HTMLUListElement>(null)
   const pendingFocus = useRef<{ file: string | null } | null>(null)
   const lastAsked = useRef<string | null>(null)
+  const failedFile = useRef<string | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => void (mounted.current = false)
+  }, [])
 
   const sorted = useMemo(() => sortNewestFirst(conversations), [conversations])
   // A delete's callbacks are closures from the render that confirmed it; the neighbour must come from the list as it is when the file goes.
@@ -90,29 +99,46 @@ function ConversationsPanel({
     const file = lastAsked.current
     return file ? listRef.current?.querySelector<HTMLElement>(`${conversationSelector(file)} ${DELETE_BUTTON}`) : null
   }
-  const reports = conversationDeleteReports({
+  const panelElement = () => rootRef.current?.closest<HTMLElement>('[data-slot="popover-content"]') ?? null
+  const titleOf = (file: string) => {
+    const found = liveList.current.conversations.find((conversation) => conversation.file === file)
+    return found ? conversationTitle(found) : null
+  }
+  // Whether the user is still on `file`'s row (or nowhere): a delete that finishes later must not drag focus away from what they chose since.
+  const focusOnRowOrLost = (file: string) => {
+    const row = listRef.current?.querySelector<HTMLElement>(conversationSelector(file))
+    const active = document.activeElement
+    return focusIsOnRowOrLost({
+      rowPresent: Boolean(row),
+      activeInRow: Boolean(row?.contains(active)),
+      activeIsBody: active === document.body,
+      activeInDeleteDialog: Boolean(active?.closest('[role="alertdialog"]')),
+      activeIsPanel: active !== null && active === panelElement()
+    })
+  }
+  const baseReports = conversationDeleteReports({
     notifyError: notifyPersistentError,
     notifyFreed: notifyInfo,
-    restoreFocus: () => askedDeleteButton()?.focus()
+    restoreFocus: (file) => {
+      if (focusOnRowOrLost(file)) listRef.current?.querySelector<HTMLElement>(`${conversationSelector(file)} ${DELETE_BUTTON}`)?.focus()
+    },
+    panelMounted: () => mounted.current,
+    titleOf
   })
+  const reports = {
+    ...baseReports,
+    onFailure: (message: string, file: string) => {
+      failedFile.current = file
+      baseReports.onFailure(message, file)
+    }
+  }
   const remove = useConversationDelete(
     sessionId,
     idle,
     setConversations,
     (file) => {
-      const row = listRef.current?.querySelector<HTMLElement>(conversationSelector(file))
-      const active = document.activeElement
       // The delete runs in the background: only take focus when it was on the deleted row (or lost, or in the closing dialog).
-      pendingFocus.current = planFocusAtRemoval(
-        liveList.current,
-        file,
-        focusIsOnRowOrLost({
-          rowPresent: Boolean(row),
-          activeInRow: Boolean(row?.contains(active)),
-          activeIsBody: active === document.body,
-          activeInDeleteDialog: Boolean(active?.closest('[role="alertdialog"]'))
-        })
-      )
+      pendingFocus.current = planFocusAtRemoval(liveList.current, file, focusOnRowOrLost(file))
     },
     reports
   )
@@ -141,7 +167,12 @@ function ConversationsPanel({
   }, [confirming, onBusyChange])
 
   const blockedReason = conversationsBlockedReason({ idle, opening, switching })
-  const run = (action: () => Promise<boolean>) => void runSwitch(action, { setSwitching, close: onClose, onSelect })
+  // Starting anything else retires the last delete's failure: it described a moment the user has moved past.
+  const run = (action: () => Promise<boolean>) => {
+    remove.clearNotice()
+    void runSwitch(action, { setSwitching, close: onClose, onSelect })
+  }
+  const deleteFailure = remove.failure ? deleteFailureText(failedFile.current === null ? null : titleOf(failedFile.current), remove.failure) : ''
 
   return (
     <div ref={rootRef} {...STOP_AT_POPOVER}>
@@ -153,13 +184,14 @@ function ConversationsPanel({
         showAll={showAll}
         blockedReason={blockedReason}
         deleting={remove.deleting}
-        deleteFailure={remove.failure}
+        deleteFailure={deleteFailure}
         listRef={listRef}
         onReload={() => void reload()}
         onShowAll={() => setShowAll(true)}
         onNew={() => run(() => startNewConversation(sessionId))}
         onOpen={(file) => run(() => switchToConversation(sessionId, file))}
         onDelete={(conversation) => {
+          remove.clearNotice()
           lastAsked.current = conversation.file
           remove.ask(conversation)
         }}
@@ -172,7 +204,7 @@ function ConversationsPanel({
           remove={remove}
           onCloseAutoFocus={() => {
             const asked = askedDeleteButton()
-            const content = rootRef.current?.closest('[data-slot="popover-content"]')
+            const content = panelElement()
             const plan = dialogCloseFocus({
               askedButtonUsable: Boolean(asked) && asked!.getAttribute('aria-disabled') !== 'true',
               deleteInFlight: remove.deleting.size > 0,
@@ -218,10 +250,10 @@ export function SessionConversationsPopover({
 
   // The panel is portaled and the History button goes with the row (Session deleted or archived), so the layout
   // cleanup is the last point where the list is intact: read the neighbour there, hand focus on after the unmount.
+  // A sessionId change also runs this cleanup; that is safe because the hand-off only acts if focus is stranded
+  // when the frame runs, and a row that is still there keeps it first.
   useLayoutEffect(
-    () => () => {
-      if (openRef.current) handOffFocusAfterRemoval(sessionId, documentRemovalFocusEnv)
-    },
+    () => () => onPopoverUnmount(openRef.current, sessionId, (id) => handOffFocusAfterRemoval(id, documentRemovalFocusEnv)),
     [sessionId]
   )
 

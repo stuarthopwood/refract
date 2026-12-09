@@ -21,7 +21,8 @@ export interface ConversationDelete {
 
 /** Optional reports that must fire from the delete itself, because the hook's own state dies with an unmounted list. */
 export interface ConversationDeleteReports {
-  onFailure?(message: string): void
+  /** `file` is the Conversation whose delete failed, so a caller with several deletes in flight can tell which one. */
+  onFailure?(message: string, file: string): void
   onFreed?(message: string): void
 }
 
@@ -54,7 +55,7 @@ export function useConversationDelete(
             setConversations((previous) => previous.filter((conversation) => conversation.file !== file))
             emitConversationsChanged(sessionId)
           },
-          onFailure: reports.onFailure,
+          onFailure: reports.onFailure && ((message) => reports.onFailure?.(message, file)),
           onFreed: reports.onFreed
         })
       )

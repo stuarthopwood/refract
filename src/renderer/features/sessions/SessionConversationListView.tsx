@@ -1,5 +1,5 @@
 import { PlusIcon } from 'lucide-react'
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, Ref } from 'react'
 import { DialogError } from '@/components/DialogError'
 import { InlineStatus } from '@/components/InlineStatus'
@@ -69,7 +69,7 @@ export interface SessionConversationListViewProps {
   /** Why no entry can be opened right now, or null when they can. */
   blockedReason: string | null
   deleting: ReadonlySet<string>
-  /** The last delete's failure message, or empty; shown in the status slot so it appears while the popover is open. */
+  /** The last delete's failure line, or empty; shown under New conversation so it appears while the popover is open. */
   deleteFailure: string
   listRef?: Ref<HTMLUListElement>
   onReload(): void
@@ -86,6 +86,11 @@ export function SessionConversationListView(props: SessionConversationListViewPr
   const rootRef = useRef<HTMLDivElement>(null)
   const newRef = useRef<HTMLButtonElement>(null)
   const revealedFrom = useRef<readonly string[] | null>(null)
+  // A delete takes the failure line's height from the first moment it runs and keeps it until the user's next ask, switch or new
+  // conversation, so a failure replaces a band that is already there and the rows do not move under the pointer.
+  const [failureHeld, setFailureHeld] = useState(false)
+  if (deleting.size > 0 && !failureHeld) setFailureHeld(true)
+  const releaseFailure = () => setFailureHeld(false)
   const { visible, hidden } = capConversations(conversations, showAll)
 
   // Show all unmounts the button that has focus, so focus moves to the first row it adds in the same commit.
@@ -108,7 +113,8 @@ export function SessionConversationListView(props: SessionConversationListViewPr
 
   const showLoading = loading && conversations.length === 0
   // Space is held only while a line can appear, so an idle or loaded list has no blank band under New conversation.
-  const reserveStatus = blockedReason !== null || showLoading || deleteFailure !== ''
+  const reserveStatus = blockedReason !== null || showLoading
+  const reserveFailure = failureHeld || deleting.size > 0 || deleteFailure !== ''
 
   return (
     <div ref={rootRef} data-testid="session-conversations" className="w-full divide-y divide-divider">
@@ -121,7 +127,9 @@ export function SessionConversationListView(props: SessionConversationListViewPr
           aria-describedby={blockedReason !== null ? reasonId : undefined}
           data-choice-item
           onClick={() => {
-            if (blockedReason === null) props.onNew()
+            if (blockedReason !== null) return
+            releaseFailure()
+            props.onNew()
           }}
           className={`${ACTION_CLASS} text-foreground`}
         >
@@ -141,30 +149,36 @@ export function SessionConversationListView(props: SessionConversationListViewPr
               </InlineStatus>
             )
           )}
-          <div className={error ? `${STATUS_INSET_CLASS} flex items-start gap-2 py-1` : undefined}>
-            <div className="min-w-0 flex-1">
-              <DialogError message={error ? `Could not load conversations: ${error}.` : null} />
-            </div>
-            {error && (
-              <Button
-                variant="ghost-menu"
-                size="xs"
-                className="shrink-0 aria-disabled:opacity-50"
-                aria-disabled={loading || undefined}
-                onClick={() => {
-                  if (loading) return
-                  // Retry unmounts as soon as the reload clears the error.
-                  newRef.current?.focus()
-                  props.onReload()
-                }}
-              >
-                Retry
-              </Button>
-            )}
+        </div>
+        {/* The alerts are their own live regions, so they sit beside the status region rather than inside it (a nested alert is announced twice). */}
+        <div className={error ? `${STATUS_INSET_CLASS} flex items-start gap-2 py-1` : undefined}>
+          <div className="min-w-0 flex-1">
+            <DialogError message={error ? `Could not load conversations: ${error}.` : null} />
           </div>
-          <div className={deleteFailure ? `${STATUS_INSET_CLASS} py-1` : undefined}>
-            <DialogError message={deleteFailure || null} />
-          </div>
+          {error && (
+            <Button
+              variant="ghost-menu"
+              size="xs"
+              className="shrink-0 aria-disabled:opacity-50"
+              aria-disabled={loading || undefined}
+              onClick={() => {
+                if (loading) return
+                // Retry unmounts as soon as the reload clears the error.
+                newRef.current?.focus()
+                props.onReload()
+              }}
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+        <div className={reserveFailure ? `${STATUS_INSET_CLASS} min-h-6 py-1` : undefined}>
+          <DialogError
+            density="compact"
+            message={deleteFailure || null}
+            title={deleteFailure || undefined}
+            className="min-w-0 break-words line-clamp-3"
+          />
         </div>
       </div>
       {visible.length > 0 && (
@@ -177,8 +191,14 @@ export function SessionConversationListView(props: SessionConversationListViewPr
               size={formatByteSize(conversation.sizeBytes)}
               openDisabled={blockedReason !== null || conversation.isCurrent}
               deleting={deleting.has(conversation.file)}
-              onOpen={props.onOpen}
-              onDelete={props.onDelete}
+              onOpen={(file) => {
+                releaseFailure()
+                props.onOpen(file)
+              }}
+              onDelete={(target) => {
+                releaseFailure()
+                props.onDelete(target)
+              }}
               describedBy={blockedReason !== null ? reasonId : undefined}
               className="px-1"
             />

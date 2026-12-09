@@ -177,10 +177,20 @@ describe('the History popover Conversation list', () => {
       ['working', { blockedReason: 'The agent is working' }, true],
       ['loading with no rows', { loading: true, conversations: [] }, true],
       ['reloading with rows', { loading: true, conversations: [conversation(0)] }, false],
-      ['a delete that failed', { deleteFailure: 'Disk is read-only' }, true]
+      ['a delete that failed', { deleteFailure: 'Disk is read-only' }, false]
     ] as const)('Given %s, When the list renders, Then the status slot reserves a line only when one can show', (_name, over, reserved) => {
       const region = view({ conversations: [conversation(0)], ...over }).match(/<div role="status"[^>]*>/)?.[0] ?? ''
       expect(region.includes('min-h-6')).toBe(reserved)
+    })
+
+    const failureBand = (html: string) => html.match(/(<div[^>]*>)<p[^>]*line-clamp-3/)?.[1] ?? ''
+
+    it.each([
+      ['nothing happening', {}, false],
+      ['a delete in flight', { deleting: new Set(['c0.jsonl']) }, true],
+      ['a delete that failed', { deleteFailure: 'Disk is read-only' }, true]
+    ] as const)('Given %s, When the list renders, Then the failure band holds a line only when a delete is running or failed', (_name, over, reserved) => {
+      expect(failureBand(view({ conversations: [conversation(0)], ...over })).includes('min-h-6')).toBe(reserved)
     })
 
     it('Given a failed load, When the list renders, Then the error wraps and Retry sits at the end of the same line outside the list', () => {
@@ -206,13 +216,20 @@ describe('the History popover Conversation list', () => {
       expect(retry).toContain('aria-disabled:opacity-50')
     })
 
-    it('Given a delete that failed, When the list renders, Then the message is an alert in the status slot under New conversation and above the rows', () => {
-      const html = view({ conversations: [conversation(0)], deleteFailure: 'Disk is read-only' })
-      const region = html.match(/<div role="status"[\s\S]*?(?=<ul)/)?.[0] ?? ''
-      const alert = region.match(/<p[^>]*role="alert"[^>]*>Disk is read-only<\/p>/)?.[0] ?? ''
+    it('Given a delete that failed, When the list renders, Then the alert is a sibling of the status region, bounded, titled in full, under New conversation and above the rows', () => {
+      const message = 'Could not delete "Plan": Disk is read-only'
+      const html = view({ conversations: [conversation(0)], deleteFailure: message })
+      const status = html.match(/<div role="status"[\s\S]*?<\/div>/)?.[0] ?? ''
+      expect(status).not.toContain('role="alert"')
+      const alert = html.match(/<p[^>]*role="alert"[^>]*title="[^"]*"[^>]*>/)?.[0] ?? ''
+      expect(alert).toContain('title="Could not delete &quot;Plan&quot;: Disk is read-only"')
+      expect(alert).toContain('text-xs')
+      expect(alert).toContain('line-clamp-3')
+      expect(alert).toContain('break-words')
       expect(alert).not.toContain('sr-only')
       expect(html.indexOf('New conversation')).toBeLessThan(html.indexOf('Disk is read-only'))
       expect(html.indexOf('Disk is read-only')).toBeLessThan(html.indexOf('<ul'))
+      expect(markupText(html)).toContain('Could not delete &quot;Plan&quot;: Disk is read-only')
     })
 
     it('Given a delete failure and a load error together, When the list renders, Then both are announced and neither hides the other', () => {

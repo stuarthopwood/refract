@@ -19,12 +19,14 @@ export interface RemovalFocusEnv {
 /**
  * Call while the removed Session's row is still mounted (a layout-effect cleanup): the neighbour is read then,
  * because once the row has left the DOM nothing says where it was. The one-frame request takes focus only if the
- * unmount left it stranded, and is spent either way.
+ * unmount left it stranded, and is spent either way. A row that is still connected when the frame runs (the cleanup
+ * also fires on a plain id change) keeps focus first, then the neighbour, then the Sessions nav.
  */
 export function handOffFocusAfterRemoval(removedId: string, env: RemovalFocusEnv): void {
   const target = removalFocusTarget(env.openIds(), removedId)
   env.nextFrame(() => {
     if (!env.focusStranded()) return
+    if (env.focusSession(removedId)) return
     if (target.kind === 'session' && env.focusSession(target.sessionId)) return
     env.focusList()
   })

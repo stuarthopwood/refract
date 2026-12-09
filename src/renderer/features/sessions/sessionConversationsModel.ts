@@ -69,16 +69,18 @@ export function showsConversationsButton(session: Pick<SessionSummary, 'kind' | 
 }
 
 /**
- * Focus counts as "on the deleted row" when it is on the row, lost to the body, or still inside the delete dialog: a
- * delete that lands while the dialog's exit animation runs must still move focus on instead of closing the popover.
+ * Focus counts as "on the deleted row" when it is on the row, lost to the body, still inside the delete dialog (a
+ * delete that lands while its exit animation runs must still move focus on instead of closing the popover), or on the
+ * panel itself: `dialogCloseFocus` parks focus there while the delete runs, so it is lost in all but name.
  */
 export function focusIsOnRowOrLost(input: {
   rowPresent: boolean
   activeInRow: boolean
   activeIsBody: boolean
   activeInDeleteDialog: boolean
+  activeIsPanel: boolean
 }): boolean {
-  return input.rowPresent && (input.activeInRow || input.activeIsBody || input.activeInDeleteDialog)
+  return input.rowPresent && (input.activeInRow || input.activeIsBody || input.activeInDeleteDialog || input.activeIsPanel)
 }
 
 /** The focus plan for a removal, from the list as it is NOW: an earlier overlapping delete is already gone from it. */
@@ -110,17 +112,31 @@ export function focusAfterSwitch(input: { switched: boolean; chatFocusable: bool
   return input.switched && input.chatFocusable ? 'chat' : 'history-button'
 }
 
+/** The failure line: the Conversation's title says which delete failed, because the line outlives the dialog that named it. */
+export function deleteFailureText(title: string | null, message: string): string {
+  return title === null ? message : `Could not delete “${title}”: ${message}`
+}
+
 /** The delete's own reports: they fire from its success and failure branches, so they survive the popover closing mid-delete. */
 export function conversationDeleteReports(hooks: {
   notifyError(message: string): void
   notifyFreed(message: string): void
-  restoreFocus(): void
-}): { onFailure(message: string): void; onFreed(message: string): void } {
+  /** Focus goes back to the failed row's delete button, but only when the user has not moved on from that row. */
+  restoreFocus(file: string): void
+  /** While the panel is mounted its own alert announces the failure, so a second announcement would repeat it. */
+  panelMounted(): boolean
+  titleOf(file: string): string | null
+}): { onFailure(message: string, file: string): void; onFreed(message: string): void } {
   return {
-    onFailure: (message) => {
-      hooks.notifyError(message)
-      hooks.restoreFocus()
+    onFailure: (message, file) => {
+      if (!hooks.panelMounted()) hooks.notifyError(deleteFailureText(hooks.titleOf(file), message))
+      hooks.restoreFocus(file)
     },
     onFreed: hooks.notifyFreed
   }
+}
+
+/** What an unmounting popover does: only an open one hands focus on, because a closed one never held it. */
+export function onPopoverUnmount(open: boolean, sessionId: string, handOff: (sessionId: string) => void): void {
+  if (open) handOff(sessionId)
 }

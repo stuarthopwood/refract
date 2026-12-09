@@ -31,7 +31,8 @@ describe('removalFocusTarget', () => {
   })
 })
 
-function setup(overrides: Partial<RemovalFocusEnv> = {}) {
+// `present` is the set of Session rows still in the DOM when the frame runs: the removed Session's own row is not among them.
+function setup(overrides: Partial<RemovalFocusEnv> = {}, present: readonly string[] = ['a', 'c']) {
   const calls: string[] = []
   const frames: Array<() => void> = []
   let ids: string[] = ['a', 'b', 'c']
@@ -40,7 +41,7 @@ function setup(overrides: Partial<RemovalFocusEnv> = {}) {
     focusStranded: () => true,
     focusSession: (id) => {
       calls.push(`session:${id}`)
-      return true
+      return present.includes(id)
     },
     focusList: () => void calls.push('list'),
     nextFrame: (run) => void frames.push(run),
@@ -50,13 +51,20 @@ function setup(overrides: Partial<RemovalFocusEnv> = {}) {
 }
 
 describe('handOffFocusAfterRemoval', () => {
-  it('Given a Session deleted or archived under its open popover, Then the neighbour read before the row left is focused after it is gone', () => {
+  it('Given a Session deleted or archived under its open popover, Then its gone row is skipped and the neighbour read before it left is focused', () => {
     const { env, calls, frames, setIds } = setup()
     handOffFocusAfterRemoval('b', env)
     setIds(['a', 'c'])
     expect(calls).toEqual([])
     frames[0]!()
-    expect(calls).toEqual(['session:c'])
+    expect(calls).toEqual(['session:b', 'session:c'])
+  })
+
+  it('Given the removed Session own row is still connected (a plain id change), Then it keeps focus ahead of the neighbour', () => {
+    const { env, calls, frames } = setup({}, ['a', 'b', 'c'])
+    handOffFocusAfterRemoval('b', env)
+    frames[0]!()
+    expect(calls).toEqual(['session:b'])
   })
 
   it('Given focus is no longer stranded when the frame runs, Then the user focus is left alone', () => {
@@ -66,27 +74,22 @@ describe('handOffFocusAfterRemoval', () => {
     expect(calls).toEqual([])
   })
 
-  it('Given the neighbour cannot take focus, Then the Session list does', () => {
-    const { env, calls, frames } = setup({
-      focusSession: (id) => {
-        calls.push(`session:${id}`)
-        return false
-      }
-    })
+  it('Given neither the own row nor the neighbour can take focus, Then the Session list does', () => {
+    const { env, calls, frames } = setup({}, [])
     handOffFocusAfterRemoval('b', env)
     frames[0]!()
-    expect(calls).toEqual(['session:c', 'list'])
+    expect(calls).toEqual(['session:b', 'session:c', 'list'])
   })
 
-  it('Given the removed Session was the only row, Then the Session list takes focus without trying a row', () => {
-    const { env, calls, frames } = setup({ openIds: () => ['a'] })
-    handOffFocusAfterRemoval('a', env)
+  it('Given the removed Session was the only row, Then the Session list takes focus without trying a neighbour', () => {
+    const { env, calls, frames } = setup({ openIds: () => ['b'] }, [])
+    handOffFocusAfterRemoval('b', env)
     frames[0]!()
-    expect(calls).toEqual(['list'])
+    expect(calls).toEqual(['session:b', 'list'])
   })
 
   it('Given a hand-off, Then it asks for exactly one frame and never reschedules itself', () => {
-    const { env, frames } = setup({ focusStranded: () => true, focusSession: () => false })
+    const { env, frames } = setup({ focusStranded: () => true }, [])
     handOffFocusAfterRemoval('b', env)
     frames[0]!()
     expect(frames).toHaveLength(1)
