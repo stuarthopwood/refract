@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TranscriptOp } from '../../shared/ipc'
 import type { TranscriptItem } from '../../shared/model'
-import { createFirstMessageAnnouncer } from './first-message-announcer'
+import { createFirstMessageAnnouncer, isUnstartedSession } from './first-message-announcer'
 
 const user = (id: string): TranscriptItem => ({ kind: 'user', id, text: 'hello', at: 0 })
 const agent = { kind: 'assistant', id: 'a1', text: 'hi', at: 0 } as unknown as TranscriptItem
@@ -106,7 +106,7 @@ describe('a first message that arrives as a reset carrying the user message', ()
     const { announce, announcer } = setup()
     announcer.onPatch('s1', false, [reset()])
     announcer.onSnapshot('s1', [user('u1'), agent])
-    announcer.onPatch('s1', true, [reset(user('u1'), agent)])
+    announcer.onPatch('s1', false, [reset(user('u1'), agent)])
     announcer.onStatus('s1', 'idle')
     expect(announce).not.toHaveBeenCalled()
   })
@@ -125,5 +125,44 @@ describe('a first message that arrives as a reset carrying the user message', ()
     announcer.onPatch('s1', true, [reset()])
     announcer.onStatus('s1', 'idle')
     expect(announce).not.toHaveBeenCalled()
+  })
+})
+
+describe('a reset that follows the renderer switching Conversations', () => {
+  it('Given a new Conversation was emptied, When the user switches to an existing one and its reset lands before the snapshot, Then nothing is announced', () => {
+    const { announce, announcer } = setup()
+    announcer.onPatch('s1', false, [reset()])
+    announcer.onConversationSwitch('s1')
+    announcer.onPatch('s1', false, [reset(user('u1'), agent)])
+    announcer.onSnapshot('s1', [user('u1'), agent])
+    announcer.onStatus('s1', 'idle')
+    expect(announce).not.toHaveBeenCalled()
+  })
+
+  it('Given a first message is armed, When the user switches Conversations before it settles, Then the switch disarms it', () => {
+    const { announce, announcer } = setup()
+    announcer.onPatch('s1', false, [reset()])
+    announcer.onPatch('s1', false, [upsert(user('u1'))])
+    announcer.onConversationSwitch('s1')
+    announcer.onStatus('s1', 'idle')
+    expect(announce).not.toHaveBeenCalled()
+  })
+})
+
+describe('a brand-new Session whose first message arrives as reset([user])', () => {
+  it('Given the Session was flagged unstarted, When reset([user]) lands and it settles, Then it announces once', () => {
+    const { announce, announcer } = setup()
+    announcer.onUnstarted('s1')
+    announcer.onPatch('s1', false, [reset(user('u1'))])
+    announcer.onStatus('s1', 'idle')
+    announcer.onStatus('s1', 'idle')
+    expect(announce.mock.calls).toEqual([['s1']])
+  })
+
+  it('Given an unstarted Session, Then it is the absence of both a transcript and a Conversation that says so', () => {
+    expect(isUnstartedSession(false, null)).toBe(true)
+    expect(isUnstartedSession(true, null)).toBe(false)
+    expect(isUnstartedSession(false, 'conv.jsonl')).toBe(false)
+    expect(isUnstartedSession(false, undefined)).toBe(false)
   })
 })

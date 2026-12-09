@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { neighbourSessionId } from '@/lib/focus'
-import { handOffFocusAfterRemoval, openButtonHeldFocus, removalFocusTarget, type RemovalFocusEnv } from './sessionRemovalFocus'
+import { handOffFocusAfterRemoval, handsOffFocusOnRemoval, removalFocusTarget, rowHeldFocus, type RemovalFocusEnv } from './sessionRemovalFocus'
 
 describe('neighbourSessionId', () => {
   it('Given a Session with rows after it, Then the next row is the neighbour', () => {
@@ -31,22 +31,40 @@ describe('removalFocusTarget', () => {
   })
 })
 
-describe('openButtonHeldFocus', () => {
-  const button = { id: 'open-b' } as unknown as Element
-  const other = { id: 'menu-b' } as unknown as Element
+describe('rowHeldFocus', () => {
+  const inside = (...held: Element[]) => ({ contains: (node: Element) => held.includes(node) }) as unknown as Element
+  const openButton = { id: 'open-b' } as unknown as Element
+  const menuTrigger = { id: 'menu-b' } as unknown as Element
+  const elsewhere = { id: 'search' } as unknown as Element
+  const row = inside(openButton, menuTrigger)
 
-  it('Given the row open button is the focused element at unmount, Then focus is about to be stranded', () => {
-    expect(openButtonHeldFocus(button, button)).toBe(true)
+  it('Given the open button holds focus at unmount, Then focus is about to be stranded', () => {
+    expect(rowHeldFocus(openButton, row)).toBe(true)
   })
 
-  it('Given another element holds focus, Then the row leaves focus alone', () => {
-    expect(openButtonHeldFocus(other, button)).toBe(false)
+  it('Given the kebab menu trigger inside the row holds focus (a delete from the menu), Then focus is about to be stranded', () => {
+    expect(rowHeldFocus(menuTrigger, row)).toBe(true)
   })
 
-  it('Given nothing is focused, or the row has no open button, Then the row leaves focus alone', () => {
-    expect(openButtonHeldFocus(null, button)).toBe(false)
-    expect(openButtonHeldFocus(button, null)).toBe(false)
-    expect(openButtonHeldFocus(null, null)).toBe(false)
+  it('Given focus is outside the row, Then the row leaves it alone', () => {
+    expect(rowHeldFocus(elsewhere, row)).toBe(false)
+  })
+
+  it('Given nothing is focused, or the row is gone, Then the row leaves focus alone', () => {
+    expect(rowHeldFocus(null, row)).toBe(false)
+    expect(rowHeldFocus(openButton, null)).toBe(false)
+    expect(rowHeldFocus(null, null)).toBe(false)
+  })
+})
+
+describe('handsOffFocusOnRemoval', () => {
+  it('Given a sidebar tree row, Then a removal hands focus on', () => {
+    expect(handsOffFocusOnRemoval('list')).toBe(true)
+    expect(handsOffFocusOnRemoval(undefined)).toBe(true)
+  })
+
+  it('Given a Manage sessions table row, Then no sidebar hand-off happens', () => {
+    expect(handsOffFocusOnRemoval('table')).toBe(false)
   })
 })
 

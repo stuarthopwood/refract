@@ -32,9 +32,14 @@ export function handOffFocusAfterRemoval(removedId: string, env: RemovalFocusEnv
   })
 }
 
-/** Whether the row's open button held focus when its row unmounted: only then is focus about to be stranded. */
-export function openButtonHeldFocus(active: Element | null, button: Element | null): boolean {
-  return active !== null && active === button
+/** Whether focus sat anywhere inside the row (open button, menu trigger, resume button) when it unmounted: only then is focus about to be stranded. */
+export function rowHeldFocus(active: Element | null, row: Element | null): boolean {
+  return active !== null && row !== null && row.contains(active)
+}
+
+/** The sidebar tree hands focus on after a removal; a Manage sessions table row keeps its own surface fallback. */
+export function handsOffFocusOnRemoval(layout: 'list' | 'table' | undefined): boolean {
+  return layout !== 'table'
 }
 
 export const documentRemovalFocusEnv: RemovalFocusEnv = {

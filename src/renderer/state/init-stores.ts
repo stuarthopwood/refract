@@ -26,7 +26,7 @@ import { useAlarmFiredStore } from './alarm-fired-store'
 import { liveParentIds, useSessionsStore } from './sessions-store'
 import { handleConversationChanged } from './conversation-changed'
 import { useTranscriptStore } from './transcript-store'
-import { firstMessageAnnouncer } from './first-message-announcer'
+import { firstMessageAnnouncer, isUnstartedSession } from './first-message-announcer'
 import { useReadoutStore } from './readout-store'
 import { useAdvisorStore } from './advisor-store'
 import { usePrewalkStore } from './prewalk-store'
@@ -129,6 +129,9 @@ export function initStores(): void {
   })
   window.refract.onTranscriptPatch(({ sessionId, ops }) => {
     const hadUserBefore = useTranscriptStore.getState().bySession[sessionId]?.items.some((item) => item.kind === 'user') ?? false
+    const hasTranscript = useTranscriptStore.getState().bySession[sessionId] !== undefined
+    const currentConversation = useSessionsStore.getState().sessions.find((s) => s.id === sessionId)?.currentConversation
+    if (isUnstartedSession(hasTranscript, currentConversation)) firstMessageAnnouncer.onUnstarted(sessionId)
     useTranscriptStore.getState().applyOps(sessionId, ops)
     firstMessageAnnouncer.onPatch(sessionId, hadUserBefore, ops)
   })
