@@ -23,7 +23,7 @@ import {
   createReportLogger,
   sleep
 } from './verify-tauri-cdp.mjs';
-import { groupTriggerFinder, ARCHIVED_TRIGGER_FINDER, createSessionViaQuickCreate, addRepository, proveTrailingSlotSwapAndHoverNone, proveCenteringAndNarrowWidth, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
+import { groupTriggerFinder, ARCHIVED_TRIGGER_FINDER, createSessionDecliningTrustIfAsked, addRepository, proveTrailingSlotSwapAndHoverNone, proveCenteringAndNarrowWidth, hoverRow, pressKey, rightClick } from './verify-tauri-session-list-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -154,7 +154,7 @@ async function runChecks(cdp, evidenceDir, log, { repoDir, repoName }) {
   await cdp.waitFor(groupTriggerFinder(repoName) + ' !== undefined', { timeoutMs: 15_000, label: 'Project group rendered' });
   log('STEP PASS: scratch Project added, group rendered.');
 
-  await createSessionViaQuickCreate(cdp, repoName);
+  await createSessionDecliningTrustIfAsked(cdp, repoName);
   const rowFinder = `document.querySelector('[data-repository-id] li[data-choice-item]')`;
   await cdp.waitFor(`!!${rowFinder}`, { timeoutMs: 15_000, label: '#567 marker: li[data-choice-item] row' });
   log('STEP PASS: #567-only DOM marker present (li[data-choice-item] row).');
@@ -187,7 +187,8 @@ async function runChecks(cdp, evidenceDir, log, { repoDir, repoName }) {
   log(`verify-tauri-567: header "+" AT REST (active Session present): ${JSON.stringify(headerAtRest)}`);
   assert(parseFloat(headerAtRest.opacity) < 0.5, `header "+" must be hidden at rest while the group has an active Session (decision 6), got opacity=${headerAtRest.opacity}`);
   assert(Math.round(headerAtRest.width) === 24 && Math.round(headerAtRest.height) === 24, `header action buttons must be 24px icon-xs (decision 6), got ${JSON.stringify(headerAtRest)}`);
-  await hoverRow(cdp, `document.querySelector('[data-repository-id] .group')`);
+  // The header's reveal group is the named `group/header`; the bare `.group` is the first Session row's, which never reveals the header "+".
+  await hoverRow(cdp, `document.querySelector('[data-repository-id] [class~="group/header"]')`);
   await cdp.waitFor(`parseFloat(getComputedStyle(${plusFinder}).opacity) > 0.5`, { timeoutMs: 5_000, label: 'header + revealed on hover' });
   log('STEP PASS: header "+" hidden at rest with an active Session present, revealed on hover (opacity 0 -> 1).');
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
@@ -384,7 +385,7 @@ async function runChecks(cdp, evidenceDir, log, { repoDir, repoName }) {
 
   await proveCenteringAndNarrowWidth(cdp, log, { repoName, rowFinder });
 
-  await createSessionViaQuickCreate(cdp, repoName);
+  await createSessionDecliningTrustIfAsked(cdp, repoName);
   await cdp.typeIntoByLabel('Message', PROMPT_MESSAGE);
   await cdp.clickByLabel('Send message');
   await cdp.waitFor(`!!Array.from(document.querySelectorAll('button')).find((el) => el.textContent.trim() === 'Approve')`, { timeoutMs: 30_000, label: 'second session needs-you' });
