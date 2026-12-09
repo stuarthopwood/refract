@@ -62,7 +62,7 @@ describe('events leaving the popover', () => {
 
   it.each(handlers)('Given %s, When it fires, Then it stops propagation to the Session row and leaves the default action alone', (_name, handler) => {
     const event = { stopPropagation: vi.fn(), preventDefault: vi.fn() }
-    ;(handler as (event: typeof event) => void)(event)
+    ;(handler as (event: Pick<Event, 'stopPropagation' | 'preventDefault'>) => void)(event)
     expect(event.stopPropagation).toHaveBeenCalledTimes(1)
     expect(event.preventDefault).not.toHaveBeenCalled()
   })
