@@ -42,9 +42,10 @@ describe('theme contrast pairs', () => {
     expect(find('accent-foreground', 'menu-hover')).toBeUndefined();
   });
 
-  it('pairs_gate_the_history_popover_row_text_and_delete_icon_on_the_hover_wash_at_4_5', () => {
+  it('pairs_gate_the_history_popover_row_text_and_delete_icon_on_the_menu_hover_wash_at_4_5', () => {
     const find = (fg, bg) => PAIRS.find((p) => p.fg === fg && p.bg === bg);
-    for (const fg of ['foreground', 'muted-foreground', 'destructive']) expect(find(fg, 'row-hover-bg')).toMatchObject({ min: 4.5, on: 'menu-surface' });
+    for (const fg of ['foreground', 'muted-foreground', 'destructive']) expect(find(fg, 'menu-hover')).toMatchObject({ min: 4.5, on: 'menu-surface' });
+    expect(find('destructive', 'row-hover-bg')).toBeUndefined();
   });
 
   it('dark_high_contrast_pairs_hold_text_to_7_and_edges_to_4_5_for_that_theme_only', () => {
