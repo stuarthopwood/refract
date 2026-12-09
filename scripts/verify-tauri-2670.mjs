@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Live CDP check for #2670 (automatic handoff): the scratch debug exe against the fake `omp` in serve mode.
-// Scenarios, each in its own app run: A tool path, B forced, C background jobs (A and C carry state over), D setting off, F failed launch.
+// Scenarios, each in its own app run: A tool path, B forced, C background jobs (A and C carry state over), D setting off, F failed launch, G chip inside a 280px pane.
 // Usage: REFRACT_2670_ROOT=<%TEMP%\scratch\2670-live> REFRACT_2670_EXE=<private exe copy> node scripts/verify-tauri-2670.mjs
 // Writes <ROOT>\evidence\{report.json,sha256.json,*.png}. The scratch usage.db files are deleted by literal path after each run.
 // The threshold is lowered with REFRACT_TEST_AUTO_HANDOFF_CALLS (debug builds only); the 100-call grace is real, so the fake's
@@ -30,6 +30,7 @@ const GRACE = 100;
 mkdirSync(EVIDENCE, { recursive: true });
 
 const results = [];
+const measures = {};
 const check = (ok, what, detail) => {
   results.push({ ok, what, detail: ok ? undefined : detail });
   console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}${ok ? '' : ` ${JSON.stringify(detail)}`}`);
@@ -344,6 +345,32 @@ async function scenarioF(ctx) {
   check(startsBefore === 1 && startsAfter === 1, 'F: past notice + 100 calls no second automatic handoff starts', { startsBefore, startsAfter, phases: after.map((e) => e.phase) });
 }
 
+/** The Long Conversation chip with its Hand off button must stay inside a 280px Session pane while the Session works. */
+async function scenarioG(ctx) {
+  const { cdp, sid, send, inject, pid, shot } = ctx;
+  await send('work CALLS:320 HOLD');
+  const pane = `document.querySelector('[data-session-pane="${sid}"]')`;
+  const chipOf = `(() => { const p = ${pane}; return p && Array.from(p.querySelectorAll('[data-slot="readout-chip"]')).find((c) => c.textContent.includes('Long Conversation')); })()`;
+  await until(() => cdp.evaluate(`!!${chipOf}`), { timeoutMs: 60_000, label: 'Long Conversation chip shown' });
+  await cdp.evaluate(`(() => { const p = ${pane}; p.style.flex = 'none'; p.style.width = '280px'; p.style.maxWidth = '280px'; p.style.minWidth = '0'; })()`);
+  await sleep(500);
+  const m = await cdp.evaluate(`(() => {
+    const p = ${pane}; const c = ${chipOf};
+    const b = c.querySelector('button[aria-label="Hand off this Conversation"]');
+    const r = (el) => { const x = el.getBoundingClientRect(); return { left: x.left, right: x.right, width: x.width }; };
+    return { pane: r(p), chip: r(c), row: r(c.parentElement), button: r(b), reasonText: c.querySelector('.sr-only[id]')?.textContent ?? null };
+  })()`);
+  await shot('chip-280px.png');
+  measures.chip280 = m;
+  const eps = 0.5;
+  check(Math.abs(m.pane.width - 280) <= 1, 'G: the Session pane was narrowed to 280px', m);
+  check(m.chip.right <= m.pane.right + eps && m.chip.left >= m.pane.left - eps, 'G: the chip sits inside the 280px pane', m);
+  check(m.button.width > 0 && m.button.left >= m.pane.left - eps && m.button.right <= m.pane.right + eps, 'G: the Hand off button is fully inside the pane', m);
+  check(m.button.right <= m.row.right + eps && m.chip.right <= m.row.right + eps, 'G: the chip and the button are not clipped by the Status line', m);
+  check(m.reasonText !== null && m.reasonText.length > 0, 'G: the chip carries a reason while the Session works', m);
+  inject({ __serve_settle__: true }, pid);
+}
+
 let crashed = null;
 const head = gitHead(REPO_ROOT);
 try {
@@ -354,12 +381,13 @@ try {
   await withApp('C', {}, (ctx) => toolHandoff(ctx, { withJob: true, checkChecklist: true }));
   await withApp('D', { autoHandoff: false }, scenarioD);
   await withApp('F', { extraEnv: { REFRACT_TEST_AUTO_HANDOFF_FAIL_LAUNCH: '1' } }, scenarioF);
+  await withApp('G', { autoHandoff: false }, scenarioG);
 } catch (err) {
   crashed = err;
   console.error(err);
 }
 const failed = results.filter((r) => !r.ok);
-writeFileSync(path.join(EVIDENCE, 'report.json'), JSON.stringify({ gitHead: head, exe: EXE, threshold: THRESHOLD, results, crashed: crashed ? String(crashed?.stack ?? crashed) : null }, null, 2));
+writeFileSync(path.join(EVIDENCE, 'report.json'), JSON.stringify({ gitHead: head, exe: EXE, threshold: THRESHOLD, results, measures, crashed: crashed ? String(crashed?.stack ?? crashed) : null }, null, 2));
 writeFileSync(
   path.join(EVIDENCE, 'sha256.json'),
   JSON.stringify({ exe: sha256OfFile(EXE), script: sha256OfFile(fileURLToPath(import.meta.url)), fakeOmp: sha256OfFile(path.join(__dirname, 'verify-tauri-fake-omp.mjs')), fakeOmpServe: sha256OfFile(path.join(__dirname, 'verify-tauri-fake-omp-serve.mjs')) }, null, 2)
