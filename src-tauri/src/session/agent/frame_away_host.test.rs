@@ -4,6 +4,8 @@
 use serde_json::{json, Value};
 
 use crate::agent_tools::approval;
+use crate::agent_tools::router::tests::approval_waiter;
+use crate::agent_tools::router::{ToolError, DENIED};
 use crate::omp::transcript::RequestResolution;
 use crate::session::agent::pause_subagents::fixture::{fixture, Fixture};
 use crate::session::agent::{PendingRequest, SessionStatus};
@@ -151,5 +153,65 @@ async fn an_omp_frame_approval_is_never_must_ask_and_keeps_the_policy_denial() {
     let notices = fx.notices().await;
     assert!(notices[0].contains("denied approval for \"bash ls\""), "{notices:?}");
     assert_eq!(steer_messages(&fx).await, vec![json!(DENIED_STEER)]);
+    fx.finish().await;
+}
+
+/// The caller's side of a host card: the error the tool call returns once the card is answered.
+async fn tool_result(fx: &Fixture, card: PendingRequest) -> ToolError {
+    let PendingRequest::Approval { request_id, .. } = &card else {
+        panic!("expected an approval card");
+    };
+    let wait = approval_waiter(fx.agent.tool_router(), request_id);
+    fx.agent.tool_raise_approval(card).await;
+    wait.await.unwrap_err()
+}
+
+// Mutation: answer the Away denial with `Decision::Denied` (the human text) in `deliver_answer`.
+#[tokio::test]
+async fn an_away_policy_denial_tells_the_caller_the_user_is_away_not_that_the_developer_denied() {
+    let fx = away_fixture().await;
+
+    let err = tool_result(&fx, host_card("r1", false)).await;
+
+    assert_eq!(err, ToolError::new(DENIED, APPROVAL_DENIAL));
+    steer_messages(&fx).await;
+    fx.finish().await;
+}
+
+// Mutation: drop the `must_ask` arm of `away_decision`, so the card reads as a policy denial.
+#[tokio::test]
+async fn an_away_must_ask_decline_tells_the_caller_it_needs_the_developer() {
+    let fx = away_fixture().await;
+
+    let err = tool_result(&fx, host_card("r2", true)).await;
+
+    assert_eq!(err.code, DENIED);
+    assert_eq!(
+        err.message,
+        format!("Away mode: this needs the developer ({DELETE} Delete Session s1); declined.")
+    );
+    steer_messages(&fx).await;
+    fx.finish().await;
+}
+
+// Mutation: apply `away_decision` to every answer, not only Away's.
+#[tokio::test]
+async fn a_human_denial_outside_away_still_says_the_developer_denied() {
+    let fx = fixture(&[], &[]).await;
+    enter_for_test(&fx.agent).await;
+    leave_for_test(&fx.agent).await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+    let wait = approval_waiter(fx.agent.tool_router(), &approval::request_id("r3"));
+    fx.agent.tool_raise_approval(host_card("r3", true)).await;
+
+    fx.agent
+        .answer_request(approval::request_id("r3"), json!({ "approve": false }))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        wait.await.unwrap_err(),
+        ToolError::new(DENIED, "the developer denied this action")
+    );
     fx.finish().await;
 }

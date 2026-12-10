@@ -32,10 +32,15 @@ pub fn needs_approval(mutates: bool, yolo: bool) -> bool {
     mutates && !yolo
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Who decided is part of the decision: a caller reads "the developer denied" only for a human's no.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Approved,
     Denied,
+    /// Away mode's policy denial: nobody was asked.
+    DeniedByAway,
+    /// Away mode declined a card only the developer may answer; carries the reason the caller reads.
+    DeclinedByAway(String),
     Cancelled,
 }
 
@@ -47,6 +52,27 @@ pub fn decision(answer: &Value) -> Decision {
         Decision::Approved
     } else {
         Decision::Denied
+    }
+}
+
+/// How a card is named in Away mode's notices and in the reason a caller reads.
+pub fn card_label(tool: &str, target: &str) -> String {
+    format!("{tool} {target}")
+}
+
+/// Away mode's reply to an approval card: a must-ask card is declined for the developer, any other denied.
+pub fn away_decision(request: &PendingRequest) -> Decision {
+    match request {
+        PendingRequest::Approval {
+            tool,
+            target,
+            must_ask: true,
+            ..
+        } => Decision::DeclinedByAway(format!(
+            "Away mode: this needs the developer ({}); declined.",
+            card_label(tool, target)
+        )),
+        _ => Decision::DeniedByAway,
     }
 }
 
@@ -165,6 +191,7 @@ mod tests {
         );
     }
 
+    // Mutation: ignore `must_ask` in `away_decision`.
     #[test]
     fn card_names_panel_action_and_arguments() {
         let PendingRequest::Approval {

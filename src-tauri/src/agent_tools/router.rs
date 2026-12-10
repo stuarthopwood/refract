@@ -18,6 +18,7 @@ use super::sessions;
 use super::MAX_RESULT_BYTES;
 use crate::omp::transcript::RequestResolution;
 use crate::session::agent::SessionAgent;
+use crate::session::working_mode::away::APPROVAL_DENIAL;
 
 mod wait;
 use wait::{wait_mutation, wait_renderer};
@@ -553,6 +554,12 @@ pub(super) fn approval_outcome(reply: Option<Reply>) -> Result<(), ToolError> {
         Some(Reply::Approval(Decision::Approved)) => Ok(()),
         Some(Reply::Approval(Decision::Denied)) => {
             Err(ToolError::new(DENIED, "the developer denied this action"))
+        }
+        Some(Reply::Approval(Decision::DeniedByAway)) => {
+            Err(ToolError::new(DENIED, APPROVAL_DENIAL))
+        }
+        Some(Reply::Approval(Decision::DeclinedByAway(reason))) => {
+            Err(ToolError::new(DENIED, reason))
         }
         _ => Err(ToolError::new(CANCELLED, "the approval was cancelled")),
     }

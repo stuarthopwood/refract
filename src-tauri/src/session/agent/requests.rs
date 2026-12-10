@@ -140,7 +140,12 @@ impl SessionAgent {
             return Ok(!self.agent_tools.answer_ask(request_id, reply));
         }
         if owned {
-            let decision = crate::agent_tools::approval::decision(answer);
+            let decision = match request {
+                PendingRequest::Approval { .. } if by_away => {
+                    crate::agent_tools::approval::away_decision(request)
+                }
+                _ => crate::agent_tools::approval::decision(answer),
+            };
             self.agent_tools.answer_approval(request_id, decision);
         } else if let Some(proc) = proc {
             let response = build_dialog_response(request_id, request, answer)

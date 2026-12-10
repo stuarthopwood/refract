@@ -358,7 +358,10 @@ pub(in crate::session) async fn on_request(agent: &SessionAgent, request: Pendin
             target,
             must_ask,
             ..
-        } => deny_approval(agent, request_id, format!("{tool} {target}"), must_ask).await,
+        } => {
+            let what = crate::agent_tools::approval::card_label(&tool, &target);
+            deny_approval(agent, request_id, what, must_ask).await
+        }
         PendingRequest::Question {
             request_id,
             title,
@@ -449,22 +452,15 @@ async fn answer_ask(agent: &SessionAgent, request_id: String, questions: Vec<Ask
 /// Denied at once: Refract has no dangerous-command detector, so the Approval path stays the gate.
 /// A card only the developer may answer is declined the same way, under its own kind.
 async fn deny_approval(agent: &SessionAgent, request_id: String, what: String, must_ask: bool) {
+    // By-away, not the JSON, tells a host tool's caller that nobody was asked (FR-139).
     match agent
-        .answer_request(request_id, json!({ "approve": false }))
+        .answer_request_by_away(request_id, json!({ "approve": false }))
         .await
     {
-        Ok(()) if must_ask => {
-            let reason = needs_developer_reason(&what);
-            record(agent, Kind::NeedsDeveloper, what, reason).await
-        }
+        Ok(()) if must_ask => record(agent, Kind::NeedsDeveloper, what, String::new()).await,
         Ok(()) => record(agent, Kind::Denied, what, APPROVAL_DENIAL.to_string()).await,
         Err(err) => log::warn!("away: could not deny approval: {err}"),
     }
-}
-
-/// Why a card only the developer may answer is declined in Away mode.
-fn needs_developer_reason(what: &str) -> String {
-    format!("Away mode: this needs the developer ({what}); declined.")
 }
 
 async fn record(agent: &SessionAgent, kind: Kind, question: String, outcome: String) {
