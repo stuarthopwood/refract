@@ -342,3 +342,16 @@ fn should_go_ahead_on_a_first_delete_with_no_shown_counts_only_when_nothing_is_a
         (0, 0)
     );
 }
+
+#[test]
+fn should_refuse_when_the_worktree_grew_past_nothing_confirmed_after_the_recheck() {
+    let confirmed = Some(ConfirmedCounts {
+        uncommitted: 0,
+        unpushed: 0,
+    });
+    for (uncommitted, unpushed) in [(1, 0), (0, 1)] {
+        let err =
+            settle_counts(None, confirmed, &live(uncommitted, unpushed)).expect_err("refused");
+        assert_eq!(err.code, CONFIRM_REQUIRED);
+    }
+}

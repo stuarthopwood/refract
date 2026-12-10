@@ -453,8 +453,7 @@ fn needs_card_follows_the_approval_table() {
     for (tool, asks) in table {
         for clean in [false, true] {
             assert!(needs_card(tool, false, clean, false), "{tool:?}");
-            let asks = needs_card(tool, true, clean, false);
-            assert_eq!(asks, asks_inside, "{tool:?}");
+            assert_eq!(needs_card(tool, true, clean, false), asks, "{tool:?}");
             assert!(!needs_card(tool, false, clean, true), "{tool:?}");
             assert!(!needs_card(tool, true, clean, true), "{tool:?}");
         }
