@@ -82,6 +82,28 @@ async fn a_descendant_with_uncommitted_files_or_unpushed_commits_asks() {
     }
 }
 
+// The fake host hands back counts directly and cannot model a missing worktree folder; for one,
+// the real counts come from the branch graph (`worktree_delete_check`, whose own tests pin that
+// path), so this pins what the tool does with the (0, n) those counts give.
+#[tokio::test]
+async fn a_missing_worktree_folder_whose_branch_has_an_unpushed_commit_asks_in_every_mode() {
+    for yolo in [false, true] {
+        let mut h = fresh().await;
+        h.yolo = yolo;
+        set_counts(&h, 0, 1);
+        let h = Arc::new(h);
+        delete(&h, "kid").await.unwrap();
+        assert_eq!(h.card_count(), 1, "yolo={yolo}");
+        assert_eq!(
+            *h.deleted_with.lock().unwrap(),
+            [ConfirmedCounts {
+                uncommitted: 0,
+                unpushed: 1
+            }]
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_denied_dirty_descendant_delete_never_reaches_delete() {
     let mut h = fresh().await;

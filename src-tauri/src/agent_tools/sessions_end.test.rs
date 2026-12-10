@@ -450,7 +450,7 @@ fn needs_card_follows_the_approval_table() {
         (Resume, false),
         (Unarchive, false),
     ];
-    for (tool, asks_inside) in table {
+    for (tool, asks) in table {
         for clean in [false, true] {
             assert!(needs_card(tool, false, clean, false), "{tool:?}");
             let asks = needs_card(tool, true, clean, false);
@@ -461,9 +461,10 @@ fn needs_card_follows_the_approval_table() {
     }
     // Delete skips the card only for a clean Session in the own tree, in every mode.
     for yolo in [false, true] {
-        for (inside, clean) in [(false, false), (false, true), (true, false), (true, true)] {
-            assert_eq!(needs_card(Delete, inside, clean, yolo), !(inside && clean));
-        }
+        assert!(needs_card(Delete, false, false, yolo));
+        assert!(needs_card(Delete, false, true, yolo));
+        assert!(needs_card(Delete, true, false, yolo));
+        assert!(!needs_card(Delete, true, true, yolo));
     }
 }
 
