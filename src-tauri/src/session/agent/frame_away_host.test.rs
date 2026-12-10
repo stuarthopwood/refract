@@ -215,3 +215,70 @@ async fn a_human_denial_outside_away_still_says_the_developer_denied() {
     );
     fx.finish().await;
 }
+
+async fn card_resolution(fx: &Fixture, request_id: &str) -> Option<Option<RequestResolution>> {
+    use crate::omp::transcript::TranscriptItem;
+
+    let state = fx.agent.state.lock().await;
+    let found = state
+        .transcript
+        .items()
+        .iter()
+        .find_map(|item| match &**item {
+            TranscriptItem::Request {
+                request_id: id,
+                resolved,
+                ..
+            } if id == request_id => Some(*resolved),
+            _ => None,
+        });
+    found
+}
+
+// Mutation: return `Ok(false)` after `answer_approval` in `deliver_answer`, ignoring its result.
+#[tokio::test]
+async fn answering_a_host_card_whose_call_ended_is_request_gone_and_cancelled() {
+    let fx = fixture(&[], &[]).await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+    fx.agent.tool_raise_approval(host_card("g1", false)).await;
+
+    let err = fx
+        .agent
+        .answer_request_by_away(approval::request_id("g1"), json!({ "approve": false }))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "request-gone");
+    assert!(fx.agent.pending_requests().await.is_empty());
+    assert_eq!(
+        card_resolution(&fx, &approval::request_id("g1")).await,
+        Some(Some(RequestResolution::Cancelled))
+    );
+    fx.finish().await;
+}
+
+// Mutation: as above; Away then logs, notices and steers for a card nobody waits for.
+#[tokio::test]
+async fn away_leaves_no_entry_notice_or_steer_for_a_host_card_whose_call_ended() {
+    let fx = away_fixture().await;
+
+    fx.agent.tool_raise_approval(host_card("g2", true)).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+    assert!(fx.agent.pending_requests().await.is_empty());
+    assert!(fx.notices().await.is_empty());
+    assert_eq!(steer_count(&fx).await, 0);
+    assert_eq!(
+        card_resolution(&fx, &approval::request_id("g2")).await,
+        Some(Some(RequestResolution::Cancelled))
+    );
+    fx.finish().await;
+}
+
+async fn steer_count(fx: &Fixture) -> usize {
+    fx.rpcs()
+        .await
+        .iter()
+        .filter(|cmd| cmd["type"] == "prompt")
+        .count()
+}

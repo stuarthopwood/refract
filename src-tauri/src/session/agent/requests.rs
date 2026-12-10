@@ -146,8 +146,10 @@ impl SessionAgent {
                 }
                 _ => crate::agent_tools::approval::decision(answer),
             };
-            self.agent_tools.answer_approval(request_id, decision);
-        } else if let Some(proc) = proc {
+            // A card whose call already ended reaches no one, like a gone host ask above.
+            return Ok(!self.agent_tools.answer_approval(request_id, decision));
+        }
+        if let Some(proc) = proc {
             let response = build_dialog_response(request_id, request, answer)
                 .map_err(|err| AgentError::new("invalid-argument", err))?;
             proc.send_raw(response)
