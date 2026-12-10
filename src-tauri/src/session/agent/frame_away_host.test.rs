@@ -24,7 +24,13 @@ async fn away_fixture() -> Fixture {
 }
 
 fn host_card(call_id: &str, must_ask: bool) -> PendingRequest {
-    approval::session_card(call_id, DELETE, "Delete Session s1".into(), vec![], must_ask)
+    approval::session_card(
+        call_id,
+        DELETE,
+        "Delete Session s1".into(),
+        vec![],
+        must_ask,
+    )
 }
 
 async fn steer_messages(fx: &Fixture) -> Vec<Value> {
@@ -65,7 +71,10 @@ async fn away_declines_a_must_ask_host_card_under_its_own_kind() {
 
     assert!(fx.agent.pending_requests().await.is_empty());
     assert_eq!(fx.agent.status().await, SessionStatus::Working);
-    assert_eq!(steer_messages(&fx).await, vec![json!(NEEDS_DEVELOPER_STEER)]);
+    assert_eq!(
+        steer_messages(&fx).await,
+        vec![json!(NEEDS_DEVELOPER_STEER)]
+    );
     assert_eq!(
         fx.notices().await,
         vec![format!(
@@ -88,8 +97,14 @@ async fn the_away_summary_lists_a_declined_must_ask_card_apart_from_a_denial() {
     let notices = fx.notices().await;
     let card = notices.last().unwrap();
     let target = format!("{DELETE} Delete Session s1");
-    assert!(card.contains(&format!("- Declined \"{target}\": it needs you")), "{card}");
-    assert!(card.contains(&format!("- Denied approval for \"{target}\".")), "{card}");
+    assert!(
+        card.contains(&format!("- Declined \"{target}\": it needs you")),
+        "{card}"
+    );
+    assert!(
+        card.contains(&format!("- Denied approval for \"{target}\".")),
+        "{card}"
+    );
     fx.finish().await;
 }
 
@@ -134,7 +149,10 @@ async fn entering_away_answers_a_host_card_already_pending() {
 
     assert!(fx.agent.pending_requests().await.is_empty());
     assert_eq!(fx.agent.status().await, SessionStatus::Working);
-    assert_eq!(steer_messages(&fx).await, vec![json!(NEEDS_DEVELOPER_STEER)]);
+    assert_eq!(
+        steer_messages(&fx).await,
+        vec![json!(NEEDS_DEVELOPER_STEER)]
+    );
     fx.finish().await;
 }
 
@@ -151,7 +169,10 @@ async fn an_omp_frame_approval_is_never_must_ask_and_keeps_the_policy_denial() {
     fx.until_rpc("extension_ui_response").await;
 
     let notices = fx.notices().await;
-    assert!(notices[0].contains("denied approval for \"bash ls\""), "{notices:?}");
+    assert!(
+        notices[0].contains("denied approval for \"bash ls\""),
+        "{notices:?}"
+    );
     assert_eq!(steer_messages(&fx).await, vec![json!(DENIED_STEER)]);
     fx.finish().await;
 }
