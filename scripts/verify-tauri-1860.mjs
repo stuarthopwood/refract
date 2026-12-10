@@ -66,7 +66,8 @@ async function main() {
     const repoDir = makeScratchRepo(path.join(wsDir, 'verify-1860-repo'), 'verify-1860');
     // With no remote ref, `rev-list HEAD --not --remotes` counts the seed commit as unpushed, so no worktree could ever read clean.
     spawnSync('git', ['-C', repoDir, 'update-ref', 'refs/remotes/origin/main', 'HEAD'], { windowsHide: true });
-    const repoDirQ = makeScratchRepo(path.join(wsDir, 'verify-1860-repoq'), 'verify-1860q');
+    // Not "verify-1860-repoq": the row finders match by substring, so one name must not contain the other.
+    const repoDirQ = makeScratchRepo(path.join(wsDir, 'verify-1860-qrepo'), 'verify-1860q');
     exeDir = mk('exe');
     const launcherDir = mk('launcher');
     const repoName = path.basename(repoDir);
@@ -237,8 +238,20 @@ async function main() {
       await removeNoCard(dirty, 'the same child once its file was removed');
     };
 
+    // An untrusted Project raises a "Trust this Project?" dialog on its first Session start, which would block the create.
+    const addTrusted = async (dir, name) => {
+      await addRepository(cdp, dir);
+      const repoId = await cdp.evaluate(`window.refract.repositories.list().then((r) => r.value.find((x) => x.name === ${JSON.stringify(name)})?.id)`);
+      if (!repoId) throw new Error(`added repository ${name} not found in repositories.list`);
+      const trusted = await cdp.evaluate(`window.refract.repositories.setTrusted(${JSON.stringify(repoId)}, true)`);
+      if (!trusted?.ok) throw new Error(`setTrusted failed: ${JSON.stringify(trusted)}`);
+      await cdp.send('Page.reload', {});
+      await sleep(1500);
+      await cdp.waitFor(`document.body.innerText.includes(${JSON.stringify(name)}) && !document.body.innerText.includes('Not trusted')`, { timeoutMs: 30_000, label: `${name} shows as trusted after reload` });
+    };
+
     // ---- Project Q: a parent with four live children, for the unarchive gate.
-    await addRepository(cdp, repoDirQ);
+    await addTrusted(repoDirQ, repoNameQ);
     await createSessionViaQuickCreate(cdp, repoNameQ);
     const q = await latestSessionIdAndName(cdp, repoNameQ, []);
     q.pid = await pidAfter();
@@ -254,7 +267,7 @@ async function main() {
     await waitForSessionStatus(cdp, QD.id, 'idle');
 
     // ---- Project 1: A (caller, ask) with child B and grandchild C; unrelated D; Y (yolo caller) added later.
-    await addRepository(cdp, repoDir);
+    await addTrusted(repoDir, repoName);
     await createSessionViaQuickCreate(cdp, repoName);
     const A = await latestSessionIdAndName(cdp, repoName, []);
     A.pid = await pidAfter();
@@ -361,6 +374,9 @@ async function main() {
     check(!yoloPause.isError && yoloPause.cards === 0 && (await statusOf(A, D.id)) === 'paused', 'In yolo, pause of D (outside the tree) raised no card and D is paused.', `yolo pause: ${JSON.stringify(yoloPause)}`);
     const yoloResume2 = await noCard(Y, 'refract_resume_session', { id: D.id });
     check(!yoloResume2.isError && yoloResume2.cards === 0, 'D was resumed again in yolo, no card.', `yolo resume 2: ${JSON.stringify(yoloResume2)}`);
+    // The Project is at its 6-live-Session limit; E is finished with, so archiving it frees the slot the yolo kids need.
+    const retiredE = await cdp.evaluate(`window.refract.sessions.archive(${JSON.stringify(E.id)})`);
+    if (!retiredE?.ok) throw new Error(`archive(E) failed: ${JSON.stringify(retiredE)}`);
     await ownTreeDelete(Y, true, 'yolo');
 
     // ---- a. Archive cascade: one card listing the target and every descendant.
