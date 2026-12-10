@@ -22,6 +22,8 @@ pub(in crate::agent_tools) enum WhileAsking {
 /// Stands in for the running app: records every action in order and applies archive and restore
 /// to a real registry, so tree rules read what a tool just wrote.
 pub(in crate::agent_tools) struct FakeHost {
+    /// Read `delete_counts` from the row's worktree folder instead of `worktree_counts`.
+    pub real_counts: bool,
     pub caller: String,
     pub registry: SharedRegistry,
     pub yolo: bool,
@@ -31,7 +33,7 @@ pub(in crate::agent_tools) struct FakeHost {
     pub cards: Mutex<Vec<PendingRequest>>,
     pub calls: Mutex<Vec<String>>,
     pub precheck_error: Mutex<Option<(String, String)>>,
-    /// What `delete_counts` reports, and what `delete` was last called with.
+    /// What `delete_counts` reports (first count -1 unreadable, -2 missing, -3 deleting), and `delete`'s last call.
     pub worktree_counts: Mutex<(i64, i64)>,
     pub deleted_with: Mutex<Vec<ConfirmedCounts>>,
     pub shutdowns: Mutex<Vec<String>>,
@@ -152,12 +154,20 @@ impl EndHost for FakeHost {
             None => Ok(()),
         }
     }
-    async fn delete_counts(&self, _id: &str) -> Result<ConfirmedCounts, ToolError> {
+    async fn delete_counts(&self, id: &str) -> Result<ConfirmedCounts, ToolError> {
+        if self.real_counts {
+            return self.counts_from_disk(id).await;
+        }
         let (uncommitted, unpushed) = *self.worktree_counts.lock().unwrap();
-        Ok(ConfirmedCounts {
-            uncommitted,
-            unpushed,
-        })
+        match uncommitted {
+            -1 => Err(ToolError::new(DELETE_REFUSED, "the repo cannot be read")),
+            -2 => Err(ToolError::new(NOT_FOUND, "no Session has that id")),
+            -3 => Err(ToolError::new(INVALID_STATE, "a delete is already running")),
+            _ => Ok(ConfirmedCounts {
+                uncommitted,
+                unpushed,
+            }),
+        }
     }
     async fn delete(&self, id: &str, shown: ConfirmedCounts) -> Result<(), ToolError> {
         self.calls.lock().unwrap().push(format!("delete:{id}"));
@@ -170,6 +180,27 @@ impl EndHost for FakeHost {
 }
 
 impl FakeHost {
+    /// The counts the running app reads, from the row's real worktree folder and its Project.
+    async fn counts_from_disk(&self, id: &str) -> Result<ConfirmedCounts, ToolError> {
+        let (session, repository) = {
+            let registry = self.registry.lock().await;
+            let session = registry.get_session(id).unwrap().clone();
+            let repository = registry
+                .get_repository(session.repository_id.as_deref().unwrap())
+                .unwrap()
+                .clone();
+            (session, repository)
+        };
+        let binding = session.project_binding().unwrap();
+        crate::ipc::sessions_lifecycle::delete_core::counts_of(
+            &repository,
+            std::path::Path::new(binding.worktree_path),
+            binding.branch,
+        )
+        .await
+        .map_err(delete_error)
+    }
+
     async fn patch_archived(&self, id: &str, at: Option<String>) -> Result<(), ToolError> {
         self.registry
             .lock()
@@ -261,6 +292,7 @@ pub(in crate::agent_tools) async fn host_in(repo: &str, rows: Vec<Session>) -> F
         store.add_session(session).await.unwrap();
     }
     FakeHost {
+        real_counts: false,
         caller: "me".into(),
         registry: Arc::new(AsyncMutex::new(store)),
         yolo: false,
@@ -437,39 +469,28 @@ fn ancestors_stop_at_a_loop_or_a_missing_parent() {
 #[test]
 fn needs_card_follows_the_approval_table() {
     use EndTool::*;
-    // (tool, inside own tree, yolo, asks)
+    // (tool, asks inside the own tree when not in yolo); outside it every one asks unless yolo.
     let table = [
-        (Archive, false, false, true),
-        (Archive, true, false, true),
-        (Archive, false, true, false),
-        (Archive, true, true, false),
-        (Stop, false, false, true),
-        (Stop, true, false, true),
-        (Stop, false, true, false),
-        (Stop, true, true, false),
-        (Pause, false, false, true),
-        (Pause, true, false, false),
-        (Pause, false, true, false),
-        (Pause, true, true, false),
-        (Resume, false, false, true),
-        (Resume, true, false, false),
-        (Resume, false, true, false),
-        (Resume, true, true, false),
-        (Unarchive, false, false, true),
-        (Unarchive, true, false, false),
-        (Unarchive, false, true, false),
-        (Unarchive, true, true, false),
-        (Delete, false, false, true),
-        (Delete, true, false, true),
-        (Delete, false, true, true),
-        (Delete, true, true, true),
+        (Archive, true),
+        (Stop, true),
+        (Pause, false),
+        (Resume, false),
+        (Unarchive, false),
     ];
-    for (tool, inside, yolo, expected) in table {
-        assert_eq!(
-            needs_card(tool, inside, yolo),
-            expected,
-            "{tool:?} inside={inside} yolo={yolo}"
-        );
+    for (tool, asks) in table {
+        for clean in [false, true] {
+            assert!(needs_card(tool, false, clean, false), "{tool:?}");
+            assert_eq!(needs_card(tool, true, clean, false), asks, "{tool:?}");
+            assert!(!needs_card(tool, false, clean, true), "{tool:?}");
+            assert!(!needs_card(tool, true, clean, true), "{tool:?}");
+        }
+    }
+    // Delete skips the card only for a clean Session in the own tree, in every mode.
+    for yolo in [false, true] {
+        assert!(needs_card(Delete, false, false, yolo));
+        assert!(needs_card(Delete, false, true, yolo));
+        assert!(needs_card(Delete, true, false, yolo));
+        assert!(!needs_card(Delete, true, true, yolo));
     }
 }
 
@@ -553,10 +574,18 @@ fn single_card_titles_name_the_session_and_the_tool() {
     }
 }
 
+fn counts(uncommitted: i64, unpushed: i64) -> Option<ConfirmedCounts> {
+    Some(ConfirmedCounts {
+        uncommitted,
+        unpushed,
+    })
+}
+
 #[test]
 fn a_delete_card_warns_about_children_only_when_there_are_some() {
     let labels = labels_for(&tree(), &["other".to_string()], &[false]);
-    let (title, plain) = parts(&card_for(EndTool::Delete, "call-1", &labels, false, None));
+    let clean = counts(0, 0);
+    let (title, plain) = parts(&card_for(EndTool::Delete, "call-1", &labels, false, clean));
     assert_eq!(title, "Delete Session other name-other");
     assert_eq!(
         plain,
@@ -566,7 +595,7 @@ fn a_delete_card_warns_about_children_only_when_there_are_some() {
             "Its worktree and Conversations are removed."
         ]
     );
-    let (_, with_children) = parts(&card_for(EndTool::Delete, "call-1", &labels, true, None));
+    let (_, with_children) = parts(&card_for(EndTool::Delete, "call-1", &labels, true, clean));
     assert_eq!(with_children.len(), 4);
     assert!(with_children[3].contains("become root Sessions"));
 }
@@ -574,12 +603,6 @@ fn a_delete_card_warns_about_children_only_when_there_are_some() {
 #[test]
 fn a_delete_card_names_the_work_a_dirty_worktree_would_lose() {
     let labels = labels_for(&tree(), &["other".to_string()], &[false]);
-    let counts = |uncommitted, unpushed| {
-        Some(ConfirmedCounts {
-            uncommitted,
-            unpushed,
-        })
-    };
     let lines = |lost| parts(&card_for(EndTool::Delete, "call-1", &labels, false, lost)).1;
 
     assert_eq!(
@@ -588,11 +611,7 @@ fn a_delete_card_names_the_work_a_dirty_worktree_would_lose() {
     );
     assert_eq!(lines(counts(1, 0))[2], "Deleting loses 1 uncommitted file.");
     assert_eq!(lines(counts(0, 2))[2], "Deleting loses 2 unpushed commits.");
-    assert_eq!(
-        lines(counts(0, 0)).len(),
-        3,
-        "a clean worktree adds no line"
-    );
+    assert_eq!(lines(counts(0, 0)).len(), 3, "a clean one adds no line");
 }
 
 #[tokio::test]
