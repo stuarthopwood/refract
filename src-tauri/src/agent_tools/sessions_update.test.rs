@@ -360,17 +360,22 @@ async fn nesting_an_own_session_under_an_outside_one_asks() {
 // Mutation: set the card's `must_ask` to false in `update_with`, which would let Away deny a
 // cross-tree change by policy instead of leaving it for the developer.
 #[tokio::test]
-async fn an_update_card_outside_the_own_tree_is_must_ask_and_an_in_tree_update_raises_none() {
+async fn an_update_card_outside_the_own_tree_is_must_ask() {
+    let h = Arc::new(host(tree()).await);
+    update_with(&h, &json!({ "id": "other", "name": "renamed" }))
+        .await
+        .unwrap();
+    assert_eq!(*h.must_asks.lock().unwrap(), [true]);
+}
+
+// Mutation: raise the card for an in-tree update too, so Away would decline the Session's own work.
+#[tokio::test]
+async fn an_update_inside_the_own_tree_raises_no_card() {
     let h = Arc::new(host(tree()).await);
     update_with(&h, &json!({ "id": "kid", "name": "renamed" }))
         .await
         .unwrap();
     assert!(h.must_asks.lock().unwrap().is_empty());
-
-    update_with(&h, &json!({ "id": "other", "name": "renamed" }))
-        .await
-        .unwrap();
-    assert_eq!(*h.must_asks.lock().unwrap(), [true]);
 }
 
 #[tokio::test]

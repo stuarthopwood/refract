@@ -77,7 +77,7 @@ pub fn away_decision(request: &PendingRequest) -> Decision {
 }
 
 /// The card text names the panel, action and arguments, so the developer knows what is approved.
-/// A panel action is always must-ask: Away mode never decides one for the developer.
+/// A panel action is must-ask whenever its card is raised: Away mode never decides one for the developer.
 pub fn card(call_id: &str, panel_id: &str, action: &str, input: &Value) -> PendingRequest {
     PendingRequest::Approval {
         request_id: request_id(call_id),

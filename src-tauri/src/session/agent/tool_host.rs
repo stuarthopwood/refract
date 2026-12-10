@@ -92,12 +92,15 @@ impl SessionAgent {
 
     /// A Refract host-tool card gets the same Away mode answer as a native approval.
     pub async fn tool_raise_approval(&self, request: PendingRequest) {
-        self.push_pending_request(request.clone()).await;
-        crate::session::working_mode::away::on_request(self, request).await;
+        self.raise_host_card(request).await;
     }
 
     /// A `refract_ask` card gets the same Away mode answer as a native ask.
     pub async fn tool_raise_ask(&self, request: PendingRequest) {
+        self.raise_host_card(request).await;
+    }
+
+    async fn raise_host_card(&self, request: PendingRequest) {
         self.push_pending_request(request.clone()).await;
         crate::session::working_mode::away::on_request(self, request).await;
     }
