@@ -8071,3 +8071,21 @@ Coverage (manual analyze, 2026-12-09): FR-921 T2130, T2131, T2133, T2135. FR-922
 - [X] T2153 [US1] #2683: docs and verify: search `docs/` and `CONTEXT.md` for text saying the message avatar shows the repository host's account only (expect none), `docs/PLAN.md` row for #2683 and `docs/plan.html` per the plan rules (done by the Manager, not this lane), then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-248
 
 Coverage (manual analyze, 2026-12-09): FR-925 T2149, T2151. FR-926 T2150, T2151. FR-927 T2149. SC-248 T2149, T2151, T2152, T2153. AC111 T2149 to T2151. Phase 255 runs T2149..T2153.
+
+## Phase 256: Convergence (2026-12-10, issue #2840, Session list: a Project whose only Session is archived shows "No sessions yet", FR-928, SC-249; clarification "Session 2026-12-10 (Session list: a Project whose only Sessions are archived says "No active sessions", issue #2840 ...)", US1 scenario 112, RENDERER ONLY)
+
+Assessment: written before the fix, on origin/main `4b447a1a8`. `searchSessions` (`sessionDisplay.tsx:90-104`) puts only non-archived Sessions in `matchingByRepository`, `SessionList.tsx:57` passes that list as `RepositoryGroup`'s `sessions`, and `RepositoryGroup.tsx:303` picks "No sessions yet" or "No active sessions" from `sessions.length`, so the second text is unreachable. The archived list is already computed in `SessionList.tsx:46-48`.
+
+### Group A: RED test (before any fix)
+
+- [X] T2166 [US1] #2840: RED tests in `src/renderer/features/sessions/sessionDisplay.test.ts` covering `emptyGroupText` and `archivedCountByRepository` (the RepositoryGroup wiring is proven live by `scripts/verify-tauri-567.mjs`): a Project with no live Session and one archived Session reads "No active sessions"; a Project with no Session reads "No sessions yet"; a Project with a live Session lists it and shows neither text; each shown failing on the current code before T2167, per FR-928, SC-249, AC112 (missing)
+
+### Group B: the fix
+
+- [X] T2167 [US1] #2840: `src/renderer/features/sessions/SessionList.tsx` passes each Project's archived Session count and `src/renderer/features/sessions/RepositoryGroup.tsx` takes it as a number prop and chooses "No active sessions" when it is above 0, else "No sessions yet"; the list, `searchSessions` and the search path are unchanged; every T2166 test goes GREEN, per FR-928, SC-249, AC112 (missing)
+
+### Group C: verification
+
+- [ ] T2168 [US1] #2840: docs and verify: scoped `pnpm exec vitest run` of `RepositoryGroup.test.ts` and the existing tests of the touched files, `pnpm typecheck`, `pnpm check:comment-density` and `pnpm check:file-size` pass; search `docs/` and `CONTEXT.md` for text describing the empty-state wording (expect none to change); the live assertion at `scripts/verify-tauri-567.mjs:359-367` and `docs/PLAN.md` / `docs/plan.html` rows are done in the hold by the Manager, then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-249
+
+Coverage (manual analyze, 2026-12-10): FR-928 T2166, T2167. SC-249 T2166, T2167, T2168. AC112 T2166, T2167. Phase 256 runs T2166..T2168.
