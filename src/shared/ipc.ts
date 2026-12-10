@@ -26,8 +26,6 @@ import type {
   ModelRoleId,
   PendingRequest,
   PersonalAgentOrbPlacement,
-  McpPolicyView,
-  McpPolicySwitch,
   ReadoutKind,
   ProjectColor,
   Repository,
@@ -44,6 +42,7 @@ import type {
   ToolTargets,
   TranscriptItem,
 } from './model';
+import type { McpPolicySwitch, McpPolicyView } from './mcpPolicy';
 import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model'; import type { CleanupSummary } from './session-cleanup';
 import type { AgentPersonaTone } from './agentPersonas';
 import type { WorkingMode, WorkingModeApi } from './workingMode';

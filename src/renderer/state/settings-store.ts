@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, ConversationRetention, McpPolicy, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { McpPolicy } from '../../shared/mcpPolicy'
 import type { AgentPersonaTone } from '../../shared/agentPersonas'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'

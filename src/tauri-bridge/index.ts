@@ -77,9 +77,10 @@ import type { ImageContent, SideChatRecord } from '../shared/frames'
 import type { CleanupPlan, CleanupSummary } from '../shared/session-cleanup'
 import type {
   Alarm, CatalogKind, ConversationInfo, ConversationTree, RetentionPreview, RetentionRun, SessionLogsSweepPreview, SessionLogsSweepRun,
-  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, McpPolicyView, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
+  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
   Settings, SubagentSummary, TranscriptItem
 } from '../shared/model'
+import type { McpPolicyView } from '../shared/mcpPolicy'
 import type { PullRequestDetail } from '../shared/github'
 import type { ThemeId } from '../shared/themes'
 import type { Typography } from '../shared/typography'

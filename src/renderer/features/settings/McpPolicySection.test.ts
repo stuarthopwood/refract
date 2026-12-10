@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OptionSelect as OptionSelectComponent } from '@/components/OptionSelect'
 import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
 import type { Button as ButtonComponent } from '@/components/ui/button'
-import type { McpPolicyView, McpServerRow } from '../../../shared/model'
+import type { McpPolicyView, McpServerRow } from '../../../shared/mcpPolicy'
 import { APPLIES_LINE, McpPolicyGroup, hasProjectOverride, projectOverrides, toolCountText } from './McpPolicySection'
 import type { McpPolicyLoad } from './useMcpPolicy'
 
