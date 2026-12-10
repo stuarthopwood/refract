@@ -359,6 +359,30 @@ async fn a_sibling_raises_a_card_led_by_its_id_and_yolo_does_not() {
     assert_eq!(fx.cards.lock().unwrap().len(), 0);
 }
 
+// Mutation: pass `false` for `must_ask` in `card_for`, so Away denies a sibling card by policy.
+#[tokio::test]
+async fn a_sibling_card_is_must_ask_and_the_callers_own_tree_raises_none() {
+    let fx = fake(vec![]).await;
+    for (target, relationship) in [("grandkid", Relationship::Descendant), ("me", Relationship::Own)] {
+        let gate = open_gate(&fx, Some(target), true).await.unwrap();
+        assert_eq!(gate.relationship, relationship);
+        assert!(!confirm(&fx, ConvTool::New, &gate, "go").await.unwrap());
+    }
+    assert!(fx.cards.lock().unwrap().is_empty());
+
+    let gate = open_gate(&fx, Some("side"), true).await.unwrap();
+    confirm(&fx, ConvTool::New, &gate, "go").await.unwrap();
+    confirm(&fx, ConvTool::Switch, &gate, "go").await.unwrap();
+    let cards = fx.cards.lock().unwrap();
+    assert_eq!(cards.len(), 2);
+    for card in cards.iter() {
+        let PendingRequest::Approval { must_ask, .. } = card else {
+            panic!("expected an approval card");
+        };
+        assert!(must_ask);
+    }
+}
+
 #[tokio::test]
 async fn a_denied_card_stops_the_call() {
     let mut fx = fake(vec![]).await;

@@ -224,6 +224,19 @@ impl FakeHost {
     pub fn card_count(&self) -> usize {
         self.cards.lock().unwrap().len()
     }
+
+    /// The `must_ask` flag of every card raised, in order.
+    pub fn must_asks(&self) -> Vec<bool> {
+        self.cards
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|card| match card {
+                PendingRequest::Approval { must_ask, .. } => *must_ask,
+                other => panic!("expected an approval card, got {other:?}"),
+            })
+            .collect()
+    }
 }
 
 pub(in crate::agent_tools) fn row(id: &str, repo: &str, parent: Option<&str>) -> Session {

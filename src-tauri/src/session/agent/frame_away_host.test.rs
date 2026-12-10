@@ -4,6 +4,7 @@
 use serde_json::{json, Value};
 
 use crate::agent_tools::approval;
+use crate::omp::transcript::RequestResolution;
 use crate::session::agent::pause_subagents::fixture::{fixture, Fixture};
 use crate::session::agent::{PendingRequest, SessionStatus};
 use crate::session::working_mode::away::{
@@ -104,6 +105,15 @@ async fn outside_away_a_host_card_stays_pending_whatever_its_flag() {
     assert_eq!(fx.agent.pending_requests().await.len(), 2);
     assert_eq!(fx.agent.status().await, SessionStatus::NeedsYou);
     assert!(fx.notices().await.is_empty());
+
+    fx.agent
+        .tool_resolve_approval("refract-tool-c5", RequestResolution::Cancelled)
+        .await;
+    fx.agent
+        .tool_resolve_approval("refract-tool-c6", RequestResolution::Cancelled)
+        .await;
+    assert!(fx.agent.pending_requests().await.is_empty());
+    assert_eq!(fx.agent.status().await, SessionStatus::Working);
     fx.finish().await;
 }
 

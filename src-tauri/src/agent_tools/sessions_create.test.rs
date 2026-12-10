@@ -23,6 +23,7 @@ struct FakeHost {
     /// Archived while the card is open.
     archive_on_ask: Option<String>,
     cards: Mutex<Vec<(String, Vec<String>)>>,
+    must_asks: Mutex<Vec<bool>>,
     /// `start` signals `start_entered`, then waits for `start_release`.
     block_start: bool,
     start_entered: Notify,
@@ -65,10 +66,14 @@ impl Host for FakeHost {
     async fn ask(&self, card: PendingRequest) -> Result<(), ToolError> {
         self.asks.fetch_add(1, Ordering::SeqCst);
         if let PendingRequest::Approval {
-            target, details, ..
+            target,
+            details,
+            must_ask,
+            ..
         } = card
         {
             self.cards.lock().unwrap().push((target, details));
+            self.must_asks.lock().unwrap().push(must_ask);
         }
         if self.director_off_on_ask {
             self.director.store(false, Ordering::SeqCst);
@@ -202,6 +207,7 @@ async fn host(rows: Vec<Session>) -> FakeHost {
         add_on_ask: Mutex::new(Vec::new()),
         archive_on_ask: None,
         cards: Mutex::new(Vec::new()),
+        must_asks: Mutex::new(Vec::new()),
         block_start: false,
         start_entered: Notify::new(),
         start_release: Notify::new(),
@@ -344,6 +350,16 @@ async fn approval_creates_and_yolo_skips_the_card() {
     let yolo = Arc::new(host(me()).await);
     assert!(create_with(&yolo, &json!({ "prompt": "p" })).await.is_ok());
     assert_eq!(yolo.asks.load(Ordering::SeqCst), 0, "yolo must not ask");
+}
+
+// Mutation: pass `true` for `must_ask` in `create_with`, which would stop Away approving a create.
+#[tokio::test]
+async fn a_create_card_is_not_must_ask() {
+    let mut h = host(me()).await;
+    h.yolo = false;
+    let h = Arc::new(h);
+    create_with(&h, &json!({ "prompt": "p" })).await.unwrap();
+    assert_eq!(*h.must_asks.lock().unwrap(), [false]);
 }
 
 #[tokio::test]
