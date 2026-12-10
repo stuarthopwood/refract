@@ -51,6 +51,7 @@ pub fn decision(answer: &Value) -> Decision {
 }
 
 /// The card text names the panel, action and arguments, so the developer knows what is approved.
+/// A panel action is always must-ask: Away mode never decides one for the developer.
 pub fn card(call_id: &str, panel_id: &str, action: &str, input: &Value) -> PendingRequest {
     PendingRequest::Approval {
         request_id: request_id(call_id),
@@ -58,16 +59,19 @@ pub fn card(call_id: &str, panel_id: &str, action: &str, input: &Value) -> Pendi
         target: format!("{panel_id}: {action}"),
         details: vec![format!("Arguments: {}", truncated(input))],
         options: OPTIONS.iter().map(|s| s.to_string()).collect(),
+        must_ask: true,
     }
 }
 
 /// Card for the session tools; shares the id scheme so `serve` can close it on cancel. Every line
-/// is clipped, because an agent-chosen name must not push the action off the card.
+/// is clipped, because an agent-chosen name must not push the action off the card. `must_ask` marks
+/// a card Away mode declines for the developer instead of denying by policy.
 pub fn session_card(
     call_id: &str,
     tool: &str,
     target: String,
     details: Vec<String>,
+    must_ask: bool,
 ) -> PendingRequest {
     PendingRequest::Approval {
         request_id: request_id(call_id),
@@ -75,6 +79,7 @@ pub fn session_card(
         target: clip_line(&target),
         details: details.iter().map(|d| clip_line(d)).collect(),
         options: OPTIONS.iter().map(|s| s.to_string()).collect(),
+        must_ask,
     }
 }
 
@@ -191,11 +196,13 @@ mod tests {
             target,
             details,
             options,
+            must_ask,
         } = session_card(
             "c2",
             "refract_create_session",
             "repo".into(),
             vec!["d".into()],
+            false,
         )
         else {
             panic!("expected an approval card");
@@ -205,6 +212,27 @@ mod tests {
         assert_eq!(target, "repo");
         assert_eq!(details, vec!["d"]);
         assert_eq!(options, vec!["Approve", "Deny"]);
+        assert!(!must_ask);
+    }
+
+    // Mutation: build the card with `must_ask: false` or drop the parameter's use.
+    #[test]
+    fn session_card_carries_the_callers_must_ask_flag() {
+        let must_ask = |flag| match session_card("c", "t", "x".into(), Vec::new(), flag) {
+            PendingRequest::Approval { must_ask, .. } => must_ask,
+            _ => panic!("expected an approval card"),
+        };
+        assert!(must_ask(true));
+        assert!(!must_ask(false));
+    }
+
+    // Router panel row. Mutation: set `must_ask: false` in `card`.
+    #[test]
+    fn a_panel_action_card_is_always_must_ask() {
+        let PendingRequest::Approval { must_ask, .. } = card("c1", "p", "a", &json!({})) else {
+            panic!("expected an approval card");
+        };
+        assert!(must_ask);
     }
 
     #[test]
@@ -212,7 +240,7 @@ mod tests {
         let padded = format!("a\nb{}", "x".repeat(500));
         let PendingRequest::Approval {
             target, details, ..
-        } = session_card("c3", "t", padded.clone(), vec![padded])
+        } = session_card("c3", "t", padded.clone(), vec![padded], false)
         else {
             panic!("expected an approval card");
         };
@@ -228,7 +256,7 @@ mod tests {
         let hidden = "a\u{202A}b\u{202E}c\u{2066}d\u{2069}e\u{200B}f\u{200F}g\u{FEFF}h\u{061C}i";
         let PendingRequest::Approval {
             target, details, ..
-        } = session_card("c4", "t", hidden.into(), vec![hidden.into()])
+        } = session_card("c4", "t", hidden.into(), vec![hidden.into()], false)
         else {
             panic!("expected an approval card");
         };

@@ -1,0 +1,145 @@
+// Away mode answers a Refract host-tool card the way it answers an OMP approval: at once, never
+// approved. A card only the developer may answer is declined under its own kind.
+
+use serde_json::{json, Value};
+
+use crate::agent_tools::approval;
+use crate::session::agent::pause_subagents::fixture::{fixture, Fixture};
+use crate::session::agent::{PendingRequest, SessionStatus};
+use crate::session::working_mode::away::{
+    enter_for_test, leave_for_test, summarise, sweep, APPROVAL_DENIAL, DENIED_STEER,
+    NEEDS_DEVELOPER_STEER,
+};
+
+const DELETE: &str = "refract_delete_session";
+
+async fn away_fixture() -> Fixture {
+    let fx = fixture(&[], &[]).await;
+    enter_for_test(&fx.agent).await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+    fx
+}
+
+fn host_card(call_id: &str, must_ask: bool) -> PendingRequest {
+    approval::session_card(call_id, DELETE, "Delete Session s1".into(), vec![], must_ask)
+}
+
+async fn steer_messages(fx: &Fixture) -> Vec<Value> {
+    fx.until_rpc("prompt").await;
+    fx.rpcs()
+        .await
+        .into_iter()
+        .filter(|cmd| cmd["type"] == "prompt")
+        .map(|cmd| cmd["message"].clone())
+        .collect()
+}
+
+// Mutation: drop the `on_request` call in `tool_raise_approval`.
+#[tokio::test]
+async fn away_denies_a_policy_host_card_at_once() {
+    let fx = away_fixture().await;
+
+    fx.agent.tool_raise_approval(host_card("c1", false)).await;
+
+    assert!(fx.agent.pending_requests().await.is_empty());
+    assert_eq!(fx.agent.status().await, SessionStatus::Working);
+    assert_eq!(steer_messages(&fx).await, vec![json!(DENIED_STEER)]);
+    assert_eq!(
+        fx.notices().await,
+        vec![format!(
+            "Automatic (Away mode): denied approval for \"{DELETE} Delete Session s1\". {APPROVAL_DENIAL}"
+        )]
+    );
+    fx.finish().await;
+}
+
+// Mutation: ignore `must_ask` in `on_request`, so the card is denied by policy.
+#[tokio::test]
+async fn away_declines_a_must_ask_host_card_under_its_own_kind() {
+    let fx = away_fixture().await;
+
+    fx.agent.tool_raise_approval(host_card("c2", true)).await;
+
+    assert!(fx.agent.pending_requests().await.is_empty());
+    assert_eq!(fx.agent.status().await, SessionStatus::Working);
+    assert_eq!(steer_messages(&fx).await, vec![json!(NEEDS_DEVELOPER_STEER)]);
+    assert_eq!(
+        fx.notices().await,
+        vec![format!(
+            "Automatic (Away mode): declined \"{DELETE} Delete Session s1\": it needs the developer."
+        )]
+    );
+    fx.finish().await;
+}
+
+// Mutation: drop the `NeedsDeveloper` arm of `summary_text`, or file the card under `Denied`.
+#[tokio::test]
+async fn the_away_summary_lists_a_declined_must_ask_card_apart_from_a_denial() {
+    let fx = away_fixture().await;
+    fx.agent.tool_raise_approval(host_card("c3", true)).await;
+    fx.agent.tool_raise_approval(host_card("c4", false)).await;
+    fx.until_notices(2).await;
+
+    summarise(&fx.agent).await;
+
+    let notices = fx.notices().await;
+    let card = notices.last().unwrap();
+    let target = format!("{DELETE} Delete Session s1");
+    assert!(card.contains(&format!("- Declined \"{target}\": it needs you")), "{card}");
+    assert!(card.contains(&format!("- Denied approval for \"{target}\".")), "{card}");
+    fx.finish().await;
+}
+
+// Mutation: answer the card outside Away too (call `deny_approval` without the `is_away` gate).
+#[tokio::test]
+async fn outside_away_a_host_card_stays_pending_whatever_its_flag() {
+    let fx = fixture(&[], &[]).await;
+    enter_for_test(&fx.agent).await;
+    leave_for_test(&fx.agent).await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+
+    fx.agent.tool_raise_approval(host_card("c5", false)).await;
+    fx.agent.tool_raise_approval(host_card("c6", true)).await;
+
+    assert_eq!(fx.agent.pending_requests().await.len(), 2);
+    assert_eq!(fx.agent.status().await, SessionStatus::NeedsYou);
+    assert!(fx.notices().await.is_empty());
+    fx.finish().await;
+}
+
+// Mutation: send the entry sweep past `Approval` requests.
+#[tokio::test]
+async fn entering_away_answers_a_host_card_already_pending() {
+    let fx = fixture(&[], &[]).await;
+    enter_for_test(&fx.agent).await;
+    leave_for_test(&fx.agent).await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+    fx.agent.tool_raise_approval(host_card("c7", true)).await;
+    assert_eq!(fx.agent.pending_requests().await.len(), 1);
+
+    enter_for_test(&fx.agent).await;
+    sweep(&fx.agent).await;
+
+    assert!(fx.agent.pending_requests().await.is_empty());
+    assert_eq!(fx.agent.status().await, SessionStatus::Working);
+    assert_eq!(steer_messages(&fx).await, vec![json!(NEEDS_DEVELOPER_STEER)]);
+    fx.finish().await;
+}
+
+// Mutation: build the OMP-frame approval with `must_ask: true` in `classify_dialog`.
+#[tokio::test]
+async fn an_omp_frame_approval_is_never_must_ask_and_keeps_the_policy_denial() {
+    let fx = away_fixture().await;
+    let frame = json!({
+        "type": "extension_ui_request", "id": "appr-1", "method": "select",
+        "title": "Allow tool: bash\nCommand: ls", "options": ["Allow", "Deny"],
+    });
+
+    fx.agent.handle_frame(frame).await;
+    fx.until_rpc("extension_ui_response").await;
+
+    let notices = fx.notices().await;
+    assert!(notices[0].contains("denied approval for \"bash ls\""), "{notices:?}");
+    assert_eq!(steer_messages(&fx).await, vec![json!(DENIED_STEER)]);
+    fx.finish().await;
+}

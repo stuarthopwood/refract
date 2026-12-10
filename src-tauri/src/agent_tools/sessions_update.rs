@@ -211,6 +211,7 @@ async fn update_with<H: Host>(host: &Arc<H>, args: &Value) -> Result<Value, Tool
             UPDATE_SESSION,
             format!("Update Session {target}"),
             details,
+            true,
         );
         host.ask(card).await?;
         asked = true;

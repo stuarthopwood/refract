@@ -368,6 +368,7 @@ async fn create_with<H: Host>(host: &Arc<H>, args: &Value) -> Result<Value, Tool
             CREATE_SESSION,
             target,
             details,
+            false,
         ))
         .await?;
     }

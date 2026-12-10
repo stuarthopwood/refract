@@ -228,7 +228,13 @@ pub fn card_for(
     if tool == ConvTool::New {
         details.extend(approval::clipped_size_line("Prompt", extra));
     }
-    approval::session_card(call_id, tool.name(), title, details)
+    approval::session_card(
+        call_id,
+        tool.name(),
+        title,
+        details,
+        needs_card(relationship, false),
+    )
 }
 
 /// Raises the card when the relationship and mode ask for one; `true` means the developer approved.

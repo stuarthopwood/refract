@@ -291,7 +291,14 @@ pub fn card_for(
         }
         other => (format!("{} Session {first}", other.verb()), context),
     };
-    approval::session_card(call_id, tool.name(), title, details)
+    // Every Delete card is raised only where `needs_card` refuses the quiet path.
+    approval::session_card(
+        call_id,
+        tool.name(),
+        title,
+        details,
+        tool == EndTool::Delete,
+    )
 }
 
 /// What the end tools need from the running app; a fake stands in for it in tests. The calls the

@@ -16,6 +16,7 @@ pub const APPROVAL_DENIAL: &str =
     "Not approved: the user is away. Pick a safe alternative or skip this step and continue.";
 pub const ANSWERED_STEER: &str = "[Automatic, Away mode] Answered by Away Mode: the user is away. Proceed on your best judgement.";
 pub const DENIED_STEER: &str = "[Automatic, Away mode] Not approved by Away Mode: the user is away. Pick a safe alternative or skip this step and continue.";
+pub const NEEDS_DEVELOPER_STEER: &str = "[Automatic, Away mode] Not approved by Away Mode: this needs the developer, who is away. Pick a safe alternative or skip this step and continue.";
 pub const CANCELLED_STEER: &str = "[Automatic, Away mode] Your dialog had nothing Away Mode could answer it with, so it was cancelled: the user is away. Proceed on your best judgement.";
 
 const STEER_TIMEOUT_MS: u64 = 60_000;
@@ -41,12 +42,14 @@ const STANDING: &[&str] = &["ask", "again", "remember", "prompt", "warn", "notif
 /// Approving words a negating lead word cancels when they come right after it.
 const NEGATED_BY_LEAD: [&str; 3] = ["allow", "approv", "trust"];
 
-/// Declaration order is the strength order a steer coalesces by: Denied > Cancelled > Answered.
+/// Declaration order is the strength order a steer coalesces by:
+/// NeedsDeveloper > Denied > Cancelled > Answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Answered,
     Cancelled,
     Denied,
+    NeedsDeveloper,
 }
 
 #[derive(Clone)]
@@ -353,8 +356,9 @@ pub(in crate::session) async fn on_request(agent: &SessionAgent, request: Pendin
             request_id,
             tool,
             target,
+            must_ask,
             ..
-        } => deny_approval(agent, request_id, format!("{tool} {target}")).await,
+        } => deny_approval(agent, request_id, format!("{tool} {target}"), must_ask).await,
         PendingRequest::Question {
             request_id,
             title,
@@ -443,14 +447,24 @@ async fn answer_ask(agent: &SessionAgent, request_id: String, questions: Vec<Ask
 }
 
 /// Denied at once: Refract has no dangerous-command detector, so the Approval path stays the gate.
-async fn deny_approval(agent: &SessionAgent, request_id: String, what: String) {
+/// A card only the developer may answer is declined the same way, under its own kind.
+async fn deny_approval(agent: &SessionAgent, request_id: String, what: String, must_ask: bool) {
     match agent
         .answer_request(request_id, json!({ "approve": false }))
         .await
     {
+        Ok(()) if must_ask => {
+            let reason = needs_developer_reason(&what);
+            record(agent, Kind::NeedsDeveloper, what, reason).await
+        }
         Ok(()) => record(agent, Kind::Denied, what, APPROVAL_DENIAL.to_string()).await,
         Err(err) => log::warn!("away: could not deny approval: {err}"),
     }
+}
+
+/// Why a card only the developer may answer is declined in Away mode.
+fn needs_developer_reason(what: &str) -> String {
+    format!("Away mode: this needs the developer ({what}); declined.")
 }
 
 async fn record(agent: &SessionAgent, kind: Kind, question: String, outcome: String) {
@@ -459,6 +473,9 @@ async fn record(agent: &SessionAgent, kind: Kind, question: String, outcome: Str
         Kind::Answered => format!("Automatic (Away mode): answered \"{question}\" with {outcome}."),
         Kind::Denied => {
             format!("Automatic (Away mode): denied approval for \"{question}\". {outcome}")
+        }
+        Kind::NeedsDeveloper => {
+            format!("Automatic (Away mode): declined \"{question}\": it needs the developer.")
         }
         Kind::Cancelled => {
             format!("Automatic (Away mode): cancelled \"{question}\": {outcome}.")
@@ -518,6 +535,7 @@ async fn deliver_steer(agent: &SessionAgent, kind: Kind) {
     let message = match kind {
         Kind::Answered => ANSWERED_STEER,
         Kind::Denied => DENIED_STEER,
+        Kind::NeedsDeveloper => NEEDS_DEVELOPER_STEER,
         Kind::Cancelled => CANCELLED_STEER,
     };
     let steer = json!({
@@ -557,6 +575,10 @@ fn summary_text(entries: &[Entry], dropped: usize) -> String {
         .map(|e| match e.kind {
             Kind::Answered => format!("- Answered \"{}\" with {}.", e.question, e.outcome),
             Kind::Denied => format!("- Denied approval for \"{}\".", e.question),
+            Kind::NeedsDeveloper => format!(
+                "- Declined \"{}\": it needs you, so nothing was approved.",
+                e.question
+            ),
             Kind::Cancelled => format!("- Cancelled \"{}\": {}.", e.question, e.outcome),
         })
         .collect();

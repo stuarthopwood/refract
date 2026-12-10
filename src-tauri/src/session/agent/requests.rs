@@ -236,6 +236,7 @@ pub(super) fn classify_dialog(frame: &Value) -> DialogClassification {
                     target,
                     details,
                     options,
+                    must_ask: false,
                 });
             }
             let option_details = frame
