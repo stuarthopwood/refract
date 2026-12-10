@@ -8116,12 +8116,12 @@ Coverage (manual analyze, 2026-12-10): FR-929 T2171, T2174. FR-930 T2169, T2172,
 
 ## Phase 258: Convergence (2026-12-10, issue #2857, name child Sessions and tasks for their work, FR-935; clarification "Session 2026-12-10 (Name child Sessions and tasks for their work, issue #2857 ...)", no new SC or acceptance scenario, RUST RESOURCE PLUS ONE TEST)
 
-Assessment: written before the change, on origin/main `6f12f3930`. `src-tauri/resources/refract-rules.md` is 2,373 bytes with no naming rule, and its `## Pick the right way to delegate` block is 834 of the 900 characters `rules.rs` allows, so the line goes in `## One task per worker`, above that heading.
+Assessment: written before the change, on origin/main `6f12f3930`. `src-tauri/resources/refract-rules.md` is 2,373 bytes with no naming rule, and its `## Pick the right way to delegate` block is close to the 900-character cap `rules.rs` allows, so the line goes in `## One task per worker`, above that heading.
 
 ### Group A: the rules line and its pin test
 
-- [ ] T2180 [US1] #2857: `src-tauri/resources/refract-rules.md`: add one line to `## One task per worker`, above the `## Pick the right way to delegate` heading: `- Name each child Session and task for its work in 2 to 5 words plus any issue number (Release from main), never "Lane X". Use that name in messages.` (about 30 tokens, never over 40); no cap in `rules.rs` moves and `refract-staff-rules.md` is untouched, per FR-935 (missing)
-- [ ] T2181 [US1] #2857: a unit test co-located in `src-tauri/src/omp/token_guard/rules.rs` pins the line's key phrases (`2 to 5 words`, `issue number`, `Lane X`, `Use that name in messages`) in the shipped RULES, shown failing before T2180 and passing after, and `shipped_rules_stay_within_their_size_bound` still passes unchanged, per FR-935 (missing)
+- [ ] T2180 [US1] #2857: `src-tauri/resources/refract-rules.md`: add one line to `## One task per worker`, above the `## Pick the right way to delegate` heading: `- Name child Sessions and unreserved tasks for their work in 2-5 words plus any issue number, never "Lane X"; refer to each by that name.` A task given a reserved `taskName` by `refract_staff_names` keeps that name. About 30 tokens, never over 40; no cap in `rules.rs` moves and `refract-staff-rules.md` is untouched, per FR-935 (missing)
+- [ ] T2181 [US1] #2857: a unit test co-located in `src-tauri/src/omp/token_guard/rules.rs` pins the line's key phrases (`Name child Sessions`, `unreserved tasks`, `2-5 words`, `issue number`, `Lane X`, `refer to each`) in the shipped RULES, shown failing before T2180 and passing after, and `shipped_rules_stay_within_their_size_bound` still passes unchanged, per FR-935 (missing)
 
 ### Group B: verification
 

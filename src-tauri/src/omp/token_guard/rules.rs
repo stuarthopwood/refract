@@ -111,12 +111,11 @@ mod tests {
     fn the_rules_tell_agents_to_name_sessions_and_tasks_for_their_work() {
         let line = RULES
             .lines()
-            .find(|line| line.contains("child Session") && line.contains("2-5 words"))
+            .find(|line| line.contains("Name child Sessions"))
             .expect("naming rule line");
-        for term in ["issue number", "Lane X"] {
+        for term in ["unreserved tasks", "2-5 words", "issue number", "Lane X", "refer to each"] {
             assert!(line.contains(term), "{term}");
         }
-        assert!(line.contains("refer to them by it"));
     }
 
     #[test]
