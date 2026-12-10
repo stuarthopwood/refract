@@ -1,5 +1,7 @@
 // Owns the live `SessionAgent` map and the registry-backed session summaries.
 
+use crate::avatar::driver::AvatarDriver;
+use crate::avatar::event::AvatarStateEvent;
 use crate::checklist::store::ChecklistStore;
 use crate::events::EventSink;
 use crate::git::worktree_validity::{
@@ -32,6 +34,8 @@ pub struct SessionManager {
     /// Pending-emit state for the aggregated `agents:update` (#490).
     agents_aggregate: manager_agents::AgentsAggregate,
     pub(super) personas: super::manager_personas::PersonaSlot,
+    /// The Personal Agent character's pose per Session; emits `avatar:state` through `events`.
+    avatar: Arc<AvatarDriver>,
 }
 
 /// Caps concurrent `git worktree list` calls across repositories; unbounded would spike git load.
@@ -79,10 +83,16 @@ impl SessionManager {
                 .data_dir()
                 .join("checklists"),
         ));
+        // The driver's closure runs under its lock, so it only emits; it never calls back in.
+        let avatar_sink = events.clone();
+        let avatar = Arc::new(AvatarDriver::new(Arc::new(
+            move |event: &AvatarStateEvent| avatar_sink.emit_avatar_state(event),
+        )));
         Arc::new_cyclic(|self_ref| Self {
             registry,
             settings,
             events,
+            avatar,
             agents: StdMutex::new(HashMap::new()),
             visible_ids: Arc::new(StdMutex::new(HashSet::new())),
             self_ref: self_ref.clone(),
@@ -96,6 +106,11 @@ impl SessionManager {
     /// The shared checklist store, built once with the manager.
     pub fn checklists(&self) -> &Arc<ChecklistStore> {
         &self.checklists
+    }
+
+    /// The character driver: the tap feeds it Session signals, IPC reads and nudges it.
+    pub fn avatar(&self) -> &Arc<AvatarDriver> {
+        &self.avatar
     }
 
     pub fn get_agent(&self, session_id: &str) -> Option<Arc<SessionAgent>> {
@@ -240,6 +255,7 @@ impl SessionManager {
             self.visible_ids.clone(),
         );
         agent.attach_manager(self.self_ref.clone());
+        crate::session::avatar_tap::start(&agent);
         agents.insert(session_id.to_string(), agent.clone());
         agent
     }
@@ -410,6 +426,7 @@ impl SessionManager {
             .expect("agents mutex poisoned")
             .remove(session_id);
         self.focus.forget(session_id);
+        self.avatar.untrack(session_id);
         self.schedule_agents_update();
     }
 

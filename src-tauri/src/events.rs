@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter};
 use crate::omp::diff::TranscriptOp;
 use crate::store::registry::RegistryStore;
 
+pub mod avatar;
 pub(crate) mod checklist;
 // The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
 pub(crate) mod goal;
@@ -24,8 +25,7 @@ pub const SESSION_DELETED: &str = "sessions:deleted";
 pub const CHECKLIST_UPDATE: &str = "checklist:update";
 /// Background `sessions.delete` failed: `{ sessionId, error: { code, message } }`.
 pub const SESSION_DELETE_FAILED: &str = "sessions:delete-failed";
-/// A Session cleanup run (#476) archived, deleted or failed something, or found Sessions ready to
-/// delete: the `CleanupSummary`.
+/// A Session cleanup run (#476) archived, deleted, failed or found Sessions to delete: the `CleanupSummary`.
 pub const SESSION_CLEANUP_SUMMARY: &str = "sessions:cleanup-summary";
 pub const TRANSCRIPT_PATCH: &str = "transcript:patch";
 pub const QUEUE_UPDATE: &str = "queue:update";
@@ -50,6 +50,7 @@ pub const PREWALK_UPDATE: &str = "prewalk:update";
 pub const GOAL_UPDATE: &str = "goal:update";
 pub const PREWALK_FAILED: &str = "prewalk:failed";
 pub const SESSION_HEALTH: &str = "session:health";
+pub const AVATAR_STATE: &str = "avatar:state";
 pub const SUBAGENTS_UPDATE: &str = "subagents:update";
 pub const AGENTS_UPDATE: &str = "agents:update";
 pub const SUBAGENT_PATCH: &str = "subagent:patch";
@@ -435,8 +436,7 @@ impl EventSink {
         );
     }
 
-    /// `agents:update`: every live Session's group, `{ sessionId, name, repositoryId,
-    /// repositoryName, status, subagents }[]`, sent whether or not any Session is on screen.
+    /// `agents:update`: every live Session's group (`{ sessionId, name, repositoryId, repositoryName, status, subagents }[]`), shown or not.
     pub fn emit_agents_update(&self, groups: serde_json::Value) {
         #[cfg(test)]
         if let Some(probe) = self.agents_probe.lock().unwrap().as_ref() {

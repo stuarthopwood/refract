@@ -1,6 +1,10 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { findMarkers, htmlEntries, MARKERS, startupGraph, staticImports } from './check-startup-chunk.mjs';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkBuild, findMarkers, htmlEntries, MARKERS, referencesFrame, startupGraph, staticImports } from './check-startup-chunk.mjs';
 
 const at = (name) => path.resolve('/out/assets', name);
 
@@ -72,5 +76,93 @@ describe('startupGraph', () => {
       [at('b.js'), 'import"./a.js";']
     ]);
     expect(startupGraph([at('a.js')], (file) => cyclic.get(file) ?? null).size).toBe(3);
+  });
+});
+
+describe('referencesFrame (SC-012)', () => {
+  it('reports a built frame URL and a source frame path', () => {
+    expect(referencesFrame('const e="/assets/idle-D1Qr9Edi.png";export{e as default}')).toBe(true);
+    expect(referencesFrame('new URL("./assets/bot-2/working.png",import.meta.url)')).toBe(true);
+  });
+
+  it('ignores code and other assets that are not a character frame', () => {
+    expect(referencesFrame('const logo="/assets/logo-Ab12Cd34.png";function idle(){return working}')).toBe(false);
+    expect(referencesFrame('const e="/assets/idle-D1Qr9Edi.js"')).toBe(false);
+  });
+
+  it('ignores an unrelated inlined PNG, which Vite emits for any asset under its 4 KB limit', () => {
+    expect(referencesFrame('img.src="data:image/png;base64,iVBORw0KGgo="')).toBe(false);
+  });
+
+  it('flags a planted frame in a startup-graph file and clears it behind a dynamic import', () => {
+    const files = new Map([
+      [at('index.js'), 'import"./vendor.js";const load=()=>import("./idle-D.js");'],
+      [at('vendor.js'), 'const bad="/assets/thinking-Zx9.png";'],
+      [at('idle-D.js'), 'const e="/assets/idle-D1Qr9Edi.png";export{e as default};']
+    ]);
+    const graph = startupGraph([at('index.js')], (file) => files.get(file) ?? null);
+    const leaking = [...graph].filter((file) => referencesFrame(files.get(file) ?? ''));
+    expect(leaking).toEqual([at('vendor.js')]);
+    expect(graph.has(at('idle-D.js'))).toBe(false);
+  });
+});
+
+describe('a built tree', () => {
+  const dirs = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const INDEX_HTML = '<script type="module" src="/assets/index-1.js"></script>';
+  const EDITOR_CHUNK = 'export const cm="cm-editor";';
+
+  /** Writes `files` (name -> source) under a scratch `assets/` dir next to an index.html and returns the out dir. */
+  function build(files) {
+    const outDir = mkdtempSync(path.join(os.tmpdir(), 'startup-chunk-'));
+    dirs.push(outDir);
+    mkdirSync(path.join(outDir, 'assets'));
+    writeFileSync(path.join(outDir, 'index.html'), INDEX_HTML);
+    for (const [name, source] of Object.entries(files)) writeFileSync(path.join(outDir, 'assets', name), source);
+    return outDir;
+  }
+
+  const runCheck = (outDir) =>
+    spawnSync(process.execPath, [fileURLToPath(new URL('./check-startup-chunk.mjs', import.meta.url)), outDir], { encoding: 'utf8' });
+
+  const PNG_URI = 'const icon="data:image/png;base64,iVBORw0KGgo=";';
+
+  it('passes when only an unrelated PNG is inlined in the startup graph', () => {
+    const outDir = build({
+      'index-1.js': `${PNG_URI}const load=()=>import("./editor-2.js");const f=()=>import("./idle-3.js");`,
+      'editor-2.js': EDITOR_CHUNK,
+      'idle-3.js': 'export default "/assets/idle-D1Qr9Edi.png";'
+    });
+    const { frameLeaks, frameChunks } = checkBuild(outDir, INDEX_HTML);
+    expect(frameLeaks).toEqual([]);
+    expect(frameChunks).toHaveLength(1);
+    expect(runCheck(outDir).status).toBe(0);
+  });
+
+  it('fails on a frame URL in the startup graph', () => {
+    const outDir = build({
+      'index-1.js': 'const bad="/assets/thinking-Zx9.png";const load=()=>import("./editor-2.js");',
+      'editor-2.js': EDITOR_CHUNK,
+      'idle-3.js': 'export default "/assets/idle-D1Qr9Edi.png";'
+    });
+    const result = runCheck(outDir);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('references a character frame');
+  });
+
+  it('exits 1 when no lazy chunk references a frame, so a stale FRAME_REFERENCE cannot pass forever', () => {
+    const outDir = build({
+      'index-1.js': 'const load=()=>import("./editor-2.js");',
+      'editor-2.js': EDITOR_CHUNK,
+      'other-3.js': PNG_URI
+    });
+    expect(checkBuild(outDir, INDEX_HTML).frameChunks).toEqual([]);
+    const result = runCheck(outDir);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('no chunk references a character frame');
   });
 });

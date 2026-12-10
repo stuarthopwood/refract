@@ -26,8 +26,6 @@ import type {
   ModelRoleId,
   PendingRequest,
   PersonalAgentOrbPlacement,
-  McpPolicyView,
-  McpPolicySwitch,
   ReadoutKind,
   ProjectColor,
   Repository,
@@ -44,6 +42,7 @@ import type {
   ToolTargets,
   TranscriptItem,
 } from './model';
+import type { McpPolicySwitch, McpPolicyView } from './mcpPolicy';
 import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model'; import type { CleanupSummary } from './session-cleanup';
 import type { AgentPersonaTone } from './agentPersonas';
 import type { WorkingMode, WorkingModeApi } from './workingMode';
@@ -58,7 +57,7 @@ import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView';
 import type { ActivityText, SessionActivity } from './activity'; import type { UpdatesApi } from './updates'; import type { ImagesApi } from './ipc-images'; import type { CustomTheme, ThemesApi } from './ipc-themes'; import type { RepositoriesCloneApi, SettingsCloneApi } from './ipc-repositories-clone';
-import type { RepositoriesTrustApi } from './ipc-repositories-trust';
+import type { RepositoriesTrustApi } from './ipc-repositories-trust'; import type { AvatarSettingsApi } from './ipc-avatar';
 
 /** The four top-level items of the in-app menu bar. */
 export const APP_MENU_IDS = ['file', 'edit', 'view', 'window'] as const;
@@ -722,7 +721,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   };
   issues: IssuesApi; itemRefs: ItemRefsApi; home: HomeApi; listCache: ListCacheApi;
 
-  settings: SettingsCloneApi & ManagerSettingsApi & {
+  settings: SettingsCloneApi & ManagerSettingsApi & AvatarSettingsApi & {
     get(): Promise<Result<Settings>>;
     setApprovalMode(mode: ApprovalMode): Promise<Result<Settings>>;
     setReadoutVisibility(kind: ReadoutKind, visible: boolean): Promise<Result<Settings>>;
@@ -749,7 +748,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setCodeLigatures(enabled: boolean): Promise<Result<Settings>>; setShowScrollbarMap(enabled: boolean): Promise<Result<Settings>>; // Issue #1246; #754 (spec 041) scrollbar map switch
     setReduceMotion(enabled: boolean): Promise<Result<Settings>>; // Issue #566: the app-wide Reduce motion switch (WCAG 2.2.2 pause path); default off follows the OS setting; applies live.
     setStackedPullRequests(enabled: boolean): Promise<Result<Settings>>; // Issue #1867: default on; the Pull requests Merge button and Session notes read it.
-    setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement.
+    setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement; `composer` and `row` only (#2512).
     setPersonalAgentMessageable(enabled: boolean): Promise<Result<Settings>>; // Issue #2510: default on; lets Project Sessions see and message the Personal Agent.
     // Issue #2155: with a `repositoryId` the rows carry that Project's effective switches. Never carries env values, headers or commands.
     getMcpPolicy(repositoryId?: string): Promise<Result<McpPolicyView>>;

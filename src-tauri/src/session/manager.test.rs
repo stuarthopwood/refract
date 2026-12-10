@@ -179,3 +179,19 @@ async fn checklist_store_lives_under_the_registry_dir() {
     let file = manager.checklists().session_file("s1").unwrap();
     assert_eq!(file, dir.join("checklists").join("s1.json"));
 }
+
+#[tokio::test]
+async fn removing_a_personal_agent_stops_tracking_its_character() {
+    use crate::avatar::test_support::{make_state, personal_id};
+
+    let state = make_state().await;
+    let personal = personal_id(&state).await;
+    let manager = &state.session_manager;
+    // Held so the status watch stays open: only `remove_agent` can untrack it before the assertion.
+    let _agent = manager.get_or_create_agent(&personal);
+    assert!(manager.avatar().is_tracked(&personal));
+
+    manager.remove_agent(&personal);
+
+    assert!(!manager.avatar().is_tracked(&personal));
+}

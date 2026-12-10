@@ -43,6 +43,7 @@ import { HOLIDAY_CONTENT } from '../holidays/holidayContent'
 import { ChatHeader } from './ChatHeader'
 import { MessageInput } from './MessageInput'
 import { ComposerAboveStack } from './ComposerAboveStack'
+import { PersonalAgentCharacter } from '@/features/character/PersonalAgentCharacter'
 import { SideQuestionAnswer } from './SideQuestionAnswer'
 import { composerModeFor } from './composer-mode'
 import { useQueuedMessages } from './useQueuedMessages'
@@ -611,7 +612,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       onDragOver={handlePaneDragOver}
       onDragLeave={handlePaneDragLeave}
       onDrop={(event) => void handlePaneDrop(event)}
-      className="relative isolate flex h-full flex-col overflow-hidden"
+      className="relative isolate flex h-full flex-col overflow-hidden [container-type:inline-size]"
     >
       {isDraggingFiles && (
         <div
@@ -687,9 +688,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
       <div className="relative isolate min-h-0 flex-1 overflow-hidden [container-type:size]">
         {showWatermark && <BrandWatermark variant="live" />}
         {showAmbientLoop && <HolidayAmbientLoop avoidTextColumn />}
-        <Transcript
-          sessionId={sessionId}
-          hasHistory={hasHistory}
+        <Transcript sessionId={sessionId} hasHistory={hasHistory}
           startNotice={
             !showBanner && effectiveStartProgress
               ? (dimmed: boolean) => (
@@ -706,6 +705,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
               : undefined
           }
         />
+        <PersonalAgentCharacter sessionId={sessionId} paneIndex={paneIndex} />
       </div>
       {composerModeFor(session) === 'side-question' && <SideQuestionAnswer sessionId={sessionId} />}
       {sleeping && (

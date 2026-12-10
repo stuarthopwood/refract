@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest'
+import { avatarBridge, avatarSettingsBridge } from './avatar'
+
+function setup() {
+  const request = vi.fn().mockResolvedValue({ ok: true, value: null })
+  const off = vi.fn()
+  const on = vi.fn().mockReturnValue(off)
+  return { request, on, off, bridge: avatarBridge(request as never, on as never) }
+}
+
+describe('avatarBridge', () => {
+  it('forwards_the_session_id_and_flag_on_the_matching_request_names', async () => {
+    const { request, bridge } = setup()
+    await bridge.getManifest()
+    await bridge.getState('s1')
+    await bridge.userActive('s1', true)
+    expect(request.mock.calls).toEqual([['avatar.getManifest'], ['avatar.getState', 's1'], ['avatar.userActive', 's1', true]])
+  })
+
+  it('asks_avatar_getCharacters_for_the_catalog_and_returns_the_result_untouched', async () => {
+    const catalog = { defaultCharacterId: 'bot-1', characters: [] }
+    const { request, bridge } = setup()
+    request.mockResolvedValueOnce({ ok: true, value: catalog })
+    await expect(bridge.getCharacters()).resolves.toEqual({ ok: true, value: catalog })
+    expect(request.mock.calls).toEqual([['avatar.getCharacters']])
+  })
+
+  it('hands_the_camelCase_payload_of_avatar_state_to_the_handler_and_returns_the_unsubscribe', () => {
+    const { on, off, bridge } = setup()
+    const handler = vi.fn()
+    const unsubscribe = bridge.onState(handler)
+    expect(on).toHaveBeenCalledWith('avatar:state', handler)
+    expect(unsubscribe).toBe(off)
+  })
+})
+
+describe('avatarSettingsBridge', () => {
+  it('sends_the_character_switch_and_the_character_id_on_their_own_channels', async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true, value: {} })
+    const bridge = avatarSettingsBridge(request as never)
+    await bridge.setPersonalAgentCharacter(false)
+    await bridge.setPersonalAgentCharacterId('holo-1')
+    expect(request.mock.calls).toEqual([['settings.setPersonalAgentCharacter', false], ['settings.setPersonalAgentCharacterId', 'holo-1']])
+  })
+})

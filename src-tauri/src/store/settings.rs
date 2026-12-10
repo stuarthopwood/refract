@@ -105,10 +105,13 @@ pub struct Settings {
     pub show_finished_turn_times: bool,
     /// Stacked pull requests via `gh stack`; default on (#1867).
     pub stacked_pull_requests: bool,
-    /// Personal Agent orb per placement: chat message, composer, Session row; default on (#2061).
-    pub personal_agent_orb_chat: bool,
+    /// Personal Agent orb per placement: composer, Session row; default on (#2061).
     pub personal_agent_orb_composer: bool,
     pub personal_agent_orb_row: bool,
+    /// Corner character beside the chat; default on (#2512).
+    pub personal_agent_character: bool,
+    /// Which bundled character the corner shows; an unknown stored id reads as `bot-1`.
+    pub personal_agent_character_id: String,
     pub personal_agent_messageable: bool,
     /// Text size scales (`typography.rs`).
     pub typography: Typography,
@@ -205,6 +208,8 @@ pub mod idle_stop;
 pub mod mcp_policy;
 #[path = "notification_sounds.rs"]
 mod notification_sounds;
+#[path = "personal_agent_character.rs"]
+mod personal_agent_character;
 #[path = "personal_agent_orb.rs"]
 pub mod personal_agent_orb;
 #[path = "reduce_motion.rs"]
@@ -308,8 +313,8 @@ impl SettingsStore {
         let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
-        let personal_agent_orb_chat =
-            personal_agent_orb::parse(&object, personal_agent_orb::CHAT_KEY);
+        let personal_agent_character = personal_agent_character::parse(&object);
+        let personal_agent_character_id = personal_agent_character::parse_id(&object);
         let personal_agent_orb_composer =
             personal_agent_orb::parse(&object, personal_agent_orb::COMPOSER_KEY);
         let personal_agent_orb_row =
@@ -339,7 +344,7 @@ impl SettingsStore {
             .filter(|id| !id.is_empty() && id.len() <= 48)
             .map(str::to_string);
 
-        const KNOWN_FIELDS: [&str; 52] = [
+        const KNOWN_FIELDS: [&str; 54] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -367,7 +372,9 @@ impl SettingsStore {
             scrollbar_map::KEY,
             finished_turn_times::KEY,
             stacked_pull_requests::KEY,
-            personal_agent_orb::CHAT_KEY,
+            personal_agent_character::KEY,
+            personal_agent_character::ID_KEY,
+            personal_agent_orb::RETIRED_CHAT_KEY,
             personal_agent_orb::COMPOSER_KEY,
             personal_agent_orb::ROW_KEY,
             personal_agent_messageable::KEY,
@@ -427,7 +434,8 @@ impl SettingsStore {
             show_scrollbar_map,
             show_finished_turn_times,
             stacked_pull_requests,
-            personal_agent_orb_chat,
+            personal_agent_character,
+            personal_agent_character_id,
             personal_agent_orb_composer,
             personal_agent_orb_row,
             personal_agent_messageable: personal_agent_messageable::parse(&object),
@@ -500,21 +508,15 @@ impl SettingsStore {
         checklist_view::write(&mut map, self.data.checklist_view);
         let activity_text = self.data.activity_text;
         map.insert(activity_text::KEY.to_string(), json!(activity_text));
-        map.insert(
-            "transcriptDisplay".to_string(),
-            json!(self.data.transcript_display),
-        );
+        let transcript = &self.data.transcript_display;
+        map.insert("transcriptDisplay".to_string(), json!(transcript));
         if let Some(enabled) = self.raw_show_sample_data {
             map.insert("showSampleData".to_string(), json!(enabled));
         }
-        map.insert(
-            "detectImagePathsOnPaste".to_string(),
-            json!(self.data.detect_image_paths_on_paste),
-        );
-        map.insert(
-            "showContextUsageBar".to_string(),
-            json!(self.data.show_context_usage_bar),
-        );
+        let detect_paths = self.data.detect_image_paths_on_paste;
+        map.insert("detectImagePathsOnPaste".to_string(), json!(detect_paths));
+        let context_bar = self.data.show_context_usage_bar;
+        map.insert("showContextUsageBar".to_string(), json!(context_bar));
         let show_bar = self.data.show_agent_stopped_bar;
         map.insert(agent_stopped_bar::KEY.to_string(), json!(show_bar));
         summarise_agent_cards::write(&mut map, self.data.summarise_agent_cards);
@@ -530,11 +532,10 @@ impl SettingsStore {
         map.insert(scrollbar_map::KEY.to_string(), json!(scrollbar_map));
         let turn_times = self.data.show_finished_turn_times;
         map.insert(finished_turn_times::KEY.to_string(), json!(turn_times));
-        map.insert(
-            stacked_pull_requests::KEY.to_string(),
-            json!(self.data.stacked_pull_requests),
-        );
+        let stacked = self.data.stacked_pull_requests;
+        map.insert(stacked_pull_requests::KEY.to_string(), json!(stacked));
         personal_agent_orb::write(&mut map, &self.data);
+        personal_agent_character::write(&mut map, &self.data);
         personal_agent_messageable::write(&mut map, self.data.personal_agent_messageable);
         typography::write(&mut map, self.data.typography);
         map.insert(

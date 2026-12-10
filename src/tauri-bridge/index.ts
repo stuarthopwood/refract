@@ -11,6 +11,7 @@ import { checklistBridge } from './checklist'
 import { worktreeHygieneBridge } from './worktreeHygiene'
 import { preinstalledBridge } from './preinstalled'
 import { goalBridge } from './goal'
+import { avatarBridge, avatarSettingsBridge } from './avatar'
 import { onFileDrop } from './fileDrop'
 import { voiceBridge } from './voice'
 import { terminalBridge } from './terminal'
@@ -76,9 +77,10 @@ import type { ImageContent, SideChatRecord } from '../shared/frames'
 import type { CleanupPlan, CleanupSummary } from '../shared/session-cleanup'
 import type {
   Alarm, CatalogKind, ConversationInfo, ConversationTree, RetentionPreview, RetentionRun, SessionLogsSweepPreview, SessionLogsSweepRun,
-  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, McpPolicyView, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
+  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
   Settings, SubagentSummary, TranscriptItem
 } from '../shared/model'
+import type { McpPolicyView } from '../shared/mcpPolicy'
 import type { PullRequestDetail } from '../shared/github'
 import type { ThemeId } from '../shared/themes'
 import type { Typography } from '../shared/typography'
@@ -321,6 +323,7 @@ const refract: RefractApi = {
     setShowScrollbarMap: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_SCROLLBAR_MAP, enabled),
     setStackedPullRequests: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_STACKED_PULL_REQUESTS, enabled),
     setPersonalAgentOrb: (placement, enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_ORB, placement, enabled),
+    ...avatarSettingsBridge(request),
     setPersonalAgentMessageable: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_MESSAGEABLE, enabled),
     getMcpPolicy: (repositoryId) => request<McpPolicyView>(IPC_REQUESTS.SETTINGS_GET_MCP_POLICY, ...(repositoryId === undefined ? [] : [repositoryId])),
     setMcpPolicy: (server, switchName, value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_MCP_POLICY, server, switchName, value),
@@ -507,6 +510,7 @@ const refract: RefractApi = {
   preinstalled: preinstalledBridge(request),
   terminal: terminalBridge(request, on),
   goal: goalBridge(request, on),
+  avatar: avatarBridge(request, on),
   voice: voiceBridge(request, on),
   updates: {
     check: () => request<UpdateState>(IPC_REQUESTS.UPDATES_CHECK),

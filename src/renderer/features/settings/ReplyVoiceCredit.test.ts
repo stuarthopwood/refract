@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_VOICE_CREDIT, REPLY_VOICE_CONVERSION_NOTE, REPLY_VOICE_CREDIT, ReplyVoiceCredit } from './ReplyVoiceCredit'
+import { CHARACTER_ART_CREDIT, DEFAULT_VOICE_CREDIT, REPLY_VOICE_CONVERSION_NOTE, REPLY_VOICE_CREDIT, ReplyVoiceCredit } from './ReplyVoiceCredit'
 import { markupText } from './markupText'
 
 const visibleText = markupText
@@ -24,5 +24,12 @@ describe('Reply voice credit (#2502, FR-017)', () => {
     const text = visibleText(html)
     expect(text.indexOf('Default voice: Alba MacKenna')).toBeGreaterThan(text.indexOf(REPLY_VOICE_CONVERSION_NOTE))
     expect(html.match(/href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/"/g)).toHaveLength(2)
+  })
+
+  it('credits_the_character_art_to_its_author_under_About', () => {
+    const text = visibleText(renderToStaticMarkup(createElement(ReplyVoiceCredit)))
+    expect(CHARACTER_ART_CREDIT).toBe('Character art by Stuart Hopwood')
+    expect(text).toContain(CHARACTER_ART_CREDIT)
+    expect(text.indexOf('About')).toBeLessThan(text.indexOf(CHARACTER_ART_CREDIT))
   })
 })

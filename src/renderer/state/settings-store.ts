@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, ConversationRetention, McpPolicy, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { McpPolicy } from '../../shared/mcpPolicy'
 import type { AgentPersonaTone } from '../../shared/agentPersonas'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
@@ -51,6 +52,8 @@ interface SettingsState {
   setShowScrollbarMap(enabled: boolean): Promise<void>
   setStackedPullRequests(enabled: boolean): Promise<void>
   setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
+  setPersonalAgentCharacter(enabled: boolean): Promise<void>
+  setPersonalAgentCharacterId(id: string): Promise<void>
   setPersonalAgentMessageable(enabled: boolean): Promise<void>
   /** #2500: each resolves `true` on success; `false` when Rust refused or the shell ships no voice bridge. */
   setVoiceInputEnabled(enabled: boolean): Promise<boolean>
@@ -96,7 +99,7 @@ export const DEFAULT_SETTINGS: Settings = {
   transcriptDisplay: DEFAULT_TRANSCRIPT_DISPLAY,
   showSampleData: false,
   detectImagePathsOnPaste: true,
-  personalAgentOrbChat: true,
+  personalAgentCharacter: true,
   personalAgentOrbComposer: true,
   personalAgentOrbRow: true,
   sessionListCollapse: DEFAULT_SESSION_LIST_COLLAPSE,
@@ -329,6 +332,16 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setPersonalAgentOrb: async (placement, enabled) => {
     const result = await window.refract.settings.setPersonalAgentOrb(placement, enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentCharacter: async (enabled) => {
+    const result = await window.refract.settings.setPersonalAgentCharacter(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentCharacterId: async (id) => {
+    const result = await window.refract.settings.setPersonalAgentCharacterId(id)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },
