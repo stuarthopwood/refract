@@ -362,7 +362,10 @@ async fn a_sibling_raises_a_card_led_by_its_id_and_yolo_does_not() {
 #[tokio::test]
 async fn a_sibling_card_is_must_ask_and_the_callers_own_tree_raises_none() {
     let fx = fake(vec![]).await;
-    for (target, relationship) in [("grandkid", Relationship::Descendant), ("me", Relationship::Own)] {
+    for (target, relationship) in [
+        ("grandkid", Relationship::Descendant),
+        ("me", Relationship::Own),
+    ] {
         let gate = open_gate(&fx, Some(target), true).await.unwrap();
         assert_eq!(gate.relationship, relationship);
         assert!(!confirm(&fx, ConvTool::New, &gate, "go").await.unwrap());

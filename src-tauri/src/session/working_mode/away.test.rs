@@ -257,7 +257,12 @@ fn only_one_steer_slot_is_held_at_a_time() {
 fn the_strongest_pending_kind_is_sent_once_when_the_steer_ends() {
     let slot = Log::default().steer_slot();
     let mut guard = slot.begin(Kind::Answered).expect("the slot is free");
-    for kind in [Kind::Cancelled, Kind::NeedsDeveloper, Kind::Denied, Kind::Answered] {
+    for kind in [
+        Kind::Cancelled,
+        Kind::NeedsDeveloper,
+        Kind::Denied,
+        Kind::Answered,
+    ] {
         assert!(slot.begin(kind).is_none());
     }
     assert_eq!(guard.next(), Some(Kind::NeedsDeveloper));
