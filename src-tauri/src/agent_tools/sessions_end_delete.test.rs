@@ -61,6 +61,7 @@ async fn a_clean_descendant_is_deleted_without_a_card_in_every_mode() {
     }
 }
 
+// Mutation: pass `must_ask: false` in the Delete card, or make `needs_card`'s dirty branch false.
 #[tokio::test]
 async fn a_descendant_with_uncommitted_files_or_unpushed_commits_asks() {
     for (uncommitted, unpushed) in [(2, 0), (0, 1)] {
@@ -71,6 +72,17 @@ async fn a_descendant_with_uncommitted_files_or_unpushed_commits_asks() {
             let h = Arc::new(h);
             delete(&h, "kid").await.unwrap();
             assert_eq!(h.card_count(), 1, "({uncommitted},{unpushed}) yolo={yolo}");
+            assert_eq!(
+                h.must_asks(),
+                [true],
+                "({uncommitted},{unpushed}) yolo={yolo}"
+            );
+            let crate::session::agent::PendingRequest::Approval { tool, .. } =
+                &h.cards.lock().unwrap()[0]
+            else {
+                panic!("expected an approval card");
+            };
+            assert_eq!(tool, EndTool::Delete.name());
             assert_eq!(
                 *h.deleted_with.lock().unwrap(),
                 [ConfirmedCounts {
