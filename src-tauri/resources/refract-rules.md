@@ -14,6 +14,7 @@ Refract Sessions pay for every token of context on every model call, so keep con
 - Include the facts it needs (paths, line numbers, decisions) so it does not rediscover them.
 - Never reuse a finished worker for new work. Start a fresh one.
 - Ask for a short result: outcome, changed files, evidence, open issues.
+- Name child Sessions and unreserved tasks for their work in 2-5 words plus any issue number, never "Lane X"; refer to each by that name.
 
 ## Read narrowly
 

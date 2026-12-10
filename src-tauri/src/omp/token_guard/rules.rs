@@ -108,6 +108,23 @@ mod tests {
     }
 
     #[test]
+    fn the_rules_tell_agents_to_name_sessions_and_tasks_for_their_work() {
+        let line = RULES
+            .lines()
+            .find(|line| line.contains("Name child Sessions"))
+            .expect("naming rule line");
+        for term in [
+            "unreserved tasks",
+            "2-5 words",
+            "issue number",
+            "Lane X",
+            "refer to each",
+        ] {
+            assert!(line.contains(term), "{term}");
+        }
+    }
+
+    #[test]
     fn the_rule_of_thumb_block_names_the_three_way_choice_within_900_chars() {
         let block = &RULES[RULES.find(BLOCK_HEADING).expect("block heading")..];
         assert!(block.chars().count() <= 900, "{}", block.chars().count());
