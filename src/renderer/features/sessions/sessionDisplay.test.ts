@@ -157,4 +157,11 @@ describe('archivedCountByRepository (issue #2840, FR-928)', () => {
     expect(counts.get('r1')).toBe(2)
     expect(counts.has('r2')).toBe(false)
   })
+
+  it('does not count an archived personal Session, which is not a Project Session', () => {
+    const counts = archivedCountByRepository([
+      session({ id: 'p', kind: 'personal', repositoryId: null, archivedAt: '2026-12-01T00:00:00Z' } as Partial<SessionSummary> & { id: string })
+    ])
+    expect(counts.size).toBe(0)
+  })
 })
