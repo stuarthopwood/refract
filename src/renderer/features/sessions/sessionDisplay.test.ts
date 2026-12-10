@@ -10,6 +10,7 @@ import {
   activeSessionLine,
   activeSessionsAccessibleText,
   activeSessionText,
+  archivedCountByRepository,
   collapsedActiveSessions,
   emptyGroupText,
   formatDiffStatAccessible,
@@ -142,5 +143,18 @@ describe('emptyGroupText (issue #2840, FR-928)', () => {
   it('reads "No active sessions" when listed Sessions exist but none is active, as before', () => {
     expect(emptyGroupText(2, 0)).toBe('No active sessions')
     expect(emptyGroupText(2, 1)).toBe('No active sessions')
+  })
+})
+
+describe('archivedCountByRepository (issue #2840, FR-928)', () => {
+  const sessionsOf = (...items: Array<[string, string, Partial<SessionSummary>?]>) =>
+    items.map(([id, repositoryId, over]) => session({ id, kind: 'project', repositoryId, ...over } as Partial<SessionSummary> & { id: string }))
+
+  it('counts a Project\'s archived Sessions, hidden ones included, and ignores live ones and other Projects', () => {
+    const counts = archivedCountByRepository(
+      sessionsOf(['a', 'r1', { archivedAt: '2026-12-01T00:00:00Z' }], ['b', 'r1', { archivedAt: '2026-12-01T00:00:00Z', hiddenAt: '2026-12-02T00:00:00Z' }], ['c', 'r1'], ['d', 'r2'])
+    )
+    expect(counts.get('r1')).toBe(2)
+    expect(counts.has('r2')).toBe(false)
   })
 })

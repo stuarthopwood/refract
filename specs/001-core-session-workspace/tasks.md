@@ -8078,11 +8078,11 @@ Assessment: written before the fix, on origin/main `4b447a1a8`. `searchSessions`
 
 ### Group A: RED test (before any fix)
 
-- [ ] T2166 [US1] #2840: RED tests in a new `src/renderer/features/sessions/RepositoryGroup.test.ts` (real stores, rendered with `renderToStaticMarkup` as in the neighbouring session-list tests): a Project with no live Session and one archived Session reads "No active sessions"; a Project with no Session reads "No sessions yet"; a Project with a live Session lists it and shows neither text; each shown failing on the current code before T2167, per FR-928, SC-249, AC112 (missing)
+- [X] T2166 [US1] #2840: RED tests in a new `src/renderer/features/sessions/RepositoryGroup.test.ts` (real stores, rendered with `renderToStaticMarkup` as in the neighbouring session-list tests): a Project with no live Session and one archived Session reads "No active sessions"; a Project with no Session reads "No sessions yet"; a Project with a live Session lists it and shows neither text; each shown failing on the current code before T2167, per FR-928, SC-249, AC112 (missing)
 
 ### Group B: the fix
 
-- [ ] T2167 [US1] #2840: `src/renderer/features/sessions/SessionList.tsx` passes each Project's archived Session count and `src/renderer/features/sessions/RepositoryGroup.tsx` takes it as a number prop and chooses "No active sessions" when it is above 0, else "No sessions yet"; the list, `searchSessions` and the search path are unchanged; every T2166 test goes GREEN, per FR-928, SC-249, AC112 (missing)
+- [X] T2167 [US1] #2840: `src/renderer/features/sessions/SessionList.tsx` passes each Project's archived Session count and `src/renderer/features/sessions/RepositoryGroup.tsx` takes it as a number prop and chooses "No active sessions" when it is above 0, else "No sessions yet"; the list, `searchSessions` and the search path are unchanged; every T2166 test goes GREEN, per FR-928, SC-249, AC112 (missing)
 
 ### Group C: verification
 

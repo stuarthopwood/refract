@@ -104,9 +104,18 @@ export function searchSessions(sessions: SessionSummary[], repositories: Reposit
   return { matchingByRepository, matchingArchived, totalCount, shownCount }
 }
 
-/** The empty line of a Project group with no live Session; "yet" is wrong when the only Sessions are archived (#567). */
-export function emptyGroupText(sessionCount: number): string {
-  return sessionCount === 0 ? 'No sessions yet' : 'No active sessions'
+/** The empty line of a Project group with no live Session; "yet" is wrong when the only Sessions are archived (#2840). */
+export function emptyGroupText(sessionCount: number, archivedCount: number): string {
+  return sessionCount === 0 && archivedCount === 0 ? 'No sessions yet' : 'No active sessions'
+}
+
+/** Archived Sessions per Project, hidden ones included: the registry's count, not the list's (#2840). */
+export function archivedCountByRepository(sessions: SessionSummary[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const session of sessions) {
+    if (session.archivedAt && isProjectSession(session)) counts.set(session.repositoryId, (counts.get(session.repositoryId) ?? 0) + 1)
+  }
+  return counts
 }
 
 // ISO timestamps sort and compare lexically, so no Date parsing is needed until formatting.

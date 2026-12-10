@@ -34,10 +34,13 @@ import { TRUST_ROW_STATUS, isProjectTrusted } from '@/lib/project-trust'
 
 export function RepositoryGroup({
   repository,
-  sessions
+  sessions,
+  archivedCount
 }: {
   repository: Repository
   sessions: SessionSummary[]
+  /** This Project's archived Sessions in the registry, which decide the empty line. */
+  archivedCount: number
 }) {
   const createSession = useSessionsStore((state) => state.create)
   // Archived Sessions live in `ArchivedGroup`; the marker and bar must read only this group's listed Sessions (#527).
@@ -299,7 +302,7 @@ export function RepositoryGroup({
         <CollapsibleContent>
           {active.length === 0 ? (
             <InlineStatus density="compact" className="pl-6">
-              {emptyGroupText(sessions.length)}
+              {emptyGroupText(sessions.length, archivedCount)}
             </InlineStatus>
           ) : nested ? (
             <SessionTreeList nodes={tree} repository={repository} label={`${repository.name} sessions`} />
