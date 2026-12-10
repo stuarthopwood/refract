@@ -275,7 +275,7 @@ v2 epic order (Away Mode, 2026-11-30): work one epic at a time in this order (th
 
 1. #2222: 545, 571, 468, 958, 1961, 2043, 2044, 2072; new 2026-12-10: 2861 (p2, Agent and Session avatars: a drawn portrait for every roster name; grilled, `ready-for-agent`, converge route on spec 001, related #2078)
 2. #1272: done 2026-11-30: 846 (PR #2465, `40b24ebb4`) and 2062 (PR #2464, `d5eb223e2`); 1098 stays open (blocked); the remaining children (1089, 1097) are v3 to v5; 2078 closed 2026-12-04, superseded by #2675
-3. #2227: done 2026-12-01: 2106 (PR #2472, `f89305323`); no open v2 child remains
+3. #2227: done 2026-12-01: 2106 (PR #2472, `f89305323`); new 2026-12-10: 2866 (p2 UI polish, Side Chat: use the main chat's message components and styles; grilled, `ready-for-agent`, converge route on spec 001, related #675, #848)
 4. #1901: done 2026-12-01: 1947 (PR #2473, `556b5e2ad`) and 2341 (PR #2480, `9b526baf8`); no open v2 child remains
 5. #2225: done 2026-12-01: 453 (PR #2470, `4ebce1db5`); new 2026-12-08: 2788 (Sort sessions, p3); new 2026-12-10: 2860 (p2, collapsed parent row shows working and needs-you children; grilled, `ready-for-agent`, converge route on spec 001, coordinate with #2787); 2784, 2785, 2786 and 2787 are v1 (see the Queue); the remaining older children are v3 to v5
 6. #2050: done 2026-12-01: 760 (PR #2471, `62fb4bd57`); no open v2 child remains
