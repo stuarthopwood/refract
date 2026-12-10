@@ -113,7 +113,13 @@ mod tests {
             .lines()
             .find(|line| line.contains("Name child Sessions"))
             .expect("naming rule line");
-        for term in ["unreserved tasks", "2-5 words", "issue number", "Lane X", "refer to each"] {
+        for term in [
+            "unreserved tasks",
+            "2-5 words",
+            "issue number",
+            "Lane X",
+            "refer to each",
+        ] {
             assert!(line.contains(term), "{term}");
         }
     }
