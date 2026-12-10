@@ -3,26 +3,20 @@
 
 use serde_json::{json, Value};
 
-use crate::agent_tools::approval::{self, Decision};
-use crate::agent_tools::handoff_target::{needs_card, Relationship};
+use crate::agent_tools::approval;
 use crate::agent_tools::router::tests::approval_waiter;
 use crate::agent_tools::router::{ToolError, DENIED};
 use crate::omp::transcript::RequestResolution;
-use crate::session::agent::pause_subagents::fixture::{fixture, fixture_with, Fixture, Stub};
+use crate::session::agent::pause_subagents::fixture::{
+    away_fixture, fixture, fixture_with, Fixture, Stub,
+};
 use crate::session::agent::{PendingRequest, SessionStatus};
 use crate::session::working_mode::away::{
-    enter_for_test, leave_for_test, steer_idle, summarise, sweep, APPROVAL_DENIAL, DENIED_STEER,
+    enter_for_test, leave_for_test, summarise, sweep, Kind, APPROVAL_DENIAL, DENIED_STEER,
     NEEDS_DEVELOPER_STEER,
 };
 
 const DELETE: &str = "refract_delete_session";
-
-async fn away_fixture() -> Fixture {
-    let fx = fixture(&[], &[]).await;
-    enter_for_test(&fx.agent).await;
-    fx.agent.state.lock().await.status = SessionStatus::Working;
-    fx
-}
 
 fn host_card(call_id: &str, must_ask: bool) -> PendingRequest {
     approval::session_card(
@@ -36,10 +30,9 @@ fn host_card(call_id: &str, must_ask: bool) -> PendingRequest {
 
 async fn steer_messages(fx: &Fixture) -> Vec<Value> {
     fx.until_rpc("prompt").await;
-    fx.rpcs()
+    fx.prompts()
         .await
         .into_iter()
-        .filter(|cmd| cmd["type"] == "prompt")
         .map(|cmd| cmd["message"].clone())
         .collect()
 }
@@ -50,14 +43,14 @@ async fn raise(fx: &Fixture, card: PendingRequest) {
     let PendingRequest::Approval { request_id, .. } = &card else {
         panic!("expected an approval card");
     };
-    let wait = fx.agent.tool_router().wait_for(request_id);
+    let wait = approval_waiter(fx.agent.tool_router(), request_id);
     tokio::spawn(async move {
         let _ = wait.await;
     });
-    fx.agent.tool_raise_approval(card).await;
+    fx.agent.tool_raise_card(card).await;
 }
 
-// Mutation: drop the `on_request` call in `tool_raise_approval`.
+// Mutation: drop the `on_request` call in `tool_raise_card`.
 #[tokio::test]
 async fn away_denies_a_policy_host_card_at_once() {
     let fx = away_fixture().await;
@@ -66,6 +59,10 @@ async fn away_denies_a_policy_host_card_at_once() {
 
     assert!(fx.agent.pending_requests().await.is_empty());
     assert_eq!(fx.agent.status().await, SessionStatus::Working);
+    assert_eq!(
+        card_resolution(&fx, &approval::request_id("c1")).await,
+        Some(Some(RequestResolution::Denied))
+    );
     assert_eq!(steer_messages(&fx).await, vec![json!(DENIED_STEER)]);
     assert_eq!(
         fx.notices().await,
@@ -85,6 +82,10 @@ async fn away_declines_a_must_ask_host_card_under_its_own_kind() {
 
     assert!(fx.agent.pending_requests().await.is_empty());
     assert_eq!(fx.agent.status().await, SessionStatus::Working);
+    assert_eq!(
+        card_resolution(&fx, &approval::request_id("c2")).await,
+        Some(Some(RequestResolution::Denied))
+    );
     assert_eq!(
         steer_messages(&fx).await,
         vec![json!(NEEDS_DEVELOPER_STEER)]
@@ -130,8 +131,8 @@ async fn outside_away_a_host_card_stays_pending_whatever_its_flag() {
     leave_for_test(&fx.agent).await;
     fx.agent.state.lock().await.status = SessionStatus::Working;
 
-    fx.agent.tool_raise_approval(host_card("c5", false)).await;
-    fx.agent.tool_raise_approval(host_card("c6", true)).await;
+    fx.agent.tool_raise_card(host_card("c5", false)).await;
+    fx.agent.tool_raise_card(host_card("c6", true)).await;
 
     assert_eq!(fx.agent.pending_requests().await.len(), 2);
     assert_eq!(fx.agent.status().await, SessionStatus::NeedsYou);
@@ -197,7 +198,7 @@ async fn tool_result(fx: &Fixture, card: PendingRequest) -> ToolError {
         panic!("expected an approval card");
     };
     let wait = approval_waiter(fx.agent.tool_router(), request_id);
-    fx.agent.tool_raise_approval(card).await;
+    fx.agent.tool_raise_card(card).await;
     wait.await.unwrap_err()
 }
 
@@ -237,7 +238,7 @@ async fn a_human_denial_outside_away_still_says_the_developer_denied() {
     leave_for_test(&fx.agent).await;
     fx.agent.state.lock().await.status = SessionStatus::Working;
     let wait = approval_waiter(fx.agent.tool_router(), &approval::request_id("r3"));
-    fx.agent.tool_raise_approval(host_card("r3", true)).await;
+    fx.agent.tool_raise_card(host_card("r3", true)).await;
 
     fx.agent
         .answer_request(approval::request_id("r3"), json!({ "approve": false }))
@@ -255,7 +256,7 @@ async fn card_resolution(fx: &Fixture, request_id: &str) -> Option<Option<Reques
     use crate::omp::transcript::TranscriptItem;
 
     let state = fx.agent.state.lock().await;
-    let found = state
+    state
         .transcript
         .items()
         .iter()
@@ -266,8 +267,7 @@ async fn card_resolution(fx: &Fixture, request_id: &str) -> Option<Option<Reques
                 ..
             } if id == request_id => Some(*resolved),
             _ => None,
-        });
-    found
+        })
 }
 
 // Mutation: return `Ok(false)` after `answer_approval` in `deliver_answer`, ignoring its result.
@@ -275,7 +275,7 @@ async fn card_resolution(fx: &Fixture, request_id: &str) -> Option<Option<Reques
 async fn answering_a_host_card_whose_call_ended_is_request_gone_and_cancelled() {
     let fx = fixture(&[], &[]).await;
     fx.agent.state.lock().await.status = SessionStatus::Working;
-    fx.agent.tool_raise_approval(host_card("g1", false)).await;
+    fx.agent.tool_raise_card(host_card("g1", false)).await;
 
     let err = fx
         .agent
@@ -292,83 +292,25 @@ async fn answering_a_host_card_whose_call_ended_is_request_gone_and_cancelled() 
     fx.finish().await;
 }
 
-// Mutation: as above; Away then logs, notices and steers for a card nobody waits for.
+// Mutation: as above; Away then logs an entry for a card nobody waits for.
 #[tokio::test]
-async fn away_leaves_no_entry_notice_or_steer_for_a_host_card_whose_call_ended() {
+async fn away_leaves_no_entry_or_notice_for_a_host_card_whose_call_ended() {
     let fx = away_fixture().await;
 
-    fx.agent.tool_raise_approval(host_card("g2", true)).await;
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    fx.agent.tool_raise_card(host_card("g2", true)).await;
+    // Away records and steers inline once it answers a card, so the empty summary proves it did not.
+    summarise(&fx.agent).await;
 
     assert!(fx.agent.pending_requests().await.is_empty());
-    assert!(fx.notices().await.is_empty());
-    assert_eq!(steer_count(&fx).await, 0);
+    assert_eq!(
+        fx.notices().await,
+        vec!["While you were away: nothing needed you.".to_string()]
+    );
     assert_eq!(
         card_resolution(&fx, &approval::request_id("g2")).await,
         Some(Some(RequestResolution::Cancelled))
     );
     fx.finish().await;
-}
-
-async fn steer_count(fx: &Fixture) -> usize {
-    fx.rpcs()
-        .await
-        .iter()
-        .filter(|cmd| cmd["type"] == "prompt")
-        .count()
-}
-
-const SIBLING: &str = "Start a new Conversation in Session ab12cd34 side";
-
-/// The card a Conversation tool raises for a Sibling Session.
-fn sibling_conversation_card(call_id: &str, tool: &str) -> PendingRequest {
-    approval::session_card(
-        call_id,
-        tool,
-        SIBLING.into(),
-        vec![],
-        needs_card(Relationship::Sibling, false),
-    )
-}
-
-// Mutation: drop the `must_ask` arm of `away_decision`; the callers' own flag is pinned beside them.
-#[tokio::test]
-async fn away_declines_a_sibling_conversation_card_as_must_ask_for_new_and_switch() {
-    for tool in ["refract_new_conversation", "refract_switch_conversation"] {
-        let fx = away_fixture().await;
-        let card = sibling_conversation_card("v1", tool);
-        let reason = format!("Away mode: this needs the developer ({tool} {SIBLING}); declined.");
-        assert_eq!(
-            approval::away_decision(&card),
-            Decision::DeclinedByAway(reason.clone())
-        );
-
-        let err = tool_result(&fx, card).await;
-
-        assert_eq!(err, ToolError::new(DENIED, reason));
-        assert_eq!(
-            steer_messages(&fx).await,
-            vec![json!(NEEDS_DEVELOPER_STEER)]
-        );
-        assert_eq!(
-            fx.notices().await,
-            vec![format!(
-                "Automatic (Away mode): declined \"{tool} {SIBLING}\": it needs the developer."
-            )]
-        );
-        assert!(fx.agent.pending_requests().await.is_empty());
-        fx.finish().await;
-    }
-}
-
-async fn until_steer_idle(fx: &Fixture) {
-    for _ in 0..12_000 {
-        if steer_idle(&fx.agent).await {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
-    panic!("the steer never settled");
 }
 
 // Mutation: rank `Kind::NeedsDeveloper` below `Kind::Denied` in `away.rs`.
@@ -384,18 +326,20 @@ async fn a_must_ask_decline_raised_during_a_steer_is_the_one_sent_after_it() {
     raise(&fx, host_card("k1", false)).await;
     fx.until_rpc("prompt").await;
 
-    raise(&fx, host_card("k2", true)).await;
+    // Each kind is waited for until the steer slot holds it, so neither card can reach the slot
+    // after the gated steer is released and earn a steer of its own.
     raise(&fx, host_card("k3", false)).await;
-    fx.until_notices(3).await;
+    fx.until_steer_pending(Kind::Denied).await;
+    raise(&fx, host_card("k2", true)).await;
+    fx.until_steer_pending(Kind::NeedsDeveloper).await;
     fx.release().await;
     fx.until_rpc_count("prompt", 2).await;
-    until_steer_idle(&fx).await;
+    fx.until_steer_idle().await;
 
     let prompts: Vec<Value> = fx
-        .rpcs()
+        .prompts()
         .await
         .into_iter()
-        .filter(|cmd| cmd["type"] == "prompt")
         .map(|cmd| cmd["message"].clone())
         .collect();
     assert_eq!(

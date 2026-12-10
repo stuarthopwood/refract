@@ -61,18 +61,14 @@ pub fn card_label(tool: &str, target: &str) -> String {
 }
 
 /// Away mode's reply to an approval card: a must-ask card is declined for the developer, any other denied.
-pub fn away_decision(request: &PendingRequest) -> Decision {
-    match request {
-        PendingRequest::Approval {
-            tool,
-            target,
-            must_ask: true,
-            ..
-        } => Decision::DeclinedByAway(format!(
+pub fn away_decision(tool: &str, target: &str, must_ask: bool) -> Decision {
+    if must_ask {
+        Decision::DeclinedByAway(format!(
             "Away mode: this needs the developer ({}); declined.",
             card_label(tool, target)
-        )),
-        _ => Decision::DeniedByAway,
+        ))
+    } else {
+        Decision::DeniedByAway
     }
 }
 
@@ -194,23 +190,16 @@ mod tests {
     // Mutation: ignore `must_ask` in `away_decision`.
     #[test]
     fn away_declines_a_must_ask_card_with_its_reason_and_denies_any_other_by_policy() {
-        let decide = |must_ask| {
-            away_decision(&session_card(
-                "c",
-                "refract_x",
-                "t".into(),
-                vec![],
-                must_ask,
-            ))
-        };
-
         assert_eq!(
-            decide(true),
+            away_decision("refract_x", "t", true),
             Decision::DeclinedByAway(
                 "Away mode: this needs the developer (refract_x t); declined.".into()
             )
         );
-        assert_eq!(decide(false), Decision::DeniedByAway);
+        assert_eq!(
+            away_decision("refract_x", "t", false),
+            Decision::DeniedByAway
+        );
     }
 
     #[test]

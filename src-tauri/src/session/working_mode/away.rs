@@ -340,6 +340,13 @@ pub(in crate::session) async fn steer_idle(agent: &SessionAgent) -> bool {
     !state.in_flight && state.pending.is_none()
 }
 
+/// The kind noted for one more steer while another is in flight.
+#[cfg(test)]
+pub(in crate::session) async fn steer_pending(agent: &SessionAgent) -> Option<Kind> {
+    let slot = agent.with_working_mode_state(|s| s.away.steer_slot()).await;
+    slot.state().pending
+}
+
 /// Called after the request is registered; a no-op unless the Session is in Away mode.
 pub(in crate::session) async fn on_request(agent: &SessionAgent, request: PendingRequest) {
     super::ensure_loaded(agent).await;
@@ -452,7 +459,7 @@ async fn answer_ask(agent: &SessionAgent, request_id: String, questions: Vec<Ask
 /// Denied at once: Refract has no dangerous-command detector, so the Approval path stays the gate.
 /// A card only the developer may answer is declined the same way, under its own kind.
 async fn deny_approval(agent: &SessionAgent, request_id: String, what: String, must_ask: bool) {
-    // By-away, not the JSON, tells a host tool's caller that nobody was asked (FR-139).
+    // By-away, not the JSON, tells a host tool's caller that nobody was asked.
     match agent
         .answer_request_by_away(request_id, json!({ "approve": false }))
         .await

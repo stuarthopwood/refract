@@ -440,6 +440,7 @@ async fn a_dirty_delete_card_names_the_loss_and_the_delete_gets_the_same_counts(
     call(&h, EndTool::Delete, json!({ "id": "other" }))
         .await
         .unwrap();
+    assert_eq!(h.must_asks(), [true]);
     let details = card_target(&h).1;
     assert!(
         details

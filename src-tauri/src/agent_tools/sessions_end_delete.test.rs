@@ -137,6 +137,7 @@ async fn an_unreadable_repository_asks_and_the_approved_card_is_refused() {
             let error = delete(&h, target).await.unwrap_err();
             assert_eq!(error.code, DELETE_REFUSED, "{target} yolo={yolo}");
             assert_eq!(h.card_count(), 1, "{target} yolo={yolo}");
+            assert_eq!(h.must_asks(), [true], "{target} yolo={yolo}");
             assert!(
                 card_lines(&h).iter().any(|l| l.contains("could not read")),
                 "{:?}",

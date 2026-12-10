@@ -3,21 +3,15 @@
 
 use serde_json::{json, Value};
 
-use crate::session::agent::pause_subagents::fixture::{fixture, fixture_with, Fixture, Stub};
+use crate::session::agent::pause_subagents::fixture::{
+    away_fixture, fixture, fixture_with, Fixture, Stub,
+};
 use crate::session::agent::SessionStatus;
 use crate::session::working_mode::away::{
-    enter_for_test, leave_for_test, on_request, send_steer, steer_idle, summarise, sweep, Kind,
-    ANSWERED_STEER, ASK_FALLBACK, CANCELLED_STEER, DENIED_STEER,
+    enter_for_test, leave_for_test, on_request, send_steer, summarise, sweep, Kind, ANSWERED_STEER,
+    ASK_FALLBACK, CANCELLED_STEER, DENIED_STEER,
 };
 use crate::session::working_mode::decorate_prompt;
-
-async fn away_fixture() -> Fixture {
-    let fx = fixture(&[], &[]).await;
-    enter_for_test(&fx.agent).await;
-    // The steer goes out only while a turn is running.
-    fx.agent.state.lock().await.status = crate::session::agent::SessionStatus::Working;
-    fx
-}
 
 fn dialog(id: &str, method: &str, extra: Value) -> Value {
     let mut frame = json!({ "type": "extension_ui_request", "id": id, "method": method });
@@ -45,11 +39,7 @@ async fn answer_of(fx: &Fixture, frame: Value) -> Value {
 /// The steer prompts the agent received, after waiting for the first.
 async fn steers(fx: &Fixture) -> Vec<Value> {
     fx.until_rpc("prompt").await;
-    fx.rpcs()
-        .await
-        .into_iter()
-        .filter(|cmd| cmd["type"] == "prompt")
-        .collect()
+    fx.prompts().await
 }
 
 fn steer(message: &str) -> Value {
@@ -259,10 +249,6 @@ async fn decorate_prompt_adds_the_away_instruction_only_in_away() {
     fx.finish().await;
 }
 
-fn prompt_count(cmds: &[Value]) -> usize {
-    cmds.iter().filter(|cmd| cmd["type"] == "prompt").count()
-}
-
 #[tokio::test]
 async fn away_answers_a_yes_no_select_with_no() {
     let fx = away_fixture().await;
@@ -352,7 +338,7 @@ async fn away_sends_no_steer_while_the_session_is_idle() {
 
     send_steer(&fx.agent, Kind::Answered).await;
 
-    assert_eq!(prompt_count(&fx.rpcs().await), 0);
+    assert_eq!(fx.prompts().await.len(), 0);
     fx.finish().await;
 }
 
@@ -364,20 +350,8 @@ async fn away_sends_no_steer_once_the_session_has_left_away() {
 
     send_steer(&fx.agent, Kind::Answered).await;
 
-    assert_eq!(prompt_count(&fx.rpcs().await), 0);
+    assert_eq!(fx.prompts().await.len(), 0);
     fx.finish().await;
-}
-
-/// Waits, by polling the slot rather than sleeping a guessed time, until every steer has settled.
-async fn until_steer_idle(fx: &Fixture) {
-    for _ in 0..12_000 {
-        if steer_idle(&fx.agent).await {
-            return;
-        }
-        tokio::task::yield_now().await;
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
-    panic!("the steer never settled");
 }
 
 /// A first steer is held in flight at the stub; the caller then asks for `kinds` while it is.
@@ -400,11 +374,7 @@ async fn gated_steer_with_pending(kinds: &[Kind]) -> Fixture {
         // Returns at once: the slot is taken, so each call only notes its kind.
         send_steer(&fx.agent, *kind).await;
     }
-    assert_eq!(
-        prompt_count(&fx.rpcs().await),
-        1,
-        "only the first is in flight"
-    );
+    assert_eq!(fx.prompts().await.len(), 1, "only the first is in flight");
     fx
 }
 
@@ -414,14 +384,9 @@ async fn a_burst_of_replies_adds_one_more_steer_not_one_each() {
 
     fx.release().await;
     fx.until_rpc_count("prompt", 2).await;
-    until_steer_idle(&fx).await;
+    fx.until_steer_idle().await;
 
-    let prompts: Vec<Value> = fx
-        .rpcs()
-        .await
-        .into_iter()
-        .filter(|cmd| cmd["type"] == "prompt")
-        .collect();
+    let prompts = fx.prompts().await;
     assert_eq!(
         prompts.len(),
         2,
@@ -437,14 +402,9 @@ async fn the_strongest_kind_seen_during_a_steer_is_the_one_sent_after_it() {
 
     fx.release().await;
     fx.until_rpc_count("prompt", 2).await;
-    until_steer_idle(&fx).await;
+    fx.until_steer_idle().await;
 
-    let prompts: Vec<Value> = fx
-        .rpcs()
-        .await
-        .into_iter()
-        .filter(|cmd| cmd["type"] == "prompt")
-        .collect();
+    let prompts = fx.prompts().await;
     assert_eq!(prompts.len(), 2);
     assert_eq!(prompts[0]["message"], ANSWERED_STEER);
     assert_eq!(prompts[1]["message"], DENIED_STEER);
@@ -456,9 +416,9 @@ async fn no_extra_steer_follows_when_nothing_arrived_during_it() {
     let fx = gated_steer_with_pending(&[]).await;
 
     fx.release().await;
-    until_steer_idle(&fx).await;
+    fx.until_steer_idle().await;
 
-    assert_eq!(prompt_count(&fx.rpcs().await), 1);
+    assert_eq!(fx.prompts().await.len(), 1);
     fx.finish().await;
 }
 
@@ -505,14 +465,15 @@ async fn a_request_raced_by_on_request_and_sweep_is_answered_once() {
     assert!(fx.agent.pending_requests().await.is_empty());
     assert_eq!(fx.notices().await.len(), 1, "one log entry");
     fx.until_rpc("prompt").await;
-    until_steer_idle(&fx).await;
-    let cmds = fx.rpcs().await;
-    let replies = cmds
+    fx.until_steer_idle().await;
+    let replies = fx
+        .rpcs()
+        .await
         .iter()
         .filter(|c| c["type"] == "extension_ui_response")
         .count();
     assert_eq!(replies, 1, "one reply");
-    assert_eq!(prompt_count(&cmds), 1, "one steer");
+    assert_eq!(fx.prompts().await.len(), 1, "one steer");
     fx.finish().await;
 }
 

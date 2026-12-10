@@ -22,7 +22,7 @@ impl SessionAgent {
         self.answer_request_as(request_id, answer, false).await
     }
 
-    /// Away Mode's answer; the only caller that sets `by_away` (FR-139).
+    /// Away Mode's answer; the only caller that sets `by_away`.
     pub(in crate::session) async fn answer_request_by_away(
         &self,
         request_id: String,
@@ -72,8 +72,8 @@ impl SessionAgent {
         let delivered = self
             .deliver_answer(&request_id, &request, &answer, by_away, owned, proc)
             .await;
-        let late_ask = match delivered {
-            Ok(late_ask) => late_ask,
+        let call_gone = match delivered {
+            Ok(call_gone) => call_gone,
             Err(err) => {
                 // Nothing reached omp, so the request is still waiting for an answer.
                 let mut state = self.state.lock().await;
@@ -85,7 +85,7 @@ impl SessionAgent {
 
         // `cancelled: true` wins, then `approve`, otherwise a question answer; a late answer is no answer.
         // `{data, cancelled: false}` is an answer, so only an explicit `true` cancels.
-        let resolved = if late_ask || answer.get("cancelled") == Some(&Value::Bool(true)) {
+        let resolved = if call_gone || answer.get("cancelled") == Some(&Value::Bool(true)) {
             RequestResolution::Cancelled
         } else if let Some(approve) = answer.get("approve") {
             if approve.as_bool() == Some(true) {
@@ -106,11 +106,11 @@ impl SessionAgent {
         if became_working {
             self.set_status(SessionStatus::Working, None, None).await;
         }
-        if late_ask {
+        if call_gone {
             return Err(AgentError::new(
                 "request-gone",
                 format!(
-                    "SessionAgent {}: the question is no longer waiting for an answer",
+                    "SessionAgent {}: the request is no longer waiting for an answer",
                     self.session_id
                 ),
             ));
@@ -118,7 +118,8 @@ impl SessionAgent {
         Ok(())
     }
 
-    /// Sends the answer to whoever is waiting for it; true when a host ask's call is already gone.
+    /// Sends the answer to whoever is waiting for it; true when the host call that raised an ask or
+    /// approval card has already ended.
     async fn deliver_answer(
         &self,
         request_id: &str,
@@ -141,9 +142,12 @@ impl SessionAgent {
         }
         if owned {
             let decision = match request {
-                PendingRequest::Approval { .. } if by_away => {
-                    crate::agent_tools::approval::away_decision(request)
-                }
+                PendingRequest::Approval {
+                    tool,
+                    target,
+                    must_ask,
+                    ..
+                } if by_away => crate::agent_tools::approval::away_decision(tool, target, *must_ask),
                 _ => crate::agent_tools::approval::decision(answer),
             };
             // A card whose call already ended reaches no one, like a gone host ask above.

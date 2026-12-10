@@ -9,7 +9,8 @@ use tokio::task::JoinHandle;
 
 use crate::omp::process::OmpProcess;
 use crate::omp::transcript::TranscriptItem;
-use crate::session::agent::{AgentError, SessionAgent};
+use crate::session::agent::{AgentError, SessionAgent, SessionStatus};
+use crate::session::working_mode::away::{enter_for_test, steer_idle, steer_pending, Kind};
 use crate::store::registry::Session;
 
 /// 5 min of 25 ms polls; a full parallel run can starve the stub process for over a minute.
@@ -359,6 +360,36 @@ impl Fixture {
         panic!("fewer than {count} notices arrived");
     }
 
+    /// The `prompt` commands the stub received, in order.
+    pub async fn prompts(&self) -> Vec<Value> {
+        let mut cmds = self.rpcs().await;
+        cmds.retain(|cmd| cmd["type"] == "prompt");
+        cmds
+    }
+
+    /// Waits, by polling the slot rather than sleeping a guessed time, until every steer has settled.
+    pub async fn until_steer_idle(&self) {
+        for _ in 0..POLLS {
+            if steer_idle(&self.agent).await {
+                return;
+            }
+            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the steer never settled");
+    }
+
+    /// Waits until a steer in flight has `kind` noted as the one to send next.
+    pub async fn until_steer_pending(&self, kind: Kind) {
+        for _ in 0..POLLS {
+            if steer_pending(&self.agent).await == Some(kind) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("no {kind:?} steer was noted");
+    }
+
     /// Runs `pause` off the test's task, so the test can act while its RPCs are in flight.
     pub fn pause_in_background(&self) -> JoinHandle<Result<Value, AgentError>> {
         let agent = self.agent.clone();
@@ -377,6 +408,14 @@ impl Fixture {
             process.stop().await;
         }
     }
+}
+
+/// A Session in Away mode with a turn running, which is when a steer goes out.
+pub async fn away_fixture() -> Fixture {
+    let fx = fixture(&[], &[]).await;
+    enter_for_test(&fx.agent).await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+    fx
 }
 
 pub(super) fn lifecycle(id: &str, status: &str) -> Value {
