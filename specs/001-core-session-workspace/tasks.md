@@ -8113,3 +8113,18 @@ Coverage (manual analyze, 2026-12-10): FR-928 T2166, T2167. SC-249 T2166, T2167,
 - [ ] T2179 [US1] #2823: docs and verify: search `docs/` and `CONTEXT.md` for text saying a Refract host-tool card waits on the developer in Away mode (update it; expect few), the `docs/PLAN.md` row for #2823 and `docs/plan.html` per the plan rules (done by the Manager, not this lane), then the full `pnpm ci:local` at the final HEAD under the build slot, per SC-250, SC-251
 
 Coverage (manual analyze, 2026-12-10): FR-929 T2171, T2174. FR-930 T2169, T2172, T2173, T2175, T2176. FR-931 T2170, T2175. FR-932 T2172, T2176. FR-933 T2169, T2171. FR-934 T2169 to T2172, T2177. SC-250 T2172, T2177, T2178, T2179. SC-251 T2178, T2179. AC113 T2169 to T2176. Phase 257 runs T2169..T2179.
+
+## Phase 258: Convergence (2026-12-10, issue #2857, name child Sessions and tasks for their work, FR-935; clarification "Session 2026-12-10 (Name child Sessions and tasks for their work, issue #2857 ...)", no new SC or acceptance scenario, RUST RESOURCE PLUS ONE TEST)
+
+Assessment: written before the change, on origin/main `6f12f3930`. `src-tauri/resources/refract-rules.md` is 2,373 bytes with no naming rule, and its `## Pick the right way to delegate` block is 834 of the 900 characters `rules.rs` allows, so the line goes in `## One task per worker`, above that heading.
+
+### Group A: the rules line and its pin test
+
+- [ ] T2180 [US1] #2857: `src-tauri/resources/refract-rules.md`: add one line to `## One task per worker`, above the `## Pick the right way to delegate` heading: `- Name each child Session and task for its work in 2 to 5 words plus any issue number (Release from main), never "Lane X". Use that name in messages.` (about 30 tokens, never over 40); no cap in `rules.rs` moves and `refract-staff-rules.md` is untouched, per FR-935 (missing)
+- [ ] T2181 [US1] #2857: a unit test co-located in `src-tauri/src/omp/token_guard/rules.rs` pins the line's key phrases (`2 to 5 words`, `issue number`, `Lane X`, `Use that name in messages`) in the shipped RULES, shown failing before T2180 and passing after, and `shipped_rules_stay_within_their_size_bound` still passes unchanged, per FR-935 (missing)
+
+### Group B: verification
+
+- [ ] T2182 [US1] #2857: docs and verify: search `docs/` and `CONTEXT.md` for text listing the built-in Session rules or their token budget (expect none to change), `docs/PLAN.md` row for #2857 and `docs/plan.html` per the plan rules (done by the Manager), then the Rust tests of `token_guard` and `pnpm ci:local` at the final HEAD under the build slot, per FR-935
+
+Coverage (manual analyze, 2026-12-10): FR-935 T2180, T2181, T2182. Phase 258 runs T2180..T2182.
