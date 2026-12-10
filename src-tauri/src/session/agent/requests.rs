@@ -147,7 +147,9 @@ impl SessionAgent {
                     target,
                     must_ask,
                     ..
-                } if by_away => crate::agent_tools::approval::away_decision(tool, target, *must_ask),
+                } if by_away => {
+                    crate::agent_tools::approval::away_decision(tool, target, *must_ask)
+                }
                 _ => crate::agent_tools::approval::decision(answer),
             };
             // A card whose call already ended reaches no one, like a gone host ask above.

@@ -1,7 +1,6 @@
 // Away policy (#433, #2031): answers every request at once and denies approvals. Never approves,
 // never cancels a request it can answer (a cancel stops the agent's turn), never starts a turn.
-// The only cancels are the ones with nothing to answer with; each is logged and steered.
-// Pure helpers are public so goal mode (#479) can reuse the same policy.
+// The only cancels are the ones with nothing to answer with; each is logged and steered. Pure helpers are public so goal mode (#479) can reuse the same policy.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -344,7 +343,8 @@ pub(in crate::session) async fn steer_idle(agent: &SessionAgent) -> bool {
 #[cfg(test)]
 pub(in crate::session) async fn steer_pending(agent: &SessionAgent) -> Option<Kind> {
     let slot = agent.with_working_mode_state(|s| s.away.steer_slot()).await;
-    slot.state().pending
+    let state = slot.state();
+    state.pending
 }
 
 /// Called after the request is registered; a no-op unless the Session is in Away mode.
