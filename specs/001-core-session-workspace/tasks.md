@@ -8120,7 +8120,7 @@ Assessment: written before the change, on origin/main `6f12f3930`. `src-tauri/re
 
 ### Group A: the rules line and its pin test
 
-- [ ] T2180 [US1] #2857: `src-tauri/resources/refract-rules.md`: add one line to `## One task per worker`, above the `## Pick the right way to delegate` heading: `- Name child Sessions and unreserved tasks for their work in 2-5 words plus any issue number, never "Lane X"; refer to each by that name.` A task given a reserved `taskName` by `refract_staff_names` keeps that name. About 30 tokens, never over 40; no cap in `rules.rs` moves and `refract-staff-rules.md` is untouched, per FR-935 (missing)
+- [ ] T2180 [US1] #2857: `src-tauri/resources/refract-rules.md`: add one line as the last bullet of `## One task per worker` (`## Read narrowly` follows): `- Name child Sessions and unreserved tasks for their work in 2-5 words plus any issue number, never "Lane X"; refer to each by that name.` A task given a reserved `taskName` by `refract_staff_names` keeps that name. About 30 tokens, never over 40; no cap in `rules.rs` moves; line 8 of `src-tauri/resources/refract-staff-rules.md` is reworded from "name your tasks as usual" to "name each task for its work" (covers the personas-off case), per FR-935 (missing)
 - [ ] T2181 [US1] #2857: a unit test co-located in `src-tauri/src/omp/token_guard/rules.rs` pins the line's key phrases (`Name child Sessions`, `unreserved tasks`, `2-5 words`, `issue number`, `Lane X`, `refer to each`) in the shipped RULES, shown failing before T2180 and passing after, and `shipped_rules_stay_within_their_size_bound` still passes unchanged, per FR-935 (missing)
 
 ### Group B: verification
