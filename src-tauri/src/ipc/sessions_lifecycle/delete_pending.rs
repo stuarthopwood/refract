@@ -57,7 +57,7 @@ fn incomplete(message: &str) -> IpcError {
 /// The code for a delete refused because the worktree holds more than the developer was shown.
 pub const CONFIRM_REQUIRED: &str = "confirm-required";
 
-fn confirm_required(message: impl Into<String>) -> IpcError {
+pub(super) fn confirm_required(message: impl Into<String>) -> IpcError {
     IpcError::new(CONFIRM_REQUIRED, message)
 }
 

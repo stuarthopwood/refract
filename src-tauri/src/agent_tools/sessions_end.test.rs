@@ -22,6 +22,8 @@ pub(in crate::agent_tools) enum WhileAsking {
 /// Stands in for the running app: records every action in order and applies archive and restore
 /// to a real registry, so tree rules read what a tool just wrote.
 pub(in crate::agent_tools) struct FakeHost {
+    /// Read `delete_counts` from the row's worktree folder instead of `worktree_counts`.
+    pub real_counts: bool,
     pub caller: String,
     pub registry: SharedRegistry,
     pub yolo: bool,
@@ -152,7 +154,10 @@ impl EndHost for FakeHost {
             None => Ok(()),
         }
     }
-    async fn delete_counts(&self, _id: &str) -> Result<ConfirmedCounts, ToolError> {
+    async fn delete_counts(&self, id: &str) -> Result<ConfirmedCounts, ToolError> {
+        if self.real_counts {
+            return self.counts_from_disk(id).await;
+        }
         let (uncommitted, unpushed) = *self.worktree_counts.lock().unwrap();
         match uncommitted {
             -1 => Err(ToolError::new(DELETE_REFUSED, "the repo cannot be read")),
@@ -175,6 +180,27 @@ impl EndHost for FakeHost {
 }
 
 impl FakeHost {
+    /// The counts the running app reads, from the row's real worktree folder and its Project.
+    async fn counts_from_disk(&self, id: &str) -> Result<ConfirmedCounts, ToolError> {
+        let (session, repository) = {
+            let registry = self.registry.lock().await;
+            let session = registry.get_session(id).unwrap().clone();
+            let repository = registry
+                .get_repository(session.repository_id.as_deref().unwrap())
+                .unwrap()
+                .clone();
+            (session, repository)
+        };
+        let binding = session.project_binding().unwrap();
+        crate::ipc::sessions_lifecycle::delete_core::counts_of(
+            &repository,
+            std::path::Path::new(binding.worktree_path),
+            binding.branch,
+        )
+        .await
+        .map_err(delete_error)
+    }
+
     async fn patch_archived(&self, id: &str, at: Option<String>) -> Result<(), ToolError> {
         self.registry
             .lock()
@@ -266,6 +292,7 @@ pub(in crate::agent_tools) async fn host_in(repo: &str, rows: Vec<Session>) -> F
         store.add_session(session).await.unwrap();
     }
     FakeHost {
+        real_counts: false,
         caller: "me".into(),
         registry: Arc::new(AsyncMutex::new(store)),
         yolo: false,

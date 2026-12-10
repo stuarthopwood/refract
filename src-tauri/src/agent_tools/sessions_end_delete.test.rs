@@ -147,6 +147,83 @@ async fn an_unreadable_repository_asks_and_the_approved_card_is_refused() {
     }
 }
 
+// These three read the counts from a real folder, as the running app does: the fake host's own
+// counts cannot say whether a worktree folder exists or is registered.
+async fn host_with_kid_at(repo: &str, worktree: &std::path::Path, yolo: bool) -> Arc<FakeHost> {
+    let mut rows = tree(repo);
+    rows[1].worktree_path = Some(worktree.to_string_lossy().into_owned());
+    let mut h = host_in(repo, rows).await;
+    h.real_counts = true;
+    h.yolo = yolo;
+    Arc::new(h)
+}
+
+#[tokio::test]
+async fn a_worktree_folder_git_does_not_know_asks_and_the_approved_card_is_refused() {
+    for yolo in [false, true] {
+        let repo = format!("repo-{}", uuid::Uuid::new_v4());
+        let folder = crate::test_scratch::path("damaged");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("loose.txt"), "unsaved work").unwrap();
+        let h = host_with_kid_at(&repo, &folder, yolo).await;
+        let error = delete(&h, "kid").await.unwrap_err();
+        assert_eq!(error.code, DELETE_REFUSED, "yolo={yolo}");
+        assert!(
+            error.message.contains("from the Session list"),
+            "{}",
+            error.message
+        );
+        assert_eq!(h.card_count(), 1, "yolo={yolo}");
+        assert_eq!(h.calls(), ["precheck:kid"], "yolo={yolo}");
+        assert!(folder.join("loose.txt").exists());
+    }
+}
+
+#[tokio::test]
+async fn a_missing_worktree_folder_with_a_clean_branch_is_deleted_without_a_card() {
+    let repo = format!("repo-{}", uuid::Uuid::new_v4());
+    let gone = crate::test_scratch::path("no-such-worktree");
+    let h = host_with_kid_at(&repo, &gone, true).await;
+    delete(&h, "kid").await.unwrap();
+    assert_eq!(h.card_count(), 0);
+    assert_eq!(h.calls(), ["precheck:kid", "delete:kid"]);
+}
+
+#[tokio::test]
+async fn a_registered_worktree_is_counted_rather_than_asked_about_as_unreadable() {
+    let repo = format!("repo-{}", uuid::Uuid::new_v4());
+    let h = host_with_kid_at(&repo, &crate::test_scratch::path("placeholder"), false).await;
+    let repo_path = std::path::PathBuf::from(
+        h.registry
+            .lock()
+            .await
+            .get_repository(&repo)
+            .unwrap()
+            .path
+            .clone(),
+    );
+    let added = crate::git::worktrees::add_worktree_with_generated_name(
+        &repo_path,
+        "main",
+        crate::git::repo_trust::RepoTrust::Trusted,
+    )
+    .await
+    .unwrap();
+    let mut live = row("live", &repo, Some("me"));
+    live.worktree_path = Some(added.worktree_path.to_string_lossy().into_owned());
+    live.branch = Some(added.branch.clone());
+    h.registry.lock().await.add_session(live).await.unwrap();
+    delete(&h, "live").await.unwrap();
+    assert_eq!(h.card_count(), 1);
+    // No remote, so the seed commit counts as unpushed: a real count, not "could not read".
+    let lines = card_lines(&h);
+    assert!(
+        lines.iter().all(|l| !l.contains("could not read")),
+        "{lines:?}"
+    );
+    assert_eq!(h.calls(), ["precheck:live", "delete:live"]);
+}
+
 /// The plan and counts as `run_with` takes them before the card, then `commit` as an unasked call.
 async fn commit_unasked(h: &Arc<FakeHost>, target: &str, repo: &str) -> Result<Value, ToolError> {
     let sessions = sessions_of(&**h).await;

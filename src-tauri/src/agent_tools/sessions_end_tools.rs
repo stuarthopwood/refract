@@ -395,7 +395,7 @@ async fn commit<H: EndHost>(
             let shown = approval.counts.ok_or_else(|| {
                 ToolError::new(
                     DELETE_REFUSED,
-                    "no worktree counts were shown for this delete",
+                    "Refract could not tell what this worktree holds, so an agent cannot delete it. Ask the developer to delete the Session from the Session list.",
                 )
             })?;
             host.delete(&id, shown).await.map(|()| "deleting")
