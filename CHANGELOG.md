@@ -1,5 +1,76 @@
 # Changelog
 
+## v0.80.0 (2026-12-10)
+
+### Features
+
+- feat(personal-agent): name the Personal Agent and let Sessions message it (#2510) (https://github.com/stuarthopwood/refract/pull/2762)
+- feat(checklist): graph chain highlight, status nodes and group cards (#2558) (https://github.com/stuarthopwood/refract/pull/2765)
+- feat(checklist): compact two-line rows with a rail, readable durations and a progress bar (#2755) (https://github.com/stuarthopwood/refract/pull/2801)
+- feat(chat): merge the Conversation tree into the Conversations dialog (https://github.com/stuarthopwood/refract/pull/2805)
+- feat(checklist): separate Schedule, Dependencies and Ask/Value drawers with segmented controls (https://github.com/stuarthopwood/refract/pull/2809)
+- feat(checklist): rename Do this item to Run with agent on the checklist row (https://github.com/stuarthopwood/refract/pull/2814)
+- feat(chat): hand off long conversations automatically when safe (https://github.com/stuarthopwood/refract/pull/2816)
+- feat(profile): show your profile avatar on your Personal Agent messages (https://github.com/stuarthopwood/refract/pull/2836)
+- feat(checklist): run a step automatically at its time (#2644) (https://github.com/stuarthopwood/refract/pull/2753)
+- feat(session-list): move Conversations into a History popover (https://github.com/stuarthopwood/refract/pull/2844)
+- feat(avatar): Personal Agent character (#2512) (https://github.com/stuarthopwood/refract/pull/2754)
+- feat(agent-tools): delete own-tree clean Sessions without a card (https://github.com/stuarthopwood/refract/pull/2850)
+
+### Fixes
+
+- fix(chat): Find in chat searches tool calls, notices and every transcript row (https://github.com/stuarthopwood/refract/pull/2770)
+- fix(subagents): give Stages a brief title with an agent-name fallback (https://github.com/stuarthopwood/refract/pull/2773)
+- fix(transport): parse and free deep OMP frames without recursion (https://github.com/stuarthopwood/refract/pull/2776)
+- fix(settings): leave the advisor off until the user chooses a model (https://github.com/stuarthopwood/refract/pull/2781)
+- fix(hooks): block git discard commands in the safe-delete hook (https://github.com/stuarthopwood/refract/pull/2790)
+- fix(readiness): gate OMP on the reviewed 19.4 line instead of 18.17 (https://github.com/stuarthopwood/refract/pull/2794)
+- fix(git): give changes_status tests their own timeout budgets (https://github.com/stuarthopwood/refract/pull/2819)
+- fix(settings): list skill and hook descriptions up to 1,024 characters (https://github.com/stuarthopwood/refract/pull/2834)
+- fix(session-list): show "No active sessions" when a Project has only archived Sessions (https://github.com/stuarthopwood/refract/pull/2855)
+
+### Other
+
+- docs(voice): sync spec 149 and plan with the default-voice decision (#2502) (https://github.com/stuarthopwood/refract/pull/2745)
+- docs(spec): #2644 time-boxed steps run themselves (https://github.com/stuarthopwood/refract/pull/2751)
+- docs(spec): #2512 Personal Agent character from the AI Studio kit (https://github.com/stuarthopwood/refract/pull/2752)
+- docs(plan): add checklist panel layout issues #2755-#2757 (https://github.com/stuarthopwood/refract/pull/2758)
+- docs(spec): #2510 name the Personal Agent and let Sessions message it (https://github.com/stuarthopwood/refract/pull/2759)
+- docs(plan): OMP 19.4.8 review and #2760 (https://github.com/stuarthopwood/refract/pull/2761)
+- docs(spec): #2558 checklist graph polish (https://github.com/stuarthopwood/refract/pull/2764)
+- docs(plan): mark #2558 done, add #2763 and #2766 (https://github.com/stuarthopwood/refract/pull/2767)
+- docs(plan): mark #2564 done; add #2769 and #2768 (https://github.com/stuarthopwood/refract/pull/2771)
+- docs(plan): mark #2557 done and queue #2772 (https://github.com/stuarthopwood/refract/pull/2774)
+- docs/plan 2534 done (https://github.com/stuarthopwood/refract/pull/2777)
+- docs(plan): mark #2631 and #2511 done, add #2782 (https://github.com/stuarthopwood/refract/pull/2783)
+- docs(design): add narrow-pane layout rules and PR layout gate (https://github.com/stuarthopwood/refract/pull/2789)
+- docs(plan): queue session list layout issues (https://github.com/stuarthopwood/refract/pull/2791)
+- docs(design): scope layout rules type sizes to each surface's ladder (https://github.com/stuarthopwood/refract/pull/2792)
+- docs(plan): mark #2632 done, add #2778 and #2780 (https://github.com/stuarthopwood/refract/pull/2793)
+- docs(plan): mark #2676 done (https://github.com/stuarthopwood/refract/pull/2795)
+- docs(plan): add reap nested-root bug (https://github.com/stuarthopwood/refract/pull/2796)
+- docs(plan): regenerate plan.html 2026-12-08 (https://github.com/stuarthopwood/refract/pull/2797)
+- docs(plan): queue chat polish issues #2798 and #2799 (https://github.com/stuarthopwood/refract/pull/2800)
+- docs(plan): mark #2755 done (https://github.com/stuarthopwood/refract/pull/2804)
+- docs(plan): mark #2535 done (https://github.com/stuarthopwood/refract/pull/2807)
+- docs(plan): mark #2756 done (https://github.com/stuarthopwood/refract/pull/2810)
+- docs(spec): tick #2756 convergence tasks (https://github.com/stuarthopwood/refract/pull/2811)
+- docs(plan): mark #2757 done and add #2812 and #2813 (https://github.com/stuarthopwood/refract/pull/2815)
+- docs(plan): mark #2670 done (https://github.com/stuarthopwood/refract/pull/2818)
+- docs(plan): mark #2813 done (https://github.com/stuarthopwood/refract/pull/2820)
+- docs(plan): add #2817 row (https://github.com/stuarthopwood/refract/pull/2821)
+- docs(plan): queue delete approval and away card issues (https://github.com/stuarthopwood/refract/pull/2825)
+- docs(plan): queue default working mode setting (https://github.com/stuarthopwood/refract/pull/2827)
+- style(right-pane): show checklist dependency labels in the accent colour (https://github.com/stuarthopwood/refract/pull/2828)
+- docs(plan): mark #2539 done and queue #2829 (https://github.com/stuarthopwood/refract/pull/2830)
+- docs(plan): mark #2487 done (https://github.com/stuarthopwood/refract/pull/2835)
+- docs(plan): mark #2683 done and queue #2837 (https://github.com/stuarthopwood/refract/pull/2838)
+- docs(plan): mark #2644 done and queue #2839 (https://github.com/stuarthopwood/refract/pull/2843)
+- docs(plan): mark #2483 done and add its follow-up rows (https://github.com/stuarthopwood/refract/pull/2845)
+- docs(plan): mark #2512 done and add #2846 and #2847 (https://github.com/stuarthopwood/refract/pull/2848)
+- docs(plan): mark #2822 done via #2850 (https://github.com/stuarthopwood/refract/pull/2851)
+- docs(plan): mark #2840 done and add #2854 (https://github.com/stuarthopwood/refract/pull/2856)
+
 ## v0.79.0 (2026-12-06)
 
 ### Features
