@@ -104,6 +104,11 @@ export function searchSessions(sessions: SessionSummary[], repositories: Reposit
   return { matchingByRepository, matchingArchived, totalCount, shownCount }
 }
 
+/** The empty line of a Project group with no live Session; "yet" is wrong when the only Sessions are archived (#567). */
+export function emptyGroupText(sessionCount: number): string {
+  return sessionCount === 0 ? 'No sessions yet' : 'No active sessions'
+}
+
 // ISO timestamps sort and compare lexically, so no Date parsing is needed until formatting.
 export function formatRelativeTime(iso: string): string {
   const deltaMs = Date.now() - new Date(iso).getTime()

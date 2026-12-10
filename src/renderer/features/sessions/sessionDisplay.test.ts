@@ -11,6 +11,7 @@ import {
   activeSessionsAccessibleText,
   activeSessionText,
   collapsedActiveSessions,
+  emptyGroupText,
   formatDiffStatAccessible,
   formatDiffStatFiles,
   isActiveSession
@@ -125,5 +126,21 @@ describe('diff stat wording (issue #2111, FR-221)', () => {
   it('describes an exact result with its full count and singular nouns', () => {
     expect(formatDiffStatAccessible(stat({ files: 1, additions: 1, deletions: 1 }))).toBe('1 file changed: 1 addition, 1 deletion')
     expect(formatDiffStatAccessible(stat({ files: 1200 }))).toBe(`${new Intl.NumberFormat().format(1200)} files changed: 5 additions, 2 deletions`)
+  })
+})
+
+describe('emptyGroupText (issue #2840, FR-928)', () => {
+  it('reads "No sessions yet" for a Project with no Sessions in the registry', () => {
+    expect(emptyGroupText(0, 0)).toBe('No sessions yet')
+  })
+
+  it('reads "No active sessions" for a Project whose only Sessions are archived', () => {
+    expect(emptyGroupText(0, 1)).toBe('No active sessions')
+    expect(emptyGroupText(0, 3)).toBe('No active sessions')
+  })
+
+  it('reads "No active sessions" when listed Sessions exist but none is active, as before', () => {
+    expect(emptyGroupText(2, 0)).toBe('No active sessions')
+    expect(emptyGroupText(2, 1)).toBe('No active sessions')
   })
 })
