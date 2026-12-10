@@ -259,11 +259,7 @@ async fn recheck_plan<H: EndHost>(
     asked: bool,
 ) -> Result<(), Recheck> {
     let sessions = sessions_of(host).await;
-    let target =
-        refuse_target(&sessions, host.caller_id(), id).map_err(|e| match e.code.as_str() {
-            NOT_FOUND => Recheck::Changed("the target Session was removed"),
-            _ => Recheck::Refused(e),
-        })?;
+    let target = refuse_target(&sessions, host.caller_id(), id).map_err(gone_or_refused)?;
     let now = plan_for(host, tool, &sessions, target, include_children).await?;
     if now != *approved {
         return Err(Recheck::Changed("the Sessions this call acts on changed"));
@@ -272,12 +268,9 @@ async fn recheck_plan<H: EndHost>(
     // clean); if either changed, the developer never saw this change, so it is refused.
     if !asked {
         let clean = if tool == EndTool::Delete {
-            let counts = read_counts(host, id)
-                .await
-                .map_err(|e| match e.code.as_str() {
-                    NOT_FOUND => Recheck::Changed("the target Session was removed"),
-                    _ => Recheck::Refused(e),
-                })?;
+            // Re-read here, not left to the settle step: this refuses before the cascade stops
+            // any agent, which the later check cannot.
+            let counts = read_counts(host, id).await.map_err(gone_or_refused)?;
             counts_are_clean(counts)
         } else {
             false
@@ -289,6 +282,13 @@ async fn recheck_plan<H: EndHost>(
         }
     }
     Ok(())
+}
+
+fn gone_or_refused(e: ToolError) -> Recheck {
+    match e.code.as_str() {
+        NOT_FOUND => Recheck::Changed("the target Session was removed"),
+        _ => Recheck::Refused(e),
+    }
 }
 
 /// The worktree counts, or `None` when the repository cannot be read: that counts as dirty, so the
