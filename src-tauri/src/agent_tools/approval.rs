@@ -193,6 +193,27 @@ mod tests {
 
     // Mutation: ignore `must_ask` in `away_decision`.
     #[test]
+    fn away_declines_a_must_ask_card_with_its_reason_and_denies_any_other_by_policy() {
+        let decide = |must_ask| {
+            away_decision(&session_card(
+                "c",
+                "refract_x",
+                "t".into(),
+                vec![],
+                must_ask,
+            ))
+        };
+
+        assert_eq!(
+            decide(true),
+            Decision::DeclinedByAway(
+                "Away mode: this needs the developer (refract_x t); declined.".into()
+            )
+        );
+        assert_eq!(decide(false), Decision::DeniedByAway);
+    }
+
+    #[test]
     fn card_names_panel_action_and_arguments() {
         let PendingRequest::Approval {
             request_id,

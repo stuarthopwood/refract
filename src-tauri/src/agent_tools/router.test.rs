@@ -450,6 +450,20 @@ fn each_approval_decision_maps_to_its_outcome() {
             .message,
         "the developer denied this action"
     );
+    assert_eq!(
+        approval_outcome(Some(Reply::Approval(Decision::DeniedByAway)))
+            .unwrap_err()
+            .message,
+        crate::session::working_mode::away::APPROVAL_DENIAL
+    );
+    let declined = approval_outcome(Some(Reply::Approval(Decision::DeclinedByAway(
+        "needs you".into(),
+    ))))
+    .unwrap_err();
+    assert_eq!(
+        (declined.code.as_str(), declined.message.as_str()),
+        (DENIED, "needs you")
+    );
     for reply in [
         None,
         Some(Reply::Ask(None)),
