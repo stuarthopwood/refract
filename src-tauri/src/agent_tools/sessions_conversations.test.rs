@@ -359,7 +359,6 @@ async fn a_sibling_raises_a_card_led_by_its_id_and_yolo_does_not() {
     assert_eq!(fx.cards.lock().unwrap().len(), 0);
 }
 
-// Mutation: pass `false` for `must_ask` in `card_for`, so Away denies a sibling card by policy.
 #[tokio::test]
 async fn a_sibling_card_is_must_ask_and_the_callers_own_tree_raises_none() {
     let fx = fake(vec![]).await;

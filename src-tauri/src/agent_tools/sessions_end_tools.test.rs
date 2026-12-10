@@ -417,7 +417,6 @@ async fn delete_outside_the_tree_asks_even_in_yolo_then_deletes() {
     assert_eq!(h.calls(), ["precheck:other", "delete:other"]);
 }
 
-// Mutation: pass `true` for every tool in `card_for`, or `false` for Delete.
 #[tokio::test]
 async fn only_a_delete_card_is_must_ask() {
     for tool in EndTool::ALL {

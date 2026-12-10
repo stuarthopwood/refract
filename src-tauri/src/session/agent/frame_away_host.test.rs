@@ -50,7 +50,6 @@ async fn raise(fx: &Fixture, card: PendingRequest) {
     fx.agent.tool_raise_card(card).await;
 }
 
-// Mutation: drop the `on_request` call in `tool_raise_card`.
 #[tokio::test]
 async fn away_denies_a_policy_host_card_at_once() {
     let fx = away_fixture().await;
@@ -73,7 +72,6 @@ async fn away_denies_a_policy_host_card_at_once() {
     fx.finish().await;
 }
 
-// Mutation: ignore `must_ask` in `on_request`, so the card is denied by policy.
 #[tokio::test]
 async fn away_declines_a_must_ask_host_card_under_its_own_kind() {
     let fx = away_fixture().await;
@@ -99,7 +97,6 @@ async fn away_declines_a_must_ask_host_card_under_its_own_kind() {
     fx.finish().await;
 }
 
-// Mutation: drop the `NeedsDeveloper` arm of `summary_text`, or file the card under `Denied`.
 #[tokio::test]
 async fn the_away_summary_lists_a_declined_must_ask_card_apart_from_a_denial() {
     let fx = away_fixture().await;
@@ -123,7 +120,6 @@ async fn the_away_summary_lists_a_declined_must_ask_card_apart_from_a_denial() {
     fx.finish().await;
 }
 
-// Mutation: answer the card outside Away too (call `deny_approval` without the `is_away` gate).
 #[tokio::test]
 async fn outside_away_a_host_card_stays_pending_whatever_its_flag() {
     let fx = fixture(&[], &[]).await;
@@ -149,7 +145,6 @@ async fn outside_away_a_host_card_stays_pending_whatever_its_flag() {
     fx.finish().await;
 }
 
-// Mutation: send the entry sweep past `Approval` requests.
 #[tokio::test]
 async fn entering_away_answers_a_host_card_already_pending() {
     let fx = fixture(&[], &[]).await;
@@ -171,7 +166,6 @@ async fn entering_away_answers_a_host_card_already_pending() {
     fx.finish().await;
 }
 
-// Mutation: build the OMP-frame approval with `must_ask: true` in `classify_dialog`.
 #[tokio::test]
 async fn an_omp_frame_approval_is_never_must_ask_and_keeps_the_policy_denial() {
     let fx = away_fixture().await;
@@ -202,7 +196,6 @@ async fn tool_result(fx: &Fixture, card: PendingRequest) -> ToolError {
     wait.await.unwrap_err()
 }
 
-// Mutation: answer the Away denial with `Decision::Denied` (the human text) in `deliver_answer`.
 #[tokio::test]
 async fn an_away_policy_denial_tells_the_caller_the_user_is_away_not_that_the_developer_denied() {
     let fx = away_fixture().await;
@@ -214,7 +207,6 @@ async fn an_away_policy_denial_tells_the_caller_the_user_is_away_not_that_the_de
     fx.finish().await;
 }
 
-// Mutation: drop the `must_ask` arm of `away_decision`, so the card reads as a policy denial.
 #[tokio::test]
 async fn an_away_must_ask_decline_tells_the_caller_it_needs_the_developer() {
     let fx = away_fixture().await;
@@ -230,7 +222,6 @@ async fn an_away_must_ask_decline_tells_the_caller_it_needs_the_developer() {
     fx.finish().await;
 }
 
-// Mutation: apply `away_decision` to every answer, not only Away's.
 #[tokio::test]
 async fn a_human_denial_outside_away_still_says_the_developer_denied() {
     let fx = fixture(&[], &[]).await;
@@ -270,7 +261,6 @@ async fn card_resolution(fx: &Fixture, request_id: &str) -> Option<Option<Reques
         })
 }
 
-// Mutation: return `Ok(false)` after `answer_approval` in `deliver_answer`, ignoring its result.
 #[tokio::test]
 async fn answering_a_host_card_whose_call_ended_is_request_gone_and_cancelled() {
     let fx = fixture(&[], &[]).await;
@@ -292,7 +282,6 @@ async fn answering_a_host_card_whose_call_ended_is_request_gone_and_cancelled() 
     fx.finish().await;
 }
 
-// Mutation: as above; Away then logs an entry for a card nobody waits for.
 #[tokio::test]
 async fn away_leaves_no_entry_or_notice_for_a_host_card_whose_call_ended() {
     let fx = away_fixture().await;
@@ -313,7 +302,6 @@ async fn away_leaves_no_entry_or_notice_for_a_host_card_whose_call_ended() {
     fx.finish().await;
 }
 
-// Mutation: rank `Kind::NeedsDeveloper` below `Kind::Denied` in `away.rs`.
 #[tokio::test]
 async fn a_must_ask_decline_raised_during_a_steer_is_the_one_sent_after_it() {
     let fx = fixture_with(Stub {

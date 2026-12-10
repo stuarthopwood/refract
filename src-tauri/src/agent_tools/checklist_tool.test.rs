@@ -210,7 +210,6 @@ async fn card_not_skipped_in_yolo() {
     assert_ne!(replaced["checklistId"], json!("c1"));
 }
 
-// Mutation: pass `true` for `must_ask` in `replace_card`, which would stop Away denying a replace by policy.
 #[tokio::test]
 async fn the_replace_card_is_not_must_ask() {
     let host = host(true);

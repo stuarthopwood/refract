@@ -61,7 +61,6 @@ async fn a_clean_descendant_is_deleted_without_a_card_in_every_mode() {
     }
 }
 
-// Mutation: pass `must_ask: false` in the Delete card, or make `needs_card`'s dirty branch false.
 #[tokio::test]
 async fn a_descendant_with_uncommitted_files_or_unpushed_commits_asks() {
     for (uncommitted, unpushed) in [(2, 0), (0, 1)] {

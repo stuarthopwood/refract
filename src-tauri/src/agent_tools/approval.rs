@@ -187,7 +187,6 @@ mod tests {
         );
     }
 
-    // Mutation: ignore `must_ask` in `away_decision`.
     #[test]
     fn away_declines_a_must_ask_card_with_its_reason_and_denies_any_other_by_policy() {
         assert_eq!(
@@ -252,7 +251,6 @@ mod tests {
         assert!(!must_ask);
     }
 
-    // Mutation: build the card with `must_ask: false` or drop the parameter's use.
     #[test]
     fn session_card_carries_the_callers_must_ask_flag() {
         let must_ask = |flag| match session_card("c", "t", "x".into(), Vec::new(), flag) {
@@ -263,7 +261,7 @@ mod tests {
         assert!(!must_ask(false));
     }
 
-    // Router panel row. Mutation: set `must_ask: false` in `card`.
+    // Router panel row.
     #[test]
     fn a_panel_action_card_is_always_must_ask() {
         let PendingRequest::Approval { must_ask, .. } = card("c1", "p", "a", &json!({})) else {

@@ -352,7 +352,6 @@ async fn approval_creates_and_yolo_skips_the_card() {
     assert_eq!(yolo.asks.load(Ordering::SeqCst), 0, "yolo must not ask");
 }
 
-// Mutation: pass `true` for `must_ask` in `create_with`, which would stop Away approving a create.
 #[tokio::test]
 async fn a_create_card_is_not_must_ask() {
     let mut h = host(me()).await;
