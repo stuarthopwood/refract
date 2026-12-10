@@ -418,6 +418,20 @@ async fn delete_outside_the_tree_asks_even_in_yolo_then_deletes() {
 }
 
 #[tokio::test]
+async fn only_a_delete_card_is_must_ask() {
+    for tool in EndTool::ALL {
+        let h = Arc::new(host(tree()).await);
+        match tool {
+            EndTool::Resume => set_status(&h, "other", "paused"),
+            EndTool::Unarchive => h.archive("other").await.unwrap(),
+            _ => {}
+        }
+        call(&h, tool, json!({ "id": "other" })).await.unwrap();
+        assert_eq!(h.must_asks(), [tool == EndTool::Delete], "{tool:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_dirty_delete_card_names_the_loss_and_the_delete_gets_the_same_counts() {
     let h = host(tree()).await;
     *h.worktree_counts.lock().unwrap() = (4, 2);
@@ -425,6 +439,7 @@ async fn a_dirty_delete_card_names_the_loss_and_the_delete_gets_the_same_counts(
     call(&h, EndTool::Delete, json!({ "id": "other" }))
         .await
         .unwrap();
+    assert_eq!(h.must_asks(), [true]);
     let details = card_target(&h).1;
     assert!(
         details

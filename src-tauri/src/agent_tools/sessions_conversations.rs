@@ -228,7 +228,13 @@ pub fn card_for(
     if tool == ConvTool::New {
         details.extend(approval::clipped_size_line("Prompt", extra));
     }
-    approval::session_card(call_id, tool.name(), title, details)
+    approval::session_card(
+        call_id,
+        tool.name(),
+        title,
+        details,
+        needs_card(relationship, false),
+    )
 }
 
 /// Raises the card when the relationship and mode ask for one; `true` means the developer approved.
@@ -401,7 +407,7 @@ impl ConvHost for AppConvHost {
             .agent
             .tool_router()
             .wait_for(&approval::request_id(&self.call_id));
-        self.agent.tool_raise_approval(card).await;
+        self.agent.tool_raise_card(card).await;
         approval_outcome(rx.await.ok())
     }
     async fn is_paused(&self, id: &str) -> bool {

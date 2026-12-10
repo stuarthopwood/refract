@@ -33,6 +33,7 @@ fn approval() -> PendingRequest {
         target: "ls".to_string(),
         details: Vec::new(),
         options: Vec::new(),
+        must_ask: false,
     }
 }
 

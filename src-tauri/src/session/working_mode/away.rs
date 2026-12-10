@@ -1,7 +1,6 @@
 // Away policy (#433, #2031): answers every request at once and denies approvals. Never approves,
 // never cancels a request it can answer (a cancel stops the agent's turn), never starts a turn.
-// The only cancels are the ones with nothing to answer with; each is logged and steered.
-// Pure helpers are public so goal mode (#479) can reuse the same policy.
+// The only cancels are the ones with nothing to answer with; each is logged and steered. Pure helpers are public so goal mode (#479) can reuse the same policy.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -16,6 +15,7 @@ pub const APPROVAL_DENIAL: &str =
     "Not approved: the user is away. Pick a safe alternative or skip this step and continue.";
 pub const ANSWERED_STEER: &str = "[Automatic, Away mode] Answered by Away Mode: the user is away. Proceed on your best judgement.";
 pub const DENIED_STEER: &str = "[Automatic, Away mode] Not approved by Away Mode: the user is away. Pick a safe alternative or skip this step and continue.";
+pub const NEEDS_DEVELOPER_STEER: &str = "[Automatic, Away mode] Not approved by Away Mode: this needs the developer, who is away. Pick a safe alternative or skip this step and continue.";
 pub const CANCELLED_STEER: &str = "[Automatic, Away mode] Your dialog had nothing Away Mode could answer it with, so it was cancelled: the user is away. Proceed on your best judgement.";
 
 const STEER_TIMEOUT_MS: u64 = 60_000;
@@ -41,12 +41,14 @@ const STANDING: &[&str] = &["ask", "again", "remember", "prompt", "warn", "notif
 /// Approving words a negating lead word cancels when they come right after it.
 const NEGATED_BY_LEAD: [&str; 3] = ["allow", "approv", "trust"];
 
-/// Declaration order is the strength order a steer coalesces by: Denied > Cancelled > Answered.
+/// Declaration order is the strength order a steer coalesces by:
+/// NeedsDeveloper > Denied > Cancelled > Answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Answered,
     Cancelled,
     Denied,
+    NeedsDeveloper,
 }
 
 #[derive(Clone)]
@@ -337,6 +339,14 @@ pub(in crate::session) async fn steer_idle(agent: &SessionAgent) -> bool {
     !state.in_flight && state.pending.is_none()
 }
 
+/// The kind noted for one more steer while another is in flight.
+#[cfg(test)]
+pub(in crate::session) async fn steer_pending(agent: &SessionAgent) -> Option<Kind> {
+    let slot = agent.with_working_mode_state(|s| s.away.steer_slot()).await;
+    let state = slot.state();
+    state.pending
+}
+
 /// Called after the request is registered; a no-op unless the Session is in Away mode.
 pub(in crate::session) async fn on_request(agent: &SessionAgent, request: PendingRequest) {
     super::ensure_loaded(agent).await;
@@ -353,8 +363,12 @@ pub(in crate::session) async fn on_request(agent: &SessionAgent, request: Pendin
             request_id,
             tool,
             target,
+            must_ask,
             ..
-        } => deny_approval(agent, request_id, format!("{tool} {target}")).await,
+        } => {
+            let what = crate::agent_tools::approval::card_label(&tool, &target);
+            deny_approval(agent, request_id, what, must_ask).await
+        }
         PendingRequest::Question {
             request_id,
             title,
@@ -443,11 +457,14 @@ async fn answer_ask(agent: &SessionAgent, request_id: String, questions: Vec<Ask
 }
 
 /// Denied at once: Refract has no dangerous-command detector, so the Approval path stays the gate.
-async fn deny_approval(agent: &SessionAgent, request_id: String, what: String) {
+/// A card only the developer may answer is declined the same way, under its own kind.
+async fn deny_approval(agent: &SessionAgent, request_id: String, what: String, must_ask: bool) {
+    // By-away, not the JSON, tells a host tool's caller that nobody was asked.
     match agent
-        .answer_request(request_id, json!({ "approve": false }))
+        .answer_request_by_away(request_id, json!({ "approve": false }))
         .await
     {
+        Ok(()) if must_ask => record(agent, Kind::NeedsDeveloper, what, String::new()).await,
         Ok(()) => record(agent, Kind::Denied, what, APPROVAL_DENIAL.to_string()).await,
         Err(err) => log::warn!("away: could not deny approval: {err}"),
     }
@@ -459,6 +476,9 @@ async fn record(agent: &SessionAgent, kind: Kind, question: String, outcome: Str
         Kind::Answered => format!("Automatic (Away mode): answered \"{question}\" with {outcome}."),
         Kind::Denied => {
             format!("Automatic (Away mode): denied approval for \"{question}\". {outcome}")
+        }
+        Kind::NeedsDeveloper => {
+            format!("Automatic (Away mode): declined \"{question}\": it needs the developer.")
         }
         Kind::Cancelled => {
             format!("Automatic (Away mode): cancelled \"{question}\": {outcome}.")
@@ -518,6 +538,7 @@ async fn deliver_steer(agent: &SessionAgent, kind: Kind) {
     let message = match kind {
         Kind::Answered => ANSWERED_STEER,
         Kind::Denied => DENIED_STEER,
+        Kind::NeedsDeveloper => NEEDS_DEVELOPER_STEER,
         Kind::Cancelled => CANCELLED_STEER,
     };
     let steer = json!({
@@ -557,6 +578,10 @@ fn summary_text(entries: &[Entry], dropped: usize) -> String {
         .map(|e| match e.kind {
             Kind::Answered => format!("- Answered \"{}\" with {}.", e.question, e.outcome),
             Kind::Denied => format!("- Denied approval for \"{}\".", e.question),
+            Kind::NeedsDeveloper => format!(
+                "- Declined \"{}\": it needs you, so nothing was approved.",
+                e.question
+            ),
             Kind::Cancelled => format!("- Cancelled \"{}\": {}.", e.question, e.outcome),
         })
         .collect();

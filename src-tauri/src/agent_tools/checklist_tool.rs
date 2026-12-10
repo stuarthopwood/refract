@@ -341,6 +341,7 @@ fn replace_card(call_id: &str, developer_items: usize) -> crate::session::agent:
         vec![format!(
             "The agent wants to archive the current checklist, which has {developer_items} unfinished item(s) you wrote or filled in."
         )],
+        false,
     )
 }
 

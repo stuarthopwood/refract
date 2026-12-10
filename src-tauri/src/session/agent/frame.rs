@@ -444,6 +444,10 @@ mod dialog_tests;
 mod away_tests;
 
 #[cfg(test)]
+#[path = "frame_away_host.test.rs"]
+mod away_host_tests;
+
+#[cfg(test)]
 #[path = "frame_commands.test.rs"]
 mod commands_tests;
 

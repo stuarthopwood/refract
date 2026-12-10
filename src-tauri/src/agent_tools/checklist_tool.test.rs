@@ -14,6 +14,7 @@ struct FakeHost {
     dir: tempfile::TempDir,
     approve: bool,
     asks: AtomicUsize,
+    must_asks: Mutex<Vec<bool>>,
     entered: Notify,
     checks: AtomicUsize,
     emitted: Arc<Notify>,
@@ -55,8 +56,11 @@ impl Host for FakeHost {
             .clone()
             .unwrap_or_else(|| vec![owner.to_string()])
     }
-    async fn ask(&self, _card: PendingRequest) -> Result<(), ToolError> {
+    async fn ask(&self, card: PendingRequest) -> Result<(), ToolError> {
         self.asks.fetch_add(1, Ordering::SeqCst);
+        if let PendingRequest::Approval { must_ask, .. } = card {
+            self.must_asks.lock().unwrap().push(must_ask);
+        }
         if self.approve {
             Ok(())
         } else {
@@ -87,6 +91,7 @@ fn host(approve: bool) -> Arc<FakeHost> {
         dir,
         approve,
         asks: AtomicUsize::new(0),
+        must_asks: Mutex::new(Vec::new()),
         entered: Notify::new(),
         checks: AtomicUsize::new(0),
         emitted: Arc::new(Notify::new()),
@@ -203,6 +208,17 @@ async fn card_not_skipped_in_yolo() {
     assert_eq!(host.asks.load(Ordering::SeqCst), 1);
     assert_eq!(replaced["rev"], json!(1));
     assert_ne!(replaced["checklistId"], json!("c1"));
+}
+
+#[tokio::test]
+async fn the_replace_card_is_not_must_ask() {
+    let host = host(true);
+    call(&host, create_args("r1", false)).await;
+    adopt_first_item(&host).await;
+
+    call(&host, create_args("r2", true)).await;
+
+    assert_eq!(*host.must_asks.lock().unwrap(), [false]);
 }
 
 #[tokio::test]

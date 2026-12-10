@@ -54,7 +54,7 @@ impl Host for AppHost {
             .agent
             .tool_router()
             .wait_for(&approval::request_id(&self.call_id));
-        self.agent.tool_raise_approval(card).await;
+        self.agent.tool_raise_card(card).await;
         super::router::approval_outcome(rx.await.ok())
     }
     fn emitter(&self) -> impl Fn(Value) + Send + 'static + use<> {

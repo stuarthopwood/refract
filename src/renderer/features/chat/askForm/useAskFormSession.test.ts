@@ -9,7 +9,7 @@ import type { AskFormFrameField } from './parseAskHtml'
 vi.mock('@/state', () => ({ notifyInfo: vi.fn() }))
 
 const FIELDS: AskFormFrameField[] = [{ kind: 'text', name: 'why', question: 'Why?', required: false, defaultValue: '' }]
-const gone = { ok: false, error: { code: 'request-gone', message: 'SessionAgent s1: the question is no longer waiting for an answer' } }
+const gone = { ok: false, error: { code: 'request-gone', message: 'SessionAgent s1: the request is no longer waiting for an answer' } }
 
 describe('ask form cancel against a closed request (#2135)', () => {
   beforeEach(() => vi.stubGlobal('window', { refract: { chat: { answer: vi.fn().mockResolvedValue(gone) } } }))
