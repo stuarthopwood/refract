@@ -20,6 +20,7 @@ describe('touchesRustTier', () => {
     'Cargo.lock',
     'src-tauri/Cargo.toml',
     'scripts/verify-tauri-scratch-helpers.mjs',
+    '.cargo/config.toml',
     'src/shared/ipc.ts',
     'src/shared/ipc-types.ts',
     '.github/ci-local.yml',
