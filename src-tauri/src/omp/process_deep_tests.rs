@@ -63,8 +63,20 @@ fn response_with(id: &str, data: &str) -> String {
 }
 
 fn register(inner: &Arc<Inner>, id: &str) -> oneshot::Receiver<Result<DeepValue, ProcessError>> {
+    register_as(inner, id, false)
+}
+
+fn register_as(
+    inner: &Arc<Inner>,
+    id: &str,
+    is_prompt: bool,
+) -> oneshot::Receiver<Result<DeepValue, ProcessError>> {
     let (tx, rx) = oneshot::channel();
-    inner.pending.lock().unwrap().insert(id.to_string(), tx);
+    inner
+        .pending
+        .lock()
+        .unwrap()
+        .insert(id.to_string(), PendingRequest { tx, is_prompt });
     rx
 }
 
@@ -373,4 +385,94 @@ fn request_refuses_a_response_one_level_past_the_event_limit() {
     let err = on_small_stack_runtime(ask_stub_at(AT_LIMIT_LEVELS + 1))
         .expect_err("one past the limit is refused");
     assert!(err.to_string().contains("nested too deeply"), "{err}");
+}
+
+/// A chunk whose `count` is invalid, so reassembly fails and drains every pending request.
+const BAD_CHUNK: &str =
+    r#"{"type":"rpc_chunk","chunkId":"bad","index":0,"count":0,"byteLength":1,"data":"AA=="}"#;
+
+fn drained_error(rx: &mut oneshot::Receiver<Result<DeepValue, ProcessError>>) -> ProcessError {
+    match rx.try_recv().expect("the drain answered the request") {
+        Ok(_) => panic!("a drain never answers with a response"),
+        Err(err) => err,
+    }
+}
+
+#[test]
+fn a_chunk_failure_marks_a_prompt_as_response_lost() {
+    let inner = test_inner();
+    let mut prompt = register_as(&inner, "refract-1", true);
+    handle_line(BAD_CHUNK, &inner);
+    assert!(drained_error(&mut prompt).response_lost);
+    assert!(inner.pending.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_chunk_failure_still_fails_a_request_that_is_not_a_prompt() {
+    let inner = test_inner();
+    let mut tree = register_as(&inner, "refract-1", false);
+    let mut prompt = register_as(&inner, "refract-2", true);
+    handle_line(BAD_CHUNK, &inner);
+    let err = drained_error(&mut tree);
+    assert!(!err.response_lost);
+    assert!(err.message.contains("failed reassembly"), "{err}");
+    assert!(drained_error(&mut prompt).response_lost);
+}
+
+/// Reads stdin and never answers, so only a drain can resolve a request.
+const SILENT_STUB: &str = "process.stdin.resume(); process.stdin.on('end', () => process.exit(0)); setInterval(() => {}, 1000);";
+
+/// Sends a real `prompt` through `request()` while the test holds stdin, drains the pending
+/// requests with a bad chunk before the line is written, then lets the write go (or fail, when
+/// `close_stdin`). Returns the result and how many requests were left pending.
+async fn prompt_drained_before_its_write(
+    close_stdin: bool,
+) -> (Result<Value, ProcessError>, usize) {
+    let dir = crate::test_scratch::path(format!("refract-silent-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let script = dir.join("stub.js");
+    tokio::fs::write(&script, SILENT_STUB).await.unwrap();
+    let mut command = Command::new("node");
+    command.arg(&script).current_dir(&dir);
+    let process = OmpProcess::from_command(command).unwrap();
+
+    let mut stdin = process.inner.stdin.lock().await;
+    if close_stdin {
+        *stdin = None;
+    }
+    let inner = process.inner.clone();
+    let drain = async move {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while inner.pending.lock().unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("request never registered its pending entry");
+        handle_line(BAD_CHUNK, &inner);
+        drop(stdin);
+    };
+    let prompt = json!({ "type": "prompt", "message": "hi" });
+    let (result, ()) = tokio::join!(process.request(prompt, 20_000), drain);
+    let left = process.inner.pending.lock().unwrap().len();
+    stop_stub(process, dir).await;
+    (result, left)
+}
+
+#[tokio::test]
+async fn a_prompt_sent_through_request_is_response_lost_when_a_chunk_failure_lands_mid_write() {
+    let (result, left) = prompt_drained_before_its_write(false).await;
+    let err = result.expect_err("the drain answered the prompt");
+    assert!(err.response_lost, "{err}");
+    assert!(err.message.contains("failed reassembly"), "{err}");
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn a_prompt_whose_write_fails_after_a_drain_returns_the_write_error_not_response_lost() {
+    let (result, left) = prompt_drained_before_its_write(true).await;
+    let err = result.expect_err("the write failed");
+    assert!(!err.response_lost, "{err}");
+    assert!(err.message.contains("stdin is closed"), "{err}");
+    assert_eq!(left, 0);
 }
