@@ -13,8 +13,11 @@ import {
   focusAfterSwitch,
   failureFocusTarget,
   focusIsOnRowOrLost,
+  newConversationBlockedReason,
+  newConversationFinish,
   onPopoverUnmount,
   planFocusAtRemoval,
+  runNewConversation,
   runSwitch,
   shownConversationCount,
   showsConversationsButton,
@@ -107,6 +110,104 @@ describe('runSwitch', () => {
     const h = hooks()
     await expect(runSwitch(() => Promise.reject(new Error('ipc')), h)).rejects.toThrow('ipc')
     expect(h.calls).toEqual(['switching:true', 'switching:false'])
+  })
+})
+
+describe('newConversationBlockedReason', () => {
+  const settled = { opening: false, starting: false }
+
+  it.each(['idle', 'stopped'] as const)('Given a %s Session, Then New conversation is enabled', (status) => {
+    expect(newConversationBlockedReason({ status, ...settled })).toBeNull()
+  })
+
+  it('Given a working Session, Then it is blocked because the agent is working', () => {
+    expect(newConversationBlockedReason({ status: 'working', ...settled })).toBe('The agent is working')
+  })
+
+  it('Given an idle Session that is opening, Then it is blocked because the Session is starting', () => {
+    expect(newConversationBlockedReason({ status: 'idle', opening: true, starting: false })).toBe('The Session is starting')
+  })
+
+  it('Given a start already in flight, Then the item is blocked', () => {
+    expect(newConversationBlockedReason({ status: 'idle', opening: false, starting: true })).toBe('Switching conversation…')
+  })
+})
+
+describe('runNewConversation', () => {
+  function setup() {
+    const calls: string[] = []
+    const inFlight = { current: false }
+    return {
+      calls,
+      inFlight,
+      hooks: {
+        onBegin: vi.fn(() => void calls.push('begin')),
+        setStarting: vi.fn((value: boolean) => void calls.push(`starting:${value}`)),
+        notifyError: vi.fn((message: string) => void calls.push(`error:${message}`))
+      }
+    }
+  }
+
+  it('Given a start that succeeds, Then it reports started and the starting state is cleared', async () => {
+    const { calls, inFlight, hooks } = setup()
+    await expect(runNewConversation(inFlight, () => Promise.resolve(true), hooks)).resolves.toEqual({ started: true })
+    expect(calls).toEqual(['begin', 'starting:true', 'starting:false'])
+    expect(inFlight.current).toBe(false)
+  })
+
+  it('Given a refused start, Then it reports not started without a second error and clears the starting state', async () => {
+    const { calls, inFlight, hooks } = setup()
+    await expect(runNewConversation(inFlight, () => Promise.resolve(false), hooks)).resolves.toEqual({ started: false })
+    expect(hooks.notifyError).not.toHaveBeenCalled()
+    expect(calls).toEqual(['begin', 'starting:true', 'starting:false'])
+    expect(inFlight.current).toBe(false)
+  })
+
+  it('Given a rejected start, Then the error is reported, it counts as not started and the starting state is cleared', async () => {
+    const { calls, inFlight, hooks } = setup()
+    await expect(runNewConversation(inFlight, () => Promise.reject(new Error('ipc closed')), hooks)).resolves.toEqual({ started: false })
+    expect(calls).toEqual(['begin', 'starting:true', 'error:ipc closed', 'starting:false'])
+    expect(inFlight.current).toBe(false)
+  })
+
+  it('Given a rejection that is not an Error, Then its string form is reported', async () => {
+    const { inFlight, hooks } = setup()
+    await runNewConversation(inFlight, () => Promise.reject('gone'), hooks)
+    expect(hooks.notifyError).toHaveBeenCalledWith('gone')
+  })
+
+  it('Given a second activation while the first is in flight, Then only one Conversation is started', async () => {
+    const { inFlight, hooks } = setup()
+    let release: (started: boolean) => void = () => undefined
+    const start = vi.fn(() => new Promise<boolean>((resolve) => (release = resolve)))
+    const first = runNewConversation(inFlight, start, hooks)
+    await expect(runNewConversation(inFlight, start, hooks)).resolves.toBeNull()
+    release(true)
+    await expect(first).resolves.toEqual({ started: true })
+    expect(start).toHaveBeenCalledOnce()
+    expect(hooks.onBegin).toHaveBeenCalledOnce()
+  })
+
+  it('Given the first start settled, Then a later activation starts again', async () => {
+    const { inFlight, hooks } = setup()
+    const start = vi.fn(() => Promise.resolve(true))
+    await runNewConversation(inFlight, start, hooks)
+    await runNewConversation(inFlight, start, hooks)
+    expect(start).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('newConversationFinish', () => {
+  it('Given a started Conversation and focus still in the row, Then focus goes to the new pane', () => {
+    expect(newConversationFinish({ started: true, focusMovedOn: false })).toBe('open-pane')
+  })
+
+  it('Given a failed start and focus still in the row, Then focus returns to the menu origin', () => {
+    expect(newConversationFinish({ started: false, focusMovedOn: false })).toBe('menu-origin')
+  })
+
+  it.each([true, false])('Given the user moved focus elsewhere (started: %s), Then focus is left alone', (started) => {
+    expect(newConversationFinish({ started, focusMovedOn: true })).toBe('leave')
   })
 })
 

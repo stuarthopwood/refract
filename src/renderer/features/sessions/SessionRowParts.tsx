@@ -17,7 +17,7 @@ export function RowBranchText({ branch, repository, sessionId }: { branch: strin
 }
 
 /** What the row's two menus share on open: a previous New conversation or restore whose Radix close-autofocus
- *  never fired (superseded by this open) is settled first, before `createOriginRef` is overwritten,
+ *  never fired (superseded by this open) is settled first, before `menuOriginRef` is overwritten,
  *  so the stashed finish still resolves the origin it belongs to. */
 function settlePreviousActions(row: RowState): void {
   const settled = row.settledConversationRef.current
@@ -33,13 +33,13 @@ function settlePreviousActions(row: RowState): void {
 export function onDropdownOpenChange(row: RowState, open: boolean): void {
   if (!open) return
   settlePreviousActions(row)
-  row.createOriginRef.current = 'dropdown'
+  row.menuOriginRef.current = 'dropdown'
 }
 
 export function onContextMenuOpenChange(row: RowState, open: boolean): void {
   if (!open) return
   settlePreviousActions(row)
-  row.createOriginRef.current = 'context'
+  row.menuOriginRef.current = 'context'
   // Shift+F10 and the Menu key open this menu from whatever already has focus (for example the
   // "..." trigger), not always the open button: prefer that element when it is inside this row.
   const active = document.activeElement

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 // The `@/state` barrel registers dev globals on `window`, which this DOM-free test has none of.
 vi.mock('@/state', () => ({}))
 
+import { PlusIcon } from 'lucide-react'
 import type { SessionSummary } from '../../../shared/ipc'
 import { buildSessionRowActions, type SessionRowAction, type SessionRowActionHandlers } from './sessionActions'
 
@@ -41,7 +42,7 @@ describe('buildSessionRowActions New conversation', () => {
   it('Given an idle Session, Then "New conversation" opens the menu, followed by a separator, and runs the handler', () => {
     const onSelect = vi.fn()
     const { first, second } = newConversationItem(personal('Skippy'), null, onSelect)
-    expect(first).toMatchObject({ kind: 'item', key: 'new-conversation', label: 'New conversation' })
+    expect(first).toMatchObject({ kind: 'item', key: 'new-conversation', icon: PlusIcon, label: 'New conversation' })
     expect(first).not.toHaveProperty('disabled')
     expect(second).toEqual({ kind: 'separator' })
     if (first?.kind === 'item') first.onSelect()
