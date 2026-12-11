@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { formatStepList, parseSteps, printListIfRequested } from './ci-local-steps.mjs';
+import {
+  formatDuration,
+  formatStepList,
+  formatSummary,
+  parseSteps,
+  printListIfRequested,
+  resolveCargoJobs,
+  stepEnv,
+} from './ci-local-steps.mjs';
 
 const WORKFLOW = new URL('../.github/ci-local.yml', import.meta.url);
 
@@ -78,5 +86,67 @@ describe('printListIfRequested', () => {
     expect(printListIfRequested(['node', 'ci-local.mjs'], steps, log)).toBe(false);
 
     expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveCargoJobs', () => {
+  it('defaults to 2 when nothing is set', () => {
+    expect(resolveCargoJobs({})).toEqual({ jobs: 2, source: 'default' });
+  });
+
+  it('prefers REFRACT_CI_JOBS over an already exported CARGO_BUILD_JOBS', () => {
+    expect(resolveCargoJobs({ REFRACT_CI_JOBS: '4', CARGO_BUILD_JOBS: '1' })).toEqual({
+      jobs: 4,
+      source: 'REFRACT_CI_JOBS',
+    });
+  });
+
+  it('keeps a caller-exported CARGO_BUILD_JOBS when REFRACT_CI_JOBS is unset', () => {
+    expect(resolveCargoJobs({ CARGO_BUILD_JOBS: '1' })).toEqual({ jobs: 1, source: 'CARGO_BUILD_JOBS' });
+  });
+
+  it.each(['0', '-1', '2.5', 'abc', '', ' ', '1e3', '08', '99999999999999999999'])(
+    'rejects %j with an error naming the variable',
+    (value) => {
+      expect(() => resolveCargoJobs({ REFRACT_CI_JOBS: value })).toThrow(/REFRACT_CI_JOBS must be a positive integer/);
+    },
+  );
+});
+
+describe('stepEnv', () => {
+  it('sets CARGO_BUILD_JOBS and leaves RUST_TEST_THREADS and the input untouched', () => {
+    const base = { PATH: 'x', RUST_TEST_THREADS: '1', CARGO_BUILD_JOBS: '9' };
+
+    expect(stepEnv(base, 3)).toEqual({ PATH: 'x', RUST_TEST_THREADS: '1', CARGO_BUILD_JOBS: '3' });
+    expect(base.CARGO_BUILD_JOBS).toBe('9');
+  });
+});
+
+describe('formatDuration', () => {
+  it('shows seconds under a minute and minutes plus zero-padded seconds above', () => {
+    expect(formatDuration(12_340)).toBe('12.3s');
+    expect(formatDuration(940_000)).toBe('15m40s');
+    expect(formatDuration(125_000)).toBe('2m05s');
+  });
+});
+
+describe('formatSummary', () => {
+  it('lists every step with status and time, a dash for skipped steps, and the total last', () => {
+    const lines = formatSummary(
+      [
+        { name: 'Typecheck', status: 'ran', durationMs: 4_200 },
+        { name: 'Rust tests', status: 'failed', durationMs: 940_000 },
+        { name: 'Rust lint', status: 'skipped' },
+      ],
+      944_200,
+    );
+
+    expect(lines).toEqual([
+      '  step        status       time',
+      '  Typecheck   ran          4.2s',
+      '  Rust tests  failed     15m40s',
+      '  Rust lint   skipped         -',
+      '  total                  15m44s',
+    ]);
   });
 });
