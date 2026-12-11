@@ -104,18 +104,17 @@ export function searchSessions(sessions: SessionSummary[], repositories: Reposit
   return { matchingByRepository, matchingArchived, totalCount, shownCount }
 }
 
-/** The empty line of a Project group with no live Session; "yet" is wrong when the only Sessions are archived (#2840). */
-export function emptyGroupText(sessionCount: number, archivedCount: number): string {
-  return sessionCount === 0 && archivedCount === 0 ? 'No sessions yet' : 'No active sessions'
+/** Why a Project with no active Session cannot open; it names the header trigger and its tooltip. */
+export const EMPTY_PROJECT_REASON = 'No sessions in this Project'
+
+/** A Project with no active Session has nothing to show, so it renders closed whatever the saved choice says. */
+export function projectGroupOpen(activeCount: number, savedOpen: boolean): boolean {
+  return activeCount > 0 && savedOpen
 }
 
-/** Archived Sessions per Project, hidden ones included: the registry's count, not the list's (#2840). */
-export function archivedCountByRepository(sessions: SessionSummary[]): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const session of sessions) {
-    if (session.archivedAt && isProjectSession(session)) counts.set(session.repositoryId, (counts.get(session.repositoryId) ?? 0) + 1)
-  }
-  return counts
+/** The ids Collapse all and Expand all act on: Projects with an active Session, since an empty one cannot open. */
+export function expandableProjectIds(entries: readonly ProjectEntry[]): string[] {
+  return entries.filter((entry) => activeSessionCount(entry.sessions) > 0).map((entry) => entry.repository.id)
 }
 
 /** The Sessions a group's count shows: its listed Sessions less archived ones, which live in the Archived group. */

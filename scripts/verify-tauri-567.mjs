@@ -366,17 +366,16 @@ async function runChecks(cdp, evidenceDir, log, { repoDir, repoName }) {
   await cdp.screenshot(path.join(evidenceDir, '06-archived-group-open.png'));
   await cdp.click(ARCHIVED_TRIGGER_FINDER); // close it again
 
-  // A Project whose only Session is archived shows "No active sessions"; "No sessions yet" is for zero Sessions ever.
-  await cdp.waitFor(`${repoHeaderTriggerFinder}.getAttribute('aria-expanded') === 'true'`, { timeoutMs: 5_000, label: 'Project group still open' });
-  const emptyStateText = await cdp.evaluate(
-    `(() => { const group = document.querySelector('[data-repository-id]'); const p = Array.from(group.querySelectorAll('p')).find((el) => el.textContent.includes('No active sessions') || el.textContent.includes('No sessions yet')); return p ? p.textContent : null; })()`
+  // A Project whose only Session is archived has no active Session: header count 0, no body row, trigger aria-disabled, group collapsed.
+  await cdp.waitFor(`${repoHeaderTriggerFinder}.getAttribute('aria-expanded') === 'false'`, { timeoutMs: 5_000, label: 'empty Project group collapsed' });
+  const emptyState = await cdp.evaluate(
+    `(() => { const group = document.querySelector('[data-repository-id]'); const trigger = ${repoHeaderTriggerFinder}; const rowText = Array.from(group.querySelectorAll('p')).map((el) => el.textContent).find((text) => text.includes('No active sessions') || text.includes('No sessions yet')) ?? null; return { rowText, disabled: trigger.getAttribute('aria-disabled'), count: trigger.querySelector('.tabular-nums')?.textContent ?? null }; })()`
   );
-  log(`verify-tauri-567: empty-Project state text: ${JSON.stringify(emptyStateText)}`);
-  assert(
-    emptyStateText === 'No active sessions',
-    `a Project whose only Session is archived must show "No active sessions", not decision 24's "No sessions yet" (reserved for zero Sessions ever), got ${JSON.stringify(emptyStateText)}`
-  );
-  log('STEP PASS: "No active sessions" (gate round 2 fix, L-e) renders once the only Session is archived.');
+  log(`verify-tauri-567: empty-Project state: ${JSON.stringify(emptyState)}`);
+  assert(emptyState.rowText === null, `an empty Project must render no "No active sessions" or "No sessions yet" row, got ${JSON.stringify(emptyState.rowText)}`);
+  assert(emptyState.count === '0', `an empty Project header must show 0, got ${JSON.stringify(emptyState.count)}`);
+  assert(emptyState.disabled === 'true', `an empty Project trigger must be aria-disabled, got ${JSON.stringify(emptyState.disabled)}`);
+  log('STEP PASS: an empty Project shows 0, no body row, a disabled trigger and stays collapsed.');
   await cdp.screenshot(path.join(evidenceDir, '14-empty-project.png'));
 
   const headerCase = await cdp.evaluate(`getComputedStyle(${repoHeaderTriggerFinder}).textTransform`);

@@ -12,12 +12,12 @@ import {
   activeSessionLine,
   activeSessionsAccessibleText,
   activeSessionText,
-  archivedCountByRepository,
   collapsedActiveSessions,
-  emptyGroupText,
+  expandableProjectIds,
   formatDiffStatAccessible,
   formatDiffStatFiles,
   isActiveSession,
+  projectGroupOpen,
   visibleProjectEntries
 } from './sessionDisplay'
 
@@ -133,39 +133,29 @@ describe('diff stat wording (issue #2111, FR-221)', () => {
   })
 })
 
-describe('emptyGroupText (issue #2840, FR-928)', () => {
-  it('reads "No sessions yet" for a Project with no Sessions in the registry', () => {
-    expect(emptyGroupText(0, 0)).toBe('No sessions yet')
+describe('projectGroupOpen (issue #2785, FR-944)', () => {
+  it('is closed with no active Session, whatever the saved choice', () => {
+    expect(projectGroupOpen(0, true)).toBe(false)
+    expect(projectGroupOpen(0, false)).toBe(false)
   })
 
-  it('reads "No active sessions" for a Project whose only Sessions are archived', () => {
-    expect(emptyGroupText(0, 1)).toBe('No active sessions')
-    expect(emptyGroupText(0, 3)).toBe('No active sessions')
-  })
-
-  it('reads "No active sessions" when listed Sessions exist but none is active, as before', () => {
-    expect(emptyGroupText(2, 0)).toBe('No active sessions')
-    expect(emptyGroupText(2, 1)).toBe('No active sessions')
+  it('follows the saved choice once there is an active Session', () => {
+    expect(projectGroupOpen(1, true)).toBe(true)
+    expect(projectGroupOpen(3, false)).toBe(false)
   })
 })
 
-describe('archivedCountByRepository (issue #2840, FR-928)', () => {
-  const sessionsOf = (...items: Array<[string, string, Partial<SessionSummary>?]>) =>
-    items.map(([id, repositoryId, over]) => session({ id, kind: 'project', repositoryId, ...over } as Partial<SessionSummary> & { id: string }))
+describe('expandableProjectIds (issue #2785, FR-944)', () => {
+  const entry = (id: string, ...sessions: SessionSummary[]) => ({ repository: { id } as unknown as Repository, sessions })
 
-  it('counts a Project\'s archived Sessions, hidden ones included, and ignores live ones and other Projects', () => {
-    const counts = archivedCountByRepository(
-      sessionsOf(['a', 'r1', { archivedAt: '2026-12-01T00:00:00Z' }], ['b', 'r1', { archivedAt: '2026-12-01T00:00:00Z', hiddenAt: '2026-12-02T00:00:00Z' }], ['c', 'r1'], ['d', 'r2'])
-    )
-    expect(counts.get('r1')).toBe(2)
-    expect(counts.has('r2')).toBe(false)
+  it('lists only Projects with an active Session', () => {
+    const archived = session({ id: 'x', archivedAt: '2026-12-01T00:00:00Z' })
+    expect(expandableProjectIds([entry('empty'), entry('archived-only', archived), entry('live', session({ id: 'a' }), archived)])).toEqual(['live'])
   })
 
-  it('does not count an archived personal Session, which is not a Project Session', () => {
-    const counts = archivedCountByRepository([
-      session({ id: 'p', kind: 'personal', repositoryId: null, archivedAt: '2026-12-01T00:00:00Z' } as Partial<SessionSummary> & { id: string })
-    ])
-    expect(counts.size).toBe(0)
+  it('is empty when no Project has an active Session', () => {
+    expect(expandableProjectIds([entry('a'), entry('b')])).toEqual([])
+    expect(expandableProjectIds([])).toEqual([])
   })
 })
 

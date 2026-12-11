@@ -94,3 +94,20 @@ describe('GroupHeaderTrigger Session count (issue #2784, FR-943)', () => {
     expect(html).toMatch(new RegExp(`<span[^>]*tabular-nums[^>]*>${text}</span>`))
   })
 })
+
+describe('GroupHeaderTrigger empty Project (issue #2785, FR-944)', () => {
+  it('shows 0 and names the reason in the accessible name and as aria-disabled', () => {
+    const html = render({ count: 0, disabledReason: 'No sessions in this Project' })
+    expect(html).toContain('aria-label="Refract, 0, No sessions in this Project"')
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).toMatch(/<span[^>]*tabular-nums[^>]*>0<\/span>/)
+  })
+
+  it('is not aria-disabled without a reason', () => {
+    expect(render({ count: 2 })).not.toContain('aria-disabled')
+  })
+
+  it('keeps the trigger focusable: it is a button, not a disabled one', () => {
+    expect(render({ count: 0, disabledReason: 'No sessions in this Project' })).not.toMatch(/<button[^>]*\sdisabled(=|\s|>)/)
+  })
+})
