@@ -3,8 +3,7 @@ export type AgentToolName = 'refract_list_panels' | 'refract_open_panel' | 'refr
 export interface AgentToolCall { sessionId: string; callId: string; tool: AgentToolName; args: Record<string, unknown> }
 export type AgentToolReply = { ok: true; value: Record<string, unknown> } | { ok: false; error: { code: string; message: string } };
 import type { GithubChangedPayload } from './ipc-github-changed';
-import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './accounts';
-import type { LowMemoryWarning } from './lowMemoryWarning';
+import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './accounts'; import type { LowMemoryWarning } from './lowMemoryWarning';
 import type { TokenGuardAutoHandoff, TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
 import type { OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 import type {

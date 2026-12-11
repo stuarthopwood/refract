@@ -253,11 +253,7 @@ impl SettingsStore {
                 .await?;
         let object = raw.as_object().cloned().unwrap_or_default();
 
-        // A corrupt value falls back to `ask`; `ApprovalMode` is a real enum.
-        let approval_mode = object
-            .get("approvalMode")
-            .and_then(|v| serde_json::from_value::<ApprovalMode>(v.clone()).ok())
-            .unwrap_or(ApprovalMode::Ask);
+        let approval_mode = parse_approval_mode(&object);
 
         let session_readout = parse_session_readout(object.get("sessionReadout"));
 
@@ -274,10 +270,7 @@ impl SettingsStore {
         let raw_watermark_enabled = object.get("watermarkEnabled").and_then(Value::as_bool);
         let watermark_enabled = raw_watermark_enabled.unwrap_or(true);
 
-        let chat_width = object
-            .get("chatWidth")
-            .and_then(|v| serde_json::from_value::<ChatWidth>(v.clone()).ok())
-            .unwrap_or(ChatWidth::Full);
+        let chat_width = parse_chat_width(&object);
 
         let holiday_touches = super::holiday_touches::parse(&object);
         let status_style = status_style::parse(&object);
@@ -338,11 +331,7 @@ impl SettingsStore {
         let pull_requests_list_width_px = parse_pull_requests_list_width_px(&object);
         let right_pane = right_pane::parse_from_disk(&object);
 
-        let custom_theme = object
-            .get("customTheme")
-            .and_then(Value::as_str)
-            .filter(|id| !id.is_empty() && id.len() <= 48)
-            .map(str::to_string);
+        let custom_theme = parse_custom_theme(&object);
 
         const KNOWN_FIELDS: [&str; 54] = [
             "customTheme",
