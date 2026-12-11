@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { EllipsisVerticalIcon, GitBranchPlusIcon, PlusIcon } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
-import { InlineStatus } from '@/components/InlineStatus'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -23,7 +22,7 @@ import { ReportIssueDialog } from './ReportIssueDialog'
 import { useSidebarRgb } from './useSidebarRgb'
 import { projectColorCss } from '@/lib/projectColor'
 import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmount'
-import { activeSessionCount, collapsedActiveSessions, emptyGroupText, groupWaitingState } from './sessionDisplay'
+import { EMPTY_PROJECT_REASON, activeSessionCount, collapsedActiveSessions, groupWaitingState, projectGroupOpen } from './sessionDisplay'
 import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
@@ -33,24 +32,16 @@ import { requestProjectSessionStart } from './startSessionRequest'
 import { IconButton } from '@/components/IconButton'
 import { TRUST_ROW_STATUS, isProjectTrusted } from '@/lib/project-trust'
 
-export function RepositoryGroup({
-  repository,
-  sessions,
-  archivedCount
-}: {
-  repository: Repository
-  sessions: SessionSummary[]
-  /** This Project's archived Sessions in the registry, which decide the empty line. */
-  archivedCount: number
-}) {
+export function RepositoryGroup({ repository, sessions }: { repository: Repository; sessions: SessionSummary[] }) {
   const createSession = useSessionsStore((state) => state.create)
   // Archived Sessions live in `ArchivedGroup`; the marker and bar must read only this group's listed Sessions (#527).
   const active = sessions.filter((session) => !session.archivedAt).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
   // `role="tree"` is for a group that actually nests; a flat group keeps its plain list.
   const tree = buildSessionTree(active)
   const nested = tree.some((node) => node.children.length > 0)
+  const empty = active.length === 0
   // The marker and active bar are shown only while the group is closed (#735).
-  const isOpen = useSessionListStore((state) => state.isGroupOpen(repository.id))
+  const isOpen = useSessionListStore((state) => projectGroupOpen(active.length, state.isGroupOpen(repository.id)))
   const containsVisibleSession = useSplitStore((state) => active.some((session) => state.paneSessionIds.includes(session.id)))
   const marker = isOpen ? null : groupWaitingState(active)
   const containsOpenSession = !isOpen && containsVisibleSession
@@ -207,7 +198,13 @@ export function RepositoryGroup({
   const remoteTooltip = remoteHeaderTooltip(repository.remote)
   return (
     <div ref={groupRootRef} className="flex flex-col" data-repository-id={repository.id}>
-      <Collapsible open={isOpen} onOpenChange={(open) => useSessionListStore.getState().setRepositoryOpen(repository.id, open)}>
+      {/* An empty Project ignores toggles, so its saved open choice is never rewritten and returns with its first Session. */}
+      <Collapsible
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!empty) useSessionListStore.getState().setRepositoryOpen(repository.id, open)
+        }}
+      >
         <ContextMenu>
         <ContextMenuTrigger asChild disabled={renaming}>
         <GroupHeaderRow ref={headerRowRef} plain={renaming}>
@@ -251,6 +248,7 @@ export function RepositoryGroup({
               containsOpenSession={containsOpenSession}
               color={projectColor}
               status={trusted ? undefined : TRUST_ROW_STATUS}
+              disabledReason={empty ? EMPTY_PROJECT_REASON : undefined}
             />
           )}
           {/* These buttons' total width feeds `GROUP_HEADER_ACTIONS_OFFSET_PX` and `GROUP_HEADER_ACTIONS_WIDTH_PX` (GroupHeader.tsx); change size or count in both or #908 marker drift returns. */}
@@ -311,17 +309,15 @@ export function RepositoryGroup({
           <ContextActionItems actions={actions} />
         </ContextMenuContent>
         </ContextMenu>
-        <CollapsibleContent>
-          {active.length === 0 ? (
-            <InlineStatus density="compact" className="pl-6">
-              {emptyGroupText(sessions.length, archivedCount)}
-            </InlineStatus>
-          ) : nested ? (
-            <SessionTreeList nodes={tree} repository={repository} label={`${repository.name} sessions`} />
-          ) : (
-            <SessionFlatList sessions={active} repository={repository} label={`${repository.name} sessions`} />
-          )}
-        </CollapsibleContent>
+        {active.length > 0 && (
+          <CollapsibleContent>
+            {nested ? (
+              <SessionTreeList nodes={tree} repository={repository} label={`${repository.name} sessions`} />
+            ) : (
+              <SessionFlatList sessions={active} repository={repository} label={`${repository.name} sessions`} />
+            )}
+          </CollapsibleContent>
+        )}
       </Collapsible>
       <ReportIssueDialog
         repository={repository}

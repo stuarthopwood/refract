@@ -22,7 +22,7 @@ import { PersonalAgentRow } from './PersonalAgentRow'
 import { ArchivedGroup } from './ArchivedGroup'
 import { RepositoryGroup } from './RepositoryGroup'
 import { ShowHiddenToggle } from './ShowHiddenToggle'
-import { archivedCountByRepository, searchSessions, showingCountLabel, visibleProjectEntries } from './sessionDisplay'
+import { expandableProjectIds, searchSessions, showingCountLabel, visibleProjectEntries } from './sessionDisplay'
 import { createdSessionAnnouncement, newSessionAnnouncements, wasHiddenByFilter } from './createdSessionAnnouncement'
 import { SESSION_FILTER_TOGGLE_ATTR, SESSION_SEARCH_INPUT_ATTR, focusSessionSearch } from './sessionSearchSelector'
 
@@ -46,18 +46,19 @@ export function SessionList() {
     (session) => session.archivedAt && isProjectSession(session) && repositoriesById.has(session.repositoryId) && (!session.hiddenAt || showHidden)
   )
   const archivedVisible = archivedSessions.length > 0
-  const archivedCounts = archivedCountByRepository(sessions)
   // `searchSessions` is the one place that computes query matches, shared with the debounced announcement so they cannot disagree.
   // A group renders only when one of its non-archived Sessions matches (#559).
   const { matchingByRepository, matchingArchived, shownCount, totalCount } = searchSessions(sessions, repositories, query, showHidden)
   const visibleRepositoryEntries = visibleProjectEntries(repositories, sessions, matchingByRepository, hasQuery, showHidden)
   const visibleArchivedSessions = matchingArchived
   const noMatches = hasQuery && shownCount === 0
-  const groupCount = repositories.length + (archivedVisible ? 1 : 0)
+  const expandableIds = expandableProjectIds(visibleRepositoryEntries)
+  const groupCount = expandableIds.length + (archivedVisible ? 1 : 0)
   // Use the store's `isGroupOpen`/`isArchivedGroupOpen` selectors so the open rule has one definition; returns a number to limit re-renders.
+  // Empty Projects cannot open, so they count toward neither "all collapsed" nor "all expanded".
   const collapsedCount = useSessionListStore(
     (state) =>
-      repositories.filter((repository) => !state.isGroupOpen(repository.id)).length +
+      expandableIds.filter((id) => !state.isGroupOpen(id)).length +
       (archivedVisible && !state.isArchivedGroupOpen() ? 1 : 0)
   )
   // With zero groups both are vacuously true, so both buttons read as a no-op.
@@ -65,13 +66,13 @@ export function SessionList() {
   const allExpanded = collapsedCount === 0
   function handleCollapseAll(): void {
     if (allCollapsed) return
-    useSessionListStore.getState().collapseAll(repositories.map((repository) => repository.id), archivedVisible)
+    useSessionListStore.getState().collapseAll(expandableIds, archivedVisible)
     // One polite announcement for Collapse/Expand all; `useChatAreaAnnouncer` survives the view swapping to Settings.
     useChatAreaAnnouncer.getState().announce('All groups collapsed')
   }
   function handleExpandAll(): void {
     if (allExpanded) return
-    useSessionListStore.getState().expandAll(repositories.map((repository) => repository.id), archivedVisible)
+    useSessionListStore.getState().expandAll(expandableIds, archivedVisible)
     useChatAreaAnnouncer.getState().announce('All groups expanded')
   }
   // The search input ref (Ctrl+N's fallback focuses it) and a debounced polite result-count announcement.
@@ -267,7 +268,7 @@ export function SessionList() {
               ) : (
                 <>
                   {visibleRepositoryEntries.map(({ repository, sessions }) => (
-                    <RepositoryGroup key={repository.id} repository={repository} sessions={sessions} archivedCount={archivedCounts.get(repository.id) ?? 0} />
+                    <RepositoryGroup key={repository.id} repository={repository} sessions={sessions} />
                   ))}
                   <ArchivedGroup sessions={visibleArchivedSessions} repositoriesById={repositoriesById} />
                 </>
