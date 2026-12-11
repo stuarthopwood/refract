@@ -1,6 +1,6 @@
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::*;
 use crate::omp::config::{OmpConfigError, OmpConfigErrorCode};
@@ -272,10 +272,11 @@ async fn fresh_settings() -> (std::path::PathBuf, Mutex<SettingsStore>) {
 async fn a_legacy_plan_start_is_carried_over_once_and_persisted() {
     let (dir, settings) = fresh_settings().await;
     let omp = CountingOmp::new(Some(true));
+    let unreadable = AtomicBool::new(false);
 
-    let first = resolve_with(&settings, &omp).await;
+    let first = resolve_with(&settings, &omp, &unreadable).await;
     let later = CountingOmp::new(Some(false));
-    let second = resolve_with(&settings, &later).await;
+    let second = resolve_with(&settings, &later, &unreadable).await;
 
     assert_eq!(first.default_working_mode.mode, WorkingMode::Plan);
     assert_eq!(second.default_working_mode.mode, WorkingMode::Plan);
@@ -290,9 +291,10 @@ async fn a_legacy_plan_start_is_carried_over_once_and_persisted() {
 async fn without_a_legacy_plan_start_the_default_is_director_and_settled() {
     let (dir, settings) = fresh_settings().await;
     let omp = CountingOmp::new(Some(false));
+    let unreadable = AtomicBool::new(false);
 
-    let first = resolve_with(&settings, &omp).await;
-    resolve_with(&settings, &omp).await;
+    let first = resolve_with(&settings, &omp, &unreadable).await;
+    resolve_with(&settings, &omp, &unreadable).await;
 
     assert_eq!(first.default_working_mode.mode, WorkingMode::Director);
     assert_eq!(omp.reads(), 1);
@@ -307,15 +309,17 @@ async fn without_a_legacy_plan_start_the_default_is_director_and_settled() {
 }
 
 #[tokio::test]
-async fn an_unreadable_legacy_switch_means_director_and_is_asked_again_later() {
+async fn an_unreadable_legacy_switch_means_director_and_omp_is_asked_once_per_process() {
     let (dir, settings) = fresh_settings().await;
     let omp = CountingOmp::new(None);
+    let unreadable = AtomicBool::new(false);
 
-    let first = resolve_with(&settings, &omp).await;
-    resolve_with(&settings, &omp).await;
+    let first = resolve_with(&settings, &omp, &unreadable).await;
+    let second = resolve_with(&settings, &omp, &unreadable).await;
 
     assert_eq!(first.default_working_mode.mode, WorkingMode::Director);
-    assert_eq!(omp.reads(), 2);
+    assert_eq!(second.default_working_mode.mode, WorkingMode::Director);
+    assert_eq!(omp.reads(), 1);
     assert!(
         !SettingsStore::open(&dir)
             .await
@@ -337,10 +341,72 @@ async fn a_written_picker_wins_over_the_legacy_switch_either_way() {
             .await
             .unwrap();
         let omp = CountingOmp::new(Some(legacy));
+        let unreadable = AtomicBool::new(false);
 
-        let resolved = resolve_with(&settings, &omp).await;
+        let resolved = resolve_with(&settings, &omp, &unreadable).await;
 
         assert_eq!(resolved.default_working_mode.mode, WorkingMode::Grill);
         assert_eq!(omp.reads(), 0, "legacy {legacy}");
     }
+}
+
+/// Writes the picker from inside the omp read, the way a Settings change lands between the read and
+/// the lock that follows it.
+struct PickerWritingOmp<'s> {
+    settings: &'s Mutex<SettingsStore>,
+    picked: WorkingMode,
+}
+
+impl OmpExecutor for PickerWritingOmp<'_> {
+    fn call<'a>(
+        &'a self,
+        _args: &'a [String],
+        _failure_message: &'a str,
+        _strip_env_vars: &'a [&'a str],
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        Box::pin(async move {
+            self.settings
+                .lock()
+                .await
+                .set_default_working_mode(self.picked)
+                .await
+                .unwrap();
+            Ok(serde_json::json!({ "value": true }).to_string())
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_picker_written_while_omp_is_being_read_wins_over_the_legacy_switch() {
+    let (dir, settings) = fresh_settings().await;
+    let omp = PickerWritingOmp {
+        settings: &settings,
+        picked: WorkingMode::Grill,
+    };
+
+    let resolved = resolve_with(&settings, &omp, &AtomicBool::new(false)).await;
+
+    assert_eq!(resolved.default_working_mode.mode, WorkingMode::Grill);
+    let reopened = SettingsStore::open(&dir).await.unwrap().get();
+    assert_eq!(reopened.default_working_mode.mode, WorkingMode::Grill);
+}
+
+#[tokio::test]
+async fn a_default_that_cannot_be_persisted_is_still_returned_and_held_in_memory() {
+    let (dir, settings) = fresh_settings().await;
+    // A directory where settings.json belongs makes the atomic rename, and so the write, fail.
+    tokio::fs::create_dir_all(dir.join("settings.json"))
+        .await
+        .unwrap();
+    let omp = CountingOmp::new(Some(true));
+    let unreadable = AtomicBool::new(false);
+
+    let resolved = resolve_with(&settings, &omp, &unreadable).await;
+    let later = CountingOmp::new(Some(false));
+    let again = resolve_with(&settings, &later, &unreadable).await;
+
+    assert_eq!(resolved.default_working_mode.mode, WorkingMode::Plan);
+    assert!(resolved.default_working_mode.picker_written);
+    assert_eq!(again.default_working_mode.mode, WorkingMode::Plan);
+    assert_eq!(later.reads(), 0);
 }
