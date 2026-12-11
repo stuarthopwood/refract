@@ -41,6 +41,11 @@ function answer(cmd) {
   answerNow(cmd);
 }
 function answerNow(cmd) {
+  if (cmd.type === cfg.chunkFailOn) {
+    // Late enough that the sender has recorded the write, as an unrelated request's chunk failure is.
+    const bad = { type: 'rpc_chunk', chunkId: 'bad', index: 0, count: 0, byteLength: 1, data: 'AA==' };
+    return setTimeout(() => process.stdout.write(JSON.stringify(bad) + '\n'), 200);
+  }
   if (cmd.type === 'get_subagents') {
     if (cfg.listError) return reply(cmd, false, null, cfg.listError);
     return reply(cmd, true, { subagents: [...live].map((id) => ({ id })) });
@@ -105,6 +110,9 @@ pub(in crate::session::agent) struct Stub<'a> {
     pub queue_prompts: bool,
     /// `get_state` answers `isSettled` with this; `None` leaves the field out.
     pub settled: Option<bool>,
+    /// This command type is never answered: a malformed `rpc_chunk` arrives instead, failing every
+    /// pending request.
+    pub chunk_fail_on: Option<&'a str>,
 }
 
 pub(in crate::session::agent) struct Fixture {
@@ -214,6 +222,7 @@ pub(in crate::session::agent) async fn fixture_with(stub: Stub<'_>) -> Fixture {
         "gateAfter": stub.gate_after,
         "queuePrompts": stub.queue_prompts,
         "settled": stub.settled,
+        "chunkFailOn": stub.chunk_fail_on,
     });
     tokio::fs::write(&script, STUB).await.unwrap();
     let mut command = tokio::process::Command::new("node");

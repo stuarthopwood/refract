@@ -63,8 +63,24 @@ fn response_with(id: &str, data: &str) -> String {
 }
 
 fn register(inner: &Arc<Inner>, id: &str) -> oneshot::Receiver<Result<DeepValue, ProcessError>> {
+    register_as(inner, id, false, false)
+}
+
+fn register_as(
+    inner: &Arc<Inner>,
+    id: &str,
+    is_prompt: bool,
+    written: bool,
+) -> oneshot::Receiver<Result<DeepValue, ProcessError>> {
     let (tx, rx) = oneshot::channel();
-    inner.pending.lock().unwrap().insert(id.to_string(), tx);
+    inner.pending.lock().unwrap().insert(
+        id.to_string(),
+        PendingRequest {
+            tx,
+            is_prompt,
+            written,
+        },
+    );
     rx
 }
 
@@ -373,4 +389,46 @@ fn request_refuses_a_response_one_level_past_the_event_limit() {
     let err = on_small_stack_runtime(ask_stub_at(AT_LIMIT_LEVELS + 1))
         .expect_err("one past the limit is refused");
     assert!(err.to_string().contains("nested too deeply"), "{err}");
+}
+
+/// A chunk whose `count` is invalid, so reassembly fails and drains every pending request.
+const BAD_CHUNK: &str =
+    r#"{"type":"rpc_chunk","chunkId":"bad","index":0,"count":0,"byteLength":1,"data":"AA=="}"#;
+
+fn drained_error(rx: &mut oneshot::Receiver<Result<DeepValue, ProcessError>>) -> ProcessError {
+    match rx.try_recv().expect("the drain answered the request") {
+        Ok(_) => panic!("a drain never answers with a response"),
+        Err(err) => err,
+    }
+}
+
+#[test]
+fn a_chunk_failure_marks_a_written_prompt_as_response_lost() {
+    let inner = test_inner();
+    let mut prompt = register_as(&inner, "refract-1", true, true);
+    handle_line(BAD_CHUNK, &inner);
+    assert!(drained_error(&mut prompt).response_lost);
+    assert!(inner.pending.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_chunk_failure_still_fails_a_prompt_that_was_never_written() {
+    let inner = test_inner();
+    let mut prompt = register_as(&inner, "refract-1", true, false);
+    handle_line(BAD_CHUNK, &inner);
+    let err = drained_error(&mut prompt);
+    assert!(!err.response_lost);
+    assert!(err.message.contains("failed reassembly"), "{err}");
+}
+
+#[test]
+fn a_chunk_failure_still_fails_a_written_request_that_is_not_a_prompt() {
+    let inner = test_inner();
+    let mut tree = register_as(&inner, "refract-1", false, true);
+    let mut prompt = register_as(&inner, "refract-2", true, true);
+    handle_line(BAD_CHUNK, &inner);
+    let err = drained_error(&mut tree);
+    assert!(!err.response_lost);
+    assert!(err.message.contains("failed reassembly"), "{err}");
+    assert!(drained_error(&mut prompt).response_lost);
 }
