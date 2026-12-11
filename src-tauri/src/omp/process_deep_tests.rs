@@ -420,7 +420,7 @@ fn a_chunk_failure_still_fails_a_request_that_is_not_a_prompt() {
 }
 
 /// Reads stdin and never answers, so only a drain can resolve a request.
-const SILENT_STUB: &str = "process.stdin.resume(); setInterval(() => {}, 1000);";
+const SILENT_STUB: &str = "process.stdin.resume(); process.stdin.on('end', () => process.exit(0)); setInterval(() => {}, 1000);";
 
 /// Sends a real `prompt` through `request()` while the test holds stdin, drains the pending
 /// requests with a bad chunk before the line is written, then lets the write go (or fail, when
@@ -442,9 +442,13 @@ async fn prompt_drained_before_its_write(
     }
     let inner = process.inner.clone();
     let drain = async move {
-        while inner.pending.lock().unwrap().is_empty() {
-            tokio::task::yield_now().await;
-        }
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while inner.pending.lock().unwrap().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("request never registered its pending entry");
         handle_line(BAD_CHUNK, &inner);
         drop(stdin);
     };
