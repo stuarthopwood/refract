@@ -7,6 +7,7 @@ import {
   findTauriPackage,
   isSkipped,
   listChangedPaths,
+  rustScriptNames,
   summaryRows,
   touchesRustTier,
 } from './ci-local-tier.mjs';
@@ -18,7 +19,7 @@ describe('touchesRustTier', () => {
     'src-tauri\\src\\main.rs',
     'Cargo.lock',
     'src-tauri/Cargo.toml',
-    '.cargo/config.toml',
+    'scripts/verify-tauri-scratch-helpers.mjs',
     'src/shared/ipc.ts',
     'src/shared/ipc-types.ts',
     '.github/ci-local.yml',
@@ -146,7 +147,7 @@ describe('listChangedPaths for dependency manifests', () => {
       if (failDiff) {
         return { status: 128, stdout: '', stderr: 'fatal: bad object' };
       }
-      return { status: 0, stdout: diffs[`${args[1]}:${args[3]}`] ?? '' };
+      return { status: 0, stdout: diffs[`${args[4]}:${args[6]}`] ?? '' };
     });
 
   it('diffs a changed manifest against origin/main and the working tree', () => {
@@ -185,7 +186,19 @@ describe('listChangedPaths for dependency manifests', () => {
   it('reports a failing manifest diff so the caller can fail closed', () => {
     const changed = listChangedPaths(gitFor({ committed: 'package.json\0', failDiff: true }), '/repo');
 
-    expect(changed.error).toMatch(/git diff origin\/main\.\.\.HEAD -- package\.json failed: fatal: bad object/);
+    expect(changed.error).toMatch(/origin\/main\.\.\.HEAD -- package\.json failed: fatal: bad object/);
+  });
+
+  it('diffs manifests with git config that could alter the output switched off', () => {
+    const run = gitFor({ committed: 'package.json\0' });
+
+    listChangedPaths(run, '/repo');
+
+    const diffs = run.mock.calls.map(([, args]) => args).filter((args) => args[0] === 'diff' && args.includes('--'));
+    expect(diffs).toEqual([
+      ['diff', '--no-color', '--no-ext-diff', '--no-textconv', 'origin/main...HEAD', '--', 'package.json'],
+      ['diff', '--no-color', '--no-ext-diff', '--no-textconv', 'HEAD', '--', 'package.json'],
+    ]);
   });
 });
 
@@ -231,6 +244,36 @@ describe('decideRustTier and dependency bumps', () => {
 
     expect(decision.runRust).toBe(true);
     expect(decision.reason).toMatch(/package\.json failed: x/);
+  });
+});
+
+describe('rust-tier pnpm scripts in package.json', () => {
+  const steps = [
+    { name: 'Voice', run: 'pnpm voice:build --debug', tier: 'rust' },
+    { name: 'Tauri', run: 'pnpm exec tauri build', tier: 'rust' },
+    { name: 'Types', run: 'pnpm typecheck', tier: 'core' },
+  ];
+  const edit = (line) => `@@ -1,3 +1,3 @@\n-${line}\n+${line.replace('x', 'y')}\n`;
+  const decide = (diff) =>
+    decideRustTier({ full: false, steps, changed: { paths: ['package.json'], manifestDiffs: { 'package.json': diff }, untrackedManifests: [] } });
+
+  it('derives names from rust-tier pnpm commands only', () => {
+    expect([...rustScriptNames(steps)]).toEqual(['voice:build']);
+  });
+
+  it('runs the Rust tier when the voice:build script line changes', () => {
+    expect(decide(edit('    "voice:build": "node x.mjs",'))).toEqual({
+      runRust: true,
+      reason: 'package.json changes the voice:build script',
+    });
+  });
+
+  it('keeps an unrelated script edit on the fast tier', () => {
+    expect(decide(edit('    "lint": "eslint x",')).runRust).toBe(false);
+  });
+
+  it('ignores a script key that only appears as unchanged context', () => {
+    expect(decide('@@ -1 +1 @@\n     "voice:build": "a",\n-    "lint": "x",\n+    "lint": "y",\n').runRust).toBe(false);
   });
 });
 
@@ -329,6 +372,10 @@ describe('ci-local.yml tiers', () => {
 
     expect(rust).toEqual(needsCargo);
     expect(rust.length).toBeGreaterThan(0);
+  });
+
+  it('derives voice:build as a script whose package.json edit must trigger the Rust tier', () => {
+    expect([...rustScriptNames(steps)]).toContain('voice:build');
   });
 
   it('keeps the bundle checks outside the rust tier so renderer changes still run them', () => {
