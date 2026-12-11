@@ -1,7 +1,7 @@
 import { isProjectTrusted } from '@/lib/project-trust'
 import { saveProjectTrust } from '@/lib/save-project-trust'
 import type { Repository } from '../../../shared/model'
-import { DownloadIcon, FlagIcon, PaletteIcon, PencilIcon, ShieldCheckIcon, ShieldOffIcon, Trash2Icon } from 'lucide-react'
+import { ArrowDownToLineIcon, FlagIcon, PaletteIcon, PencilIcon, ShieldCheckIcon, ShieldOffIcon, Trash2Icon } from 'lucide-react'
 import type { PullOriginMenuState } from './pullOrigin'
 import type { SessionRowAction } from './sessionActions'
 
@@ -32,13 +32,14 @@ export function buildRepositoryActions(
     trusted
       ? { kind: 'item', key: 'trust', icon: ShieldOffIcon, label: 'Untrust this Project', onSelect: handlers.onToggleTrust }
       : { kind: 'item', key: 'trust', icon: ShieldCheckIcon, label: 'Trust this Project', onSelect: handlers.onToggleTrust },
+    ...(pull === 'hidden' && !hasGithubRemote ? [] : ([{ kind: 'separator' }] as const)),
     ...(pull === 'hidden'
       ? []
       : ([
           {
             kind: 'item',
             key: 'pull-origin',
-            icon: DownloadIcon,
+            icon: ArrowDownToLineIcon,
             label: 'Pull from origin',
             ...(pull === 'running' ? { disabled: true, busy: true, reason: 'Pulling from origin…' } : {}),
             onSelect: handlers.onPullOrigin

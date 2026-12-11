@@ -294,9 +294,10 @@ export function RepositoryGroup({
                 ref={menuTriggerRef}
                 size="icon-xs"
                 label={`More actions for ${repository.name}`}
-                className={cn(HEADER_ACTION_BUTTON_CLASS, (creating || active.length === 0) && 'opacity-100')}
+                className={cn(HEADER_ACTION_BUTTON_CLASS, (creating || pulling || active.length === 0) && 'opacity-100')}
+                aria-busy={pulling || undefined}
               >
-                <EllipsisVerticalIcon aria-hidden />
+                {pulling ? <Spinner /> : <EllipsisVerticalIcon aria-hidden />}
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent onCloseAutoFocus={handleMenuCloseAutoFocus}>

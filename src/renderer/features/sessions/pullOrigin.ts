@@ -1,4 +1,5 @@
-import { notify, notifyInfo, notifyPersistentError } from '@/state'
+import { toast } from 'sonner'
+import { notify, notifyPersistentError, notifyQuiet } from '@/state'
 import type { PullOriginResult } from '../../../shared/ipc-repositories-pull'
 import type { Repository, RepositoryRemote } from '../../../shared/model'
 
@@ -12,20 +13,27 @@ export function pullOriginMenuState(remote: RepositoryRemote | undefined, runnin
 }
 
 export interface PullOriginNotice {
-  /** `error` stays until dismissed; `info` times out. */
-  tone: 'info' | 'error'
+  /** `warning` is a refusal and stays until dismissed; `quiet` times out. */
+  tone: 'quiet' | 'warning'
   text: string
+  /** Per Project, so two Projects pulling at once never share one toast. */
+  id: string
 }
 
-/** The toast a finished pull shows; a refusal carries its own explanation. */
-export function pullOriginNotice(result: PullOriginResult): PullOriginNotice {
+/** The toast a finished pull shows, naming the Project; a refusal carries its own explanation. */
+export function pullOriginNotice(result: PullOriginResult, repository: Pick<Repository, 'id' | 'name'>): PullOriginNotice {
+  const id = `pull-origin:${repository.id}`
   switch (result.outcome) {
     case 'pulled':
-      return { tone: 'info', text: `Pulled ${result.commits} ${result.commits === 1 ? 'commit' : 'commits'} into ${result.branch}` }
+      return {
+        tone: 'quiet',
+        id,
+        text: `Pulled ${result.commits} ${result.commits === 1 ? 'commit' : 'commits'} into ${result.branch} for ${repository.name}`
+      }
     case 'upToDate':
-      return { tone: 'info', text: 'Already up to date' }
+      return { tone: 'quiet', id, text: `${repository.name} is already up to date` }
     case 'refused':
-      return { tone: 'error', text: result.message }
+      return { tone: 'warning', id, text: `Couldn't pull ${repository.name}: ${result.message}` }
   }
 }
 
@@ -37,10 +45,12 @@ export async function pullProjectFromOrigin(repository: Pick<Repository, 'id' | 
       notify(result.error)
       return
     }
-    const notice = pullOriginNotice(result.value)
-    if (notice.tone === 'info') notifyInfo(notice.text)
-    else notifyPersistentError(notice.text)
+    const notice = pullOriginNotice(result.value, repository)
+    if (notice.tone === 'quiet') notifyQuiet(notice.text, notice.id)
+    else toast.warning(notice.text, { id: notice.id, duration: Infinity, closeButton: true })
   } catch (error) {
-    notifyPersistentError(`Couldn't pull ${repository.name} from origin: ${error instanceof Error ? error.message : String(error)}`)
+    notifyPersistentError(`Couldn't pull ${repository.name}: ${error instanceof Error ? error.message : String(error)}`, {
+      id: `pull-origin-error:${repository.id}`
+    })
   }
 }
