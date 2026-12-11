@@ -12,15 +12,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   describeJobs,
-  envForStep,
   formatSummary,
-  formatTargetSize,
   parseSteps,
   printListIfRequested,
   resolveCargoJobs,
   resolveIncremental,
   stepEnv,
 } from './ci-local-steps.mjs';
+import { runSteps, targetSizeLine } from './ci-local-run.mjs';
 import { decideRustTier, describeSkips, isSkipped, listChangedPaths, summaryRows } from './ci-local-tier.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
 import { CACHE_WARN_BYTES, dirSizeBytes, formatGiB, runningCargoExecutables } from './cargo-cache-helpers.mjs';
@@ -114,27 +113,18 @@ function main() {
     warnIfTestExeRunning();
   }
   const startedAt = Date.now();
-  const results = [];
-  let failedAt = -1;
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    if (isSkipped(step, decision)) {
-      continue;
-    }
-    console.log(`\n> ${step.name}\n  $ ${step.run}`);
-    results[i] = runStep(step, envForStep(env, step, incremental));
-    if (!results[i].ok) {
-      failedAt = i;
-      break;
-    }
-  }
+  const { results, failedAt } = runSteps(steps, { decision, env, incremental, run: runStep });
   const rows = summaryRows(steps, results, decision);
   const totalMs = Date.now() - startedAt;
   console.log('\nci-local summary:');
   formatSummary(rows, totalMs).forEach((line) => console.log(line));
-  if (results.some((result, i) => result && steps[i].tier === 'rust')) {
-    const size = dirSizeBytes(path.resolve(process.env.CARGO_TARGET_DIR));
-    console.log(`ci-local: ${formatTargetSize(size, CACHE_WARN_BYTES, formatGiB)}.`);
+  const sizeLine = targetSizeLine(steps, results, {
+    measure: (capBytes) => dirSizeBytes(path.resolve(process.env.CARGO_TARGET_DIR), capBytes),
+    capBytes: CACHE_WARN_BYTES,
+    formatBytes: formatGiB,
+  });
+  if (sizeLine) {
+    console.log(sizeLine);
   }
 
   if (failedAt !== -1) {
