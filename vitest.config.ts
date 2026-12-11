@@ -39,6 +39,7 @@ export default defineConfig({
       'scripts/token-guard-probe/groups/helpers.test.mjs',
       'scripts/token-guard-probe/observe.test.mjs',
       'scripts/ci-local.test.mjs',
+      'scripts/ci-local-tier.test.mjs',
       'scripts/test-fast.test.mjs',
     ],
   },
