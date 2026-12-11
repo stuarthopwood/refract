@@ -1,12 +1,14 @@
 // `repositories.pullOrigin` (#2717): the Project title menu's "Pull from origin". It fast-forwards
 // the Project's main checkout from `origin`; the git work lives in `git::pull_origin`.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::git::pull_origin::{pull_origin, PullOutcome, PullRefusal};
+use crate::session::SessionStatus;
 use crate::store::registry::{same_path, Repository, Session};
 
 use super::sessions_sync::is_turn_running;
@@ -46,9 +48,11 @@ impl Reason {
             Self::Detached => {
                 "This Project's folder is not on a branch. Switch to a branch, then pull again."
             }
-            Self::NoUpstream => "This branch does not track a branch on origin.",
+            Self::NoUpstream => {
+                "This branch has no upstream on origin. Push it or set its upstream, then try again."
+            }
             Self::Diverged => {
-                "This branch and origin have each moved on, so it cannot be fast-forwarded."
+                "This branch has commits that origin doesn't have. Pull or rebase it in a terminal, then try again."
             }
             Self::SessionWorking => {
                 "A Session is working in this Project's folder. Wait for it to finish, then pull again."
@@ -100,19 +104,33 @@ fn sessions_in_main_checkout(sessions: &[Session], repository_path: &str) -> Vec
         .collect()
 }
 
-async fn session_working_in_main_checkout(state: &AppState, repository: &Repository) -> bool {
+/// True when any Session in the Project's own folder has a turn running; `status_of` is `None`
+/// for a Session with no live agent, which counts as idle.
+fn session_working_in_main_checkout(
+    sessions: &[Session],
+    repository_path: &str,
+    status_of: impl Fn(&str) -> Option<SessionStatus>,
+) -> bool {
+    sessions_in_main_checkout(sessions, repository_path)
+        .iter()
+        .any(|id| status_of(id).is_some_and(is_turn_running))
+}
+
+async fn main_checkout_session_working(state: &AppState, repository: &Repository) -> bool {
     let candidates = {
         let registry = state.registry.lock().await;
         sessions_in_main_checkout(registry.sessions(), &repository.path)
     };
+    let mut statuses = HashMap::new();
     for id in candidates {
         if let Some(agent) = state.session_manager.get_agent(&id) {
-            if is_turn_running(agent.status().await) {
-                return true;
-            }
+            statuses.insert(id, agent.status().await);
         }
     }
-    false
+    let registry = state.registry.lock().await;
+    session_working_in_main_checkout(registry.sessions(), &repository.path, |id| {
+        statuses.get(id).copied()
+    })
 }
 
 pub fn repositories_pull_origin(state: AppState, args: Vec<Value>) -> HandlerFuture {
@@ -126,7 +144,7 @@ pub fn repositories_pull_origin(state: AppState, args: Vec<Value>) -> HandlerFut
             .get_repository(id)
             .cloned()
             .ok_or_else(|| not_found(format!("Repository not found: {id}")))?;
-        let result = if session_working_in_main_checkout(&state, &repository).await {
+        let result = if main_checkout_session_working(&state, &repository).await {
             Reason::SessionWorking.refused()
         } else {
             pull_origin(
