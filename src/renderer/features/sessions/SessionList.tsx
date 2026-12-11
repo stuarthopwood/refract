@@ -22,6 +22,7 @@ import { PersonalAgentRow } from './PersonalAgentRow'
 import { ArchivedGroup } from './ArchivedGroup'
 import { RepositoryGroup } from './RepositoryGroup'
 import { ShowHiddenToggle } from './ShowHiddenToggle'
+import { SessionSortMenu } from './SessionSortMenu'
 import { expandableProjectIds, searchSessions, showingCountLabel, visibleProjectEntries } from './sessionDisplay'
 import { createdSessionAnnouncement, newSessionAnnouncements, wasHiddenByFilter } from './createdSessionAnnouncement'
 import { SESSION_FILTER_TOGGLE_ATTR, SESSION_SEARCH_INPUT_ATTR, focusSessionSearch } from './sessionSearchSelector'
@@ -165,6 +166,7 @@ export function SessionList() {
                   {...{ [SESSION_FILTER_TOGGLE_ATTR]: '' }}
                 />
                 <ShowHiddenToggle />
+                <SessionSortMenu />
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
