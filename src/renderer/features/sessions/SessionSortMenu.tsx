@@ -1,7 +1,16 @@
-import { ArrowDownUpIcon } from 'lucide-react'
+import { ArrowDownWideNarrowIcon } from 'lucide-react'
+import { ActiveDot } from '@/components/ActiveDot'
 import { IconButton } from '@/components/IconButton'
 import { TOOLBAR_BUTTON_CLASS } from '@/components/toolbarButtonClass'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 import { useSessionListStore } from '@/state'
 import { SESSION_SORTS, sessionSortOf } from '../../../shared/model'
 import { SESSION_SORT_LABELS } from './sessionSort'
@@ -13,11 +22,13 @@ export function SessionSortMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <IconButton size="icon-xs" side="right" label={`Sort sessions, ${SESSION_SORT_LABELS[sort]}`} className={TOOLBAR_BUTTON_CLASS}>
-          <ArrowDownUpIcon aria-hidden />
+        <IconButton size="icon-xs" side="right" label={`Sort sessions, ${SESSION_SORT_LABELS[sort]}`} className={cn('relative', TOOLBAR_BUTTON_CLASS)}>
+          <ArrowDownWideNarrowIcon aria-hidden />
+          {sort !== 'recent' && <ActiveDot />}
         </IconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
+        <DropdownMenuLabel>Sort by</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={sort} onValueChange={(next) => setSort(sessionSortOf(next))} aria-label="Sort sessions by">
           {SESSION_SORTS.map((order) => (
             <DropdownMenuRadioItem key={order} value={order}>

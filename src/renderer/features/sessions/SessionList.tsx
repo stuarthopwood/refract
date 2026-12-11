@@ -165,8 +165,8 @@ export function SessionList() {
                   className={TOOLBAR_BUTTON_CLASS}
                   {...{ [SESSION_FILTER_TOGGLE_ATTR]: '' }}
                 />
-                <ShowHiddenToggle />
                 <SessionSortMenu />
+                <ShowHiddenToggle />
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
