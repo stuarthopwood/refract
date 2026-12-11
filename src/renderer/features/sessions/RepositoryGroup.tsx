@@ -22,7 +22,7 @@ import { ReportIssueDialog } from './ReportIssueDialog'
 import { useSidebarRgb } from './useSidebarRgb'
 import { projectColorCss } from '@/lib/projectColor'
 import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmount'
-import { EMPTY_PROJECT_REASON, activeSessionCount, collapsedActiveSessions, groupWaitingState, projectGroupOpen } from './sessionDisplay'
+import { EMPTY_PROJECT_REASON, activeSessionCount, collapsedActiveSessions, groupWaitingState, openChangeWrite, projectGroupOpen } from './sessionDisplay'
 import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
@@ -202,7 +202,8 @@ export function RepositoryGroup({ repository, sessions }: { repository: Reposito
       <Collapsible
         open={isOpen}
         onOpenChange={(open) => {
-          if (!empty) useSessionListStore.getState().setRepositoryOpen(repository.id, open)
+          const write = openChangeWrite(active.length, open)
+          if (write !== null) useSessionListStore.getState().setRepositoryOpen(repository.id, write)
         }}
       >
         <ContextMenu>

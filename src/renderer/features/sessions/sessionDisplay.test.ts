@@ -17,6 +17,7 @@ import {
   formatDiffStatAccessible,
   formatDiffStatFiles,
   isActiveSession,
+  openChangeWrite,
   projectGroupOpen,
   visibleProjectEntries
 } from './sessionDisplay'
@@ -142,6 +143,18 @@ describe('projectGroupOpen (issue #2785, FR-944)', () => {
   it('follows the saved choice once there is an active Session', () => {
     expect(projectGroupOpen(1, true)).toBe(true)
     expect(projectGroupOpen(3, false)).toBe(false)
+  })
+})
+
+describe('openChangeWrite (issue #2785, FR-944)', () => {
+  it('persists nothing for an empty Project, whichever way it is toggled', () => {
+    expect(openChangeWrite(0, true)).toBeNull()
+    expect(openChangeWrite(0, false)).toBeNull()
+  })
+
+  it('persists the requested state for a Project with an active Session', () => {
+    expect(openChangeWrite(1, true)).toBe(true)
+    expect(openChangeWrite(2, false)).toBe(false)
   })
 })
 

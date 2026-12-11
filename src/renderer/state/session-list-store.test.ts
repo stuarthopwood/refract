@@ -181,6 +181,20 @@ describe('Collapse all and Expand all leave a Project they are not given alone (
     expect(projectGroupOpen(0, saved())).toBe(false);
     expect(projectGroupOpen(1, saved())).toBe(true);
   });
+
+  it('merges Collapse all and Expand all into the search override and keeps a Project not given', () => {
+    useSessionListStore.getState().setQuery('abc');
+    useSessionListStore.getState().setRepositoryOpen('extra', false);
+    useSessionListStore.getState().collapseAll(['live'], false);
+    const afterCollapse = useSessionListStore.getState().searchOverride?.repositories;
+    expect(afterCollapse?.get('live')).toBe(false);
+    expect(afterCollapse?.get('extra')).toBe(false);
+    useSessionListStore.getState().expandAll(['live'], false);
+    const afterExpand = useSessionListStore.getState().searchOverride?.repositories;
+    expect(afterExpand?.get('live')).toBe(true);
+    expect(afterExpand?.get('extra')).toBe(false);
+    expect(useSessionListStore.getState().collapsedRepositoryIds.size).toBe(0);
+  });
 });
 
 describe('Show hidden is a filter held in memory (#1850)', () => {
