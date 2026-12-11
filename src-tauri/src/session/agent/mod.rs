@@ -294,6 +294,11 @@ impl SessionAgent {
         &self.registry
     }
 
+    /// The shared Settings store, for a lane that reads a global setting.
+    pub(super) fn settings(&self) -> &SharedSettings {
+        &self.settings
+    }
+
     /// Lets `shutdown()` abort a `start()` that is still waiting for a slot.
     pub(super) async fn stop_requested(&self) -> bool {
         self.state.lock().await.stop_requested

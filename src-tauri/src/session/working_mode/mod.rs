@@ -4,6 +4,7 @@
 pub mod away;
 mod away_form;
 mod checklist;
+mod default_mode;
 mod director;
 pub(in crate::session) mod director_mcp;
 mod manager;
@@ -105,47 +106,32 @@ enum Applied {
     Restart,
 }
 
-async fn default_mode() -> WorkingMode {
-    use crate::omp::token_guard::{legacy, migrate};
-    let dir = crate::data_dir();
-    let on = if migrate::is_done(&dir).await {
-        crate::omp::config::get_config("plan.defaultOnStartup", &[])
-            .await
-            .ok()
-            .and_then(|entry| entry.get("value").and_then(Value::as_bool))
-            == Some(true)
-    } else {
-        legacy::effective(&dir)
-            .await
-            .get("plan.defaultOnStartup")
-            .and_then(Value::as_bool)
-            == Some(true)
-    };
-    if on {
-        WorkingMode::Plan
-    } else {
-        WorkingMode::Interactive
-    }
-}
-
-/// Loads the stored mode once per agent; a Session with none starts Interactive, or Plan when #695's setting is on.
+/// Loads the stored mode once per agent. A Session with none starts in the Settings default when it
+/// is a root Session the developer created, and Interactive otherwise.
 pub(in crate::session) async fn ensure_loaded(agent: &SessionAgent) {
     if agent.with_working_mode_state(|s| s.loaded).await {
         return;
     }
-    let stored = store::load(agent.session_id()).await;
-    let mode = match stored {
-        Some(mode) => mode.persistable(),
-        None => default_mode().await,
+    let (mode, from_picker) = match store::load(agent.session_id()).await {
+        Some(mode) => (mode.persistable(), false),
+        None => {
+            let start = default_mode::start_for(agent).await;
+            (start.mode, start.from_picker)
+        }
     };
-    agent
+    let won = agent
         .with_working_mode_state(|s| {
-            if !s.loaded {
-                s.loaded = true;
-                s.mode = mode;
+            if s.loaded {
+                return false;
             }
+            s.loaded = true;
+            s.mode = mode;
+            true
         })
         .await;
+    if won && from_picker && mode == WorkingMode::Director {
+        default_mode::announce_director_default(agent).await;
+    }
 }
 
 pub(in crate::session) async fn is_away(agent: &SessionAgent) -> bool {

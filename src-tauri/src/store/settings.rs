@@ -141,6 +141,8 @@ pub struct Settings {
     #[serde(flatten)]
     pub director: director_strict::DirectorSettings,
     #[serde(flatten)]
+    pub default_working_mode: default_working_mode::DefaultModeSettings,
+    #[serde(flatten)]
     pub agent_personas: agent_personas::AgentPersonaSettings,
     /// Voice input switch, push-to-talk chord and send-on-release (`voice.rs`, #2500).
     #[serde(flatten)]
@@ -157,9 +159,9 @@ pub struct Settings {
 mod settings_parse;
 pub(crate) use settings_parse::sanitize_collapsed_ids;
 use settings_parse::{
-    clamp_pull_requests_list_width_px, default_session_list_collapse,
-    parse_pull_requests_list_width_px, parse_session_list_collapse, parse_session_readout,
-    parse_split_layout,
+    clamp_pull_requests_list_width_px, default_session_list_collapse, parse_approval_mode,
+    parse_chat_width, parse_custom_theme, parse_pull_requests_list_width_px,
+    parse_session_list_collapse, parse_session_readout, parse_split_layout,
 };
 #[path = "activity_text.rs"]
 mod activity_text;
@@ -198,8 +200,11 @@ pub use session_cleanup::SessionCleanup;
 mod agent_personas;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
+#[path = "default_working_mode.rs"]
+mod default_working_mode;
 #[path = "director_strict.rs"]
 mod director_strict;
+pub use default_working_mode::{is_valid_default, DefaultModeSettings};
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
 #[path = "idle_stop.rs"]
@@ -333,7 +338,7 @@ impl SettingsStore {
 
         let custom_theme = parse_custom_theme(&object);
 
-        const KNOWN_FIELDS: [&str; 54] = [
+        const KNOWN_FIELDS: [&str; 56] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -388,6 +393,8 @@ impl SettingsStore {
             voice::REPLIES_KEY,
             voice::CLIP_KEY,
             auto_handoff::KEY,
+            default_working_mode::KEY,
+            default_working_mode::NOTICE_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
@@ -442,6 +449,7 @@ impl SettingsStore {
             idle_stop_minutes,
             mcp_policy,
             director: director_strict::parse(&object),
+            default_working_mode: default_working_mode::parse(&object),
             agent_personas: agent_personas::parse(&object),
             voice: voice::parse(&object),
             auto_handoff: auto_handoff::parse(&object),
@@ -547,6 +555,7 @@ impl SettingsStore {
         idle_stop::write(&mut map, self.data.idle_stop_minutes);
         mcp_policy::write(&mut map, &self.data);
         director_strict::write(&mut map, &self.data.director);
+        default_working_mode::write(&mut map, &self.data.default_working_mode);
         agent_personas::write(&mut map, &self.data.agent_personas);
         voice::write(&mut map, &self.data.voice);
         auto_handoff::write(&mut map, self.data.auto_handoff);
