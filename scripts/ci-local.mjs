@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `pnpm ci:local`: runs every `run:` step of `.github/ci-local.yml` locally, in order, stopping at the first failure.
 // Re-parses the file so the step list cannot drift; `uses:` setup steps are skipped. `--list` prints the steps and exits.
-// REFRACT_CI_JOBS (positive integer, default 2) sets CARGO_BUILD_JOBS for every step; a final table gives per-step wall time.
+// REFRACT_CI_JOBS (positive integer, default 2) sets CARGO_BUILD_JOBS for every step, overriding any inherited value; a final table gives per-step wall time.
 // CARGO_TARGET_DIR passes through unchanged; incremental compilation is off repo-wide in `.cargo/config.toml` (#1736).
 // Cargo/tauri steps refuse a worktree-local target (#946) and warn when the cache is over 10 GB.
 
@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatSummary, parseSteps, printListIfRequested, resolveCargoJobs, stepEnv } from './ci-local-steps.mjs';
+import { describeJobs, formatSummary, parseSteps, printListIfRequested, resolveCargoJobs, stepEnv } from './ci-local-steps.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
 import { CACHE_WARN_BYTES, dirSizeBytes, formatGiB, runningCargoExecutables } from './cargo-cache-helpers.mjs';
 
@@ -69,9 +69,9 @@ function main() {
   if (printListIfRequested(process.argv, steps, console.log)) {
     return;
   }
-  const { jobs, source } = resolveJobsOrFail();
-  const env = stepEnv(process.env, jobs);
-  console.log(`ci-local: CARGO_BUILD_JOBS=${jobs} (${source}); RUST_TEST_THREADS is left as set.`);
+  const resolved = resolveJobsOrFail();
+  const env = stepEnv(process.env, resolved.jobs);
+  console.log(`ci-local: ${describeJobs(resolved)}; RUST_TEST_THREADS is left as set.`);
   // Unset, cargo falls back to a worktree-local `src-tauri/target` (#946); refuse before any step runs.
   if (steps.some((step) => /\b(cargo|tauri)\b/i.test(step.run))) {
     try {

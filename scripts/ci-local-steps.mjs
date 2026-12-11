@@ -91,22 +91,26 @@ export function printListIfRequested(argv, steps, log) {
 
 const DEFAULT_CARGO_JOBS = 2;
 
-// REFRACT_CI_JOBS wins, then a CARGO_BUILD_JOBS the caller already set, then the default; garbage is rejected so
-// a typo cannot silently fall back to a different parallelism than the one asked for.
+// REFRACT_CI_JOBS wins, else the default, and either overrides a CARGO_BUILD_JOBS the shell happened to export so a stale
+// value from another session cannot set the build slot's parallelism; garbage is rejected so a typo cannot silently
+// fall back to a different parallelism than the one asked for.
 export function resolveCargoJobs(env) {
   const explicit = env.REFRACT_CI_JOBS;
   const [raw, source] =
-    explicit !== undefined
-      ? [explicit, 'REFRACT_CI_JOBS']
-      : env.CARGO_BUILD_JOBS !== undefined
-        ? [env.CARGO_BUILD_JOBS, 'CARGO_BUILD_JOBS']
-        : [String(DEFAULT_CARGO_JOBS), 'default'];
+    explicit !== undefined ? [explicit, 'REFRACT_CI_JOBS'] : [String(DEFAULT_CARGO_JOBS), 'default'];
   const text = raw.trim();
   const jobs = Number(text);
   if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(jobs)) {
     throw new Error(`${source} must be a positive integer (got ${JSON.stringify(raw)})`);
   }
-  return { jobs, source };
+  const inherited = env.CARGO_BUILD_JOBS;
+  const overridden = inherited !== undefined && inherited.trim() !== String(jobs) ? inherited : undefined;
+  return { jobs, source, overridden };
+}
+
+export function describeJobs({ jobs, source, overridden }) {
+  const note = overridden === undefined ? '' : ` (overrode inherited CARGO_BUILD_JOBS=${overridden})`;
+  return `CARGO_BUILD_JOBS=${jobs} (${source})${note}`;
 }
 
 export function stepEnv(env, jobs) {

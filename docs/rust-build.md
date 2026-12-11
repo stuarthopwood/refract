@@ -65,10 +65,11 @@ from the former Electron CDP skill (`scripts/verify-tauri-cdp.mjs`).
   cannot inspect locals. Neither setting removes existing artefacts; after changing them, run
   `pnpm cache:sweep` to drop the stale incremental data and the old full-debug dev build.
 - `pnpm ci:local` sets `CARGO_BUILD_JOBS` for every step from `REFRACT_CI_JOBS` (a positive
-  integer, default 2; a `CARGO_BUILD_JOBS` you already exported is used when `REFRACT_CI_JOBS` is
-  unset; anything else is an error) and leaves `RUST_TEST_THREADS` as you set it. Only the
+  integer, default 2; anything else is an error) and leaves `RUST_TEST_THREADS` as you set it.
+  `REFRACT_CI_JOBS` always wins: a `CARGO_BUILD_JOBS` already exported in your shell is overridden,
+  never used, and the run's first line prints the source and what it overrode. Only the
   build-slot holder runs cargo, so raise `REFRACT_CI_JOBS` above 1 for that lane alone; every
-  other lane keeps it at 1 or runs no cargo. A run ends with a table of each step's status and wall
+  other lane sets `REFRACT_CI_JOBS=1` or runs no cargo. A run ends with a table of each step's status and wall
   time, printed even when a step fails.
 - `scripts/verify-tauri.mjs` (`pnpm verify:tauri`, issue #795) is the CDP harness: a scratch data
   directory (`REFRACT_DATA_DIR`, debug builds only, since Tauri has no `--user-data-dir`
