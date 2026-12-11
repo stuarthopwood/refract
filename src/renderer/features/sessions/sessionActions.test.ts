@@ -35,16 +35,15 @@ describe('buildSessionRowActions for the Personal Agent', () => {
 
 function newConversationItem(session: SessionSummary, blockedReason: string | null, onSelect = NOOP) {
   const actions = buildSessionRowActions(session, { ...HANDLERS, newConversation: { blockedReason, onSelect } })
-  return { first: actions[0], second: actions[1], actions }
+  return { first: actions[0], actions }
 }
 
 describe('buildSessionRowActions New conversation', () => {
-  it('Given an idle Session, Then "New conversation" opens the menu, followed by a separator, and runs the handler', () => {
+  it('Given an idle Session, Then "New conversation" opens the menu with no separator before it, and runs the handler', () => {
     const onSelect = vi.fn()
-    const { first, second } = newConversationItem(personal('Skippy'), null, onSelect)
+    const { first } = newConversationItem(personal('Skippy'), null, onSelect)
     expect(first).toMatchObject({ kind: 'item', key: 'new-conversation', icon: PlusIcon, label: 'New conversation' })
     expect(first).not.toHaveProperty('disabled')
-    expect(second).toEqual({ kind: 'separator' })
     if (first?.kind === 'item') first.onSelect()
     expect(onSelect).toHaveBeenCalledOnce()
   })
@@ -57,5 +56,51 @@ describe('buildSessionRowActions New conversation', () => {
   it('Given any Session, Then no "New session from" item is offered', () => {
     const { actions } = newConversationItem(personal('Skippy'), null)
     expect(actions.some((action) => action.kind === 'item' && /New session/i.test(action.label))).toBe(false)
+  })
+})
+
+function project(overrides: Record<string, unknown>): SessionSummary {
+  return { kind: 'project', id: 's', name: 'Project Session', status: 'idle', archivedAt: null, hiddenAt: null, ...overrides } as unknown as SessionSummary
+}
+
+const PREWALK = { state: 'off', onToggle: NOOP } as const
+/** Renders the list as item keys with `|` for a separator. */
+const shape = (session: SessionSummary) =>
+  buildSessionRowActions(session, { ...HANDLERS, prewalk: PREWALK })
+    .map((action) => (action.kind === 'separator' ? '|' : action.key))
+    .join(' ')
+
+describe('buildSessionRowActions groups', () => {
+  it.each([
+    ['a running Project Session', project({ status: 'running' }), 'new-conversation pause stop archive | rename open-in-split copy-path reveal | hide | delete'],
+    ['an idle Project Session', project({}), 'new-conversation pause stop prewalk archive | rename open-in-split copy-path reveal | hide | delete'],
+    ['a stopped Project Session', project({ status: 'stopped' }), 'new-conversation start archive | rename open-in-split copy-path reveal | hide | delete'],
+    ['a paused stopped Project Session', project({ status: 'stopped', pause: 'paused' }), 'new-conversation start pause archive | rename open-in-split copy-path reveal | hide | delete'],
+    ['an archived Project Session', project({ status: 'stopped', archivedAt: 1 }), 'new-conversation restore | rename open-in-split copy-path reveal | hide | delete'],
+    ['a hidden Project Session', project({ hiddenAt: 1 }), 'new-conversation pause stop prewalk archive | rename open-in-split copy-path reveal | unhide | delete'],
+    ['the Personal Agent', personal('Skippy'), 'new-conversation pause stop prewalk archive | rename open-in-split | delete']
+  ])('Given %s, Then the items follow Lifecycle, Workspace, Visibility, Destructive', (_name, session, expected) => {
+    expect(shape(session)).toBe(expected)
+  })
+
+  it.each([
+    project({ status: 'running' }),
+    project({ status: 'stopped' }),
+    project({ status: 'stopped', archivedAt: 1 }),
+    project({ hiddenAt: 1 }),
+    personal('Skippy')
+  ])('Given any state, Then no separator leads, trails or sits beside another and Delete is the only item after the last one', (session) => {
+    const actions = buildSessionRowActions(session, { ...HANDLERS, prewalk: PREWALK })
+    expect(actions[0]?.kind).toBe('item')
+    expect(actions.at(-1)).toMatchObject({ kind: 'item', key: 'delete' })
+    actions.forEach((action, index) => {
+      if (action.kind === 'separator') expect(actions[index + 1]?.kind).toBe('item')
+    })
+    const afterLastSeparator = actions.slice(actions.map((action) => action.kind).lastIndexOf('separator') + 1)
+    expect(afterLastSeparator.map((action) => (action.kind === 'item' ? action.key : '|'))).toEqual(['delete'])
+  })
+
+  it('Given a Session being deleted, Then there are no items', () => {
+    expect(buildSessionRowActions(project({}), HANDLERS, true)).toEqual([])
   })
 })
