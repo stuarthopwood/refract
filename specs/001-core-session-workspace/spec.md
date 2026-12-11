@@ -2844,6 +2844,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - A collapsed parent has a working great-grandchild below idle children: it counts, so the title icon and line 2 follow it (FR-946).
 - A collapsed parent whose own status is `working` or `needs-you` has a descendant in the other state: the title icon stays the parent's own and line 2 still reads the counts (FR-946).
 - A collapsed parent is opened: line 2 returns to the plain child count, the title icon to the parent's own status, and each child shows its own icon and line (FR-946).
+- A collapsed parent's working and needs-you counts cover all live descendants at every depth while "children" counts direct children only, and an error or progress line (terminated unexpectedly, delete incomplete, deleting, start progress) outranks the roll-up, so that parent keeps its own line 2 and shows the plain child count beside it (FR-946).
 
 
 ## Requirements *(mandatory)*

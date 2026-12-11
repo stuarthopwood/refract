@@ -1,7 +1,7 @@
 // #2152: the My Agent row has no branch to show, so its line 2 is empty and the row drops to one line; Project rows keep theirs.
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '../../../shared/ipc'
-import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
+import { lineTwoKind, rollUpReplacesLineTwo, rowKeepsTwoLines } from './SessionRowLineTwo'
 
 function session(over: Partial<SessionSummary> = {}): SessionSummary {
   return {
@@ -107,5 +107,16 @@ describe('lineTwoKind', () => {
     const starting = { startProgress: { kind: 'queued' }, status: 'working' } as Partial<SessionSummary>
     expect(kind(starting, { deleting: true, activity: 'Reading files' })).toBe('deleting')
     expect(kind(starting, { activity: 'Reading files' })).toBe('start-progress')
+  })
+})
+
+describe('rollUpReplacesLineTwo', () => {
+  it('lets a collapsed parent roll-up replace only the activity and branch lines', () => {
+    expect((['activity', 'branch'] as const).map(rollUpReplacesLineTwo)).toEqual([true, true])
+  })
+
+  it('leaves the error, progress, delete and archived lines in place', () => {
+    const kept = ['terminated', 'delete-incomplete', 'deleting', 'start-progress', 'archived', 'none'] as const
+    expect(kept.map(rollUpReplacesLineTwo)).toEqual(kept.map(() => false))
   })
 })
