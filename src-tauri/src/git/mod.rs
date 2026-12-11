@@ -16,6 +16,7 @@ pub mod git_stream;
 pub mod head_commit;
 pub mod issue_branch;
 pub mod pathspec;
+pub mod pull_origin;
 pub mod push;
 pub mod remote;
 pub mod repo_trust;
