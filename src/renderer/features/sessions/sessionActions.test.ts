@@ -100,6 +100,21 @@ describe('buildSessionRowActions groups', () => {
     expect(afterLastSeparator.map((action) => (action.kind === 'item' ? action.key : '|'))).toEqual(['delete'])
   })
 
+  it('Given prewalk armed, Then the Lifecycle group offers "Cancel prewalk (armed)" after Stop and before Archive', () => {
+    const actions = buildSessionRowActions(project({}), { ...HANDLERS, prewalk: { state: 'armed', onToggle: NOOP } })
+    const firstSeparator = actions.findIndex((action) => action.kind === 'separator')
+    const lifecycle = actions.slice(0, firstSeparator).map((action) => (action.kind === 'item' ? action.key : '|'))
+    expect(lifecycle).toEqual(['new-conversation', 'pause', 'stop', 'prewalk', 'archive'])
+    expect(actions.find((action) => action.kind === 'item' && action.key === 'prewalk')).toMatchObject({ label: 'Cancel prewalk (armed)' })
+  })
+
+  it('Given the Personal Agent, Then Archive and Delete stay in their groups, disabled with the protected reason', () => {
+    const actions = buildSessionRowActions(personal('Skippy'), { ...HANDLERS, prewalk: PREWALK })
+    const reason = "Skippy (your Personal Agent) can't be archived or deleted."
+    expect(actions.find((action) => action.kind === 'item' && action.key === 'archive')).toMatchObject({ disabled: true, reason })
+    expect(actions.find((action) => action.kind === 'item' && action.key === 'delete')).toMatchObject({ disabled: true, reason })
+  })
+
   it('Given a Session being deleted, Then there are no items', () => {
     expect(buildSessionRowActions(project({}), HANDLERS, true)).toEqual([])
   })
