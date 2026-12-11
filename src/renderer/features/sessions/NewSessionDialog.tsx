@@ -62,11 +62,7 @@ export function NewSessionDialog({ repository, trigger, open: controlledOpen, on
   const parsedItem = itemText.trim() ? parseItemRef(itemText, repository, presetKind) : null
   const itemRef = parsedItem?.ok ? parsedItem.ref : null
   const itemMode = presetKind !== undefined || itemText.trim() !== ''
-  // Issue #620, UX consult item 2 decision 6: the same per-repository in-flight guard the
-  // header "+" shares -- `create()` itself
-  // enforces it (so a submit here while one of those is already running is refused, not a
-  // silent second worktree), but the Create button also reads it directly so it reads
-  // "Creating…" and is disabled for that case too, not just this dialog's own `submitting`.
+  // Also read directly so the Create button shows "Creating…" while the header "+" is already creating in this repository.
   const creatingRepository = useSessionsStore((state) => state.creatingRepositoryIds.has(repository.id))
 
   useEffect(() => {

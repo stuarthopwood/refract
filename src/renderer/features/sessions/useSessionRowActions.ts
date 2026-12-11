@@ -19,7 +19,7 @@ import type { SessionRowSurface } from './sessionRowSurface'
 import { setSessionPaused } from '@/features/chat/pauseActions'
 import { setPrewalk } from './prewalkActions'
 import { startNewConversation } from '@/features/chat/conversationActions'
-import { conversationsBlockedReason } from './sessionConversationsModel'
+import { newConversationBlockedReason, newConversationFinish, runNewConversation } from './sessionConversationsModel'
 import { usePrewalkStore } from '@/state/prewalk-store'
 
 export function useSessionRowActions(
@@ -60,8 +60,10 @@ export function useSessionRowActions(
   // Set when the "New conversation" item is chosen, so menu-close focus skips Radix's return-to-trigger;
   // the start's own finish decides where focus goes.
   const conversationRequestedRef = useRef(false)
+  // Held for the whole start: the blocked reason only updates after a render, so it cannot stop a fast double activation.
+  const startingConversationRef = useRef(false)
   // Set when either menu opens, not at close: a fast start can settle before the close animation ends.
-  const createOriginRef = useRef<'dropdown' | 'context' | null>(null)
+  const menuOriginRef = useRef<'dropdown' | 'context' | null>(null)
   // The in-row element focused when a context menu opened (e.g. Shift+F10 on the "..." trigger).
   const contextMenuOpenerRef = useRef<HTMLElement | null>(null)
   // A start that settles mid close-animation stashes its finish here; `handleMenuCloseAutoFocus` runs it after unmount.
@@ -199,7 +201,7 @@ export function useSessionRowActions(
 
   // Where focus belongs after the menu that was open: its origin, else the row's own controls.
   function focusMenuOrigin(): void {
-    const origin = createOriginRef.current === 'context' ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
+    const origin = menuOriginRef.current === 'context' ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
     if (origin?.isConnected) origin.focus()
     else if (menuTriggerRef.current?.isConnected) menuTriggerRef.current.focus()
     else if (openButtonRef.current?.isConnected) openButtonRef.current.focus()
@@ -217,21 +219,23 @@ export function useSessionRowActions(
   }
 
   // The same start the Conversations popover runs; on success the Session is selected and its pane focused,
-  // unless the user moved on while it was in flight. A failure is already reported by `startNewConversation`.
+  // unless the user moved on while it was in flight. A refusal is already reported by `startNewConversation`.
   async function handleNewConversation(): Promise<void> {
     const row = rowRef.current
-    conversationRequestedRef.current = true
-    setStartingConversation(true)
-    let started = false
-    try {
-      started = await startNewConversation(session.id)
-    } finally {
-      setStartingConversation(false)
-    }
+    const outcome = await runNewConversation(startingConversationRef, () => startNewConversation(session.id), {
+      onBegin: () => {
+        conversationRequestedRef.current = true
+      },
+      setStarting: setStartingConversation,
+      notifyError: notifyPersistentError
+    })
+    if (!outcome) return
     const finish = () => {
       const active = document.activeElement
-      if (active && active !== document.body && active.isConnected && !(row?.contains(active) ?? false)) return
-      if (!started) {
+      const focusMovedOn = !!active && active !== document.body && active.isConnected && !(row?.contains(active) ?? false)
+      const next = newConversationFinish({ started: outcome.started, focusMovedOn })
+      if (next === 'leave') return
+      if (next === 'menu-origin') {
         focusMenuOrigin()
         return
       }
@@ -278,19 +282,15 @@ export function useSessionRowActions(
   })
   // Opens the dialog when the Session has live descendants; false means archive it directly, as before.
   function requestParentArchive(viaMenu: boolean): boolean {
-    archiveOriginRef.current = viaMenu ? createOriginRef.current : null
+    archiveOriginRef.current = viaMenu ? menuOriginRef.current : null
     return archiveParent.request()
   }
   const surfaceArchive = useSurfaceArchiveActions(session, surface, captureFocusFallback, requestParentArchive)
-  const newConversationBlockedReason = conversationsBlockedReason({
-    idle: session.status === 'idle' || session.status === 'stopped',
-    opening,
-    switching: startingConversation
-  })
+  const newConversationBlockedReasonText = newConversationBlockedReason({ status: session.status, opening, starting: startingConversation })
   const actions: SessionRowAction[] = buildSessionRowActions(
     session,
     {
-      newConversation: { blockedReason: newConversationBlockedReason, onSelect: () => void handleNewConversation() },
+      newConversation: { blockedReason: newConversationBlockedReasonText, onSelect: () => void handleNewConversation() },
       onRename: () => {
         renameRequestedRef.current = true
         startRenaming()
@@ -320,7 +320,7 @@ export function useSessionRowActions(
         restoreParkedRef.current = null
         captureFocusFallback()
         const row = rowRef.current
-        const origin = createOriginRef.current === 'context' ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
+        const origin = menuOriginRef.current === 'context' ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
         function isStillHere(): boolean {
           const active = document.activeElement
           return (
@@ -446,7 +446,7 @@ export function useSessionRowActions(
     isVisible, isFocusedPane, isSplitOpen, replaceFocused, openInSplit, open, deleting,
     renaming, draftName, setDraftName, deleteOpen, setDeleteOpen, resuming,
     resumeButtonRef, worktreeMissing, rowRef, openButtonRef, menuTriggerRef, renameInputRef,
-    conversationRequestedRef, createOriginRef, contextMenuOpenerRef,
+    conversationRequestedRef, menuOriginRef, contextMenuOpenerRef,
     settledConversationRef, settledRestoreRef, restoreRequestedRef,
     focusListContainer, startRenaming, canResume, handleResume,
     commitRename, handleNameKeyDown, handleOpenButtonKeyDown, handleTreeKeyDown,
