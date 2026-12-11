@@ -1,7 +1,10 @@
-import { createElement, type ReactElement } from 'react'
+// No jsdom: the group is rendered to a string for the markup and called directly for the segmented control's handler.
+import { createElement, isValidElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { ToggleGroup } from '@/components/ui/toggle-group'
 import { DefaultWorkingModeGroup } from './DefaultWorkingModeGroup'
 
 const state = vi.hoisted(() => ({
@@ -12,24 +15,25 @@ vi.mock('@/state', () => ({
   useSettingsStore: (select: (s: unknown) => unknown) => select(state)
 }))
 
-const render = () => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(DefaultWorkingModeGroup)))
+type GroupElement = ReactElement<{ onValueChange: (value: string) => void }>
 
-/** The group's own element tree (the store hook is a plain function), to reach the handler a click or arrow key calls. */
-function onChange(): ((value: string) => void) | undefined {
-  let found: ((value: string) => void) | undefined
-  const walk = (node: unknown): void => {
-    if (!node || typeof node !== 'object') return
-    const element = node as ReactElement<{ onChange?: (value: string) => void; children?: unknown }>
-    if (element.props?.onChange) found = element.props.onChange
-    const children = element.props?.children
-    for (const child of Array.isArray(children) ? children : [children]) walk(child)
+function findGroup(node: ReactNode): GroupElement | undefined {
+  if (!isValidElement(node)) return undefined
+  if (node.type === ToggleGroup) return node as GroupElement
+  const { props } = node
+  if (typeof props !== 'object' || props === null || !('children' in props)) return undefined
+  const children = props.children as ReactNode
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const found = findGroup(child)
+    if (found) return found
   }
-  walk(DefaultWorkingModeGroup())
-  return found
+  return undefined
 }
 
-const checked = (html: string, mode: string) =>
-  new RegExp(`id="default-working-mode-${mode}"[^>]*aria-checked="true"|aria-checked="true"[^>]*id="default-working-mode-${mode}"`).test(html)
+const render = () => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(DefaultWorkingModeGroup)))
+const radios = (html: string) => [...html.matchAll(/<button[^>]*role="radio"[^>]*>[^<]*<\/button>/g)].map((m) => m[0])
+const valueOf = (tag: string) => tag.match(/id="default-working-mode-([a-z]+)"/)?.[1]
+const checkedValues = (html: string) => radios(html).filter((tag) => tag.includes('aria-checked="true"')).map(valueOf)
 
 beforeEach(() => {
   state.settings = {}
@@ -39,28 +43,29 @@ beforeEach(() => {
 describe('Default mode for new Sessions (FR-936, AC114)', () => {
   it('offers Interactive, Plan, Grill and Director in that order and never Away', () => {
     const html = render()
-    const ids = [...html.matchAll(/role="radio"[^>]*id="default-working-mode-([a-z]+)"|id="default-working-mode-([a-z]+)"[^>]*role="radio"/g)].map((match) => match[1] ?? match[2])
-    expect(ids).toEqual(['interactive', 'plan', 'grill', 'director'])
-    expect(html).toContain('Default mode for new Sessions')
+    expect(radios(html).map(valueOf)).toEqual(['interactive', 'plan', 'grill', 'director'])
+    expect(radios(html).map((tag) => tag.replace(/<[^>]*>/g, ''))).toEqual(['Interactive', 'Plan mode', 'Grill mode', 'Director mode'])
+    expect(html).toContain('Working mode')
+    expect(html).toContain('Default mode')
     expect(html).not.toMatch(/Away/i)
   })
 
-  it('Given the picker was never written, Then Director is the checked choice', () => {
-    const html = render()
-    expect(checked(html, 'director')).toBe(true)
-    expect(html.match(/aria-checked="true"/g)).toHaveLength(1)
+  it('Given the picker was never written, Then Director is the only checked choice', () => {
+    expect(checkedValues(render())).toEqual(['director'])
   })
 
-  it('Given a stored default, Then that choice is checked', () => {
+  it('Given a stored default, Then that choice is the only checked one', () => {
     state.settings = { defaultWorkingMode: 'grill' }
-    const html = render()
-    expect(checked(html, 'grill')).toBe(true)
-    expect(checked(html, 'director')).toBe(false)
+    expect(checkedValues(render())).toEqual(['grill'])
   })
 
   it('When a choice is made, Then the setter gets exactly that mode', () => {
-    onChange()?.('plan')
-    expect(state.setDefaultWorkingMode).toHaveBeenCalledTimes(1)
-    expect(state.setDefaultWorkingMode).toHaveBeenCalledWith('plan')
+    findGroup(DefaultWorkingModeGroup())!.props.onValueChange('plan')
+    expect(state.setDefaultWorkingMode).toHaveBeenCalledExactlyOnceWith('plan')
+  })
+
+  it.each([[''], ['away'], ['nope']])('When the control reports %j, Then nothing is written', (value) => {
+    findGroup(DefaultWorkingModeGroup())!.props.onValueChange(value)
+    expect(state.setDefaultWorkingMode).not.toHaveBeenCalled()
   })
 })
