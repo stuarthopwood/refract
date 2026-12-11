@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { notify, notifyPersistentError, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
+import { isOpening, notify, notifyPersistentError, useSessionListStore, useSessionsStore, useSplitStore } from '@/state'
 import type { SessionSummary } from '../../../shared/ipc'
-import type { Repository } from '../../../shared/model'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
 import { buildSessionRowActions } from './sessionActions'
 import type { SessionRowAction } from './sessionActions'
@@ -10,7 +9,6 @@ import { useWorktreeActions } from './useWorktreeActions'
 import { useSessionResume } from './useSessionResume'
 import { focusSessionPane, focusSessionRow, focusSessionsNav } from '@/lib/focus'
 import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmount'
-import { createdSessionAnnouncement } from './createdSessionAnnouncement'
 import { useHideSession } from './useHideSession'
 import { useSurfaceArchiveActions } from './sessionRowSurface'
 import { useArchiveSession } from './useArchiveSession'
@@ -20,12 +18,12 @@ import type { SessionRowTreeProps } from './SessionRowTree'
 import type { SessionRowSurface } from './sessionRowSurface'
 import { setSessionPaused } from '@/features/chat/pauseActions'
 import { setPrewalk } from './prewalkActions'
-import { requestProjectSessionStart } from './startSessionRequest'
+import { startNewConversation } from '@/features/chat/conversationActions'
+import { conversationsBlockedReason } from './sessionConversationsModel'
 import { usePrewalkStore } from '@/state/prewalk-store'
 
 export function useSessionRowActions(
   session: SessionSummary,
-  repository: Repository | undefined,
   surface?: SessionRowSurface,
   tree?: SessionRowTreeProps
 ) {
@@ -39,9 +37,8 @@ export function useSessionRowActions(
   const replaceFocused = useSplitStore((state) => state.replaceFocused)
   const openInSplit = useSplitStore((state) => state.openInSplit)
   const open = useSessionsStore((state) => state.open)
-  const createSession = useSessionsStore((state) => state.create)
-  // A derived boolean, not the whole Set, so one repository's create doesn't re-render every row.
-  const creatingThisRepository = useSessionsStore((state) => (repository ? state.creatingRepositoryIds.has(repository.id) : false))
+  const opening = useSessionsStore((state) => isOpening(state, session.id))
+  const [startingConversation, setStartingConversation] = useState(false)
   const rename = useSessionsStore((state) => state.rename)
   const archive = useSessionsStore((state) => state.archive)
   const restore = useSessionsStore((state) => state.restore)
@@ -60,18 +57,15 @@ export function useSessionRowActions(
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameRequestedRef = useRef(false)
   const restoreFocusRef = useRef(false)
-  // Set in `onNewSession`'s `onSelect` so menu-close focus handling skips Radix's return-to-trigger;
-  // the create's own settle handler decides where focus goes.
-  const createRequestedRef = useRef(false)
-  // Set when either menu opens, not at close: a fast create can settle before the close animation ends.
+  // Set when the "New conversation" item is chosen, so menu-close focus skips Radix's return-to-trigger;
+  // the start's own finish decides where focus goes.
+  const conversationRequestedRef = useRef(false)
+  // Set when either menu opens, not at close: a fast start can settle before the close animation ends.
   const createOriginRef = useRef<'dropdown' | 'context' | null>(null)
   // The in-row element focused when a context menu opened (e.g. Shift+F10 on the "..." trigger).
   const contextMenuOpenerRef = useRef<HTMLElement | null>(null)
-  // The modal menu keeps `#root` aria-hidden while closing, so an announcement made in `onSelect`
-  // is lost; held here, flushed once the menu closes, via the app-level chatAreaAnnouncer (#621).
-  const pendingCreateAnnouncementRef = useRef<string | null>(null)
-  // A create that settles mid close-animation stashes its finish here; `handleMenuCloseAutoFocus` runs it after unmount.
-  const settledCreateRef = useRef<(() => void) | null>(null)
+  // A start that settles mid close-animation stashes its finish here; `handleMenuCloseAutoFocus` runs it after unmount.
+  const settledConversationRef = useRef<(() => void) | null>(null)
   // Same pattern for a restore that settles while `restoreRequestedRef` is still true (#527).
   const settledRestoreRef = useRef<(() => void) | null>(null)
   // Archive/restore/delete unmount the row (sometimes its whole group) asynchronously, so focus
@@ -203,63 +197,52 @@ export function useSessionRowActions(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Creates instantly in this row's repository and default branch; on success focuses the new
-  // pane one frame later, only if the user hasn't moved on. The failure toast always shows
-  // and stays until dismissed.
-  function handleNewSession(): void {
-    if (!repository) return
-    requestProjectSessionStart(repository.id, createNow)
+  // Where focus belongs after the menu that was open: its origin, else the row's own controls.
+  function focusMenuOrigin(): void {
+    const origin = createOriginRef.current === 'context' ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
+    if (origin?.isConnected) origin.focus()
+    else if (menuTriggerRef.current?.isConnected) menuTriggerRef.current.focus()
+    else if (openButtonRef.current?.isConnected) openButtonRef.current.focus()
+    else focusListContainer()
   }
 
-  function createNow(): void {
-    if (!repository) return
-    createRequestedRef.current = true
-    pendingCreateAnnouncementRef.current = `Creating session from ${repository.defaultBranch}`
+  // Makes this Session the focused pane's, as the Conversations popover does after a switch.
+  function selectSession(): void {
+    if (surface) {
+      surface.open({ ctrlKey: false })
+      return
+    }
+    replaceFocused(session.id)
+    if (isFocusedPane) void open(session.id)
+  }
+
+  // The same start the Conversations popover runs; on success the Session is selected and its pane focused,
+  // unless the user moved on while it was in flight. A failure is already reported by `startNewConversation`.
+  async function handleNewConversation(): Promise<void> {
     const row = rowRef.current
-    function isStillHere(): boolean {
+    conversationRequestedRef.current = true
+    setStartingConversation(true)
+    let started = false
+    try {
+      started = await startNewConversation(session.id)
+    } finally {
+      setStartingConversation(false)
+    }
+    const finish = () => {
       const active = document.activeElement
-      const origin = createOriginRef.current === 'context' ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
-      return !active || active === document.body || !active.isConnected || active === origin || (row?.contains(active) ?? false)
-    }
-    function focusOrigin(): void {
-      const origin = createOriginRef.current === 'context' ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
-      if (origin?.isConnected) origin.focus()
-      else if (menuTriggerRef.current?.isConnected) menuTriggerRef.current.focus()
-      else if (openButtonRef.current?.isConnected) openButtonRef.current.focus()
-      else focusListContainer()
-    }
-    // If the menu is still closing, stash `finish` for `handleMenuCloseAutoFocus` to run after unmount.
-    function restoreAfterCreateFailure(message: string): void {
-      pendingCreateAnnouncementRef.current = null
-      const finish = () => {
-        notifyPersistentError(message)
-        if (isStillHere()) focusOrigin()
+      if (active && active !== document.body && active.isConnected && !(row?.contains(active) ?? false)) return
+      if (!started) {
+        focusMenuOrigin()
+        return
       }
-      if (createRequestedRef.current) settledCreateRef.current = finish
-      else finish()
-    }
-    void createSession(repository.id, repository.defaultBranch)
-      .then((result) => {
-        pendingCreateAnnouncementRef.current = null
-        if (!result.ok) {
-          restoreAfterCreateFailure(result.error.message)
-          return
-        }
-        const finish = surface ? () => surface.created(result.value, { isStillHere, focusOrigin }) : () => {
-          requestAnimationFrame(() => {
-            // `focusSessionPane` can find no pane (view switched, split closed); announce, and if
-            // the user is still here also focus the origin so focus never strands on <body>.
-            const here = isStillHere()
-            if (!(here && focusSessionPane(result.value.id))) {
-              useChatAreaAnnouncer.getState().announce(createdSessionAnnouncement(result.value))
-              if (here) focusOrigin()
-            }
-          })
-        }
-        if (createRequestedRef.current) settledCreateRef.current = finish
-        else finish()
+      selectSession()
+      requestAnimationFrame(() => {
+        if (!focusSessionPane(session.id)) focusMenuOrigin()
       })
-      .catch((err) => restoreAfterCreateFailure(err instanceof Error ? err.message : String(err)))
+    }
+    // The menu may still be closing: `handleMenuCloseAutoFocus` runs the finish after unmount.
+    if (conversationRequestedRef.current) settledConversationRef.current = finish
+    else finish()
   }
 
   // The "..." menu and right-click context menu share one action list (sessionActions.ts, shared
@@ -299,10 +282,15 @@ export function useSessionRowActions(
     return archiveParent.request()
   }
   const surfaceArchive = useSurfaceArchiveActions(session, surface, captureFocusFallback, requestParentArchive)
+  const newConversationBlockedReason = conversationsBlockedReason({
+    idle: session.status === 'idle' || session.status === 'stopped',
+    opening,
+    switching: startingConversation
+  })
   const actions: SessionRowAction[] = buildSessionRowActions(
     session,
     {
-      onNewSession: handleNewSession,
+      newConversation: { blockedReason: newConversationBlockedReason, onSelect: () => void handleNewConversation() },
       onRename: () => {
         renameRequestedRef.current = true
         startRenaming()
@@ -407,8 +395,6 @@ export function useSessionRowActions(
         setDeleteOpen(true)
       }
     },
-    // A repository whose git read failed has no default branch: omit the item rather than create on "".
-    repository?.defaultBranch ? { branch: repository.defaultBranch, disabled: creatingThisRepository } : null,
     deleting
   )
 
@@ -433,29 +419,14 @@ export function useSessionRowActions(
         else focusListContainer()
         restoreParkedRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       }
-    } else if (createRequestedRef.current) {
-      // Park focus on the menu's origin instead of leaving it on <body> for the checkout (WCAG 2.4.3).
-      // `createOriginRef` is set at menu open so a fast create still reads the right one. Also
-      // flushes the held announcement, as `#root`'s aria-hidden has lifted by now.
+    } else if (conversationRequestedRef.current) {
+      // The new Conversation's pane takes focus once it exists; until then park focus on the menu's origin (WCAG 2.4.3).
       event.preventDefault()
-      createRequestedRef.current = false
-      if (pendingCreateAnnouncementRef.current) {
-        useChatAreaAnnouncer.getState().announce(pendingCreateAnnouncementRef.current)
-        pendingCreateAnnouncementRef.current = null
-      }
-      // Run a create stashed while the menu was closing; only park focus when nothing was
-      // stashed, or a finished create's focus move would be stolen back.
-      const settled = settledCreateRef.current
-      settledCreateRef.current = null
-      if (settled) {
-        settled()
-      } else if (repository && useSessionsStore.getState().creatingRepositoryIds.has(repository.id)) {
-        const origin = isContextMenu ? (contextMenuOpenerRef.current ?? openButtonRef.current) : menuTriggerRef.current
-        if (origin?.isConnected) origin.focus()
-        else if (menuTriggerRef.current?.isConnected) menuTriggerRef.current.focus()
-        else if (openButtonRef.current?.isConnected) openButtonRef.current.focus()
-        else focusListContainer()
-      }
+      conversationRequestedRef.current = false
+      const settled = settledConversationRef.current
+      settledConversationRef.current = null
+      if (settled) settled()
+      else focusMenuOrigin()
     } else {
       // The context menu's trigger is the non-focusable row <div>, so Radix cannot return focus
       // there and it would fall to <body> (WCAG 2.1 AA); redirect to the row's focusable elements.
@@ -475,8 +446,8 @@ export function useSessionRowActions(
     isVisible, isFocusedPane, isSplitOpen, replaceFocused, openInSplit, open, deleting,
     renaming, draftName, setDraftName, deleteOpen, setDeleteOpen, resuming,
     resumeButtonRef, worktreeMissing, rowRef, openButtonRef, menuTriggerRef, renameInputRef,
-    createRequestedRef, createOriginRef, contextMenuOpenerRef,
-    settledCreateRef, settledRestoreRef, restoreRequestedRef,
+    conversationRequestedRef, createOriginRef, contextMenuOpenerRef,
+    settledConversationRef, settledRestoreRef, restoreRequestedRef,
     focusListContainer, startRenaming, canResume, handleResume,
     commitRename, handleNameKeyDown, handleOpenButtonKeyDown, handleTreeKeyDown,
     actions, handleMenuCloseAutoFocus,

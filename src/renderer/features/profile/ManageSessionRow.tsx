@@ -3,21 +3,17 @@
 // `SessionRowSurface`. The row, its actions and its menus are the sidebar list's own.
 import { useMemo } from 'react'
 import type { RefObject } from 'react'
-import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
-import { createdSessionAnnouncement, wasHiddenByFilter } from '@/features/sessions/createdSessionAnnouncement'
 import { SessionRow } from '@/features/sessions/SessionRow'
 import type { SessionRowSurface } from '@/features/sessions/sessionRowSurface'
-import { focusSessionPane, focusSessionsNav } from '@/lib/focus'
+import { focusSessionPane } from '@/lib/focus'
 import { useSessionsStore, useSplitStore, useViewStore } from '@/state'
 import type { ProjectSessionSummary } from '../../../shared/ipc'
 import type { Repository } from '../../../shared/model'
 
 export interface ManageSessionRowProps {
   session: ProjectSessionSummary
-  // Issue #620, UX consult item 2 decision 5: the row's own repository, resolved by
-  // `ManageSessionsScreen.tsx`. `undefined` in the same case `repositoryName` falls back to
-  // "Unknown repository" -- the "New session from {branch}" item is then left out entirely, since
-  // there is no repository to create into.
+  // The row's own repository, resolved by `ManageSessionsScreen.tsx`; `undefined` in the same case
+  // `repositoryName` falls back to "Unknown repository".
   repository: Repository | undefined
   repositoryName: string
   /** Falls back here when this row unmounts (archive/restore/delete) and neither a next nor a
@@ -73,24 +69,7 @@ export function ManageSessionRow({ session, repository, repositoryName, searchIn
     () => ({
       fallbackFocus: () => searchInputRef.current?.focus(),
       announce: onAnnounce,
-      open: (event) => openSession(sessionId, repositoryId, event),
-      // On success, switches this screen back to chat and focuses the new Session's pane, but only
-      // while this screen is still showing AND the user has not moved on (the multi-second checkout
-      // may outlive both); otherwise the app-level announcer says "Created session {name}".
-      created: (created, { isStillHere }) => {
-        const announcement = createdSessionAnnouncement(created)
-        if (!(useViewStore.getState().view === 'manage-sessions' && isStillHere())) {
-          useChatAreaAnnouncer.getState().announce(announcement)
-          return
-        }
-        useViewStore.getState().openChat(created.repositoryId ?? undefined)
-        requestAnimationFrame(() => {
-          const found = focusFocusedPane()
-          // A found pane still needs the announcement when the new row is hidden by the filter.
-          if (!found || wasHiddenByFilter(announcement)) useChatAreaAnnouncer.getState().announce(announcement)
-          if (!found) focusSessionsNav()
-        })
-      }
+      open: (event) => openSession(sessionId, repositoryId, event)
     }),
     [sessionId, repositoryId, searchInputRef, onAnnounce]
   )

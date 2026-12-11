@@ -236,6 +236,7 @@ describe('accessibility', () => {
 describe('Prewalk parity with the Session menu (SC-007)', () => {
   const NOOP = (): void => undefined
   const HANDLERS: SessionRowActionHandlers = {
+    newConversation: { blockedReason: null, onSelect: NOOP },
     onRename: NOOP, onOpenInSplit: NOOP, onCopyPath: NOOP, onReveal: NOOP, onArchive: NOOP, onRestore: NOOP, onHide: NOOP,
     onUnhide: NOOP, onStopAgent: NOOP, onStartAgent: NOOP, onTogglePause: NOOP, onDelete: NOOP
   }
@@ -244,7 +245,7 @@ describe('Prewalk parity with the Session menu (SC-007)', () => {
   // Both surfaces read the store the way useSessionRowActions does: `bySession[id] ?? 'unknown'`.
   function menuLabel(): string | undefined {
     const state = usePrewalkStore.getState().bySession['s1'] ?? 'unknown'
-    const actions = buildSessionRowActions(SESSION, { ...HANDLERS, prewalk: { state, onToggle: NOOP } }, null)
+    const actions = buildSessionRowActions(SESSION, { ...HANDLERS, prewalk: { state, onToggle: NOOP } })
     return actions.flatMap((action) => (action.kind === 'item' && action.key === 'prewalk' ? [action.label] : []))[0]
   }
   function pillChoice() {

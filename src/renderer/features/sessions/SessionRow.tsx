@@ -115,7 +115,6 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { session } = props
   const row = useSessionRowActions(
     session,
-    props.repository,
     props.layout === 'table' ? props.surface : undefined,
     props.layout === 'table' ? undefined : props.tree
   )

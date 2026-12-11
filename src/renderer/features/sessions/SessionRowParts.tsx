@@ -16,13 +16,13 @@ export function RowBranchText({ branch, repository, sessionId }: { branch: strin
   return <RefText text={branch} repository={repository} sessionId={sessionId} nested />
 }
 
-/** What the row's two menus share on open: a previous create or restore whose Radix close-autofocus
+/** What the row's two menus share on open: a previous New conversation or restore whose Radix close-autofocus
  *  never fired (superseded by this open) is settled first, before `createOriginRef` is overwritten,
  *  so the stashed finish still resolves the origin it belongs to. */
 function settlePreviousActions(row: RowState): void {
-  const settled = row.settledCreateRef.current
-  row.settledCreateRef.current = null
-  row.createRequestedRef.current = false
+  const settled = row.settledConversationRef.current
+  row.settledConversationRef.current = null
+  row.conversationRequestedRef.current = false
   settled?.()
   const settledRestore = row.settledRestoreRef.current
   row.settledRestoreRef.current = null

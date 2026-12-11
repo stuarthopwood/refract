@@ -49,18 +49,14 @@ export interface SessionRowActionHandlers {
   onStartAgent(): void
   onTogglePause(): void
   onDelete(): void
-  onNewSession?(): void
+  /** Starts a new Conversation in this Session; `blockedReason` is why it can't right now (null when it can). */
+  newConversation: { blockedReason: string | null; onSelect(): void }
   /** Present only where the menu can drive OMP; `state` is OMP's last report. */
   prewalk?: { state: 'armed' | 'off' | 'unknown'; onToggle(): void }
 }
 
 /** Builds the ordered action list for a session row; a Session being deleted in the background has none. */
-export function buildSessionRowActions(
-  session: SessionSummary,
-  handlers: SessionRowActionHandlers,
-  newSession: { branch: string; disabled: boolean } | null,
-  deleting = false
-): SessionRowAction[] {
+export function buildSessionRowActions(session: SessionSummary, handlers: SessionRowActionHandlers, deleting = false): SessionRowAction[] {
   if (deleting) return []
   const isArchived = !!session.archivedAt
   const protectedSession = isProjectSession(session) ? {} : { disabled: true, reason: personalAgentProtectedReason(session.name) }
@@ -68,19 +64,17 @@ export function buildSessionRowActions(
     ? { kind: 'item', key: 'unhide', icon: EyeIcon, label: 'Unhide', onSelect: handlers.onUnhide }
     : { kind: 'item', key: 'hide', icon: EyeOffIcon, label: 'Hide', onSelect: handlers.onHide }
   return [
-    ...(newSession
-      ? ([
-          {
-            kind: 'item',
-            key: 'new-session',
-            icon: PlusIcon,
-            label: `New session from ${newSession.branch}`,
-            disabled: newSession.disabled,
-            onSelect: () => handlers.onNewSession?.()
-          },
-          { kind: 'separator' }
-        ] as const)
-      : []),
+    {
+      kind: 'item',
+      key: 'new-conversation',
+      icon: PlusIcon,
+      label: 'New conversation',
+      ...(handlers.newConversation.blockedReason === null
+        ? {}
+        : { disabled: true, reason: handlers.newConversation.blockedReason }),
+      onSelect: handlers.newConversation.onSelect
+    },
+    { kind: 'separator' },
     { kind: 'item', key: 'rename', icon: PencilIcon, label: 'Rename', onSelect: handlers.onRename },
     { kind: 'item', key: 'open-in-split', icon: Columns2Icon, label: 'Open in split', onSelect: handlers.onOpenInSplit },
     ...(isProjectSession(session)
