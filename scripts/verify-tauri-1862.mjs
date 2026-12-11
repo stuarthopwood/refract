@@ -277,8 +277,9 @@ async function main() {
     await cdp.waitFor(`document.querySelector(${q(P.id)})?.querySelector('[data-testid="session-tree-count"]')?.textContent.includes('needs you')`, { timeoutMs: 15_000, label: 'roll-up text on collapsed P' });
     const rolled = await cdp.evaluate(readItem(P.id));
     ariaReadings.push({ step: 'collapsed with a child waiting', P: rolled });
-    check(rolled?.count === '1 needs you, 2 children', `Collapsed P shows the roll-up "${rolled?.count}".`, `roll-up reading: ${JSON.stringify(rolled)}`);
-    check(/needs you/i.test(rolled?.name ?? ''), `The roll-up is in P's accessible name: "${rolled?.name}".`, `roll-up name: ${rolled?.name}`);
+    check(rolled?.count === '1 needs you · 2 children', `Collapsed P shows the roll-up "${rolled?.count}".`, `roll-up reading: ${JSON.stringify(rolled)}`);
+    // Visible text joins with a middle dot; the accessible name keeps the comma so a screen reader pauses between segments.
+    check((rolled?.name ?? '').includes('1 needs you, 2 children'), `The roll-up is in P's accessible name: "${rolled?.name}".`, `roll-up name: ${rolled?.name}`);
     await shot('04-collapsed-rollup.png');
     await cdp.click(toggleFor(P.name));
     await cdp.waitFor(`!!document.querySelector(${q(k1.id)})`, { timeoutMs: 10_000, label: 'P expanded again' });
