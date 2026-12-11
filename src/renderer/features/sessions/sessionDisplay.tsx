@@ -105,11 +105,16 @@ export function searchSessions(sessions: SessionSummary[], repositories: Reposit
 }
 
 /** Why a Project with no active Session cannot open; it names the header trigger and its tooltip. */
-export const EMPTY_PROJECT_REASON = 'No sessions in this Project'
+export const EMPTY_PROJECT_REASON = 'No active sessions'
 
 /** A Project with no active Session has nothing to show, so it renders closed whatever the saved choice says. */
 export function projectGroupOpen(activeCount: number, savedOpen: boolean): boolean {
   return activeCount > 0 && savedOpen
+}
+
+/** The open state a toggle should save, or null when the Project is empty and ignores toggles. */
+export function openChangeWrite(activeCount: number, next: boolean): boolean | null {
+  return activeCount > 0 ? next : null
 }
 
 /** The ids Collapse all and Expand all act on: Projects with an active Session, since an empty one cannot open. */

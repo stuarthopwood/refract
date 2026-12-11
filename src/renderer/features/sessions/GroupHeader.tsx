@@ -93,7 +93,7 @@ export function GroupHeaderTrigger({
       data-choice-item
       data-project-colored={color ? '' : undefined}
       style={color ? { color } : undefined}
-      className="group/trigger relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-1 text-left text-sm font-medium text-muted-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+      className="group/trigger relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-1 text-left text-sm font-medium text-muted-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring aria-disabled:cursor-default"
     >
       {/* #735 decision 22: the visible Session's group, while closed -- the existing
           selected cue (`SessionRow.tsx`'s own left-edge bar), no fill, reserved for hover.
@@ -109,7 +109,7 @@ export function GroupHeaderTrigger({
           keying off it instead is immune to this. */}
       <ChevronRightIcon
         aria-hidden
-        className={cn('size-4 shrink-0 transition-transform group-aria-expanded/trigger:rotate-90', disabledReason && 'opacity-40')}
+        className="size-4 shrink-0 transition-transform group-aria-expanded/trigger:rotate-90 group-aria-disabled/trigger:opacity-50 group-aria-disabled/trigger:forced-colors:text-[GrayText]"
       />
       {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
       <span className="truncate" title={hasTooltip ? undefined : title}>{label}</span>
