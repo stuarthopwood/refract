@@ -100,6 +100,26 @@ async fn a_written_prompt_whose_response_a_chunk_failure_ate_counts_as_sent() {
     fx.finish().await;
 }
 
+#[tokio::test]
+async fn a_prompt_that_never_reached_a_stopped_process_fails_and_keeps_the_notice() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    let process = fx.agent.state.lock().await.process.clone().unwrap();
+    process.stop().await;
+    fx.agent.state.lock().await.pending_agent_notice = vec!["Handoff failed: boom".to_string()];
+
+    let err = fx.agent.send("first".to_string(), None).await.unwrap_err();
+
+    assert_eq!(err.code, "prompt-failed");
+    // OMP never saw the prompt, so the notice rides with the next send.
+    assert_eq!(
+        fx.agent.state.lock().await.pending_agent_notice,
+        ["Handoff failed: boom"]
+    );
+    assert!(prompts(&fx).await.is_empty());
+    fx.finish().await;
+}
+
 pub(super) async fn prompts(
     fx: &crate::session::agent::pause_subagents::fixture::Fixture,
 ) -> Vec<String> {

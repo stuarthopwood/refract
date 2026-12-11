@@ -131,7 +131,8 @@ pub struct ProcessError {
     pub message: String,
     pub ready_ceiling: bool,
     /// A `prompt` already on OMP's stdin lost its response to a chunk failure on another request:
-    /// OMP got it, so the caller treats it as sent.
+    /// OMP got it, so the caller treats it as sent. Residual risk: a prompt OMP would have
+    /// refused after it reached stdin is treated as sent too.
     pub response_lost: bool,
 }
 
@@ -185,9 +186,6 @@ pub enum ProcessEvent {
 struct PendingRequest {
     tx: oneshot::Sender<Result<DeepValue, ProcessError>>,
     is_prompt: bool,
-    /// Set once the stdin write succeeded; the entry exists before that so a fast response is
-    /// not missed.
-    written: bool,
 }
 
 struct ChunkAssembly {
@@ -423,22 +421,20 @@ impl OmpProcess {
         }
 
         let (tx, rx) = oneshot::channel();
+        // Registered before the write: a drain landing mid-write reports a prompt as
+        // `response_lost` because its line is already going out, and a write that fails returns
+        // its own error below without reading the receiver, so a failed write never looks sent.
         self.inner.pending.lock().unwrap().insert(
             id.clone(),
             PendingRequest {
                 tx,
                 is_prompt: cmd_type == "prompt",
-                written: false,
             },
         );
         let sent_at = Instant::now();
         if let Err(err) = self.write_line(&cmd).await {
             self.inner.pending.lock().unwrap().remove(&id);
             return Err(err);
-        }
-        // Gone already means the response or a drain beat this line; nothing to record then.
-        if let Some(request) = self.inner.pending.lock().unwrap().get_mut(&id) {
-            request.written = true;
         }
 
         match tokio::time::timeout(Duration::from_millis(timeout_ms), rx).await {
@@ -653,8 +649,8 @@ fn dispatch_frame(frame_type: &str, frame: DeepValue, raw_len: usize, inner: &Ar
 
 /// rpc_chunk reassembly: validates `chunkId`/`index`/`count`/`byteLength`, rejects interleaved or
 /// duplicate sequences, enforces the 64 MiB ceiling and decodes strictly as UTF-8. Any failure
-/// drops the assembly and fails every pending request, except a `prompt` already written to
-/// stdin: OMP has it, so its error is marked `response_lost` and the sender treats it as sent.
+/// drops the assembly and fails every pending request; a `prompt` is already on its way to stdin:
+/// OMP has it, so its error is marked `response_lost` and the sender treats it as sent.
 fn handle_chunk(frame: DeepValue, inner: &Arc<Inner>) {
     if let Err(err) = try_handle_chunk(&frame, inner) {
         log::error!("OmpProcess: dropping malformed rpc_chunk: {err}");
@@ -663,7 +659,7 @@ fn handle_chunk(frame: DeepValue, inner: &Arc<Inner>) {
         let mut pending = inner.pending.lock().unwrap();
         for (_, request) in pending.drain() {
             let mut error = ProcessError::new(rejection.clone());
-            error.response_lost = request.is_prompt && request.written;
+            error.response_lost = request.is_prompt;
             let _ = request.tx.send(Err(error));
         }
     }
