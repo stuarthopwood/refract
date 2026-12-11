@@ -1,8 +1,13 @@
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::*;
+use crate::omp::config::{OmpConfigError, OmpConfigErrorCode};
 use crate::session::subagents::test_support::{
     agent_fixture, manager_fixture, row_fixture, AgentFixture,
 };
-use crate::session::working_mode::{ensure_loaded, keep_modes_in_scratch_for_test};
+use crate::session::working_mode::{ensure_loaded, keep_modes_in_scratch_for_test, store};
 use crate::store::session_kind::SessionKind;
 
 async fn started(fx: &AgentFixture) -> WorkingMode {
@@ -56,16 +61,10 @@ async fn a_root_session_starts_in_each_picked_mode() {
 async fn a_stored_mode_wins_over_the_picker() {
     let fx = agent_fixture(false).await;
     keep_modes_in_scratch_for_test(fx.dir.clone());
-    pick(&fx, WorkingMode::Plan).await;
-    crate::session::working_mode::set_mode(&fx.agent, "grill")
-        .await
-        .unwrap();
+    store::save(fx.agent.session_id(), WorkingMode::Grill).await;
     pick(&fx, WorkingMode::Director).await;
 
-    assert_eq!(
-        crate::session::working_mode::store::load(fx.agent.session_id()).await,
-        Some(WorkingMode::Grill)
-    );
+    assert_eq!(started(&fx).await, WorkingMode::Grill);
     assert_eq!(director_notices(&fx).await, 0);
 }
 
@@ -184,5 +183,164 @@ async fn no_notice_is_shown_for_sessions_that_never_take_the_picker() {
                 .default_working_mode
                 .notice_seen
         );
+    }
+}
+
+#[tokio::test]
+async fn a_default_that_was_applied_is_stored_for_cold_readers() {
+    for mode in [WorkingMode::Plan, WorkingMode::Director] {
+        let fx = agent_fixture(false).await;
+        pick(&fx, mode).await;
+
+        started(&fx).await;
+
+        assert_eq!(store::load(fx.agent.session_id()).await, Some(mode));
+        assert_eq!(
+            crate::session::working_mode::persisted_is_director(fx.agent.session_id()).await,
+            mode == WorkingMode::Director
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_session_that_never_takes_the_picker_stores_no_default() {
+    let fx = manager_fixture().await;
+
+    started(&fx).await;
+
+    assert_eq!(store::load(fx.agent.session_id()).await, None);
+}
+
+#[tokio::test]
+async fn a_legacy_plan_start_makes_a_new_root_session_start_in_plan() {
+    test_omp::set_legacy_plan(Some(true));
+    let fx = agent_fixture(false).await;
+
+    assert_eq!(started(&fx).await, WorkingMode::Plan);
+    assert_eq!(store::load(fx.agent.session_id()).await, Some(WorkingMode::Plan));
+    assert_eq!(director_notices(&fx).await, 0);
+}
+
+/// Answers the legacy plan switch and counts how often it was asked.
+struct CountingOmp {
+    answer: Option<bool>,
+    reads: AtomicUsize,
+}
+
+impl CountingOmp {
+    fn new(answer: Option<bool>) -> Self {
+        Self {
+            answer,
+            reads: AtomicUsize::new(0),
+        }
+    }
+
+    fn reads(&self) -> usize {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+impl OmpExecutor for CountingOmp {
+    fn call<'a>(
+        &'a self,
+        _args: &'a [String],
+        _failure_message: &'a str,
+        _strip_env_vars: &'a [&'a str],
+    ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let answer = self.answer;
+        Box::pin(async move {
+            match answer {
+                Some(on) => Ok(serde_json::json!({ "value": on }).to_string()),
+                None => Err(OmpConfigError::new(
+                    OmpConfigErrorCode::OmpNotFound,
+                    "omp is not available",
+                )),
+            }
+        })
+    }
+}
+
+async fn fresh_settings() -> (std::path::PathBuf, Mutex<SettingsStore>) {
+    let dir = crate::test_scratch::path(format!("default-mode-legacy-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let store = SettingsStore::open(&dir).await.unwrap();
+    (dir, Mutex::new(store))
+}
+
+#[tokio::test]
+async fn a_legacy_plan_start_is_carried_over_once_and_persisted() {
+    let (dir, settings) = fresh_settings().await;
+    let omp = CountingOmp::new(Some(true));
+
+    let first = resolve_with(&settings, &omp).await;
+    let later = CountingOmp::new(Some(false));
+    let second = resolve_with(&settings, &later).await;
+
+    assert_eq!(first.default_working_mode.mode, WorkingMode::Plan);
+    assert_eq!(second.default_working_mode.mode, WorkingMode::Plan);
+    assert_eq!(omp.reads(), 1);
+    assert_eq!(later.reads(), 0);
+    let reopened = SettingsStore::open(&dir).await.unwrap().get();
+    assert_eq!(reopened.default_working_mode.mode, WorkingMode::Plan);
+    assert!(reopened.default_working_mode.picker_written);
+}
+
+#[tokio::test]
+async fn without_a_legacy_plan_start_the_default_is_director_and_settled() {
+    let (dir, settings) = fresh_settings().await;
+    let omp = CountingOmp::new(Some(false));
+
+    let first = resolve_with(&settings, &omp).await;
+    resolve_with(&settings, &omp).await;
+
+    assert_eq!(first.default_working_mode.mode, WorkingMode::Director);
+    assert_eq!(omp.reads(), 1);
+    assert!(
+        SettingsStore::open(&dir)
+            .await
+            .unwrap()
+            .get()
+            .default_working_mode
+            .picker_written
+    );
+}
+
+#[tokio::test]
+async fn an_unreadable_legacy_switch_means_director_and_is_asked_again_later() {
+    let (dir, settings) = fresh_settings().await;
+    let omp = CountingOmp::new(None);
+
+    let first = resolve_with(&settings, &omp).await;
+    resolve_with(&settings, &omp).await;
+
+    assert_eq!(first.default_working_mode.mode, WorkingMode::Director);
+    assert_eq!(omp.reads(), 2);
+    assert!(
+        !SettingsStore::open(&dir)
+            .await
+            .unwrap()
+            .get()
+            .default_working_mode
+            .picker_written
+    );
+}
+
+#[tokio::test]
+async fn a_written_picker_wins_over_the_legacy_switch_either_way() {
+    for legacy in [true, false] {
+        let (_dir, settings) = fresh_settings().await;
+        settings
+            .lock()
+            .await
+            .set_default_working_mode(WorkingMode::Grill)
+            .await
+            .unwrap();
+        let omp = CountingOmp::new(Some(legacy));
+
+        let resolved = resolve_with(&settings, &omp).await;
+
+        assert_eq!(resolved.default_working_mode.mode, WorkingMode::Grill);
+        assert_eq!(omp.reads(), 0, "legacy {legacy}");
     }
 }

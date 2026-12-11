@@ -4,7 +4,7 @@
 pub mod away;
 mod away_form;
 mod checklist;
-mod default_mode;
+pub(crate) mod default_mode;
 mod director;
 pub(in crate::session) mod director_mcp;
 mod manager;
@@ -107,7 +107,8 @@ enum Applied {
 }
 
 /// Loads the stored mode once per agent. A Session with none starts in the Settings default when it
-/// is a root Session the developer created, and Interactive otherwise.
+/// is a root Session the developer created, and Interactive otherwise. A default that was applied is
+/// stored too, so a cold reader (`persisted_is_director`, `persisted_modes`) sees the same mode.
 pub(in crate::session) async fn ensure_loaded(agent: &SessionAgent) {
     if agent.with_working_mode_state(|s| s.loaded).await {
         return;
@@ -129,6 +130,9 @@ pub(in crate::session) async fn ensure_loaded(agent: &SessionAgent) {
             true
         })
         .await;
+    if won && from_picker {
+        store::save(agent.session_id(), mode).await;
+    }
     if won && from_picker && mode == WorkingMode::Director {
         default_mode::announce_director_default(agent).await;
     }
