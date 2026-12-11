@@ -1,5 +1,5 @@
-// #2675 (FR-753): a Manager's persona sits beside its Session name in muted text; no other row and not the Director shows one.
-// The row's behaviour hooks and dialogs are stubbed because they need a DOM; the layout runs for real.
+// #2675 (FR-753), #2787 (FR-947): a Manager's persona and role sit on line 2 in the metadata rail, never beside the Session name;
+// no other row and not the Director shows one. The row's behaviour hooks and dialogs are stubbed because they need a DOM; the layout runs for real.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -51,18 +51,36 @@ function row(extra: Record<string, unknown>): string {
 }
 
 describe('Session row persona', () => {
-  it('Given a Manager with a persona, Then the persona follows the Session name in muted text and joins the accessible name', () => {
-    const html = row({ workingMode: 'manager', persona: { displayName: 'Priya Shah', title: 'Engineering manager' } })
-    expect(html).toContain('Priya Shah')
-    expect(html).toMatch(/text-muted-foreground[^>]*>, Engineering manager</)
-    expect(html.indexOf('Fix it')).toBeLessThan(html.indexOf('Priya Shah'))
+  const persona = { displayName: 'Priya Shah', title: 'Engineering manager' }
+
+  it('Given a Manager with a persona, Then the persona and role show once, in the line-2 rail after the name, and join the accessible name', () => {
+    const html = row({ workingMode: 'manager', persona })
+    expect(html.match(/Priya Shah · Engineering manager/g)).toHaveLength(1)
+    expect(html.indexOf('Fix it')).toBeLessThan(html.indexOf('Priya Shah · Engineering manager'))
     expect(html).toContain('Fix it, Priya Shah, Engineering manager')
   })
 
+  it('Given a persona, Then line 1 draws no PersonaName', () => {
+    const html = row({ workingMode: 'manager', persona })
+    expect(html).not.toMatch(/text-muted-foreground[^>]*>, /)
+    expect(html).not.toContain('max-w-[50%] shrink-0 text-xs')
+  })
+
   it('Given a normal Session or the Director, Then no persona is drawn', () => {
-    expect(row({})).not.toContain('text-muted-foreground">, ')
+    expect(row({})).not.toContain('Priya Shah')
     const director = row({ workingMode: 'director', persona: null })
     expect(director).not.toContain('Priya Shah')
     expect(director).not.toMatch(/text-muted-foreground[^>]*>, /)
+  })
+
+  it('Given personas are off, Then the branch alone fills line 2 with no dot', () => {
+    const html = row({ workingMode: 'manager', persona: null })
+    expect(html).toContain('fix')
+    expect(html).not.toContain('aria-hidden="true" class="shrink-0">·')
+  })
+
+  it('Given a whitespace-only persona, Then no rail text or separator is drawn', () => {
+    const html = row({ workingMode: 'manager', persona: { displayName: ' ', title: ' ' } })
+    expect(html).not.toContain('·')
   })
 })

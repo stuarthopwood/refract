@@ -9,6 +9,7 @@ vi.mock('@/state', () => ({ useSettingsStore: () => undefined }))
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SessionSummary } from '../../../shared/ipc'
 import { buildSessionTree, fromLabel, type FromLabel, type SessionTreeNode } from './sessionTree'
+import type { SessionRail } from './sessionRail'
 import { hasConversationList } from './conversationTreeFocus'
 import {
   TreeFromLine,
@@ -201,21 +202,20 @@ describe('TreeToggle', () => {
 
 describe('TreeLineTwo', () => {
   const slot = createElement('span', null, 'b-p')
-  const line = (tree: SessionRowTreeProps, rollUpWins = true, rail: string | null = null) =>
+  const line = (tree: SessionRowTreeProps, rollUpWins = true, rail: SessionRail | null = null) =>
     render(createElement(TreeLineTwo, { tree, metaFg: 'meta', slot, rollUpWins, rail }))
+  const rail = (text: string | null, counts: string | null): SessionRail => ({ text, counts, subagents: null })
 
   it('leads with the count in a non-shrinking segment, then the existing slot', () => {
     const html = line(props(family, 'p'))
-    expect(html).toMatch(/shrink-0[^>]*>2 children</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 children</)
     expect(html).not.toContain('title=')
     expect(html.indexOf('2 children')).toBeLessThan(html.indexOf('b-p'))
   })
 
-  it('shows the roll-up alone for a collapsed parent with something waiting, in a truncating segment with the full text as title', () => {
+  it('shows the roll-up alone for a collapsed parent with something waiting, in a truncating text segment', () => {
     const html = line(props(family, 'p', { open: false }))
-    expect(html).toContain('1 needs you · 2 children')
-    expect(html).toContain('title="1 needs you · 2 children"')
-    expect(html).toMatch(/class="tabular-nums min-w-0 truncate meta"/)
+    expect(html).toMatch(/min-w-0 truncate[^>]*>1 needs you · 2 children</)
     expect(html).not.toContain('shrink-0 whitespace-nowrap')
     expect(html).not.toContain('b-p')
   })
@@ -246,36 +246,38 @@ describe('TreeLineTwo', () => {
     expect(html).toContain('b-p')
   })
 
-  it('lets the rail stand for the plain count, in a truncating segment that leaves the slot room', () => {
-    const html = line(props(family, 'p', { open: true }), true, 'Priya Shah · Test lead · 2 lanes')
-    expect(html).toContain('title="Priya Shah · Test lead · 2 lanes"')
-    expect(html).toMatch(/class="tabular-nums min-w-0 truncate max-w-\[70%\] meta"/)
+  it('lets the rail stand for the plain count: text may truncate, the lane count never does, and the slot follows', () => {
+    const html = line(props(family, 'p', { open: true }), true, rail('Priya Shah · Test lead', '2 lanes'))
+    expect(html).toMatch(/min-w-0 truncate[^>]*>Priya Shah · Test lead</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 lanes</)
     expect(html).not.toContain('2 children')
+    expect(html.indexOf('Priya Shah')).toBeLessThan(html.indexOf('2 lanes'))
     expect(html.indexOf('2 lanes')).toBeLessThan(html.indexOf('b-p'))
     expect(html.match(/session-tree-count/g)).toHaveLength(1)
   })
 
   it('keeps the roll-up alone over the rail while a collapsed parent has something waiting', () => {
-    const html = line(props(family, 'p', { open: false }), true, 'Priya Shah · 2 lanes')
+    const html = line(props(family, 'p', { open: false }), true, rail('Priya Shah', '2 lanes'))
     expect(html).toContain('1 needs you · 2 children')
     expect(html).not.toContain('Priya Shah')
     expect(html).not.toContain('b-p')
   })
 
   it('shows the rail when the roll-up may not replace line 2', () => {
-    const html = line(props(family, 'p', { open: false }), false, '2 lanes')
+    const html = line(props(family, 'p', { open: false }), false, rail(null, '2 lanes'))
     expect(html).toContain('2 lanes')
     expect(html).not.toContain('needs you')
   })
 
-  it('gives the rail the whole line when no slot follows', () => {
-    const noSlot = render(createElement(TreeLineTwo, { tree: props(family, 'p'), metaFg: 'meta', slot: null, rollUpWins: true, rail: '2 lanes' }))
-    expect(noSlot).toMatch(/class="tabular-nums min-w-0 truncate meta"/)
+  it('draws no trailing dot when no slot follows the rail', () => {
+    const noSlot = render(createElement(TreeLineTwo, { tree: props(family, 'p'), metaFg: 'meta', slot: null, rollUpWins: true, rail: rail(null, '2 lanes') }))
+    expect(noSlot).toContain('2 lanes')
+    expect(noSlot).not.toContain('aria-hidden')
   })
 
   it('keeps its own line, such as an error, beside the plain count while collapsed when the roll-up does not win', () => {
     const html = line(props(family, 'p', { open: false }), false)
-    expect(html).toMatch(/shrink-0 whitespace-nowrap[^>]*>2 children</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 children</)
     expect(html).not.toContain('needs you')
     expect(html).not.toContain('title=')
     expect(html).toContain('b-p')

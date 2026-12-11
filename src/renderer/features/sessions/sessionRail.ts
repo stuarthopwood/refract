@@ -2,10 +2,12 @@
 import type { SessionSummary } from '../../../shared/ipc'
 
 export interface SessionRail {
-  /** Every segment, joined by " · ": what the row draws. */
-  label: string
-  /** Only the counts: the row's accessible name already carries the persona, so the description repeats nothing else. */
+  /** Persona and role: the part that may be cut off when the row is narrow. */
+  text: string | null
+  /** Subagents and lanes: the part that never clips, and what the row's accessible description repeats. */
   counts: string | null
+  /** Only the subagent count: a collapsed parent's roll-up carries the lanes, so its description adds just this. */
+  subagents: string | null
 }
 
 export const RAIL_SEPARATOR = ' · '
@@ -19,9 +21,15 @@ const countLabel = (count: number, one: string, many: string): string | null => 
 
 const present = (segment: string | null | undefined): segment is string => Boolean(segment?.trim())
 
+const joined = (segments: Array<string | null | undefined>): string | null => {
+  const kept = segments.filter(present).map((segment) => segment.trim())
+  return kept.length > 0 ? kept.join(RAIL_SEPARATOR) : null
+}
+
 /** The rail for a row, or null when no segment has a value; `lanes` is the row's direct live children in the Session tree. */
 export function sessionRail(session: SessionSummary, lanes: number): SessionRail | null {
-  const counts = [countLabel(runningSubagentCount(session), 'subagent', 'subagents'), countLabel(lanes, 'lane', 'lanes')].filter(present)
-  const label = [session.persona?.displayName, session.persona?.title, ...counts].filter(present).map((segment) => segment.trim())
-  return label.length > 0 ? { label: label.join(RAIL_SEPARATOR), counts: counts.length > 0 ? counts.join(RAIL_SEPARATOR) : null } : null
+  const subagents = countLabel(runningSubagentCount(session), 'subagent', 'subagents')
+  const text = joined([session.persona?.displayName, session.persona?.title])
+  const counts = joined([subagents, countLabel(lanes, 'lane', 'lanes')])
+  return text !== null || counts !== null ? { text, counts, subagents } : null
 }
