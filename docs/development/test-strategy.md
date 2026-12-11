@@ -66,6 +66,9 @@ warnings`, `cargo test`, the debug Tauri build, and `check:ui-text`.
 Run it before you open a PR and again on the merged tree. It needs `CARGO_TARGET_DIR` set to a
 shared directory outside the repository (`docs/rust-build.md`).
 
+It ends with a per-step table (status and wall time, plus the total), printed even when a step
+fails. `REFRACT_CI_JOBS` sets the cargo job count (`docs/rust-build.md`).
+
 `.github/ci-local.yml` lives outside `.github/workflows/` on purpose. The full Windows suite used up
 the Actions minutes on 2026-10-14, so GitHub Actions never runs it, and there is no scheduled
 (nightly) run. To list its steps without running them, use `node scripts/ci-local.mjs --list`.
