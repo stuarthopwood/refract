@@ -25,6 +25,8 @@ pub enum RepositoryRemoteKind {
         owner: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         repo: Option<String>,
+        /// The remote named `origin` exists, so Pull from origin is offered; `host` may come from another remote.
+        has_origin_remote: bool,
     },
     #[serde(rename = "unknown")]
     Unknown,
@@ -189,13 +191,19 @@ pub(crate) async fn repository_remote_within(
         .find(|entry| entry.0 == "origin")
         .copied()
         .unwrap_or(entries[0]);
+    let has_origin_remote = preferred.0 == "origin";
     match remote_parts(preferred.1) {
         Some((host, path)) => {
             let (owner, repo) = match owner_repo_from_path(path) {
                 Some((owner, repo)) => (Some(owner), Some(repo)),
                 None => (None, None),
             };
-            Some(RepositoryRemoteKind::Has { host, owner, repo })
+            Some(RepositoryRemoteKind::Has {
+                host,
+                owner,
+                repo,
+                has_origin_remote,
+            })
         }
         None => Some(RepositoryRemoteKind::Unknown),
     }
@@ -298,7 +306,32 @@ mod tests {
             Some(RepositoryRemoteKind::Has {
                 host: "github.com".to_string(),
                 owner: Some("owner".to_string()),
-                repo: Some("repo".to_string())
+                repo: Some("repo".to_string()),
+                has_origin_remote: true
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_remote_not_named_origin_is_has_without_an_origin_remote() {
+        let dir = temp_dir("upstream-only");
+        run_git(&dir, &["init", "-q"]);
+        run_git(
+            &dir,
+            &[
+                "remote",
+                "add",
+                "upstream",
+                "https://github.com/owner/repo.git",
+            ],
+        );
+        assert_eq!(
+            repository_remote_within(&dir, TEST_BOUND).await,
+            Some(RepositoryRemoteKind::Has {
+                host: "github.com".to_string(),
+                owner: Some("owner".to_string()),
+                repo: Some("repo".to_string()),
+                has_origin_remote: false
             })
         );
     }

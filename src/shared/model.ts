@@ -29,7 +29,8 @@ export type ProjectColor = { kind: 'preset'; id: string } | { kind: 'custom'; he
 export type RepositoryRemote =
   | { kind: 'none' }
   // `owner` and `repo` come from the remote URL path (no credentials); absent when it holds fewer than two segments.
-  | { kind: 'has'; host: string; owner?: string; repo?: string }
+  // `hasOriginRemote` is true only when a remote named `origin` exists (Pull from origin needs it).
+  | { kind: 'has'; host: string; owner?: string; repo?: string; hasOriginRemote: boolean }
   | { kind: 'unknown' };
 
 /** Fields shared by both Session kinds. */

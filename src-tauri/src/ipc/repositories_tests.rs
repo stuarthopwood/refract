@@ -195,7 +195,7 @@ async fn repositories_rename_recomputes_the_real_remote_for_a_configured_origin(
     assert_eq!(
         result.get("remote"),
         Some(
-            &serde_json::json!({ "kind": "has", "host": "github.com", "owner": "owner", "repo": "repo" })
+            &serde_json::json!({ "kind": "has", "host": "github.com", "owner": "owner", "repo": "repo", "hasOriginRemote": true })
         )
     );
 }
@@ -253,7 +253,7 @@ async fn repositories_remotes_shares_a_single_in_flight_sweep_across_concurrent_
     assert_eq!(
         first.get("repo-1"),
         Some(
-            &serde_json::json!({ "kind": "has", "host": "github.com", "owner": "owner", "repo": "repo" })
+            &serde_json::json!({ "kind": "has", "host": "github.com", "owner": "owner", "repo": "repo", "hasOriginRemote": true })
         )
     );
 }
