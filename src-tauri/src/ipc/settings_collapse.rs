@@ -13,9 +13,9 @@ pub fn register(d: &mut Dispatcher) {
 
 /// `settings.setSessionListCollapse` (#735): `{ collapsedRepositoryIds, archivedOpen,
 /// collapsedParentIds, sort? }`. Ids are de-duplicated silently; an over-cap count or id length
-/// is `invalid-argument`. `sort` is optional and an unknown value reads as Recent.
+/// is `invalid-argument`. An absent `sort` is Recent; a present one must be a known string.
 const SESSION_LIST_COLLAPSE_SHAPE_MESSAGE: &str =
-    "settings.setSessionListCollapse expects { collapsedRepositoryIds: string[], archivedOpen: boolean, collapsedParentIds: string[] }";
+    "settings.setSessionListCollapse expects { collapsedRepositoryIds: string[], archivedOpen: boolean, collapsedParentIds: string[], sort?: 'recent' | 'name' | 'status' }";
 
 fn parse_session_list_collapse_arg(value: &Value) -> Result<SessionListCollapse, super::IpcError> {
     let object = value
@@ -46,13 +46,15 @@ fn parse_session_list_collapse_arg(value: &Value) -> Result<SessionListCollapse,
         .get("showHidden")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let sort = SessionSort::from_wire(object.get("sort"))
+        .ok_or_else(|| invalid_argument(SESSION_LIST_COLLAPSE_SHAPE_MESSAGE))?;
     Ok(SessionListCollapse {
         collapsed_repository_ids,
         archived_open,
         show_hidden,
         collapsed_parent_ids,
         expanded_conversation_session_ids,
-        sort: SessionSort::from_value(object.get("sort")),
+        sort,
     })
 }
 
@@ -155,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn collapse_arg_reads_sort_and_falls_back_to_recent() {
+    fn collapse_arg_reads_sort_and_defaults_an_absent_one_to_recent() {
         let sort_of = |sort: Option<Value>| {
             let mut arg = json!({
                 "collapsedRepositoryIds": [], "archivedOpen": false, "collapsedParentIds": []
@@ -163,11 +165,15 @@ mod tests {
             if let Some(sort) = sort {
                 arg["sort"] = sort;
             }
-            parse_session_list_collapse_arg(&arg).unwrap().sort
+            parse_session_list_collapse_arg(&arg).map(|parsed| parsed.sort)
         };
-        assert_eq!(sort_of(Some(json!("name"))), SessionSort::Name);
-        assert_eq!(sort_of(Some(json!("status"))), SessionSort::Status);
-        assert_eq!(sort_of(None), SessionSort::Recent);
-        assert_eq!(sort_of(Some(json!("oldest"))), SessionSort::Recent);
+        assert_eq!(sort_of(Some(json!("recent"))).unwrap(), SessionSort::Recent);
+        assert_eq!(sort_of(Some(json!("name"))).unwrap(), SessionSort::Name);
+        assert_eq!(sort_of(Some(json!("status"))).unwrap(), SessionSort::Status);
+        assert_eq!(sort_of(None).unwrap(), SessionSort::Recent);
+        for bad in [json!("oldest"), json!(2), json!(null), json!("Name")] {
+            let err = sort_of(Some(bad)).unwrap_err();
+            assert_eq!(err.message, SESSION_LIST_COLLAPSE_SHAPE_MESSAGE);
+        }
     }
 }

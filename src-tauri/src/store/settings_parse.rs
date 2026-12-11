@@ -87,6 +87,20 @@ impl SessionSort {
             _ => Self::Recent,
         }
     }
+
+    /// The IPC write path: an absent key is Recent, a known string is itself, anything else is `None`.
+    pub(crate) fn from_wire(value: Option<&Value>) -> Option<Self> {
+        match value {
+            None => Some(Self::Recent),
+            Some(Value::String(name)) => match name.as_str() {
+                "recent" => Some(Self::Recent),
+                "name" => Some(Self::Name),
+                "status" => Some(Self::Status),
+                _ => None,
+            },
+            Some(_) => None,
+        }
+    }
 }
 
 /// A malformed `sessionListCollapse` resets to the default; duplicate ids are de-duplicated (#735).
