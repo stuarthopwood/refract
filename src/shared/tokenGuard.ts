@@ -513,13 +513,6 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
       'Switch to a cheaper model at the first file edit. When off, prewalk also stops judging each new task. You can still arm it for one Session from its menu.'
   },
   {
-    key: 'plan.defaultOnStartup',
-    label: 'Start in plan mode',
-    kind: 'toggle',
-    group: 'Session start',
-    description: 'New Sessions begin in plan mode: the agent plans and asks before it changes files.'
-  },
-  {
     key: 'autolearn.autoContinue',
     label: 'Extra turn to record lessons',
     live: true,

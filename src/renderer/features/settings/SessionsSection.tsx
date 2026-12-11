@@ -11,6 +11,7 @@ import { AutoHandoffSetting } from './AutoHandoffSetting'
 import { ConversationCleanupGroup } from './ConversationCleanupGroup'
 import { DirectorMcpAllowGroup } from './DirectorMcpAllowGroup'
 import { DirectorStrictGroup } from './DirectorStrictGroup'
+import { DefaultWorkingModeGroup } from './DefaultWorkingModeGroup'
 import { AgentPersonasGroup } from './AgentPersonasGroup'
 import { IdleStopGroup } from './IdleStopGroup'
 import { LeftoverWorktreesGroup } from './LeftoverWorktreesGroup'
@@ -79,6 +80,7 @@ export function SessionsSection() {
       </SettingsGroup>
       <UseManagersGroup />
       <AgentPersonasGroup />
+      <DefaultWorkingModeGroup />
       <DirectorStrictGroup />
       <DirectorMcpAllowGroup />
       <IdleStopGroup />

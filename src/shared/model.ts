@@ -4,6 +4,7 @@ import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } fro
 import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
 import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images'; import type { ProjectTrustFields, SessionTrustFields } from './trust';
 import type { McpPolicy } from './mcpPolicy';
+import type { DefaultWorkingMode } from './workingMode';
 
 /** A local git project the developer has added to Refract. */
 export interface Repository extends ProjectTrustFields {
@@ -114,6 +115,7 @@ export interface Settings {
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
+  defaultWorkingMode?: DefaultWorkingMode; // #2826: the mode a root Session you start begins in; absent reads as Director.
   autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
 }
 export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; }

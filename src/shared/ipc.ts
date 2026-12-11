@@ -45,7 +45,7 @@ import type {
 import type { McpPolicySwitch, McpPolicyView } from './mcpPolicy';
 import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model'; import type { CleanupSummary } from './session-cleanup';
 import type { AgentPersonaTone } from './agentPersonas';
-import type { WorkingMode, WorkingModeApi } from './workingMode';
+import type { DefaultWorkingMode, WorkingMode, WorkingModeApi } from './workingMode';
 import type { AdvisorRosterApi, AdvisorRosterDetected } from './ipc-advisor-roster';
 import type { AttachmentsApi } from './ipc-attachments'; import type { ClipboardApi } from './ipc-clipboard'; import type { SpellcheckApi } from './ipc-spellcheck'; import type { DebugApi } from './ipc-debug'; import type { LeftoverSummary } from './ipc-sessions'; import type { ChatPauseApi } from './ipc-pause'; import type { ManagerSessionsApi, ManagerSettingsApi } from './ipc-managers';
 import type { GitChangesApi } from './ipc-git-changes'; import type { HomeApi } from './ipc-home'; import type { IssuesApi, SessionWithKickoff } from './ipc-issues'; import type { ItemRefsApi } from './ipc-item-refs'; import type { PullRequestsAcrossApi } from './ipc-pull-requests'; import type { FileExplorerApi } from './ipc-file-explorer'; import type { ThemeId } from './themes';
@@ -428,6 +428,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SUMMARISE_AGENT_CARDS: 'settings.setSummariseAgentCards',
   SETTINGS_SET_AI_COMMIT_MESSAGE: 'settings.setAiCommitMessage',
   SETTINGS_SET_DIRECTOR_STRICT: 'settings.setDirectorStrict',
+  SETTINGS_SET_DEFAULT_WORKING_MODE: 'settings.setDefaultWorkingMode',
   SETTINGS_SET_AUTO_HANDOFF: 'settings.setAutoHandoff',
   SETTINGS_SET_DIRECTOR_MCP_ALLOW: 'settings.setDirectorMcpAllow',
   SETTINGS_SET_SHOW_AI_CREDITS: 'settings.setShowAiCredits',
@@ -737,6 +738,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setSummariseAgentCards(enabled: boolean): Promise<Result<Settings>>; // Off stops the two tiny-model calls per agent; the card uses its plain-text fallback.
     setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // Off by default; on sends the diff to the commit model's provider.
     setDirectorStrict(enabled: boolean): Promise<Result<Settings>>; // Applies from the next Director launch; never restarts a running Session.
+    setDefaultWorkingMode(mode: DefaultWorkingMode): Promise<Result<Settings>>; // #2826 (FR-936): applies to Sessions you start afterwards; also writes plan.defaultOnStartup.
     setAutoHandoff(enabled: boolean): Promise<Result<Settings>>; // #2670: ON applies from the next Conversation, OFF at once; pushes settings:changed.
     setDirectorMcpAllow(names: string[]): Promise<Result<Settings>>; // Exact `mcp__` tool names a Director launch leaves callable; applies from the next Director launch.
     setWordPredictionEnabled(enabled: boolean): Promise<Result<Settings>>; // Issue #772
