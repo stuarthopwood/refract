@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DiffStat, SessionSummary } from '../../../shared/ipc'
+import type { Repository } from '../../../shared/model'
 
 vi.mock('@/state', () => ({
   useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} })
@@ -15,7 +16,8 @@ import {
   emptyGroupText,
   formatDiffStatAccessible,
   formatDiffStatFiles,
-  isActiveSession
+  isActiveSession,
+  visibleProjectEntries
 } from './sessionDisplay'
 
 function session(over: Partial<SessionSummary> & { id: string }): SessionSummary {
@@ -163,5 +165,33 @@ describe('archivedCountByRepository (issue #2840, FR-928)', () => {
       session({ id: 'p', kind: 'personal', repositoryId: null, archivedAt: '2026-12-01T00:00:00Z' } as Partial<SessionSummary> & { id: string })
     ])
     expect(counts.size).toBe(0)
+  })
+})
+
+describe('visibleProjectEntries (issue #2784, FR-943)', () => {
+  const repo = (id: string) => ({ id, name: id }) as unknown as Repository
+  const repos = [repo('r1'), repo('r2'), repo('r3')]
+  const mine = (id: string, repositoryId: string, over: Partial<SessionSummary> = {}) =>
+    session({ id, kind: 'project', repositoryId, ...over } as Partial<SessionSummary> & { id: string })
+  const listed = (...entries: Array<[string, SessionSummary[]]>) => new Map(entries)
+
+  it('counts every Project when there is no filter, including one with no Sessions', () => {
+    const entries = visibleProjectEntries(repos, [], listed(), false, false)
+    expect(entries.map((entry) => entry.repository.id)).toEqual(['r1', 'r2', 'r3'])
+  })
+
+  it('is empty with no Projects', () => {
+    expect(visibleProjectEntries([], [], listed(), false, false)).toEqual([])
+  })
+
+  it('drops a Project whose only live Sessions are hidden until Show hidden is on', () => {
+    const hidden = mine('h', 'r2', { hiddenAt: '2026-12-01T00:00:00Z' })
+    expect(visibleProjectEntries(repos, [hidden], listed(), false, false).map((entry) => entry.repository.id)).toEqual(['r1', 'r3'])
+    expect(visibleProjectEntries(repos, [hidden], listed(['r2', [hidden]]), false, true)).toHaveLength(3)
+  })
+
+  it('counts only the Projects with a matching Session while a filter is active', () => {
+    const match = mine('a', 'r1')
+    expect(visibleProjectEntries(repos, [match], listed(['r1', [match]]), true, false).map((entry) => entry.repository.id)).toEqual(['r1'])
   })
 })
