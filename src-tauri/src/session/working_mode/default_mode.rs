@@ -1,6 +1,8 @@
 // The mode a Session with no stored mode starts in: the Settings picker for a root Session the
 // developer created, Interactive for every other kind.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde_json::Value;
 use tokio::sync::Mutex;
 
@@ -62,19 +64,22 @@ async fn legacy_plan_on_startup(executor: &dyn OmpExecutor) -> Option<bool> {
 /// plan-on-startup switch decides once (Plan when on, else Director) and the answer is persisted, so
 /// the picker owns the key from then on. Serving settings and starting a Session share this, so the
 /// picker never shows a mode other than the one Sessions start in. omp is read outside the settings
-/// lock, and the key is checked again before writing.
+/// lock and the key is checked again before writing; an unreadable omp is asked once per process
+/// (`unreadable`), then Director applies without persisting.
 pub(crate) async fn resolve_with(
     settings: &Mutex<SettingsStore>,
     executor: &dyn OmpExecutor,
+    unreadable: &AtomicBool,
 ) -> Settings {
     let current = settings.lock().await.get();
-    if current.default_working_mode.picker_written {
+    if current.default_working_mode.picker_written || unreadable.load(Ordering::Relaxed) {
         return current;
     }
     let legacy = legacy_plan_on_startup(executor).await;
     let mut store = settings.lock().await;
     let latest = store.get();
     let Some(plan) = legacy else {
+        unreadable.store(true, Ordering::Relaxed);
         return latest;
     };
     if latest.default_working_mode.picker_written {
@@ -92,13 +97,17 @@ pub(crate) async fn resolve_with(
 }
 
 #[cfg(not(test))]
+static OMP_UNREADABLE: AtomicBool = AtomicBool::new(false);
+
+#[cfg(not(test))]
 pub(crate) async fn resolve(settings: &Mutex<SettingsStore>) -> Settings {
-    resolve_with(settings, &crate::omp::config::RealOmpExecutor).await
+    resolve_with(settings, &crate::omp::config::RealOmpExecutor, &OMP_UNREADABLE).await
 }
 
 #[cfg(test)]
 pub(crate) async fn resolve(settings: &Mutex<SettingsStore>) -> Settings {
-    resolve_with(settings, &test_omp::SeamOmp).await
+    let unreadable = test_omp::unreadable();
+    resolve_with(settings, &test_omp::SeamOmp, &unreadable).await
 }
 
 /// What the test build's `omp` answers for the legacy switch; unset means omp cannot be read, so no
@@ -108,15 +117,26 @@ pub(crate) mod test_omp {
     use std::cell::Cell;
     use std::future::Future;
     use std::pin::Pin;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
 
     use crate::omp::config::{OmpConfigError, OmpConfigErrorCode, OmpExecutor};
 
+    // Per-thread so parallel tests never share an answer: a test must run on the current-thread
+    // runtime (the `#[tokio::test]` default) so every await stays on the thread that set it.
     thread_local! {
         static LEGACY_PLAN: Cell<Option<bool>> = const { Cell::new(None) };
+        static UNREADABLE: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
     }
 
+    pub(super) fn unreadable() -> Arc<AtomicBool> {
+        UNREADABLE.with(Arc::clone)
+    }
+
+    /// Sets the answer and forgets any earlier failure, so the next resolve asks omp again.
     pub(crate) fn set_legacy_plan(answer: Option<bool>) {
         LEGACY_PLAN.with(|slot| slot.set(answer));
+        UNREADABLE.with(|flag| flag.store(false, Ordering::Relaxed));
     }
 
     pub(super) struct SeamOmp;

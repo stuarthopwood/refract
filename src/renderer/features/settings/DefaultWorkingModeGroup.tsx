@@ -18,14 +18,14 @@ export function DefaultWorkingModeGroup() {
         label="Default mode"
         labelAsText
         layout="stacked"
-        description="New Sessions you start begin in this mode; existing Sessions keep theirs. Managers, child Sessions and the Personal Agent always start Interactive, and Plan also starts the agent in plan mode."
+        description="New Sessions you start begin in this mode; existing Sessions keep theirs. Managers, child Sessions and the Personal Agent always start Interactive. Plan mode also starts the agent in plan mode."
       >
         <ToggleGroup
           type="single"
           variant="segmented"
           value={mode}
           onValueChange={(value) => {
-            // Radix emits '' when the selected segment is clicked again; keep one selected.
+            // Radix reports '' when the selected segment is clicked again, and the list has no Away: ignore both.
             const next = DEFAULT_MODE_OPTIONS.find((option) => option.value === value)
             if (next) void setDefaultWorkingMode(next.value)
           }}

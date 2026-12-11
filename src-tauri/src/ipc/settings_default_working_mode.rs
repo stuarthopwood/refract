@@ -55,7 +55,10 @@ async fn apply(
         .await
         .set_default_working_mode(mode)
         .await
-        .map_err(|err| IpcError::new("store-failed", err.to_string()))?;
+        .map_err(|err| {
+            log::warn!("settings.setDefaultWorkingMode: could not save the mode: {err}");
+            IpcError::new("store-failed", "The default working mode could not be saved")
+        })?;
     Ok(serde_json::to_value(settings).expect("Settings is always JSON-serialisable"))
 }
 
