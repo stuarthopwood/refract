@@ -9,6 +9,7 @@ const RUST_FILES = new Set([
   '.github/ci-local.yml',
   'scripts/fetch-voice-binaries.mjs',
   'scripts/cargo-cache-helpers.mjs',
+  'scripts/verify-tauri-scratch-helpers.mjs',
   'rust-toolchain.toml',
   'rust-toolchain',
 ]);
@@ -46,6 +47,31 @@ export function findTauriPackage(diffText) {
   return undefined;
 }
 
+// Script names a `tier: rust` step runs through pnpm; an edit to their package.json entry changes what that step does.
+export function rustScriptNames(steps) {
+  const names = new Set();
+  for (const step of steps) {
+    const name = step.tier === 'rust' ? /^pnpm\s+(?!exec\b)([\w:.-]+)/.exec(step.run)?.[1] : undefined;
+    if (name) {
+      names.add(name);
+    }
+  }
+  return names;
+}
+
+// First of `names` declared as a key on an added or removed line.
+export function findChangedScript(diffText, names) {
+  for (const line of diffText.split(/\r?\n/)) {
+    if ((line[0] === '+' || line[0] === '-') && !line.startsWith('+++ ') && !line.startsWith('--- ')) {
+      const key = /^[+-]\s*"([^"]+)"\s*:/.exec(line)?.[1];
+      if (key !== undefined && names.has(key)) {
+        return key;
+      }
+    }
+  }
+  return undefined;
+}
+
 const failure = (args, result) => {
   const why = result.error?.message ?? (result.stderr?.trim() || `exit ${result.status}`);
   return { error: `git ${args.join(' ')} failed: ${why}` };
@@ -73,7 +99,7 @@ export function listChangedPaths(run, cwd) {
   for (const file of manifests.filter((m) => !untrackedManifests.includes(m))) {
     manifestDiffs[file] = '';
     for (const range of ['origin/main...HEAD', 'HEAD']) {
-      const args = ['diff', range, '--', file];
+      const args = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', range, '--', file];
       const result = run('git', args, { cwd, encoding: 'utf8' });
       if (result.error || result.status !== 0) {
         return failure(args, result);
@@ -85,7 +111,7 @@ export function listChangedPaths(run, cwd) {
 }
 
 // `changed` is the result of listChangedPaths; `full` is the --full flag.
-export function decideRustTier({ full, changed }) {
+export function decideRustTier({ full, changed, steps = [] }) {
   if (full) {
     return { runRust: true, reason: '--full' };
   }
@@ -105,6 +131,10 @@ export function decideRustTier({ full, changed }) {
     const tauriPackage = findTauriPackage(diff);
     if (tauriPackage) {
       return { runRust: true, reason: `${file} touches ${tauriPackage}` };
+    }
+    const script = file === 'package.json' ? findChangedScript(diff, rustScriptNames(steps)) : undefined;
+    if (script) {
+      return { runRust: true, reason: `${file} changes the ${script} script` };
     }
   }
   const reason =

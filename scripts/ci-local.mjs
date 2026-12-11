@@ -75,7 +75,7 @@ function main() {
   const env = stepEnv(process.env, resolved.jobs);
   console.log(`ci-local: ${describeJobs(resolved)}; RUST_TEST_THREADS is left as set.`);
   const full = process.argv.includes('--full');
-  const decision = decideRustTier({ full, changed: full ? { paths: [] } : listChangedPaths(spawnSync, repoRoot) });
+  const decision = decideRustTier({ full, changed: full ? { paths: [] } : listChangedPaths(spawnSync, repoRoot), steps });
   console.log(
     decision.runRust
       ? `ci-local: running every step (${decision.reason}).`
