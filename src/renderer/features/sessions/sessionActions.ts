@@ -30,6 +30,8 @@ export type SessionRowAction =
       icon: LucideIcon
       variant?: 'destructive'
       disabled?: boolean
+      /** Shows the shared spinner in place of the icon while the item's work is running. */
+      busy?: boolean
       /** Why the item is disabled; shown as a tooltip and exposed as its accessible description. */
       reason?: string
       onSelect: () => void

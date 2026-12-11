@@ -120,11 +120,13 @@ function ContextMenuItem({
   inset,
   variant = "default",
   icon,
+  busy,
   children,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & {
   inset?: boolean
   icon?: LucideIcon
+  busy?: boolean
   variant?: "default" | "destructive"
 }) {
   return (
@@ -140,7 +142,7 @@ function ContextMenuItem({
       )}
       {...props}
     >
-      {props.asChild ? children : <><MenuItemIcon icon={icon} />{children}</>}
+      {props.asChild ? children : <><MenuItemIcon icon={icon} busy={busy} />{children}</>}
     </ContextMenuPrimitive.Item>
   )
 }

@@ -7,7 +7,7 @@ import { useSessionsStore } from './sessions-store'
 function remoteEquals(current: RepositoryRemote | undefined, next: RepositoryRemote): boolean {
   if (!current) return false
   if (current.kind !== next.kind) return false
-  if (current.kind === 'has' && next.kind === 'has') return current.host === next.host
+  if (current.kind === 'has' && next.kind === 'has') return current.host === next.host && current.hasOriginRemote === next.hasOriginRemote
   return true
 }
 

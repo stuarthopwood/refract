@@ -76,12 +76,14 @@ function DropdownMenuItem({
   variant = "default",
   inset,
   icon,
+  busy,
   children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   variant?: "default" | "destructive"
   inset?: boolean
   icon?: LucideIcon
+  busy?: boolean
 }) {
   return (
     <DropdownMenuPrimitive.Item
@@ -92,7 +94,7 @@ function DropdownMenuItem({
       className={cn(MENU_ITEM_CLASS, MENU_ITEM_DESTRUCTIVE_CLASS, className)}
       {...props}
     >
-      {props.asChild ? children : <><MenuItemIcon icon={icon} />{children}</>}
+      {props.asChild ? children : <><MenuItemIcon icon={icon} busy={busy} />{children}</>}
     </DropdownMenuPrimitive.Item>
   )
 }
