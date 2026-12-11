@@ -44,6 +44,22 @@ describe('lineTwoKind', () => {
     expect(kind({}, { parent: true })).toBe('branch')
   })
 
+  it('keeps the branch line for a branchless row that has a metadata rail', () => {
+    const withRail = (over: Partial<SessionSummary> = {}) => lineTwoKind(session(over), null, false, false, null, true)
+    expect(withRail()).toBe('branch')
+    expect(rowKeepsTwoLines(withRail(), false)).toBe(true)
+  })
+
+  it('lets the activity, error, progress, delete and archived lines outrank the rail', () => {
+    const withRail = (over: Partial<SessionSummary>, activity: string | null = null, deleting = false) => lineTwoKind(session(over), activity, deleting, false, null, true)
+    expect(withRail({ status: 'working' }, 'Reading files')).toBe('activity')
+    expect(withRail({ status: 'stopped', terminatedUnexpectedly: true } as Partial<SessionSummary>)).toBe('terminated')
+    expect(withRail({ startProgress: { kind: 'queued' } } as Partial<SessionSummary>)).toBe('start-progress')
+    expect(withRail({}, null, true)).toBe('deleting')
+    expect(withRail({ archivedAt: '2026-01-02T00:00:00Z' })).toBe('archived')
+    expect(lineTwoKind(session(), null, true, false, ['worktree'], true)).toBe('delete-incomplete')
+  })
+
   it('keeps two lines while deleting, starting, terminated or archived', () => {
     expect(kind({}, { deleting: true })).toBe('deleting')
     expect(kind({ startProgress: { kind: 'queued' } } as Partial<SessionSummary>)).toBe('start-progress')
