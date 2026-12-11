@@ -69,8 +69,12 @@ shared directory outside the repository when the Rust tier runs (`docs/rust-buil
 Steps marked `tier: rust` in `ci-local.yml` (voice build, `cargo fmt`, `cargo test`, `cargo clippy`,
 the debug Tauri build) are skipped, and named as skipped, when no path changed against `origin/main`
 (commits, staged, unstaged or untracked) touches a Rust input: `src-tauri/` (both crates),
-`Cargo.toml`, `Cargo.lock`, `.cargo/`, `src/shared/ipc*`, `.github/ci-local.yml`, the `ci-local`
-scripts or `scripts/fetch-voice-binaries.mjs`. If git cannot list the changes, everything runs.
+`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` or `rust-toolchain` at the repo root, `.cargo/`,
+`src/shared/ipc*`, `.github/ci-local.yml`, any script whose name starts with `scripts/ci-local`,
+`scripts/cargo-cache-helpers.mjs` or `scripts/fetch-voice-binaries.mjs`. Paths compare
+case-insensitively. If git cannot list the changes, everything runs. A dependency bump in
+`package.json` or `pnpm-lock.yaml` is not a trigger; one that moves `@tauri-apps/cli` or anything
+else the Rust build leans on needs `pnpm ci:local --full`.
 `pnpm ci:local --full` forces every step, and `pnpm release` always passes it. The renderer bundle
 is built by its own step, so `check:ui-text` and `check:startup-chunk` run either way; the Tauri debug build
 reuses that bundle (`--config src-tauri/tauri.prebuilt-frontend.conf.json` empties `beforeBuildCommand`), so a full run builds it once.

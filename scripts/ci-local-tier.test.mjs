@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { parseSteps } from './ci-local-steps.mjs';
-import { decideRustTier, describeSkips, isSkipped, listChangedPaths, touchesRustTier } from './ci-local-tier.mjs';
+import { decideRustTier, describeSkips, isSkipped, listChangedPaths, summaryRows, touchesRustTier } from './ci-local-tier.mjs';
 
 describe('touchesRustTier', () => {
   it.each([
@@ -17,16 +17,28 @@ describe('touchesRustTier', () => {
     'scripts/ci-local.mjs',
     'scripts/ci-local-tier.mjs',
     'scripts/fetch-voice-binaries.mjs',
+    'scripts/cargo-cache-helpers.mjs',
+    'rust-toolchain.toml',
+    'rust-toolchain',
+    'SRC-TAURI/src/Main.rs',
+    'cargo.LOCK',
+    '.GitHub/CI-Local.yml',
   ])('treats %s as a Rust input', (changed) => {
     expect(touchesRustTier(changed)).toBe(true);
   });
 
-  it.each(['src/renderer/App.tsx', 'docs/rust-build.md', 'AGENTS.md', 'scripts/check-ui-text.mjs', 'package.json', '.github/workflows/pr-fast.yml'])(
-    'lets %s skip the Rust tier',
-    (changed) => {
-      expect(touchesRustTier(changed)).toBe(false);
-    },
-  );
+  it.each([
+    'src/renderer/App.tsx',
+    'docs/rust-build.md',
+    'AGENTS.md',
+    'scripts/check-ui-text.mjs',
+    'package.json',
+    '.github/workflows/pr-fast.yml',
+    'src-tauri-docs/x',
+    'docs/rust-toolchain.toml',
+  ])('lets %s skip the Rust tier', (changed) => {
+    expect(touchesRustTier(changed)).toBe(false);
+  });
 });
 
 describe('listChangedPaths', () => {
@@ -101,6 +113,44 @@ describe('isSkipped and describeSkips', () => {
   it('lists each skipped step with the reason', () => {
     expect(describeSkips(steps, skip)).toEqual(['  skipped: Rust tests (Rust tier: docs only)']);
     expect(describeSkips(steps, { runRust: true, reason: 'x' })).toEqual([]);
+  });
+});
+
+describe('summaryRows', () => {
+  const steps = [
+    { name: 'Typecheck', run: 'a', tier: 'core' },
+    { name: 'Rust tests', run: 'b', tier: 'rust' },
+    { name: 'Bundle', run: 'c', tier: 'core' },
+    { name: 'Check', run: 'd', tier: 'core' },
+  ];
+
+  it('labels a tier skip differently from a step never reached after a failure', () => {
+    const results = [{ ok: true, durationMs: 10 }, undefined, { ok: false, durationMs: 20 }];
+
+    expect(summaryRows(steps, results, { runRust: false, reason: 'docs' })).toEqual([
+      { name: 'Typecheck', status: 'ran', durationMs: 10 },
+      { name: 'Rust tests', status: 'skipped (rust tier)' },
+      { name: 'Bundle', status: 'failed', durationMs: 20 },
+      { name: 'Check', status: 'not run' },
+    ]);
+  });
+
+  it('calls an unreached rust-tier step not run when the tier was on', () => {
+    const rows = summaryRows(steps, [{ ok: false, durationMs: 1 }], { runRust: true, reason: '--full' });
+
+    expect(rows.map((row) => row.status)).toEqual(['failed', 'not run', 'not run', 'not run']);
+  });
+});
+
+describe('the full gate is what a release runs', () => {
+  const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+
+  it('has scripts/release.mjs spawn `pnpm ci:local --full`', () => {
+    expect(read('scripts/release.mjs')).toMatch(/spawnSync\(\s*'pnpm ci:local --full'/);
+  });
+
+  it('has the release workflow run `pnpm ci:local --full`', () => {
+    expect(read('.github/workflows/release.yml')).toMatch(/^\s*run:\s*pnpm ci:local --full\s*$/m);
   });
 });
 

@@ -2,11 +2,19 @@
 // injected `run`, so tests can drive it without git. Any doubt about what changed runs the Rust tier.
 
 // `src-tauri/` holds the app crate and the voice crate (`src-tauri/refract-voice`); ipc* is the contract the Rust side implements.
+// `scripts/ci-local` is deliberately broader than ci-local.mjs: an edit to any gate script forces the Rust tier.
+// Entries are lowercase because paths are compared case-insensitively (Windows checkouts are).
 const RUST_PREFIXES = ['src-tauri/', '.cargo/', 'src/shared/ipc', 'scripts/ci-local'];
-const RUST_FILES = new Set(['.github/ci-local.yml', 'scripts/fetch-voice-binaries.mjs']);
-const RUST_BASENAMES = new Set(['Cargo.toml', 'Cargo.lock']);
+const RUST_FILES = new Set([
+  '.github/ci-local.yml',
+  'scripts/fetch-voice-binaries.mjs',
+  'scripts/cargo-cache-helpers.mjs',
+  'rust-toolchain.toml',
+  'rust-toolchain',
+]);
+const RUST_BASENAMES = new Set(['cargo.toml', 'cargo.lock']);
 
-const normalizePath = (raw) => raw.replace(/\\/g, '/').replace(/^\.\//, '');
+const normalizePath = (raw) => raw.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
 
 export function touchesRustTier(raw) {
   const p = normalizePath(raw);
@@ -59,4 +67,16 @@ export function isSkipped(step, decision) {
 
 export function describeSkips(steps, decision) {
   return steps.filter((step) => isSkipped(step, decision)).map((step) => `  skipped: ${step.name} (Rust tier: ${decision.reason})`);
+}
+
+// `results[i]` is `{ ok, durationMs }` for steps that ran; a step without one was either tier-skipped or never reached
+// because an earlier step failed.
+export function summaryRows(steps, results, decision) {
+  return steps.map((step, i) => {
+    const result = results[i];
+    if (result) {
+      return { name: step.name, status: result.ok ? 'ran' : 'failed', durationMs: result.durationMs };
+    }
+    return { name: step.name, status: isSkipped(step, decision) ? 'skipped (rust tier)' : 'not run' };
+  });
 }

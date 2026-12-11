@@ -70,8 +70,11 @@ from the former Electron CDP skill (`scripts/verify-tauri-cdp.mjs`).
   never used, and the run's first line prints the source and what it overrode. Only the
   build-slot holder runs cargo, so raise `REFRACT_CI_JOBS` above 1 for that lane alone; every
   other lane sets `REFRACT_CI_JOBS=1` or runs no cargo. A run ends with a table of each step's status and wall
-  time, printed even when a step fails. `tier: rust` steps are skipped when the branch's changes
-  touch no Rust input; `pnpm ci:local --full` forces them (`docs/development/test-strategy.md`).
+  time, printed even when a step fails; steps the Rust tier skipped read `skipped (rust tier)` and
+  steps an earlier failure kept from running read `not run`. `tier: rust` steps are skipped when the
+  branch's changes touch no Rust input; `pnpm ci:local --full` forces them. The trigger list is in
+  `docs/development/test-strategy.md`; a `@tauri-apps/cli` or toolchain-adjacent dependency bump
+  needs `pnpm ci:local --full`.
 - `scripts/verify-tauri.mjs` (`pnpm verify:tauri`, issue #795) is the CDP harness: a scratch data
   directory (`REFRACT_DATA_DIR`, debug builds only, since Tauri has no `--user-data-dir`
   equivalent), a scratch git repository, and a recorded-frame fake `omp` on PATH ahead of the

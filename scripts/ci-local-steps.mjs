@@ -131,13 +131,14 @@ export function formatDuration(ms) {
   return `${Math.floor(totalSeconds / 60)}m${String(totalSeconds % 60).padStart(2, '0')}s`;
 }
 
-// rows: { name, status: 'ran' | 'failed' | 'skipped', durationMs? } in step order.
+// rows: { name, status: 'ran' | 'failed' | 'skipped (rust tier)' | 'not run', durationMs? } in step order.
 export function formatSummary(rows, totalMs) {
   const width = Math.max(4, ...rows.map((row) => row.name.length));
-  const line = (name, status, time) => `  ${name.padEnd(width)}  ${status.padEnd(7)}  ${time.padStart(8)}`;
+  const statusWidth = Math.max(6, ...rows.map((row) => row.status.length));
+  const line = (name, status, time) => `  ${name.padEnd(width)}  ${status.padEnd(statusWidth)}  ${time.padStart(8)}`;
   return [
     line('step', 'status', 'time'),
-    ...rows.map((row) => line(row.name, row.status, row.status === 'skipped' ? '-' : formatDuration(row.durationMs))),
+    ...rows.map((row) => line(row.name, row.status, row.durationMs === undefined ? '-' : formatDuration(row.durationMs))),
     line('total', '', formatDuration(totalMs)),
   ];
 }
