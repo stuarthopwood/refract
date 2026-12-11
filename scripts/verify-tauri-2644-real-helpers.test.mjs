@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems, userOmpLeaks, quitConfirmAction, quitVerdict, relaunchVerdict, QUIT_DEADLINE_MS, PROBE_TIMED_OUT, dialogButtonsFromProbe, aliveSpawnPids, dirtyOutsideDocs, priorFireVerdict } from './verify-tauri-2644-real-helpers.mjs';
+import { promptFrames, modelRequestsFor, reaperLines, foreignSessions, freshDataProblems, isUnderScratch, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, buildWrapperEnv, parseJsonl, wholeSecond, isoZ, reaperReport, exeStaleFiles, packageJsonChangedOutsideScripts, spawnRecord, isolationProblems, agentDbProblems, userOmpLeaks, quitConfirmAction, quitVerdict, relaunchVerdict, QUIT_DEADLINE_MS, PROBE_TIMED_OUT, dialogButtonsFromProbe, aliveSpawnPids, dirtyOutsideDocs, priorFireVerdict, steerVerdict, childRequestHeld, lastTurnEnd, idleReStopVerdict, quietVerdict, runNowVerdict, IDLE_DEADLINE_MS } from './verify-tauri-2644-real-helpers.mjs';
 
 const wire = (dir, frame, extra = {}) => ({ at: 100, dir, frame, ...extra });
 const envelope = (item, trigger) => `<checklist-item checklist="p1" item="${item}" rev="3" action="complete" trigger="${trigger}">\ngo\n</checklist-item>`;
@@ -299,4 +299,59 @@ test('priorFireVerdict is ok only while the earlier step has exactly one schedul
   assert.deepEqual(priorFireVerdict([hit(1)], 'i4'), { ok: true, firedTotal: 1 });
   assert.deepEqual(priorFireVerdict([hit(1), hit(9)], 'i4'), { ok: false, firedTotal: 2 });
   assert.deepEqual(priorFireVerdict([{ at: 1, users: [envelope('i5', 'scheduled')] }], 'i4'), { ok: false, firedTotal: 0 });
+});
+
+test('steerVerdict passes only a steer within the bound and reports the delivered-minus-due delay', () => {
+  const prompt = (at, streamingBehavior) => ({ at, frame: { type: 'prompt', ...(streamingBehavior ? { streamingBehavior } : {}) } });
+  assert.deepEqual(steerVerdict(prompt(103_000, 'steer'), 100_000), { ok: true, deliveredMinusDueMs: 3_000, streamingBehavior: 'steer', problems: [] });
+  assert.equal(steerVerdict(prompt(103_000, 'followUp'), 100_000).ok, false);
+  assert.equal(steerVerdict(prompt(103_000), 100_000).streamingBehavior, 'plain');
+  assert.equal(steerVerdict(prompt(110_001, 'steer'), 100_000).ok, false);
+  assert.equal(steerVerdict(prompt(110_000, 'steer'), 100_000).ok, true);
+  assert.equal(steerVerdict(prompt(98_999, 'steer'), 100_000).ok, false);
+  assert.equal(steerVerdict(undefined, 100_000).ok, false);
+});
+
+test('childRequestHeld ignores the parent tool-call request and a request from before the scenario', () => {
+  const parent = { at: 10, lastRole: 'user', last: 'TOOL_JSON:{"tool":"task","args":{"tasks":[{"task":"HOLD child"}]}}' };
+  assert.equal(childRequestHeld([parent], 'HOLD', 0), false);
+  const child = { at: 12, lastRole: 'user', last: 'HOLD child work' };
+  assert.equal(childRequestHeld([parent, child], 'HOLD', 0), true);
+  assert.equal(childRequestHeld([parent, child], 'HOLD', 13), false);
+  assert.equal(childRequestHeld([{ ...child, lastRole: 'tool' }], 'HOLD', 0), false);
+});
+
+test('lastTurnEnd is the newest agent_end from omp at or after since, never one Refract sent', () => {
+  const lines = [wire('omp->refract', { type: 'agent_end' }, { at: 5 }), wire('omp->refract', { type: 'agent_end' }, { at: 20 }), wire('refract->omp', { type: 'agent_end' }, { at: 30 }), wire('omp->refract', { type: 'agent_start' }, { at: 40 })];
+  assert.equal(lastTurnEnd(lines, 0), 20);
+  assert.equal(lastTurnEnd(lines, 6), 20);
+  assert.equal(lastTurnEnd(lines, 21), null);
+});
+
+test('idleReStopVerdict needs idle-timeout after the full limit (less skew) and within the deadline', () => {
+  const base = { turnEndAt: 1_000_000, stopReason: 'idle-timeout' };
+  const at = (quietMs) => ({ ...base, stoppedAt: base.turnEndAt + quietMs });
+  assert.equal(idleReStopVerdict(at(300_000)).ok, true);
+  assert.equal(idleReStopVerdict(at(295_000)).ok, true);
+  assert.equal(idleReStopVerdict(at(294_999)).ok, false);
+  assert.equal(idleReStopVerdict(at(IDLE_DEADLINE_MS)).ok, true);
+  assert.equal(idleReStopVerdict(at(IDLE_DEADLINE_MS + 1)).ok, false);
+  assert.equal(idleReStopVerdict({ ...at(300_000), stopReason: 'user' }).ok, false);
+  assert.equal(idleReStopVerdict({ ...base, stoppedAt: null }).ok, false);
+  assert.equal(idleReStopVerdict({ ...at(300_000), turnEndAt: null }).ok, false);
+});
+
+test('quietVerdict fails on any request inside the window and ignores ones outside it', () => {
+  const requests = [{ at: 5, last: 'before' }, { at: 25, last: 'inside' }, { at: 50, last: 'after' }];
+  assert.deepEqual(quietVerdict(requests, 10, 20), { ok: true, requestsInWindow: 0, firstSeen: undefined });
+  assert.deepEqual(quietVerdict(requests, 10, 30), { ok: false, requestsInWindow: 1, firstSeen: 'inside' });
+});
+
+test('runNowVerdict wants exactly one runNow request and no scheduled one for the missed step', () => {
+  const req = (at, item, trigger) => ({ at, users: [envelope(item, trigger)] });
+  assert.equal(runNowVerdict([req(10, 'i9', 'runNow')], 'i9', 0).ok, true);
+  assert.equal(runNowVerdict([], 'i9', 0).ok, false);
+  assert.equal(runNowVerdict([req(10, 'i9', 'runNow'), req(11, 'i9', 'runNow')], 'i9', 0).ok, false);
+  assert.equal(runNowVerdict([req(10, 'i9', 'runNow'), req(11, 'i9', 'scheduled')], 'i9', 0).ok, false);
+  assert.equal(runNowVerdict([req(5, 'i9', 'runNow')], 'i9', 6).ok, false);
 });

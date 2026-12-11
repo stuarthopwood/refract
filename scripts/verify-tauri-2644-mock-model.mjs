@@ -2,7 +2,7 @@
 // A user message containing "CHECKLIST_JSON:<json>" makes the agent call the checklist host tool with that JSON as its
 // arguments; one containing "HOLD" parks the reply (with SSE keep-alive comments) until `release()`. Every request is logged with its user-side texts.
 import http from 'node:http';
-import { messageText as textOf, checklistJsonArgs } from './verify-tauri-2644-request-text.mjs';
+import { messageText as textOf, checklistJsonArgs, toolJsonCall } from './verify-tauri-2644-request-text.mjs';
 import { appendFileSync } from 'node:fs';
 
 const KEEP_ALIVE_MS = 5000;
@@ -62,6 +62,12 @@ export function startMockModel({ port, logFile }) {
       const entry = { at: Date.now(), lastRole: last?.role, last: lastText.slice(0, 400), users, tools };
       requests.push(entry);
       if (logFile) appendFileSync(logFile, JSON.stringify(entry) + '\n');
+
+      const toolCallArgs = last?.role === 'user' ? toolJsonCall(last.content) : null;
+      if (toolCallArgs && tools.includes(toolCallArgs.tool)) {
+        calls += 1;
+        return sendChunks(res, toolCall(`call_tool_${calls}`, toolCallArgs.tool, toolCallArgs.args));
+      }
 
       if (last?.role === 'user' && lastText.includes('HOLD')) {
         held += 1;

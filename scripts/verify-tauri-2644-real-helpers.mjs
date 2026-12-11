@@ -282,3 +282,54 @@ export function agentDbProblems(files, sinceMs) {
   const newest = Math.max(...files.map((f) => f.mtimeMs));
   return newest >= sinceMs ? [] : [`newest agent db file is from ${isoZ(newest)}, before the first launch at ${isoZ(sinceMs)}`];
 }
+
+/** The scheduled prompt must be a steer sent within `maxLateMs` after the moment (and not before it by more than `earlyMs`); `frame` is the wire line of the prompt or undefined. */
+export function steerVerdict(frame, dueMs, { maxLateMs = 10_000, earlyMs = 1_000 } = {}) {
+  if (!frame) return { ok: false, deliveredMinusDueMs: null, problems: ['no scheduled prompt was sent to the busy agent'] };
+  const problems = [];
+  const deliveredMinusDueMs = frame.at - dueMs;
+  const behavior = frame.frame?.streamingBehavior ?? 'plain';
+  if (behavior !== 'steer') problems.push(`the prompt was sent as ${behavior}, not steer`);
+  if (deliveredMinusDueMs > maxLateMs) problems.push(`the prompt arrived ${deliveredMinusDueMs} ms after the moment, over the ${maxLateMs} ms bound`);
+  if (deliveredMinusDueMs < -earlyMs) problems.push(`the prompt arrived ${-deliveredMinusDueMs} ms before the moment`);
+  return { ok: problems.length === 0, deliveredMinusDueMs, streamingBehavior: behavior, problems };
+}
+
+/** True once a request that is not the parent's tool-call turn carries `marker` as its last user text: the held request of a subagent or job the parent turn is waiting on. */
+export function childRequestHeld(requests, marker, since = 0) {
+  return requests.some((r) => r.at >= since && r.lastRole === 'user' && (r.last ?? '').includes(marker) && !(r.last ?? '').includes('TOOL_JSON:'));
+}
+
+/** When the last turn ended: the newest `agent_end` frame from omp at or after `since`, or null. */
+export function lastTurnEnd(wireLines, since = 0) {
+  const ends = wireLines.filter((l) => l.dir === 'omp->refract' && l.frame?.type === 'agent_end' && l.at >= since).map((l) => l.at);
+  return ends.length ? Math.max(...ends) : null;
+}
+
+/** A second idle stop must come from the idle timeout no earlier than the limit after the turn end (less clock skew) and by the reaper deadline; `stoppedAt` is null when it never stopped. */
+export function idleReStopVerdict({ turnEndAt, stoppedAt, stopReason, limitMs = 5 * 60_000, skewMs = 5_000, deadlineMs = IDLE_DEADLINE_MS }) {
+  const problems = [];
+  if (turnEndAt === null) problems.push('the woken turn never reported agent_end');
+  if (stoppedAt === null) problems.push('the Session did not idle-stop again');
+  if (stoppedAt !== null && stopReason !== 'idle-timeout') problems.push(`stopReason was ${stopReason}, not idle-timeout`);
+  const quietMs = turnEndAt !== null && stoppedAt !== null ? stoppedAt - turnEndAt : null;
+  if (quietMs !== null && quietMs < limitMs - skewMs) problems.push(`stopped after only ${quietMs} ms of quiet, before the ${limitMs} ms limit`);
+  if (quietMs !== null && quietMs > deadlineMs) problems.push(`stopped ${quietMs} ms after the turn end, over the ${deadlineMs} ms deadline`);
+  return { ok: problems.length === 0, quietMs, problems };
+}
+
+/** Missed steps must send nothing by themselves: no model request at all in `[from, to]`. */
+export function quietVerdict(requests, from, to) {
+  const seen = requests.filter((r) => r.at >= from && r.at <= to);
+  return { ok: seen.length === 0, requestsInWindow: seen.length, firstSeen: seen[0]?.last?.slice(0, 120) };
+}
+
+/** Run now on a missed step: exactly one model request whose last user text is that step's runNow envelope, and no scheduled one, since `since`. */
+export function runNowVerdict(requests, itemId, since) {
+  const runNow = modelRequestsFor(requests, itemId, 'runNow', since).length;
+  const scheduled = modelRequestsFor(requests, itemId, 'scheduled', since).length;
+  const problems = [];
+  if (runNow !== 1) problems.push(`${runNow} runNow requests, expected 1`);
+  if (scheduled !== 0) problems.push(`${scheduled} scheduled requests for the missed step`);
+  return { ok: problems.length === 0, runNow, scheduled, problems };
+}

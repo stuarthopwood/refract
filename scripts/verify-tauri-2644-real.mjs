@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Live check of scheduled checklist-step auto-run against the REAL omp, a scratch HOME and an in-process mock model (fake-omp check: verify-tauri-2644.mjs).
-// Proves: an unwatched quiet Session idle-stops at a 5 min limit; a due agent step wakes it, steers into a running turn, and fires after a relaunch that follows a graceful native quit AND after one that follows a hard kill (~25 min, exit 0 only when all PASS).
+// Proves: an unwatched quiet Session idle-stops at a 5 min limit; a due agent step wakes it and the Session idle-stops again after the woken turn; a step steers into a running turn, including one waiting on a held subagent; a step fires after a relaunch that follows a graceful native quit AND after one that follows a hard kill; a step missed while the app was closed shows Missed and Run now starts it once (~35 min, exit 0 only when all PASS).
 // Env: REFRACT_2644_EXE (required: private exe copy in its own scratch/2644-* folder, outside the scratch root), REFRACT_2644_EXE_HEAD (the commit the exe was built from; HEAD may be later when nothing under src/, src-tauri/ or the root config changed), REFRACT_2644_OMP_EXE (default `where omp`).
 // Isolation: every path is asserted under scratch/2644-* before any write; only a leftover scratch refract-tauri.exe aborts the run, Stuart's own instance is never touched.
 // The scratch root must be empty at start; the controller deletes it after.
@@ -15,6 +15,7 @@ import { launchBuiltExe, buildOmpShim, connectCdp, latestSessionIdAndName, waitF
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
 import { IDLE_DEADLINE_MS, QUIT_DEADLINE_MS, QUIT_PROMPT_WINDOW_MS, PROBE_TIMED_OUT, dialogButtonsFromProbe, aliveSpawnPids, dirtyOutsideDocs, priorFireVerdict, isoZ, wholeSecond, parseJsonl, promptFrames, modelRequestsFor, reaperLines, reaperReport, foreignSessions, freshDataProblems, assertUnderScratch, isInside, parseProcessList, leftoverScratchPids, isolationProblems, agentDbProblems, quitConfirmAction, quitVerdict, relaunchVerdict } from './verify-tauri-2644-real-helpers.mjs';
+import { subagentSteerScenario, idleReStopScenario, missedRunNowScenario } from './verify-tauri-2644-real-scenarios.mjs';
 import { exeHeadDiff } from './verify-tauri-2644-exe-head.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +39,7 @@ const check = (ok, label, evidence) => {
   if (ok !== true) process.exitCode = 1;
 };
 const wire = () => (existsSync(WIRE_LOG) ? parseJsonl(readFileSync(WIRE_LOG, 'utf8')) : []);
-const appLogText = () => ['app.log', 'app2.log', 'app3.log'].map((n) => (existsSync(`${EVIDENCE}/${n}`) ? readFileSync(`${EVIDENCE}/${n}`, 'utf8') : '')).join('\n');
+const appLogText = () => ['app.log', 'app2.log', 'app3.log', 'app4.log'].map((n) => (existsSync(`${EVIDENCE}/${n}`) ? readFileSync(`${EVIDENCE}/${n}`, 'utf8') : '')).join('\n');
 
 function resolveOmp() {
   if (process.env.REFRACT_2644_OMP_EXE) return process.env.REFRACT_2644_OMP_EXE;
@@ -211,6 +212,8 @@ async function main() {
       return item.id;
     };
 
+    const ctx = { check, wait: waitUntil, mock, wire, A, B, evidence: EVIDENCE, row, show, sendPrompt, addArmed, getCdp: () => cdp, stopApp: (...a) => stopApp(...a), relaunch: (...a) => relaunch(...a), quit: () => gracefulQuit() };
+
     // ---- 1. Idle timeout: A is quiet and out of the pane; the 5 minute limit must stop it by the next 60 s tick after 5 minutes.
     await show(B);
     const quietFrom = Date.now();
@@ -234,6 +237,7 @@ async function main() {
     const afterWake = await row(A);
     check(idleStopped && !!woke && afterWake?.status !== 'stopped', '2. The due step started the idle-stopped Session by itself and the model got item + trigger="scheduled"', { wakeId, dueWake: isoZ(dueWake), row: afterWake, prompts: promptFrames(wire(), { itemId: wakeId, trigger: 'scheduled', since: armedAt }).map((l) => l.frame.streamingBehavior ?? 'plain'), request: modelRequestsFor(mock.requests, wakeId, 'scheduled', armedAt)[0]?.last });
     await waitForSessionStatus(cdp, A, 'idle').catch(() => {});
+    await idleReStopScenario(ctx, { wakeSince: armedAt });
 
     // ---- 3. Busy steer: a held turn is running when the step comes due.
     await show(A);
@@ -249,6 +253,7 @@ async function main() {
     const delivered = await waitUntil(() => modelRequestsFor(mock.requests, busyId, 'scheduled', busyAt).length > 0, 'steer reached model', 60_000);
     check(!!parked && !!steerFrame && steerFrame.frame.streamingBehavior === 'steer' && stillHeld >= 1 && !!delivered, '3. The due step reached the running turn as a prompt with streamingBehavior "steer" while the model reply was held, and the model then received it', { busyId, streamingBehavior: steerFrame?.frame.streamingBehavior, heldCount: stillHeld, delivered: !!delivered, message: steerFrame?.frame.message?.slice(0, 160) });
     await waitForSessionStatus(cdp, A, 'idle').catch(() => {});
+    await subagentSteerScenario(ctx);
 
     // ---- 4. Relaunch: a step armed before the app stops still fires after the relaunch on the same data dir; once after a graceful quit, once after a hard kill.
     /** Every omp child logged so far must be gone once the app is; polls up to 10 s for a slow exit, never kills one. */
@@ -259,13 +264,8 @@ async function main() {
       return { checked: aliveSpawnPids(spawns(), () => true), alive: aliveSpawnPids(spawns(), alive) };
     };
 
-    /** Arms an agent step due in 200 s, stops the app with `stop`, relaunches into `logName`, and judges that the step fired exactly once after the relaunch; returns the step's id. */
-    const stopAndRelaunch = async (variant, logName, stop, priorItemId = null) => {
-      const label = `4${variant === 'graceful' ? 'a' : 'b'}`;
-      const dueAt = wholeSecond(Date.now() + 200_000);
-      const itemId = await addArmed(`Fire after relaunch (${variant})`, dueAt);
-      await sleep(1500);
-      const stoppedAt = Date.now();
+    /** Stops the app with `stop`, closes its launcher and proves no omp child outlives it; throws when one does. */
+    const stopApp = async (stop, label) => {
       const stopped = await stop();
       cdp.close();
       await stopLauncher(app.child);
@@ -273,13 +273,30 @@ async function main() {
       const ompChildren = await ompChildrenAfterStop();
       if (ompChildren.alive.length > 0) {
         check(false, `${label}. No omp child of the stopped app is still running before the relaunch`, ompChildren);
-        throw new Error(`omp children still alive after the ${variant} stop: ${ompChildren.alive.join(', ')}`);
+        throw new Error(`omp children still alive after the stop: ${ompChildren.alive.join(', ')}`);
       }
+      return { stopped, ompChildren };
+    };
+
+    /** Launches the app again on the same data dir into `logName`, waits for the Session rows and shows A; returns when the launch began. */
+    const relaunch = async (logName) => {
       const relaunchStartedAt = Date.now();
       await launch(logName);
       cdp = app.cdp;
       await cdp.waitFor(`!!document.querySelector('[data-session-open]')`, { timeoutMs: 60_000, label: 'Session rows after relaunch' });
       await show(A);
+      return relaunchStartedAt;
+    };
+
+    /** Arms an agent step due in 200 s, stops the app with `stop`, relaunches into `logName`, and judges that the step fired exactly once after the relaunch; returns the step's id. */
+    const stopAndRelaunch = async (variant, logName, stop, priorItemId = null) => {
+      const label = `4${variant === 'graceful' ? 'a' : 'b'}`;
+      const dueAt = wholeSecond(Date.now() + 200_000);
+      const itemId = await addArmed(`Fire after relaunch (${variant})`, dueAt);
+      await sleep(1500);
+      const stoppedAt = Date.now();
+      const { stopped, ompChildren } = await stopApp(stop, label);
+      const relaunchStartedAt = await relaunch(logName);
       const panel = await cdp.waitFor(`!!${SECTION}`, { timeoutMs: 10_000, label: 'Checklist panel' }).then(() => true, () => false);
       const readyAt = Date.now();
       await waitUntil(async () => modelRequestsFor(mock.requests, itemId, 'scheduled', stoppedAt).length > 0, 'relaunch request', Math.max(0, dueAt - Date.now()) + 120_000);
@@ -334,6 +351,7 @@ async function main() {
 
     const gracefulItemId = await stopAndRelaunch('graceful', 'app2.log', gracefulQuit);
     await stopAndRelaunch('hard-kill', 'app3.log', hardKill, gracefulItemId);
+    await missedRunNowScenario(ctx);
     await guardForeign('at the end');
   } catch (err) {
     check(false, 'run completed without an exception', String(err?.stack ?? err));

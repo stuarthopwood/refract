@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { messageText, textParts, checklistJsonArgs } from './verify-tauri-2644-request-text.mjs';
+import { messageText, textParts, checklistJsonArgs, toolJsonCall } from './verify-tauri-2644-request-text.mjs';
 import { startMockModel } from './verify-tauri-2644-mock-model.mjs';
 
 const ARGS = { action: 'create', requestId: 'live-2644-real', title: 'Auto run 2644 real', items: [{ text: 'Seed step', owner: 'agent', agentCompletable: true }] };
@@ -95,6 +95,23 @@ test('the mock model parks a HOLD request sent as content parts until release()'
   }
 });
 
+test('the mock model turns a TOOL_JSON request into a call of that tool with those arguments, ahead of a HOLD in the same text', async () => {
+  const mock = await startMockModel({ port: 0 });
+  const call = { tool: 'task', args: { context: 'c', tasks: [{ task: 'HOLD child', solutionSpace: 's' }] } };
+  const ask = (tools) => fetch(`http://127.0.0.1:${mock.server.address().port}/v1/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(3000), body: JSON.stringify({ messages: [{ role: 'user', content: `TOOL_JSON:${JSON.stringify(call)}` }], tools: tools.map((name) => ({ type: 'function', function: { name } })) }) }).then((r) => r.text());
+  try {
+    const body = await ask(['read', 'task']);
+    const chunks = body.split('\n').filter((l) => l.startsWith('data: {')).map((l) => JSON.parse(l.slice(6)));
+    assert.equal(chunks.find((c) => c.choices[0].delta.tool_calls?.[0]?.function?.name).choices[0].delta.tool_calls[0].function.name, 'task');
+    assert.deepEqual(JSON.parse(chunks.find((c) => c.choices[0].delta.tool_calls?.[0]?.function?.arguments).choices[0].delta.tool_calls[0].function.arguments), call.args);
+    assert.equal(mock.heldCount(), 0);
+  } finally {
+    mock.release();
+    mock.server.closeAllConnections();
+    mock.server.close();
+  }
+});
+
 test('a HOLD that appears only in a reminder part does not park the mock, and the logged user text excludes the reminder', async () => {
   const mock = await startMockModel({ port: 0 });
   try {
@@ -107,4 +124,11 @@ test('a HOLD that appears only in a reminder part does not park the mock, and th
     mock.server.closeAllConnections();
     mock.server.close();
   }
+});
+
+test('toolJsonCall reads the call from the part that carries the marker and ignores a reminder that quotes it', () => {
+  const call = { tool: 'task', args: { context: 'c', tasks: [{ task: 'HOLD', solutionSpace: 's' }] } };
+  const content = [{ type: 'text', text: '<system-reminder>TOOL_JSON:{"tool":"wrong"}</system-reminder>' }, { type: 'text', text: `TOOL_JSON:${JSON.stringify(call)}` }];
+  assert.deepEqual(toolJsonCall(content), call);
+  assert.equal(toolJsonCall('plain text'), null);
 });

@@ -28,3 +28,12 @@ export function checklistJsonArgs(content) {
   }
   return null;
 }
+
+/** `{ tool, args }` parsed after `TOOL_JSON:` in the one part that carries it, or null; makes the agent call any tool by exact name. */
+export function toolJsonCall(content) {
+  for (const part of textParts(content)) {
+    const at = part.indexOf('TOOL_JSON:');
+    if (at >= 0) return JSON.parse(part.slice(at + 'TOOL_JSON:'.length));
+  }
+  return null;
+}
