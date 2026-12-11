@@ -52,7 +52,7 @@ A **Session** created by another Session's agent (#1304), linked to that parent 
 _Avoid_: Sub-session, nested session, spawned session
 
 **Lane**:
-A live **Child Session** under a Manager, counted as "N lanes" on the row's metadata rail (#2787).
+A direct live **Child Session** of any parent Session, counted as "N lanes" on the row's line-2 rail (#2787). Distinct from a dev worker lane (a delegated build lane with its own worktree and PR).
 _Avoid_: Worker session
 
 **Own tree**:

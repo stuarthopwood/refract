@@ -18,21 +18,26 @@ describe('MetaRail', () => {
     const html = draw({ trailing: 'feat/x' })
     expect(dots(html)).toBe(0)
     expect(html).toContain('feat/x')
-    expect(html).toContain('truncate min-w-0')
+    expect(html).toContain('min-w-0 truncate')
     expect(html).not.toContain('max-w-[45%]')
   })
 
-  it('keeps counts in a non-shrinking, tabular segment and the text in a truncating one', () => {
+  it('keeps counts in a non-shrinking, tabular segment and the text in a high-shrink, min-w-0 one', () => {
     const html = draw({ text: 'Priya Shah · Test lead', counts: '2 subagents' })
     expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 subagents</)
+    expect(html).toMatch(/class="flex min-w-0 shrink-\[999\][^"]*"/)
     expect(html).toMatch(/min-w-0 truncate[^>]*>Priya Shah · Test lead</)
     expect(html.indexOf('Priya Shah')).toBeLessThan(html.indexOf('2 subagents'))
     expect(dots(html)).toBe(1)
   })
 
-  it('puts tabular-nums on the counts only', () => {
-    expect(draw({ text: 'Priya Shah', counts: '2 lanes' }).match(/tabular-nums/g)).toHaveLength(1)
-    expect(draw({ text: 'Priya Shah', trailing: 'feat/x' })).not.toContain('tabular-nums')
+  it('lets the text and its dot give way together: the dot is inside the clipped, shrinking text segment', () => {
+    const html = draw({ text: 'Priya', counts: '2 lanes' })
+    expect(html).toMatch(/overflow-hidden[^>]*>.*Priya.*aria-hidden.*<\/span><span[^>]*whitespace-nowrap/)
+  })
+
+  it('keeps tabular figures on the text so a collapsed roll-up lines up', () => {
+    expect(draw({ text: '1 needs you · 2 children' })).toContain('tabular-nums')
   })
 
   it('puts a dot between each pair of neighbouring parts, in order text, counts, trailing', () => {
@@ -48,17 +53,21 @@ describe('MetaRail', () => {
     expect(dots(draw({ counts: '2 lanes', trailing: 'feat/x' }))).toBe(1)
   })
 
-  it('caps the trailing slot at 45% only while text leads it, and keeps a counts-only lead from shrinking', () => {
-    expect(draw({ text: 'Priya', trailing: 'feat/x' })).toContain('max-w-[45%] flex-none')
+  it('caps the trailing slot at 45% only while text leads it, and never gives it flex-none', () => {
+    const withText = draw({ text: 'Priya', trailing: 'feat/x' })
+    expect(withText).toMatch(/class="min-w-0 truncate max-w-\[45%\]"[^>]*>feat\/x</)
+    expect(withText).not.toContain('flex-none')
     const countsLead = draw({ counts: '2 lanes', trailing: 'feat/x' })
     expect(countsLead).not.toContain('max-w-[45%]')
-    expect(countsLead).toMatch(/class="flex items-baseline gap-1 shrink-0"/)
+    expect(countsLead).not.toContain('flex-none')
   })
 
-  it('puts the test id on the text and counts without the trailing slot', () => {
-    const html = draw({ text: 'Priya', counts: '2 lanes', trailing: 'feat/x', testId: 'lead' })
-    expect(html.match(/data-testid="lead"/g)).toHaveLength(1)
-    expect(html.indexOf('data-testid="lead"')).toBeLessThan(html.indexOf('Priya'))
-    expect(html.indexOf('2 lanes')).toBeLessThan(html.indexOf('feat/x'))
+  it('puts the test id on the counts when present, otherwise on the text, never on the trailing slot', () => {
+    const both = draw({ text: 'Priya', counts: '2 lanes', trailing: 'feat/x', testId: 'lead' })
+    expect(both.match(/data-testid="lead"/g)).toHaveLength(1)
+    expect(both).toMatch(/data-testid="lead"[^>]*>2 lanes</)
+    const textOnly = draw({ text: 'Priya', testId: 'lead' })
+    expect(textOnly.match(/data-testid="lead"/g)).toHaveLength(1)
+    expect(textOnly.indexOf('data-testid="lead"')).toBeLessThan(textOnly.indexOf('Priya'))
   })
 })
