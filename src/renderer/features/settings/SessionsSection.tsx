@@ -78,9 +78,9 @@ export function SessionsSection() {
       <SettingsGroup title="Long Conversations">
         <AutoHandoffSetting />
       </SettingsGroup>
+      <DefaultWorkingModeGroup />
       <UseManagersGroup />
       <AgentPersonasGroup />
-      <DefaultWorkingModeGroup />
       <DirectorStrictGroup />
       <DirectorMcpAllowGroup />
       <IdleStopGroup />
