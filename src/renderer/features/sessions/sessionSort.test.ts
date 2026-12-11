@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 // sessionTree imports sessionDisplay, whose store barrel needs `window`.
 vi.mock('@/state', () => ({ useSettingsStore: () => undefined }))
+import type { SessionSummary } from '../../../shared/ipc'
 import type { SessionStatus } from '../../../shared/model'
 import { buildSessionTree } from './sessionTree'
 import { SESSION_SORT_LABELS, sortSessions } from './sessionSort'
@@ -33,6 +34,22 @@ function s(id: string, over: Partial<Fixture> = {}): Fixture {
 
 const ids = (list: readonly { id: string }[]) => list.map((item) => item.id)
 
+function toSummary(fixture: Fixture): SessionSummary {
+  return {
+    kind: 'project',
+    branch: `b-${fixture.id}`,
+    baseBranch: 'main',
+    worktreePath: `/w/${fixture.id}`,
+    sessionDir: null,
+    currentConversation: null,
+    lastMessageCount: null,
+    unread: false,
+    launchedMode: 'ask',
+    pendingMode: null,
+    ...fixture
+  } as SessionSummary
+}
+
 describe('sortSessions recent', () => {
   it('puts the latest activity first', () => {
     const list = [
@@ -45,6 +62,16 @@ describe('sortSessions recent', () => {
 
   it('keeps input order for equal activity', () => {
     expect(ids(sortSessions([s('b'), s('a'), s('c')], 'recent'))).toEqual(['b', 'a', 'c'])
+  })
+
+  it('orders fractional-second and offset timestamps by instant, not by text', () => {
+    const list = [
+      s('whole', { lastActivityAt: '2026-01-01T00:00:00Z' }),
+      s('fraction', { lastActivityAt: '2026-01-01T00:00:00.5Z' }),
+      s('offset', { lastActivityAt: '2026-01-01T01:00:00+02:00' }),
+      s('later', { lastActivityAt: '2026-01-01T00:00:01Z' })
+    ]
+    expect(ids(sortSessions(list, 'recent'))).toEqual(['later', 'fraction', 'whole', 'offset'])
   })
 })
 
@@ -88,7 +115,7 @@ describe('sortSessions generally', () => {
   })
 
   it('labels every order', () => {
-    expect(SESSION_SORT_LABELS).toEqual({ recent: 'Recent', name: 'Name', status: 'Status' })
+    expect(SESSION_SORT_LABELS).toEqual({ recent: 'Recent activity', name: 'Name (A-Z)', status: 'Status (needs you first)' })
   })
 
   it('orders siblings at every nesting level once the tree is built', () => {
@@ -98,7 +125,7 @@ describe('sortSessions generally', () => {
       s('p2', { name: 'a-parent' }),
       s('c1', { name: 'y-child', parentSessionId: 'p1' })
     ]
-    const roots = buildSessionTree(sortSessions(list, 'name') as never)
+    const roots = buildSessionTree(sortSessions(list.map(toSummary), 'name'))
     expect(roots.map((node) => node.session.id)).toEqual(['p2', 'p1'])
     expect(roots[1]?.children.map((node) => node.session.id)).toEqual(['c1', 'c2'])
   })

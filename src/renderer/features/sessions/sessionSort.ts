@@ -1,9 +1,9 @@
 import type { SessionSort, SessionStatus } from '../../../shared/model'
 
 export const SESSION_SORT_LABELS: Readonly<Record<SessionSort, string>> = {
-  recent: 'Recent',
-  name: 'Name',
-  status: 'Status'
+  recent: 'Recent activity',
+  name: 'Name (A-Z)',
+  status: 'Status (needs you first)'
 }
 
 // Needs-you first, since it is the only status that waits on the developer.
@@ -16,9 +16,9 @@ interface Sortable {
   lastActivityAt: string
 }
 
-// ISO-8601 timestamps order correctly as plain strings.
+// Date.parse, not string comparison: a fractional second ("...:00.5Z") sorts before "...:00Z" as text.
 function newestFirst(a: string, b: string): number {
-  return a < b ? 1 : a > b ? -1 : 0
+  return (Date.parse(b) || 0) - (Date.parse(a) || 0)
 }
 
 const COMPARATORS: Readonly<Record<SessionSort, (a: Sortable, b: Sortable) => number>> = {
