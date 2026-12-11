@@ -72,9 +72,10 @@ the debug Tauri build) are skipped, and named as skipped, when no path changed a
 `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` or `rust-toolchain` at the repo root, `.cargo/`,
 `src/shared/ipc*`, `.github/ci-local.yml`, any script whose name starts with `scripts/ci-local`,
 `scripts/cargo-cache-helpers.mjs` or `scripts/fetch-voice-binaries.mjs`. Paths compare
-case-insensitively. If git cannot list the changes, everything runs. A dependency bump in
-`package.json` or `pnpm-lock.yaml` is not a trigger; one that moves `@tauri-apps/cli` or anything
-else the Rust build leans on needs `pnpm ci:local --full`.
+case-insensitively. A change to the root `package.json` or `pnpm-lock.yaml` is a trigger only when
+its diff (branch commits plus uncommitted work) adds or removes a line naming an `@tauri-apps/*`
+package; any other dependency bump stays on the fast tier, and an untracked manifest triggers. If git
+cannot list the changes or diff a manifest, everything runs.
 `pnpm ci:local --full` forces every step, and `pnpm release` always passes it. The renderer bundle
 is built by its own step, so `check:ui-text` and `check:startup-chunk` run either way; the Tauri debug build
 reuses that bundle (`--config src-tauri/tauri.prebuilt-frontend.conf.json` empties `beforeBuildCommand`), so a full run builds it once.

@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { parseSteps } from './ci-local-steps.mjs';
-import { decideRustTier, describeSkips, isSkipped, listChangedPaths, summaryRows, touchesRustTier } from './ci-local-tier.mjs';
+import {
+  decideRustTier,
+  describeSkips,
+  findTauriPackage,
+  isSkipped,
+  listChangedPaths,
+  summaryRows,
+  touchesRustTier,
+} from './ci-local-tier.mjs';
 
 describe('touchesRustTier', () => {
   it.each([
@@ -51,7 +59,7 @@ describe('listChangedPaths', () => {
   it('merges committed, uncommitted and untracked paths without duplicates', () => {
     const run = listing('a.ts\0b.ts\0', 'b.ts\0c.ts\0', 'd.ts\0');
 
-    expect(listChangedPaths(run, '/repo')).toEqual({ paths: ['a.ts', 'b.ts', 'c.ts', 'd.ts'] });
+    expect(listChangedPaths(run, '/repo').paths).toEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts']);
     expect(run.mock.calls[0][1]).toContain('origin/main...HEAD');
   });
 
@@ -65,6 +73,164 @@ describe('listChangedPaths', () => {
     const run = vi.fn(() => ({ error: new Error('ENOENT'), status: null }));
 
     expect(listChangedPaths(run, '/repo').error).toMatch(/ENOENT/);
+  });
+});
+
+const PACKAGE_JSON_TAURI_BUMP = `diff --git a/package.json b/package.json
+index 1111111..2222222 100644
+--- a/package.json
++++ b/package.json
+@@ -40,7 +40,7 @@
+   "devDependencies": {
+-    "@tauri-apps/cli": "2.9.1",
++    "@tauri-apps/cli": "2.9.4",
+     "vitest": "^3.2.4"
+`;
+const PNPM_LOCK_TAURI_BUMP = `diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -2000,5 +2000,5 @@
+-  '@tauri-apps/cli@2.9.1':
++  '@tauri-apps/cli@2.9.4':
+     resolution: {integrity: sha512-abc}
+`;
+const PACKAGE_JSON_REACT_BUMP = `diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -12,7 +12,7 @@
+-    "react": "19.1.0",
++    "react": "19.1.1",
+     "@tauri-apps/api": "unchanged context only"
+`;
+const PNPM_LOCK_REACT_BUMP = `diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -900,5 +900,5 @@
+-  react@19.1.0:
++  react@19.1.1:
+     resolution: {integrity: sha512-def}
+   '@tauri-apps/cli@2.9.1':
+`;
+
+describe('findTauriPackage', () => {
+  it('names the package on a changed line', () => {
+    expect(findTauriPackage(PACKAGE_JSON_TAURI_BUMP)).toBe('@tauri-apps/cli');
+    expect(findTauriPackage(PNPM_LOCK_TAURI_BUMP)).toBe('@tauri-apps/cli');
+  });
+
+  it('catches a removed or added Tauri plugin entry', () => {
+    expect(findTauriPackage('@@ -1 +0,0 @@\n-    "@tauri-apps/plugin-shell": "2.3.0",\n')).toBe('@tauri-apps/plugin-shell');
+    expect(findTauriPackage('@@ -0,0 +1 @@\r\n+  \'@tauri-apps/api@2.9.0\':\r\n')).toBe('@tauri-apps/api');
+  });
+
+  it('ignores unchanged context lines and unrelated bumps', () => {
+    expect(findTauriPackage(PACKAGE_JSON_REACT_BUMP)).toBeUndefined();
+    expect(findTauriPackage(PNPM_LOCK_REACT_BUMP)).toBeUndefined();
+  });
+
+  it('ignores the file headers', () => {
+    expect(findTauriPackage('--- a/@tauri-apps/x\n+++ b/@tauri-apps/x\n')).toBeUndefined();
+  });
+});
+
+describe('listChangedPaths for dependency manifests', () => {
+  // Answers by git subcommand: the three listings, then one diff per manifest and range.
+  const gitFor = ({ committed = '', uncommitted = '', untracked = '', diffs = {}, failDiff = false }) =>
+    vi.fn((_cmd, args) => {
+      if (args[0] === 'ls-files') {
+        return { status: 0, stdout: untracked };
+      }
+      if (args.includes('--name-only')) {
+        return { status: 0, stdout: args.includes('origin/main...HEAD') ? committed : uncommitted };
+      }
+      if (failDiff) {
+        return { status: 128, stdout: '', stderr: 'fatal: bad object' };
+      }
+      return { status: 0, stdout: diffs[`${args[1]}:${args[3]}`] ?? '' };
+    });
+
+  it('diffs a changed manifest against origin/main and the working tree', () => {
+    const run = gitFor({
+      committed: 'package.json\0',
+      uncommitted: 'pnpm-lock.yaml\0',
+      diffs: { 'origin/main...HEAD:package.json': PACKAGE_JSON_TAURI_BUMP, 'HEAD:pnpm-lock.yaml': PNPM_LOCK_REACT_BUMP },
+    });
+
+    const changed = listChangedPaths(run, '/repo');
+
+    expect(changed.manifestDiffs['package.json']).toBe(PACKAGE_JSON_TAURI_BUMP);
+    expect(changed.manifestDiffs['pnpm-lock.yaml']).toBe(PNPM_LOCK_REACT_BUMP);
+  });
+
+  it('does not diff when no manifest changed', () => {
+    const run = gitFor({ committed: 'src/renderer/App.tsx\0' });
+
+    expect(listChangedPaths(run, '/repo').manifestDiffs).toEqual({});
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it('only treats the root manifests as dependency inputs', () => {
+    const run = gitFor({ committed: 'docs/package.json\0packages/x/pnpm-lock.yaml\0' });
+
+    expect(listChangedPaths(run, '/repo').manifestDiffs).toEqual({});
+  });
+
+  it('reports an untracked manifest instead of diffing it', () => {
+    const changed = listChangedPaths(gitFor({ untracked: 'package.json\0' }), '/repo');
+
+    expect(changed.untrackedManifests).toEqual(['package.json']);
+    expect(changed.manifestDiffs).toEqual({});
+  });
+
+  it('reports a failing manifest diff so the caller can fail closed', () => {
+    const changed = listChangedPaths(gitFor({ committed: 'package.json\0', failDiff: true }), '/repo');
+
+    expect(changed.error).toMatch(/git diff origin\/main\.\.\.HEAD -- package\.json failed: fatal: bad object/);
+  });
+});
+
+describe('decideRustTier and dependency bumps', () => {
+  const decide = (manifestDiffs, extra = {}) =>
+    decideRustTier({ full: false, changed: { paths: Object.keys(manifestDiffs), manifestDiffs, untrackedManifests: [], ...extra } });
+
+  it('runs the Rust tier for a package.json @tauri-apps/cli bump and says why', () => {
+    expect(decide({ 'package.json': PACKAGE_JSON_TAURI_BUMP })).toEqual({
+      runRust: true,
+      reason: 'package.json touches @tauri-apps/cli',
+    });
+  });
+
+  it('runs the Rust tier for a pnpm-lock.yaml @tauri-apps/* change', () => {
+    expect(decide({ 'pnpm-lock.yaml': PNPM_LOCK_TAURI_BUMP })).toEqual({
+      runRust: true,
+      reason: 'pnpm-lock.yaml touches @tauri-apps/cli',
+    });
+  });
+
+  it('keeps an unrelated dependency bump in both files on the fast tier', () => {
+    const decision = decide({ 'package.json': PACKAGE_JSON_REACT_BUMP, 'pnpm-lock.yaml': PNPM_LOCK_REACT_BUMP });
+
+    expect(decision.runRust).toBe(false);
+    expect(decision.reason).toMatch(/2 changed path/);
+  });
+
+  it('finds the Tauri change in the second manifest when the first is unrelated', () => {
+    const decision = decide({ 'package.json': PACKAGE_JSON_REACT_BUMP, 'pnpm-lock.yaml': PNPM_LOCK_TAURI_BUMP });
+
+    expect(decision.reason).toBe('pnpm-lock.yaml touches @tauri-apps/cli');
+  });
+
+  it('fails closed on an untracked manifest, whose contents are not diffed', () => {
+    const decision = decide({}, { paths: ['package.json'], untrackedManifests: ['package.json'] });
+
+    expect(decision).toEqual({ runRust: true, reason: 'package.json is untracked' });
+  });
+
+  it('fails closed when the manifest diff could not be read', () => {
+    const decision = decideRustTier({ full: false, changed: { error: 'git diff HEAD -- package.json failed: x' } });
+
+    expect(decision.runRust).toBe(true);
+    expect(decision.reason).toMatch(/package\.json failed: x/);
   });
 });
 
