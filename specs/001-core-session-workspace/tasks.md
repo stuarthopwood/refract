@@ -8269,3 +8269,18 @@ Assessment: written before the build, on branch feat/2860-collapsed-rollup. `rol
 - [x] T2237 [US1] #2860: scoped `pnpm exec vitest run` of `sessionTree.test.ts`, `SessionRowTree.test.ts` and `src/renderer/features/sessions`, `pnpm typecheck`, `pnpm check:comment-density` and `pnpm check:file-size` pass; no cargo build is run in this lane; search `docs/` and `CONTEXT.md` for text describing the collapsed parent's second line or icon and update where live (the `docs/PLAN.md` row and `docs/plan.html` belong to the Manager), per FR-946, US1/AC122 (missing)
 
 Coverage (manual analyze, 2026-12-11): FR-946 T2235 to T2237. AC122 T2235 to T2237. Phase 267 runs T2235..T2237. Owner: the Renderer worker.
+
+## Phase 268: Convergence (2026-12-11, issue #2787, Session list: line-2 metadata rail with persona, role, subagent and lane counts, FR-947, US1 scenario 123, no new SC, RENDERER ONLY, no IPC or Rust change: the summary already carries `persona`; written before the build)
+
+Assessment: on branch feat/2787-line-two-rail, stacked on feat/2860-collapsed-rollup. `lineTwoKind` gives a branchless Personal Agent row `none` and a Project row `branch`; the branch slot draws the branch text alone. `TreeLineTwo` leads a parent's line 2 with the plain "N children" count, or the FR-946 roll-up alone while a collapsed parent has something waiting or working. Nothing draws the persona name or title, the running-subagent count or the lane count on line 2, and the sr-only description carries only the child count. The subagent count is read inline in `SessionRow.tsx` (`session.activity.runningSubagents`).
+
+### Group A: renderer
+
+- [x] T2238 [US1] #2787: a new `src/renderer/features/sessions/sessionRail.ts` exports `sessionRail(session, lanes)` (the persona display name, the persona title, "N subagent(s)" from `runningSubagentCount`, "N lane(s)", each omitted when empty or blank, joined by " · "; null when nothing remains; also the counts-only part the description carries) and `runningSubagentCount` (0 for a stopped Session); co-located `sessionRail.test.ts` covers every segment combination, singular and plural, separator placement, a blank title or name, personas off and a stopped Session, per FR-947, US1/AC123 (missing)
+- [x] T2239 [US1] #2787: `lineTwoKind` gains a `hasRail` argument so a branchless row with a rail keeps the `branch` line without outranking activity, terminated, delete-incomplete, deleting, start-progress or archived; a new `SessionRowRail.tsx` `BranchRailSlot` draws the rail ahead of the branch on one line (`min-w-0 truncate tabular-nums`, `max-w-[70%]` while a branch follows, the full rail as `title`); `TreeLineTwo` takes `rail` and shows it in place of the plain count when no roll-up segment replaces line 2, and `treeDescription` leaves the child count out while the rail's lane count stands for it; `SessionRow.tsx` computes the rail from the tree node's direct children and adds its counts to the accessible description; `SessionRowLineTwo.test.ts`, `SessionRowTree.test.ts` and `sessionRail.test.ts` cover the priority order, the roll-up winning, the rail beside the slot and alone, per FR-947, US1/AC123 (missing)
+
+### Group B: docs and verify
+
+- [x] T2240 [US1] #2787: scoped `pnpm exec vitest run src/renderer/features/sessions`, `pnpm typecheck`, `pnpm check:comment-density` and `pnpm check:file-size` pass; no cargo build is run in this lane; search `docs/` and `CONTEXT.md` for text describing a Session row's second line and update where live (the `docs/PLAN.md` row and `docs/plan.html` belong to the Manager), per FR-947, US1/AC123 (missing)
+
+Coverage (manual analyze, 2026-12-11): FR-947 T2238 to T2240. AC123 T2238 to T2240. Phase 268 runs T2238..T2240. Owner: the Renderer worker.
