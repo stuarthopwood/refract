@@ -140,6 +140,7 @@ impl SessionAgent {
         crate::session::termination::on_frame(self, frame_type, &frame).await;
         crate::session::token_guard::on_frame(self, frame_type, &frame).await;
         crate::session::usage_nudge::on_frame(self, frame_type, &frame).await;
+        crate::session::avatar_tap::on_frame(self, frame_type, &frame);
     }
 
     async fn set_queue(&self, follow_up: Vec<String>, steering: Vec<String>) {
@@ -253,8 +254,12 @@ impl SessionAgent {
         self.settle_turn_pending().await;
         self.settle_checklist_turn().await;
         self.emit_status().await;
-        crate::session::token_guard::on_turn_settled(self, generation).await;
-        crate::session::working_mode::on_turn_settled(self).await;
+        // A handoff that claims this settle replaces the Conversation, so neither the shake nor the
+        // Away-mode follow-up may start a turn against it.
+        if !self.on_auto_handoff_settle().await {
+            crate::session::token_guard::on_turn_settled(self, generation).await;
+            crate::session::working_mode::on_turn_settled(self).await;
+        }
         // Spawned like the re-sync below: the run sends prompts whose replies this frame loop must keep
         // reading, so awaiting it here would deadlock. Runs after idle, so the new Conversation can start.
         let agent = self.arc();
@@ -437,6 +442,10 @@ mod dialog_tests;
 #[cfg(test)]
 #[path = "frame_away.test.rs"]
 mod away_tests;
+
+#[cfg(test)]
+#[path = "frame_away_host.test.rs"]
+mod away_host_tests;
 
 #[cfg(test)]
 #[path = "frame_commands.test.rs"]

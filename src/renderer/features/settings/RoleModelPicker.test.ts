@@ -38,11 +38,11 @@ const CATALOG: ModelCatalogEntry[] = [
   row('Mystery', { provider: 'mystery' })
 ]
 
-function render(role: ModelRoleId, catalog: ModelCatalogEntry[] = CATALOG): string {
+function render(role: ModelRoleId, catalog: ModelCatalogEntry[] = CATALOG, label = 'Role'): string {
   return renderToStaticMarkup(
     React.createElement(RoleModelPicker, {
       role,
-      label: 'Role',
+      label,
       selectId: 'role-select',
       currentValue: undefined,
       catalog,
@@ -104,5 +104,12 @@ describe('RoleModelPicker option cost tier and recommendation (#2020)', () => {
     const ids = [...render('plan', [...filler, last]).matchAll(/<div role="option" data-value="([^"]+)"/g)].map((m) => m[1])
     expect(ids.slice(0, 3)).toEqual(['__inherited__', 'github-copilot/zz-cheap-reasoner', 'github-copilot/m00'])
     expect(ids).toHaveLength(42)
+  })
+})
+
+describe('RoleModelPicker trigger name', () => {
+  it('names the trigger after the role label and says "model" once, so the Advisor reads "Change Advisor model"', () => {
+    expect(render('advisor', CATALOG, 'Advisor')).toContain('aria-label="Change Advisor model"')
+    expect(render('slow', CATALOG, 'Slow')).toContain('aria-label="Change Slow model"')
   })
 })

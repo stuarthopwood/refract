@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TranscriptItem } from '../../../shared/model'
 
-vi.mock('@/state', () => ({ useSettingsStore: (select: (s: { settings: object }) => unknown) => select({ settings: {} }) }))
+vi.mock('@/state', () => ({
+  useStageToggleStore: (select: (s: object) => unknown) => select({ bySession: {}, setManualOpen: () => {} }),
+  useSettingsStore: (select: (s: { settings: object }) => unknown) => select({ settings: {} })
+}))
 vi.mock('./ToolRowMenu', () => ({
   ToolRowMenu: ({ children }: { children: ReactNode }) => children,
   ToolRowKebab: () => null
@@ -15,7 +18,8 @@ vi.mock('./ToolRowMenu', () => ({
 
 import { ToolCallBody, ToolGroupRow } from './ToolRow'
 import { toolRowLabel } from './toolDisplay'
-import { fullIntentLine, toolAriaHead } from './toolRowParts'
+import { fullIntentLine } from './formatToolCommand'
+import { toolAriaHead } from './toolRowParts'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 

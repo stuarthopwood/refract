@@ -1,4 +1,4 @@
-// The "Do this item" life cycle end to end over the pure engines: the steps the send path and the
+// The "Run with agent" life cycle end to end over the pure engines: the steps the send path and the
 // session turn hooks run in order, without a live agent.
 
 use serde_json::json;
@@ -18,9 +18,18 @@ fn accepted(ids: &[&str]) -> (ChecklistFile, Vec<u64>) {
         .iter()
         .map(|id| {
             let base = file.active.as_ref().unwrap().rev;
-            prepare(&mut file, "p1", id, base, SendAction::Complete, None, "s1")
-                .unwrap()
-                .rev
+            prepare(
+                &mut file,
+                "p1",
+                id,
+                base,
+                SendAction::Complete,
+                None,
+                "s1",
+                None,
+            )
+            .unwrap()
+            .rev
         })
         .collect();
     (file, revs)

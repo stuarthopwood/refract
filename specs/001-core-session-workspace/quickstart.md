@@ -100,7 +100,7 @@ pnpm build        # must pass before a change lands on main
 3. Quit and reopen Refract. Expect: both default open lists show their cached rows at once with the quiet "refreshing" hint instead of the Loading card, then swap to the fresh rows (FR-181).
 4. Watch the sidebar PR count. Expect: it comes from the loaded default list, or shares the list's one in-flight request, never a second `gh search prs` (FR-183); `gh api rate_limit` is probed at most once per 60 s (FR-182).
 
-**Subagents card, panel and peer messages (FR-212 to FR-219, SC-043 to SC-047, issues #1756, #1774, #2202, #2240, #2296, #2299, #2300, #2308)**
+**Subagents card, panel and peer messages (FR-212 to FR-219, FR-841, SC-043 to SC-047, SC-209, issues #1756, #1774, #2202, #2240, #2296, #2299, #2300, #2308, #2557)**
 
 1. Ask the agent to start two background (async) subagents. Expect: the chat shows a **Subagents** card with both agents running at once (FR-212); the card header, the panel header and the composer pill give the same Stage and agent counts, and a Stage keeps one Session-wide number everywhere (FR-214).
 2. Let one Stage fail or stop. Expect: it stays expanded while the Stages whose agents all succeeded collapse to one line with a sticky chevron toggle, and a long Stage title is cut by CSS with the full title in a tooltip (FR-215).
@@ -108,6 +108,7 @@ pnpm build        # must pass before a change lands on main
 4. With **Summarise agent cards with the tiny model** on (Settings > Sessions), watch an agent card. Expect: a one or two line `cardSummary` from the brief at start, replaced by one from the result at finish; with the switch off, the card shows the result's first sentence or latest step as plain text and no `tiny` call is made (FR-217, `cardSummary`, `summariseAgentCards`).
 5. Open the Subagents panel and narrow it. Expect: tinted rows instead of nested borders, one vertical scroll bar per split region, none on the panel, no horizontal scroll, and long paths wrap or truncate with a tooltip (FR-218). The composer has no separate agent list; **Show** on a card agent opens the panel on that agent (FR-213).
 6. From a second Session, send a message to a Session that is `Working`. Expect: it is delivered as a steer into the turn in progress, not queued for **Send now**; a paused target still holds it, and a developer-typed message still goes to the follow-up queue (FR-219).
+7. With the `tiny` role set, start two `task()` calls that share one context preamble but give their agents different assignments. Expect: each Stage first shows its agent names, then its own short title; the two titles differ, the header tooltip and the screen reader name read the same title, and the preamble's first line appears nowhere. With `tiny` unset, or a failing reply, the agent names stay and nothing falls back to another model (FR-841, SC-209).
 
 **AI commit message (FR-470 to FR-479, SC-103, issue #1060)**
 
@@ -273,6 +274,9 @@ pnpm build        # must pass before a change lands on main
 1. On a scratch build with its own data dir, leave **Agent personas** on with **Tone** Normal, open a Session and ask it to run three `task` subagents. Expect: it calls `refract_staff_names` first, the Subagents card, panel and chat rows show names such as "Priya Shah, Test lead", no two share a first name, and after one finishes a later agent can take its name (FR-742 to FR-746, FR-751, FR-752, SC-190).
 2. Switch **Tone** to Silly and then Serious, reserve names for the same agent types. Expect: visibly different names and titles each time and the running agents keep theirs; switch **Agent personas** off. Expect: the next flow shows the original names and the tool returns no names (FR-740, FR-741, FR-748, FR-749, SC-190, SC-193).
 3. Start a subagent with no name so OMP gives it `Flake2668`-style. Expect: it shows a persona and hovering shows the OMP id; a subagent started with a name the agent chose keeps it (FR-750, SC-191). With a Manager Session, expect its row to show the persona beside the Session name and, on omp 19.4.3 or newer, `--agent-name <taskName>` in the child's command line; on 19.4.1 it starts without it (FR-753 to FR-755, SC-192).
+
+**Advisor off until chosen (issue #2631, FR-848, SC-212)**
+1. On a scratch build with a fresh `REFRACT_DATA_DIR` and no advisor chosen, open Settings > Models. Expect: the Advisor row reads "Uses Slow when on" (the advisor itself stays off until turned on in Settings > Agent > Second opinion), and `omp config list` shows no `modelRoles.advisor` and no `advisor.reviewMode` written by Refract. Choose an advisor. Expect: both keys are written (`agent-end` for the review mode) and the next Session uses it. Reset the row. Expect: "Uses Slow when on" again. With an advisor stored before the update, expect it unchanged, and "Optimise token usage" to leave it alone.
 
 ## First-task gates
 

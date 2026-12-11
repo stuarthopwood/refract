@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveAgent, type AgentInput } from './derive'
+import { deriveAgent, deriveScenario, type AgentInput } from './derive'
 
 const input = (overrides: Partial<AgentInput> = {}): AgentInput => ({
   id: 'c1:0',
@@ -92,5 +92,21 @@ describe('deriveAgent shell step labels (FR-177)', () => {
   it('sets no raw label when nothing was stripped', () => {
     const plain = deriveAgent(input({ recentSteps: [{ tool: 'read', target: 'a.ts', endMs: 2 }] }), undefined)
     expect(plain.subSteps?.[0]).not.toHaveProperty('rawLabel')
+  })
+})
+
+describe('deriveScenario Stage title (FR-841)', () => {
+  const stage = (agents: AgentInput[]) => deriveScenario([{ id: 'stage:c1', stageKey: 'c1', agentRefs: [], agents }]).stages[0]!
+
+  it('takes the title from the first agent that carries one and keeps the names otherwise', () => {
+    expect(stage([input({ name: 'A' }), input({ name: 'B', specIndex: 1, stageTitle: 'Audit the login flow' })]).cleanTitle).toBe('Audit the login flow')
+    expect(stage([input({ name: 'A' }), input({ name: 'B', specIndex: 1 })]).cleanTitle).toBe('A, B')
+  })
+
+  it('puts no raw label on the Stage while a step keeps its own', () => {
+    const raw = 'cd C:/Repos/x/worktrees/lane-1 && pnpm ci:local'
+    const derived = stage([input({ stageTitle: 'Run CI', recentSteps: [{ tool: 'bash', target: raw, endMs: 2 }] })])
+    expect(derived).not.toHaveProperty('rawLabel')
+    expect(derived.agents[0]!.subSteps?.[0]?.rawLabel).toBe(`bash ${raw}`)
   })
 })

@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use super::router::{ToolError, CANCELLED};
 use super::sessions::NOT_FOUND;
 use super::sessions_end::{
-    card_for, labels_for, needs_card, parse_args, refuse_target, AppEndHost, EndHost, EndTool,
-    CHILD_LIMIT, DELETE_REFUSED, INVALID_STATE,
+    card_for, counts_are_clean, labels_for, needs_card, parse_args, refuse_target, AppEndHost,
+    EndHost, EndTool, CHILD_LIMIT, DELETE_REFUSED, INVALID_STATE,
 };
 use super::sessions_send::SESSION_NOT_RUNNING;
 use super::tree_gate;
@@ -165,9 +165,16 @@ async fn run_with<H: EndHost>(
     if tool == EndTool::Delete {
         // Before the card, so a refusal never asks the developer about something that cannot run.
         host.delete_precheck(&parsed.id).await?;
-        counts = Some(host.delete_counts(&parsed.id).await?);
+        // An unreadable repository counts as dirty: the card is raised and the delete is later
+        // refused for want of shown counts. Other errors end the call without a card.
+        counts = read_counts(&**host, &parsed.id).await?;
     }
-    let asked = needs_card(tool, plan.target_inside(), host.is_yolo().await);
+    let asked = needs_card(
+        tool,
+        plan.target_inside(),
+        counts_are_clean(counts),
+        host.is_yolo().await,
+    );
     if asked {
         let labels = labels_for(&sessions, &plan.ids, &plan.inside);
         host.ask(card_for(
@@ -252,21 +259,47 @@ async fn recheck_plan<H: EndHost>(
     asked: bool,
 ) -> Result<(), Recheck> {
     let sessions = sessions_of(host).await;
-    let target =
-        refuse_target(&sessions, host.caller_id(), id).map_err(|e| match e.code.as_str() {
-            NOT_FOUND => Recheck::Changed("the target Session was removed"),
-            _ => Recheck::Refused(e),
-        })?;
+    let target = refuse_target(&sessions, host.caller_id(), id).map_err(gone_or_refused)?;
     let now = plan_for(host, tool, &sessions, target, include_children).await?;
     if now != *approved {
         return Err(Recheck::Changed("the Sessions this call acts on changed"));
     }
-    // No card was shown because the target was in the own tree; if it no longer is, the
-    // developer never saw this change, so it is refused rather than applied.
-    if !asked && needs_card(tool, now.target_inside(), host.is_yolo().await) {
-        return Err(Recheck::Changed("the Session moved out of your own tree"));
+    // No card was shown because the target was in the own tree (and, for Delete, its worktree was
+    // clean); if either changed, the developer never saw this change, so it is refused.
+    if !asked {
+        let clean = if tool == EndTool::Delete {
+            // Re-read here, not left to the settle step: this refuses before the cascade stops
+            // any agent, which the later check cannot.
+            let counts = read_counts(host, id).await.map_err(gone_or_refused)?;
+            counts_are_clean(counts)
+        } else {
+            false
+        };
+        if needs_card(tool, now.target_inside(), clean, host.is_yolo().await) {
+            return Err(Recheck::Changed(
+                "the Session left your own tree or its worktree holds work",
+            ));
+        }
     }
     Ok(())
+}
+
+fn gone_or_refused(e: ToolError) -> Recheck {
+    match e.code.as_str() {
+        NOT_FOUND => Recheck::Changed("the target Session was removed"),
+        _ => Recheck::Refused(e),
+    }
+}
+
+/// The worktree counts, or `None` when the repository cannot be read: that counts as dirty, so the
+/// card is raised. Any other error (a missing or already-deleting Session) is the call's own
+/// answer and must not be turned into a card.
+async fn read_counts<H: EndHost>(host: &H, id: &str) -> Result<Option<ConfirmedCounts>, ToolError> {
+    match host.delete_counts(id).await {
+        Ok(counts) => Ok(Some(counts)),
+        Err(e) if e.code == DELETE_REFUSED => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Stops every running member's agent at once, so the cascade waits for the slowest shutdown
@@ -362,7 +395,7 @@ async fn commit<H: EndHost>(
             let shown = approval.counts.ok_or_else(|| {
                 ToolError::new(
                     DELETE_REFUSED,
-                    "no worktree counts were shown for this delete",
+                    "Refract could not tell what this worktree holds, so an agent cannot delete it. Ask the developer to delete the Session from the Session list.",
                 )
             })?;
             host.delete(&id, shown).await.map(|()| "deleting")
@@ -379,3 +412,7 @@ mod tests;
 #[cfg(test)]
 #[path = "sessions_end_cascade.test.rs"]
 mod cascade_tests;
+
+#[cfg(test)]
+#[path = "sessions_end_delete.test.rs"]
+mod delete_tests;

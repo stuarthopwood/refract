@@ -11,6 +11,7 @@ import { checklistBridge } from './checklist'
 import { worktreeHygieneBridge } from './worktreeHygiene'
 import { preinstalledBridge } from './preinstalled'
 import { goalBridge } from './goal'
+import { avatarBridge, avatarSettingsBridge } from './avatar'
 import { onFileDrop } from './fileDrop'
 import { voiceBridge } from './voice'
 import { terminalBridge } from './terminal'
@@ -38,6 +39,7 @@ import type {
   LowMemoryWarning,
   OmpSettingsSnapshot,
   TokenGuardCalls,
+  TokenGuardAutoHandoff,
   AgentToolCall,
   TokenGuardHandoffResult,
   TokenGuardLaunchWarning,
@@ -75,9 +77,10 @@ import type { ImageContent, SideChatRecord } from '../shared/frames'
 import type { CleanupPlan, CleanupSummary } from '../shared/session-cleanup'
 import type {
   Alarm, CatalogKind, ConversationInfo, ConversationTree, RetentionPreview, RetentionRun, SessionLogsSweepPreview, SessionLogsSweepRun,
-  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, McpPolicyView, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
+  ModelCatalogEntry, ModelRoleId, PendingRequest, Repository, RepositoryRemote, Session, SessionListCollapse, SessionReadout,
   Settings, SubagentSummary, TranscriptItem
 } from '../shared/model'
+import type { McpPolicyView } from '../shared/mcpPolicy'
 import type { PullRequestDetail } from '../shared/github'
 import type { ThemeId } from '../shared/themes'
 import type { Typography } from '../shared/typography'
@@ -216,6 +219,7 @@ const refract: RefractApi = {
     open: (sessionId, file) => request<SessionSnapshot>(IPC_REQUESTS.CONVERSATIONS_OPEN, sessionId, file),
     delete: (sessionId, file) => request<{ bytesFreed: number }>(IPC_REQUESTS.CONVERSATIONS_DELETE, sessionId, file),
     tree: (sessionId) => request<ConversationTree>(IPC_REQUESTS.CONVERSATIONS_TREE, sessionId),
+    treeOf: (sessionId, file) => request<ConversationTree>(IPC_REQUESTS.CONVERSATIONS_TREE_OF, sessionId, file),
     rewind: (sessionId, entryId, summarize) => request<RewindResult>(IPC_REQUESTS.CONVERSATIONS_REWIND, sessionId, entryId, summarize ?? false),
     fork: (sessionId, entryId) => request<ForkResult>(IPC_REQUESTS.CONVERSATIONS_FORK, sessionId, entryId),
     label: (sessionId, entryId, label) => request<null>(IPC_REQUESTS.CONVERSATIONS_LABEL, sessionId, entryId, label),
@@ -312,13 +316,14 @@ const refract: RefractApi = {
     setShowAgentStoppedBar: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_AGENT_STOPPED_BAR, enabled),
     setSummariseAgentCards: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SUMMARISE_AGENT_CARDS, enabled),
     setAiCommitMessage: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AI_COMMIT_MESSAGE, enabled),
-    setDirectorStrict: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_STRICT, enabled), setDirectorMcpAllow: (names) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_MCP_ALLOW, names),
+    setDirectorStrict: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_STRICT, enabled), setAutoHandoff: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AUTO_HANDOFF, enabled), setDirectorMcpAllow: (names) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_MCP_ALLOW, names),
     setAnimatedStatusText: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ANIMATED_STATUS_TEXT, enabled), setAgentPersonas: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AGENT_PERSONAS, enabled), setAgentPersonaTone: (tone) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AGENT_PERSONA_TONE, tone),
     setCodeLigatures: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CODE_LIGATURES, enabled),
     setReduceMotion: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_REDUCE_MOTION, enabled),
     setShowScrollbarMap: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_SCROLLBAR_MAP, enabled),
     setStackedPullRequests: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_STACKED_PULL_REQUESTS, enabled),
     setPersonalAgentOrb: (placement, enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_ORB, placement, enabled),
+    ...avatarSettingsBridge(request),
     setPersonalAgentMessageable: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_MESSAGEABLE, enabled),
     getMcpPolicy: (repositoryId) => request<McpPolicyView>(IPC_REQUESTS.SETTINGS_GET_MCP_POLICY, ...(repositoryId === undefined ? [] : [repositoryId])),
     setMcpPolicy: (server, switchName, value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_MCP_POLICY, server, switchName, value),
@@ -505,6 +510,7 @@ const refract: RefractApi = {
   preinstalled: preinstalledBridge(request),
   terminal: terminalBridge(request, on),
   goal: goalBridge(request, on),
+  avatar: avatarBridge(request, on),
   voice: voiceBridge(request, on),
   updates: {
     check: () => request<UpdateState>(IPC_REQUESTS.UPDATES_CHECK),
@@ -537,6 +543,7 @@ const refract: RefractApi = {
   onTokenGuardLaunchWarning: (handler) =>
     on<TokenGuardLaunchWarning>(IPC_EVENTS.TOKEN_GUARD_LAUNCH_WARNING, handler),
   onTokenGuardCalls: (handler) => on<TokenGuardCalls>(IPC_EVENTS.TOKEN_GUARD_CALLS, handler),
+  onTokenGuardAutoHandoff: (handler) => on<TokenGuardAutoHandoff>(IPC_EVENTS.TOKEN_GUARD_AUTO_HANDOFF, handler),
   onAgentToolsCall: (handler) => on<AgentToolCall>(IPC_EVENTS.AGENT_TOOLS_CALL, handler),
   onAdvisorRosterDetected: (handler) => on<AdvisorRosterDetected>(IPC_EVENTS.ADVISOR_ROSTER_DETECTED, handler),
   onReadoutUpdate: (handler) => on<{ sessionId: string; readout: SessionReadout }>(IPC_EVENTS.READOUT_UPDATE, handler),

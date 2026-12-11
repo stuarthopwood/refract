@@ -1,13 +1,14 @@
 // Checklist panel channels (#2011). `ipc.ts` is at its line cap.
 
 import type { Result } from './ipc'
-import type { Actor, Alarm, Checklist, ItemOwner, ItemStatus, TimeBox } from './checklist'
+import type { Actor, Alarm, AutoRun, Checklist, ItemOwner, ItemStatus, TimeBox } from './checklist'
 
 export const IPC_CHECKLIST_REQUESTS = {
   CHECKLIST_GET: 'checklist.get',
   CHECKLIST_MUTATE: 'checklist.mutate',
   CHECKLIST_ITEM_MESSAGE: 'checklist.itemMessage',
-  CHECKLIST_SNOOZE: 'checklist.snooze'
+  CHECKLIST_SNOOZE: 'checklist.snooze',
+  CHECKLIST_RUN_NOW: 'checklist.runNow'
 } as const
 
 export const IPC_CHECKLIST_EVENTS = {
@@ -51,6 +52,8 @@ export type ChecklistOp =
   | { op: 'remove'; id: string }
   | { op: 'setStatus'; id: string; status: ItemStatus }
   | { op: 'setValue'; id: string; value: string }
+  /** Arms a run on a timed step the agent may complete; `null` turns it off. Developer-only. */
+  | { op: 'setAutoRun'; id: string; autoRun: AutoRun | null }
 
 /** What the developer sends about one item: a question, a value for the agent, or "do this step". */
 export type ChecklistItemAction = 'ask' | 'value' | 'complete'
@@ -70,8 +73,11 @@ export interface ChecklistRefusal {
   checklist: Checklist | null
 }
 
-/** The applied checklist, or a refusal. */
-export type ChecklistMutateResult = Checklist | ChecklistRefusal
+/** Why a change cleared the step's scheduled run; the first reason when several apply, and not per item. */
+export type AutoRunClearedReason = 'owner_human' | 'not_agent_completable' | 'time_box_removed' | 'time_box_changed' | 'complete'
+
+/** The applied checklist, with `autoRunCleared` when the change cleared a scheduled run, or a refusal. */
+export type ChecklistMutateResult = (Checklist & { autoRunCleared?: AutoRunClearedReason }) | ChecklistRefusal
 
 /** The sent result, or a refusal that carries the checklist to resync from. */
 export type ChecklistItemMessageResult = ChecklistItemSent | ChecklistRefusal
@@ -138,6 +144,11 @@ export interface ChecklistApi {
     action: ChecklistItemAction,
     text?: string
   ): Promise<Result<ChecklistItemMessageResult>>
+  /**
+   * Runs an armed, ran or missed step now: the same turn as `itemMessage` `complete`, tagged `runNow`
+   * and delivered as a steer. Refuses a complete or non-agent-completable step.
+   */
+  runNow(sessionId: string, checklistId: string, itemId: string, baseRev: number): Promise<Result<ChecklistItemMessageResult>>
   /** Re-alerts after 5 or 15 minutes; never changes the checklist `rev`. */
   snooze(sessionId: string, checklistId: string, itemId: string, minutes: SnoozeMinutes): Promise<Result<ChecklistSnoozed>>
   onUpdate(handler: (payload: ChecklistUpdatePayload) => void): () => void

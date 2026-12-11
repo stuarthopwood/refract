@@ -54,6 +54,7 @@ fn entry() -> SummaryEntry {
         background: false,
         role: None,
         overall_goal: None,
+        stage_title: None,
         card_summary: None,
         files_touched: Vec::new(),
         recent_steps: Vec::new(),
@@ -340,7 +341,13 @@ async fn a_stopped_session_drops_out_of_the_aggregate() {
 fn serialisation_omits_absent_synthesis_and_progress_fields() {
     let value = summaries_to_value(&[entry()]);
     let obj = value[0].as_object().expect("object");
-    for key in ["role", "overallGoal", "filesTouched", "recentSteps"] {
+    for key in [
+        "role",
+        "overallGoal",
+        "stageTitle",
+        "filesTouched",
+        "recentSteps",
+    ] {
         assert!(!obj.contains_key(key), "{key} must be omitted");
     }
 }
@@ -350,6 +357,7 @@ fn serialisation_emits_present_fields_in_camel_case_without_nulls() {
     let mut e = entry();
     e.role = Some("Reviewer".into());
     e.overall_goal = Some("Ship it".into());
+    e.stage_title = Some("Wire the flag end to end".into());
     accumulate_heartbeat(
         &mut e,
         &beat(json!([{ "tool": "write", "args": "a.rs", "endMs": 9 }])),
@@ -357,6 +365,7 @@ fn serialisation_emits_present_fields_in_camel_case_without_nulls() {
     let value = summaries_to_value(&[e]);
     assert_eq!(value[0]["role"], "Reviewer");
     assert_eq!(value[0]["overallGoal"], "Ship it");
+    assert_eq!(value[0]["stageTitle"], "Wire the flag end to end");
     assert_eq!(value[0]["filesTouched"], json!(["a.rs"]));
     assert_eq!(
         value[0]["recentSteps"],

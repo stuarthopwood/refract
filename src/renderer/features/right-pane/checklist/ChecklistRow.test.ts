@@ -7,6 +7,7 @@ import type { ItemRefusal } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ChecklistRow } from './ChecklistRow'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
 import { makeItem } from './checklist-fixtures'
 
 const ROW_DEFAULTS = { sessionId: 's1', checklistId: 'p1', agentRunning: true, isNext: false, agentName: 'Refract' }
@@ -34,14 +35,22 @@ const render = (item: ChecklistItem, extra: { pending?: boolean; refusal?: ItemR
   )
 
 const tickTag = (html: string): string => /<button[^>]*role="checkbox"[^>]*>/.exec(html)?.[0] ?? ''
-const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ')
+// Text a sighted user sees: each screen-reader-only span is cut out by its exact markup, not by a tag pattern.
+const visibleTextOf = (html: string): string => {
+  const [head = '', ...rest] = html.split('<span class="sr-only">')
+  return markupText([head, ...rest.map((part) => part.slice(part.indexOf('</span>') + '</span>'.length))].join(''))
+}
+const timedRow = (status: 'in_progress' | 'blocked'): ChecklistItem => makeItem({ id: 'a', status, startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 } })
+// The markup of each element the tick is described by, from its id to the next element that carries an id.
+const describedElements = (html: string): string[] =>
+  (/aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []).map((id) => new RegExp(`id="${id}"[^>]*>.*?(?=id="|$)`, 's').exec(html)?.[0] ?? '')
 
 describe('ChecklistRow assignee', () => {
   it('a_step_assigned_to_the_open_session_says_Yours_in_text_the_tick_is_described_by', () => {
     const html = render(makeItem({ id: 'a', owner: 'agent', assignee: 's1' }), { assigneeName: 'Priya Shah' })
     const yoursId = /id="([^"]+)" data-slot="assigned-to-open-session"/.exec(html)?.[1]
     expect(yoursId).toBeDefined()
-    expect(textOf(html)).toContain('Yours')
+    expect(markupText(html)).toContain('Yours')
     expect(tickTag(html)).toContain(yoursId ?? 'missing')
   })
 
@@ -59,6 +68,33 @@ describe('ChecklistRow assignee', () => {
 
   it('an_assigned_step_keeps_its_tick_enabled_because_no_control_follows_assignee', () => {
     expect(tickTag(render(makeItem({ id: 'a', owner: 'human', assignee: 'm2' }), { assigneeName: 'Priya Shah' }))).toContain('aria-disabled="false"')
+  })
+
+  it('the_Yours_chip_refuses_to_shrink_so_it_never_overlaps_the_assignee_avatar', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const chipTag = /<[^>]*data-slot="assigned-to-open-session"[^>]*>/.exec(html)?.[0] ?? ''
+    const classes = (/class="([^"]*)"/.exec(chipTag)?.[1] ?? '').split(/\s+/)
+    expect(classes).toContain('shrink-0')
+  })
+
+  it('the_owner_cluster_wraps_so_Yours_and_Next_drop_to_a_second_line_instead_of_overlapping_the_avatar', () => {
+    // Mutation: drop flex-wrap from the cluster span and Yours and Next squeeze onto the avatar's line.
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const clusterTag = /<span[^>]*>(?=<div[^>]*data-slot="owner-avatar")/.exec(html)?.[0] ?? ''
+    expect(clusterTag).not.toBe('')
+    expect((/class="([^"]*)"/.exec(clusterTag)?.[1] ?? '').split(/\s+/)).toContain('flex-wrap')
+  })
+
+  it('the_Next_badge_refuses_to_shrink_so_it_never_overlaps_the_avatar', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork', isNext: true })
+    const badgeTag = /<[^>]*data-slot="next-badge"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(badgeTag).not.toBe('')
+    expect((/class="([^"]*)"/.exec(badgeTag)?.[1] ?? '').split(/\s+/)).toContain('shrink-0')
+  })
+
+  it('a_long_assignee_name_stays_whole_in_the_rows_accessible_name', () => {
+    const html = render(makeItem({ id: 'a', owner: 'either', assignee: 's1' }), { assigneeName: 'frosty-stork-of-the-north-marsh' })
+    expect(html).toContain('aria-label="Shared, assigned to frosty-stork-of-the-north-marsh"')
   })
 })
 
@@ -111,20 +147,19 @@ describe('ChecklistRow', () => {
   it('the_computed_next_row_has_aria_current_step_and_a_text_badge_a_stored_next_alone_does_not', () => {
     const holder = render(makeItem({ id: 'a', status: 'upcoming' }), { isNext: true })
     expect(holder).toMatch(/<li[^>]*aria-current="step"/)
-    expect(textOf(holder)).toContain('Next')
+    expect(markupText(holder)).toContain('Next')
     expect(holder).toMatch(/data-slot="next-badge"[^>]*><svg[^>]*lucide-circle-arrow-right/)
     const storedOnly = render(makeItem({ id: 'a', status: 'next' }))
     expect(storedOnly).not.toContain('aria-current')
-    expect(textOf(storedOnly)).not.toContain('Next')
+    expect(markupText(storedOnly)).not.toContain('Next')
     expect(storedOnly).not.toContain('lucide-circle-arrow-right')
   })
 
   it('every_row_names_its_owner_to_assistive_tech_in_the_ticks_description', () => {
-    for (const [owner, label] of [['human', 'Yours'], ['agent', "Agent's"], ['either', 'Either of you']] as const) {
+    for (const [owner, label] of [['human', 'Human'], ['agent', 'Agent'], ['either', 'Shared']] as const) {
       const html = render(makeItem({ id: 'a', owner }))
       const ownerId = /aria-describedby="([^"\s]+)/.exec(tickTag(html))?.[1] ?? ''
-      const escaped = label.replaceAll("'", '&#x27;')
-      expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${escaped}"`))
+      expect(html).toMatch(new RegExp(`id="${ownerId}"[^>]*aria-label="${label}"`))
     }
   })
 
@@ -133,20 +168,96 @@ describe('ChecklistRow', () => {
     expect(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' }))).toMatch(/<span class="sr-only">Complete<\/span>/)
   })
 
-  it('completed_by_visible', () => {
-    expect(textOf(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' })))).toContain('Completed by the agent')
-    expect(textOf(render(makeItem({ id: 'a', status: 'complete', completedBy: 'developer' })))).toContain('Completed by you')
-    expect(textOf(render(makeItem({ id: 'a', status: 'complete', updatedBy: 'developer' })))).toContain('Completed by you')
-    expect(textOf(render(makeItem({ id: 'a', status: 'next' })))).not.toContain('Completed by')
+  it('an_in_progress_row_without_a_time_box_still_shows_the_status_word', () => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress' }))
+    expect(html).not.toContain('data-slot="checklist-time-chip"')
+    expect(html).toMatch(/<span>In progress<\/span>/)
   })
 
-  it('value_shown_as_plain_text', () => {
+  it('an_in_progress_row_with_a_time_chip_drops_the_status_word_from_the_rail', () => {
+    const html = render(timedRow('in_progress'))
+    expect(html).toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).not.toContain('In progress')
+  })
+
+  it('an_in_progress_row_with_a_time_chip_still_announces_in_progress_through_the_ticks_description', () => {
+    const html = render(timedRow('in_progress'))
+    expect(html).toMatch(/<span class="sr-only">In progress<\/span>/)
+    expect(describedElements(html).some((element) => /<svg[^>]*>.*<\/svg><span class="sr-only">In progress<\/span>/.test(element))).toBe(true)
+  })
+
+  // A box that cannot produce a due instant says nothing about time, so no chip renders and the word must stay visible.
+  it.each<[string, ChecklistItem['timeBox']]>([
+    ['a_window_box_whose_end_is_not_a_date', { kind: 'window', start: '2026-12-04T10:00:00Z', end: 'not a date' }],
+    ['a_due_box_whose_time_is_not_a_date', { kind: 'due', at: 'not a date' }]
+  ])('an_in_progress_row_with_%s_renders_no_chip_so_the_word_In_progress_stays_visible', (_name, timeBox) => {
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox }))
+    expect(html).not.toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).toContain('In progress')
+    expect(describedElements(html).some((element) => element.includes('<span>In progress</span>'))).toBe(true)
+  })
+
+  it('a_blocked_row_with_a_time_chip_keeps_the_word_Blocked_visible_and_announced', () => {
+    const html = render(timedRow('blocked'))
+    expect(html).toContain('data-slot="checklist-time-chip"')
+    expect(visibleTextOf(html)).toContain('Blocked')
+    expect(describedElements(html).some((element) => element.includes('<span>Blocked</span>'))).toBe(true)
+  })
+
+  it.each(['in_progress', 'blocked'] as const)('every_id_the_tick_is_described_by_exists_when_a_%s_row_has_a_time_chip', (status) => {
+    const html = render(timedRow(status))
+    const ids = /aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ') ?? []
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) expect(html).toContain(`id="${id}"`)
+  })
+
+  it('an_untimed_row_shows_its_status_word_and_the_tick_is_described_by_it', () => {
+    for (const [status, word] of [['in_progress', 'In progress'], ['blocked', 'Blocked']] as const) {
+      const html = render(makeItem({ id: 'a', status }))
+      expect(visibleTextOf(html)).toContain(word)
+      expect(html).not.toContain(`<span class="sr-only">${word}</span>`)
+      expect(describedElements(html).some((element) => element.includes(`<span>${word}</span>`))).toBe(true)
+    }
+  })
+
+  it('completed_by_visible', () => {
+    expect(markupText(render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent' })))).toContain('Completed by the agent')
+    expect(markupText(render(makeItem({ id: 'a', status: 'complete', completedBy: 'developer' })))).toContain('Completed by you')
+    expect(markupText(render(makeItem({ id: 'a', status: 'complete', updatedBy: 'developer' })))).toContain('Completed by you')
+    expect(markupText(render(makeItem({ id: 'a', status: 'next' })))).not.toContain('Completed by')
+  })
+
+  it('value_set_shows_in_the_rail_and_the_value_itself_waits_for_the_form', () => {
     const html = render(makeItem({ id: 'a', requiresValue: true, value: 'line1\nline2' }))
-    expect(html).toMatch(/whitespace-pre-wrap break-words[^>]*><span[^>]*>Value: <\/span>line1\nline2/)
+    expect(html).toContain('aria-label="Value set for Item a"')
+    expect(html).not.toContain('>Value: </span>')
+  })
+
+  it('the_rail_lists_only_what_applies_in_the_documented_order', () => {
+    // Mutation: reorder the entries or show one that does not apply.
+    const full = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'], value: 'x' }))
+    const at = (word: string): number => full.indexOf(word)
+    expect(at('Overdue')).toBeGreaterThan(-1)
+    expect(at('Overdue')).toBeLessThan(at('>2 deps<'))
+    expect(at('>2 deps<')).toBeLessThan(at('aria-label="Value set for'))
+    expect(full).toContain('aria-label="2 deps for Item a. Waiting on #b"')
+    const plain = render(makeItem({ id: 'a' }))
+    expect(plain).not.toContain('checklist-rail-metadata')
+    expect(plain).not.toContain('checklist-rail-separator')
+  })
+
+  it('the_bell_follows_the_time_chip_and_precedes_the_dependency_toggle_in_the_rail', () => {
+    // Mutation: swap the time chip and the bell.
+    const html = render(makeItem({ id: 'a', status: 'in_progress', startedAt: '2026-12-04T10:00:00Z', timeBox: { kind: 'duration', minutes: 15 }, dependsOn: ['b', 'c'], waitingOn: ['b'] }))
+    const chip = html.indexOf('Overdue')
+    const bell = html.indexOf('data-slot="checklist-alarm-bell"')
+    expect(chip).toBeGreaterThan(-1)
+    expect(bell).toBeGreaterThan(chip)
+    expect(bell).toBeLessThan(html.indexOf('2 deps'))
   })
 
   it('empty_value_shows_no_value_line', () => {
-    expect(textOf(render(makeItem({ id: 'a', requiresValue: true, value: '' })))).not.toContain('Value:')
+    expect(markupText(render(makeItem({ id: 'a', requiresValue: true, value: '' })))).not.toContain('Value:')
   })
 
   it('requires_value_tick_aria_disabled_with_reason', () => {
@@ -168,7 +279,7 @@ describe('ChecklistRow', () => {
 
   it('upcoming_row_renders_no_status_line', () => {
     const html = render(makeItem({ id: 'a', status: 'upcoming' }))
-    expect(textOf(html)).not.toContain('Upcoming')
+    expect(markupText(html)).not.toContain('Upcoming')
     expect(/aria-describedby="([^"]+)"/.exec(tickTag(html))?.[1]?.split(' ')).toHaveLength(1)
   })
 
@@ -185,13 +296,13 @@ describe('ChecklistRow', () => {
 
   it('item_changed_to_complete_does_not_ask_for_another_tick', () => {
     const html = render(makeItem({ id: 'a' }), { refusal: { code: 'item_changed', message: 'raw', op: 'tick', status: 'complete' } })
-    expect(textOf(html)).toContain('The agent already marked this item complete.')
-    expect(textOf(html)).not.toContain('Tick again')
+    expect(markupText(html)).toContain('The agent already marked this item complete.')
+    expect(markupText(html)).not.toContain('Tick again')
   })
 
   it('other_refusal_shows_its_message_as_an_error', () => {
     expect(render(makeItem({ id: 'a' }), { refusal: { code: 'x', message: 'Not allowed', op: 'tick' } })).toMatch(/data-tone="error"[^>]*role="alert"[^>]*>/)
-    expect(textOf(render(makeItem({ id: 'a' }), { refusal: { code: 'x', message: 'Not allowed', op: 'tick' } }))).toContain('Not allowed')
+    expect(markupText(render(makeItem({ id: 'a' }), { refusal: { code: 'x', message: 'Not allowed', op: 'tick' } }))).toContain('Not allowed')
   })
 
   it('no_alert_without_a_refusal', () => {
@@ -211,7 +322,7 @@ describe('ChecklistRow', () => {
       render(makeItem({ id: 'a', requiresValue: true }), { refusal: { code: 'item_changed', message: 'm', op: 'tick', status: 'next' } }),
       render(makeItem({ id: 'a', status: 'complete', completedBy: 'agent', value: 'v' }), { pending: true })
     ]
-    for (const html of states) expect(textOf(html)).not.toMatch(/\bsteps?\b/i)
+    for (const html of states) expect(markupText(html)).not.toMatch(/\bsteps?\b/i)
   })
 })
 
@@ -225,7 +336,7 @@ describe('ChecklistRow controls', () => {
       )
     )
 
-  beforeEach(() => useChecklistDraftsStore.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} }))
+  beforeEach(() => useChecklistDraftsStore.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} }))
 
   it('controls_render_per_item', () => {
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
@@ -240,16 +351,16 @@ describe('ChecklistRow controls', () => {
     const a = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'a' })
     const b = draftKey({ sessionId: 's1', checklistId: 'p1', itemId: 'b' })
     const store = useChecklistDraftsStore.getState()
-    store.open(a)
+    store.openDrawer(a, 'askValue', 'trigger-a')
     store.setText(a, 'which file?')
     store.beginSend(a)
     expect(a).not.toBe(b)
     expect(selectItemDraft(useChecklistDraftsStore.getState(), b)).toBeUndefined()
     expect(useChecklistDraftsStore.getState().inFlight[b]).toBeUndefined()
     const out = html(makeItem({ id: 'a' }), makeItem({ id: 'b' }))
-    // Only each row's own "Depends on" toggle controls anything; no item-controls form is open.
-    expect(out.match(/aria-controls=/g)).toHaveLength(2)
-    expect(out.match(/<span class="truncate">Depends on/g)).toHaveLength(2)
+    // No drawer is open, so no trigger controls anything; each row still has its own dependencies trigger.
+    expect(out).not.toContain('aria-controls=')
+    expect(out.match(/aria-label="Depends on for /g)).toHaveLength(2)
     expect(out).not.toContain('-do-hint')
   })
 })
@@ -276,5 +387,13 @@ describe('ChecklistRow memo comparator', () => {
     ['assigneeName', { assigneeName: 'Priya Shah' }]
   ])('a_changed_%s_re_renders', (_name, change) => {
     expect(compare(base, { ...base, ...change })).toBe(false)
+  })
+})
+
+describe('ChecklistRow focus fallback', () => {
+  it('the_row_shows_a_visible_inset_ring_when_it_is_the_focus_target', () => {
+    const li = /<li[^>]*>/.exec(render(makeItem({ id: 'a' })))?.[0] ?? ''
+    expect(li).toContain('focus-visible:ring-inset')
+    expect(li).toContain('focus-visible:ring-ring')
   })
 })

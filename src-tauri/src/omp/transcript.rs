@@ -132,6 +132,9 @@ pub enum TranscriptItem {
         role: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         overall_goal: Option<String>,
+        /// A short title written from the agents' own assignments, never the shared context.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stage_title: Option<String>,
         /// The owning assistant message's id; the renderer groups Stage membership by it (#563).
         /// Empty briefly between `tool_execution_start` and the message snapshot echoing the call.
         #[serde(default)]

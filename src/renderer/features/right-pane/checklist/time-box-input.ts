@@ -27,7 +27,7 @@ export type TimeBoxResolution = { ok: true; change: TimeBoxChange } | { ok: fals
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-function localParts(iso: string | undefined): { date: string; time: string } {
+export function localParts(iso: string | undefined): { date: string; time: string } {
   const parsed = iso === undefined ? Number.NaN : Date.parse(iso)
   if (Number.isNaN(parsed)) return { date: '', time: '' }
   const at = new Date(parsed)
@@ -93,7 +93,7 @@ export function localInstant(date: string, time: string, after: number): number 
   return at.getMonth() === month - 1 && at.getDate() === day ? at.getTime() : null
 }
 
-const wire = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+export const wire = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 function wholeNumber(text: string): number | null {
   return /^\d+$/.test(text.trim()) ? Number(text) : null

@@ -5,9 +5,6 @@ import type { TokenGuardKeyInfo, TokenGuardValue, TokenGuardValues } from '../..
 import { tokensToPercent } from './contextWindow'
 import { formatCount } from './NumberUnitField'
 
-/** Not an Advanced row (it is edited under Models > Advisor) but the reset covers it. */
-const ADVISOR_MODEL_KEY = 'modelRoles.advisor'
-
 export interface ChangedRow {
   key: string
   label: string
@@ -40,17 +37,16 @@ export function describeValue(info: Pick<TokenGuardKeyInfo, 'unit' | 'percentOfW
   return 'none'
 }
 
-/** Every row whose value differs from its default; the advisor model row is appended last. */
+/** Every row whose value differs from its default. The advisor model has no default and is edited under Models > Advisor, so it is never listed. */
 export function changedRows(values: TokenGuardValues, defaults: TokenGuardValues, window: number | null): ChangedRow[] {
   const rows: ChangedRow[] = []
   for (const info of TOKEN_GUARD_KEYS) {
     // A spend limit has no default value and Optimise token usage leaves it alone, so it is never a change to undo.
     if (info.kind === 'usd') continue
+    // A key with no default (the advisor review mode) has nothing to restore, so a stored choice is not a change to undo.
+    if (defaults[info.key] === undefined) continue
     if (sameValue(values[info.key], defaults[info.key])) continue
     rows.push({ key: info.key, label: info.label, from: describeValue(info, values[info.key], window), to: describeValue(info, defaults[info.key], window) })
-  }
-  if (!sameValue(values[ADVISOR_MODEL_KEY], defaults[ADVISOR_MODEL_KEY])) {
-    rows.push({ key: ADVISOR_MODEL_KEY, label: 'Advisor model', from: describeValue({}, values[ADVISOR_MODEL_KEY], window), to: describeValue({}, defaults[ADVISOR_MODEL_KEY], window) })
   }
   // An unset value reads as the default, so only a stored choice that differs is a change to undo.
   const prewalkNow = toPrewalkAuto(values[PREWALK_AUTO_KEY])

@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::time::Duration;
 
 use serde_json::json;
@@ -431,14 +432,37 @@ async fn an_approval_card_answer_never_completes_another_calls_wait() {
     assert!(router.answer_approval("refract-tool-c2", Decision::Denied));
 }
 
+/// The wait a host tool makes on its approval card, for tests that answer the card from the Session side.
+pub(crate) fn approval_waiter(
+    router: &ToolRouter,
+    request_id: &str,
+) -> impl Future<Output = Result<(), ToolError>> {
+    let rx = router.wait_for(request_id);
+    async move { approval_outcome(rx.await.ok()) }
+}
+
 #[test]
 fn each_approval_decision_maps_to_its_outcome() {
     assert!(approval_outcome(Some(Reply::Approval(Decision::Approved))).is_ok());
     assert_eq!(
         approval_outcome(Some(Reply::Approval(Decision::Denied)))
             .unwrap_err()
-            .code,
-        DENIED
+            .message,
+        "the developer denied this action"
+    );
+    assert_eq!(
+        approval_outcome(Some(Reply::Approval(Decision::DeniedByAway)))
+            .unwrap_err()
+            .message,
+        crate::session::working_mode::away::APPROVAL_DENIAL
+    );
+    let declined = approval_outcome(Some(Reply::Approval(Decision::DeclinedByAway(
+        "needs you".into(),
+    ))))
+    .unwrap_err();
+    assert_eq!(
+        (declined.code.as_str(), declined.message.as_str()),
+        (DENIED, "needs you")
     );
     for reply in [
         None,

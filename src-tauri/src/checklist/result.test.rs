@@ -59,6 +59,7 @@ fn result_for(list: &Checklist, changes: &ChangeSet) -> Value {
         now_ms: 0,
         changes,
         tree: None,
+        timers: None,
     })
 }
 
@@ -147,6 +148,7 @@ fn tree_result_for(list: &Checklist, changes: &ChangeSet, role: Role) -> Value {
             role,
             peers: peer_changes(list, READER),
         }),
+        timers: None,
     })
 }
 
@@ -343,4 +345,50 @@ fn a_full_item_keeps_its_stored_time_fields_once() {
     assert_eq!(out["alarm"]["on"], false);
     assert_eq!(out["startedAt"], json!(iso(0)));
     assert_eq!(out["timeState"], "running");
+}
+
+#[test]
+fn a_step_with_a_scheduled_run_reports_where_it_stands() {
+    use crate::checklist::model::{AutoRun, AutoRunWhen, ChecklistFile};
+    use crate::checklist::timers::stamp_run_fired;
+
+    const T: i64 = 1_800_000_000_000;
+    let armed = ChecklistItem {
+        time_box: Some(TimeBox::Due { at: iso(T) }),
+        auto_run: Some(AutoRun {
+            when: AutoRunWhen::Due,
+            at: None,
+        }),
+        ..item("i1")
+    };
+    let list = checklist(vec![armed, item("i2")]);
+    let mut file = ChecklistFile::empty();
+    file.active = Some(list.clone());
+    let changes = user_changes(&list, READER);
+    let render = |now_ms: i64, timers: Option<&[TimerEntry]>| {
+        build_result(&ResultInput {
+            list: &list,
+            duplicate: false,
+            assigned: None,
+            items: list.items.iter().collect(),
+            full: true,
+            now_ms,
+            changes: &changes,
+            tree: None,
+            timers,
+        })
+    };
+
+    let before = render(T - 1, Some(&file.timers));
+    assert_eq!(before["items"][0]["autoRun"], json!({"when": "due"}));
+    assert_eq!(before["items"][0]["autoRunState"], "armed");
+    assert!(before["items"][1].get("autoRun").is_none());
+    assert!(before["items"][1].get("autoRunState").is_none());
+
+    stamp_run_fired(&mut file, "p1", "i1", T);
+    let after = render(T + 1, Some(&file.timers));
+    assert_eq!(after["items"][0]["autoRunState"], "ran");
+
+    let without = render(T - 1, None);
+    assert!(without["items"][0].get("autoRunState").is_none());
 }

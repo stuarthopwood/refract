@@ -115,6 +115,35 @@ pub(super) async fn on_launch(agent: &SessionAgent) {
     agent.with_goal_state(|state| state.last = None).await;
 }
 
+/// What a new Conversation keeps of the goal: omp clears it on `new_session`, so Refract re-creates it.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Carried {
+    pub objective: String,
+    pub token_budget: Option<u64>,
+    pub paused: bool,
+}
+
+/// Reads the last claim sent to the renderer; a completed or absent goal is not carried.
+fn carried_from_view(view: &Value) -> Option<Carried> {
+    let paused = match view.get("status").and_then(Value::as_str)? {
+        "active" => false,
+        "paused" => true,
+        _ => return None,
+    };
+    Some(Carried {
+        objective: view.get("objective").and_then(Value::as_str)?.to_string(),
+        token_budget: view.get("tokenBudget").and_then(Value::as_u64),
+        paused,
+    })
+}
+
+/// Call before anything that stops the process: the next launch clears the last-seen copy.
+pub(super) async fn carried(agent: &SessionAgent) -> Option<Carried> {
+    agent
+        .with_goal_state(|state| state.last.as_ref().and_then(carried_from_view))
+        .await
+}
+
 /// The claim the renderer last received, so tests can follow what the pill would show.
 #[cfg(test)]
 pub(super) async fn last_for_test(agent: &SessionAgent) -> Option<Value> {

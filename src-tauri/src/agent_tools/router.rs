@@ -18,6 +18,7 @@ use super::sessions;
 use super::MAX_RESULT_BYTES;
 use crate::omp::transcript::RequestResolution;
 use crate::session::agent::SessionAgent;
+use crate::session::working_mode::away::APPROVAL_DENIAL;
 
 mod wait;
 use wait::{wait_mutation, wait_renderer};
@@ -162,6 +163,13 @@ pub fn plan(tool: &str, args: &Value) -> Result<Plan, ToolError> {
         }),
         super::staff_names_schema::STAFF_NAMES => {
             super::staff_names_schema::parse(args)?;
+            Ok(Plan::Native {
+                tool: tool.to_string(),
+                args: args.clone(),
+            })
+        }
+        super::handoff_tool_schema::REFRACT_HANDOFF => {
+            super::handoff_tool_schema::check_args(args)?;
             Ok(Plan::Native {
                 tool: tool.to_string(),
                 args: args.clone(),
@@ -507,7 +515,7 @@ async fn ask_questions(
     let key = approval::card_id(ask_schema::ASK, &call.id);
     let rx = agent.tool_router().wait_for(&key);
     agent
-        .tool_raise_ask(ask_schema::card(&key, questions))
+        .tool_raise_card(ask_schema::card(&key, questions))
         .await;
     match rx.await {
         Ok(Reply::Ask(Some(answers))) => Ok((
@@ -536,7 +544,7 @@ async fn ask_developer(
     let key = approval::request_id(&call.id);
     let rx = agent.tool_router().wait_for(&key);
     agent
-        .tool_raise_approval(approval::card(&call.id, panel_id, action, input))
+        .tool_raise_card(approval::card(&call.id, panel_id, action, input))
         .await;
     approval_outcome(rx.await.ok())
 }
@@ -546,6 +554,12 @@ pub(super) fn approval_outcome(reply: Option<Reply>) -> Result<(), ToolError> {
         Some(Reply::Approval(Decision::Approved)) => Ok(()),
         Some(Reply::Approval(Decision::Denied)) => {
             Err(ToolError::new(DENIED, "the developer denied this action"))
+        }
+        Some(Reply::Approval(Decision::DeniedByAway)) => {
+            Err(ToolError::new(DENIED, APPROVAL_DENIAL))
+        }
+        Some(Reply::Approval(Decision::DeclinedByAway(reason))) => {
+            Err(ToolError::new(DENIED, reason))
         }
         _ => Err(ToolError::new(CANCELLED, "the approval was cancelled")),
     }

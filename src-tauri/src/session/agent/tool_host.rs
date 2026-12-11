@@ -21,6 +21,13 @@ impl SessionAgent {
         self.manager.get().and_then(Weak::upgrade)
     }
 
+    /// A receiver on the Session's status, for the avatar tap; it closes when the agent is dropped.
+    pub(in crate::session) fn subscribe_status(
+        &self,
+    ) -> tokio::sync::watch::Receiver<SessionStatus> {
+        self.status_tx.subscribe()
+    }
+
     pub fn tool_router(&self) -> &ToolRouter {
         &self.agent_tools
     }
@@ -83,12 +90,8 @@ impl SessionAgent {
         self.settings.lock().await.get().director.use_managers
     }
 
-    pub async fn tool_raise_approval(&self, request: PendingRequest) {
-        self.push_pending_request(request).await;
-    }
-
-    /// A `refract_ask` card gets the same Away mode answer as a native ask.
-    pub async fn tool_raise_ask(&self, request: PendingRequest) {
+    /// A Refract host-tool card (approval or ask) gets the same Away mode answer as a native one.
+    pub async fn tool_raise_card(&self, request: PendingRequest) {
         self.push_pending_request(request.clone()).await;
         crate::session::working_mode::away::on_request(self, request).await;
     }

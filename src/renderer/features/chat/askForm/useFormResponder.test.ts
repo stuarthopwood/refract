@@ -10,7 +10,7 @@ const notifyInfo = vi.hoisted(() => vi.fn())
 // The real `@/state` wires stores to `window` at import time, which this node-environment suite lacks.
 vi.mock('@/state', () => ({ notifyInfo }))
 
-const gone = { ok: false, error: { code: 'request-gone', message: 'SessionAgent s1: the question is no longer waiting for an answer' } }
+const gone = { ok: false, error: { code: 'request-gone', message: 'SessionAgent s1: the request is no longer waiting for an answer' } }
 
 function responderFor(): FormResponder {
   let captured: FormResponder | undefined

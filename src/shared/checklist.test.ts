@@ -24,6 +24,7 @@ const read = (name: string): string => readFileSync(fileURLToPath(new URL(name, 
 const file = JSON.parse(read('fixtures/checklist-v1.json')) as ChecklistFile;
 const fileV2 = JSON.parse(read('fixtures/checklist-v2.json')) as ChecklistFile;
 const fileV4 = JSON.parse(read('fixtures/checklist-v4.json')) as ChecklistFile;
+const fileV5 = JSON.parse(read('fixtures/checklist-v5.json')) as ChecklistFile;
 const sorted = (keys: Iterable<string>): string[] => [...keys].sort();
 const union = (rows: object[]): string[] => sorted(new Set(rows.flatMap((row) => Object.keys(row))));
 
@@ -35,22 +36,33 @@ describe('checklist mirror', () => {
       fileV2.active!,
       fileV4.active!,
       ...fileV4.archived,
+      fileV5.active!,
+      ...fileV5.archived,
     ];
     const items = checklists.flatMap((c) => c.items);
     // Versions 1 to 3 predate `readers`; only the current version carries every file and list key.
-    expect(sorted(Object.keys(fileV4))).toEqual(sorted(FILE_KEYS));
-    expect(fileV4.version).toBe(CHECKLIST_CAPS.fileVersion);
-    for (const c of [fileV4.active!, ...fileV4.archived]) {
+    expect(sorted(Object.keys(fileV5))).toEqual(sorted(FILE_KEYS));
+    expect(fileV5.version).toBe(CHECKLIST_CAPS.fileVersion);
+    for (const c of [fileV5.active!, ...fileV5.archived]) {
       expect(sorted(Object.keys(c))).toEqual(sorted(CHECKLIST_KEYS));
     }
-    expect(union(items)).toEqual(sorted(ITEM_KEYS));
+    // `autoRunState` is derived on every snapshot and never written to the file, so no fixture has it.
+    expect(union(items)).toEqual(sorted(ITEM_KEYS.filter((k) => k !== 'autoRunState')));
     expect(union(items.flatMap((i) => i.lastDeveloperOps))).toEqual(sorted(LAST_DEVELOPER_OP_KEYS));
     expect(union(checklists.flatMap((c) => c.removed))).toEqual(sorted(REMOVED_KEYS));
     expect(union(checklists.flatMap((c) => c.recentRequests))).toEqual(sorted(RECENT_REQUEST_KEYS));
-    expect(union(fileV4.sendRecords)).toEqual(sorted(SEND_RECORD_KEYS));
-    expect(union(fileV4.pendingComplete)).toEqual(sorted(PENDING_COMPLETE_KEYS));
-    expect(union(fileV4.timers)).toEqual(sorted(TIMER_ENTRY_KEYS));
-    expect(union(Object.values(fileV4.active!.readers))).toEqual(sorted(READER_CURSOR_KEYS));
+    expect(union(fileV5.sendRecords)).toEqual(sorted(SEND_RECORD_KEYS));
+    expect(union(fileV5.pendingComplete)).toEqual(sorted(PENDING_COMPLETE_KEYS));
+    expect(union(fileV5.timers)).toEqual(sorted(TIMER_ENTRY_KEYS));
+    expect(union(Object.values(fileV5.active!.readers))).toEqual(sorted(READER_CURSOR_KEYS));
+  });
+
+  it('a_version_4_file_parses_with_every_auto_run_field_absent', () => {
+    const items = [fileV4.active!, ...fileV4.archived].flatMap((c) => c.items);
+    expect(fileV4.version).toBe(4);
+    expect(items.some((i) => i.autoRun !== undefined || i.autoRunState !== undefined)).toBe(false);
+    expect(fileV4.sendRecords.some((r) => r.trigger !== undefined)).toBe(false);
+    expect(fileV4.timers.some((t) => t.runFiredAt !== undefined || t.runMissedAt !== undefined)).toBe(false);
   });
 
   it('status_and_owner_sets_match', () => {

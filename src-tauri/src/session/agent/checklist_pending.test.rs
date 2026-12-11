@@ -32,7 +32,7 @@ async fn accept_for(fx: &Fixture, session_id: &str) -> String {
         .checklists()
         .apply(&live, move |file| {
             file.active = Some(checklist(vec![item("i1")]));
-            let (_, text) = accept_complete(file, "i1", &session_id, |rev| {
+            let (_, text) = accept_complete(file, "i1", &session_id, None, |rev| {
                 wrap("p1", "i1", rev, SendAction::Complete, "body")
             })
             .unwrap();

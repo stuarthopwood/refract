@@ -1,17 +1,11 @@
 import { useId, type ReactNode, type Ref } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
-import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import type { ItemNote } from '@/state/checklist-drafts'
-import { ASK_UNAVAILABLE_REASON, type ItemFormMode, byteLength, capFor, deliveryLine, handleFormKey, sendBlock, sendLabel } from './item-controls'
+import { type ItemFormMode, byteLength, capFor, deliveryLine, handleFormKey, sendBlock, sendLabel } from './item-controls'
 
 const PLAIN_TEXT = 'whitespace-pre-wrap break-words'
-
-const MODES: readonly { value: ItemFormMode; label: string }[] = [
-  { value: 'ask', label: 'Ask the agent' },
-  { value: 'value', label: 'Provide a value' }
-]
 
 /** Where the last send went or why it did not. The polite status wrapper is always mounted so a delivery line is announced as a change; a refusal is its own sibling alert, never nested in it. Both collapse out of layout when empty so the idle row has no extra gap. */
 export function ItemNoteLine({ note }: { note: ItemNote | undefined }) {
@@ -34,7 +28,7 @@ export function ItemNoteLine({ note }: { note: ItemNote | undefined }) {
   )
 }
 
-interface ItemFormProps {
+export interface ItemFormProps {
   itemText: string
   mode: ItemFormMode
   text: string
@@ -42,19 +36,18 @@ interface ItemFormProps {
   /** A send for this item is in flight. */
   inFlight: boolean
   textareaRef?: Ref<HTMLTextAreaElement>
-  /** The time box fields (#2643), mounted below the send row. */
-  timeFields?: ReactNode
-  onModeChange: (mode: ItemFormMode) => void
+  /** The mode control, placed above the composer. */
+  modeControl?: ReactNode
   onTextChange: (text: string) => void
   onSend: () => void
   onClose: () => void
 }
 
-/** The one open form: ask the agent or give a value, with the byte count, the plain-text warning and the last outcome. */
-export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textareaRef, timeFields, onModeChange, onTextChange, onSend, onClose }: ItemFormProps) {
+/** The composer for one mode: the text, the byte count, the plain-text warning and the send button. */
+export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textareaRef, modeControl, onTextChange, onSend, onClose }: ItemFormProps) {
   const id = useId()
+  const noteId = `${id}-note`
   const counterId = `${id}-counter`
-  const reasonId = `${id}-reason`
   const blockId = `${id}-block`
   const bytes = byteLength(text)
   const cap = capFor(mode)
@@ -74,38 +67,18 @@ export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textare
       }}
       onKeyDown={(event) => handleFormKey(event, { send, close: onClose })}
     >
-      <RadioGroup aria-label="What to send" value={mode} onValueChange={(value) => onModeChange(value as ItemFormMode)} className="gap-1">
-        {MODES.map(({ value, label }) => {
-          const unavailable = value === 'ask' && !agentRunning
-          return (
-            <RadioGroupItem key={value} value={value} variant="bare" disabled={unavailable} aria-describedby={unavailable ? reasonId : undefined}>
-              <span aria-hidden className={RADIO_RING_CLASS}>
-                <RadioGroupIndicator />
-              </span>
-              {label}
-            </RadioGroupItem>
-          )
-        })}
-      </RadioGroup>
-      {!agentRunning && (
-        <p id={reasonId} className="text-xs text-muted-foreground">
-          {ASK_UNAVAILABLE_REASON}
-        </p>
-      )}
+      {modeControl}
       <Textarea
         ref={textareaRef}
         aria-label={`${mode === 'ask' ? 'Question' : 'Value'} for ${itemText}`}
-        aria-describedby={counterId}
+        aria-describedby={`${noteId} ${counterId}`}
         aria-invalid={tooLong || undefined}
         value={text}
         onChange={(event) => onTextChange(event.target.value)}
         className="min-h-16 text-sm"
       />
-      <p id={counterId} className="text-xs text-muted-foreground">
-        Plain text, stored in the checklist and sent to the agent. Do not put secrets here.{' '}
-        <span className={tooLong ? 'text-destructive' : undefined}>
-          {bytes} of {cap} bytes
-        </span>
+      <p id={noteId} className="text-xs text-muted-foreground">
+        Plain text, stored in the checklist and sent to the agent. Do not put secrets here.
       </p>
       <span role="status" className="sr-only">
         {tooLong ? 'Too long to send.' : ''}
@@ -115,10 +88,14 @@ export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textare
           {block}
         </p>
       )}
-      <div className="flex items-center gap-2">
+      <div data-slot="checklist-item-form-footer" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p id={counterId} className={`text-xs ${tooLong ? 'text-destructive' : 'text-muted-foreground'}`}>
+          {bytes} of {cap} bytes
+        </p>
         <Button
           type="submit"
           size="sm"
+          className="ml-auto"
           loading={inFlight}
           aria-disabled={block !== null || inFlight || undefined}
           aria-describedby={block === null ? undefined : blockId}
@@ -126,7 +103,6 @@ export function ItemForm({ itemText, mode, text, agentRunning, inFlight, textare
           {sendLabel(mode, agentRunning)}
         </Button>
       </div>
-      {timeFields}
     </form>
   )
 }

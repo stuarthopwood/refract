@@ -24,6 +24,20 @@ pub(super) async fn launch_tool_profile(
     crate::session::working_mode::profile_for_launch(agent, strict).await
 }
 
+/// The host tools this launch registers: the Session's depth and Manager flag, and the saved
+/// automatic-handoff setting, so `refract_handoff` follows what the developer chose.
+pub(super) async fn launch_tool_access(
+    agent: &SessionAgent,
+    session: &Session,
+) -> crate::agent_tools::ToolAccess {
+    let mut access = {
+        let registry = agent.registry.lock().await;
+        crate::agent_tools::ToolAccess::for_session(&registry.snapshot().sessions, &session.id)
+    };
+    access.auto_handoff = agent.settings.lock().await.get().auto_handoff;
+    access
+}
+
 /// `RegistryStoreError` has no `Display` impl, so its message is mapped by hand here.
 pub(super) fn registry_store_error_message(
     err: crate::store::registry::RegistryStoreError,

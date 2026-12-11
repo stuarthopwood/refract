@@ -7,7 +7,8 @@ use super::{EventSink, GOAL_UPDATE, PREWALK_FAILED, PREWALK_UPDATE};
 /// Every Goal and Prewalk event, so tests can assert what the renderer would have received. Keyed by
 /// Session id, which each test makes unique, because the sink has no app handle to listen on.
 #[cfg(test)]
-static SENT: std::sync::Mutex<Vec<(String, String, Value)>> = std::sync::Mutex::new(Vec::new());
+pub(super) static SENT: std::sync::Mutex<Vec<(String, String, Value)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// The `(event, payload)` pairs sent for `session_id`, oldest first.
 #[cfg(test)]

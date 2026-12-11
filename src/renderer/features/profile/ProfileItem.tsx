@@ -13,6 +13,7 @@ import { useClearedAnnouncement } from '@/lib/use-cleared-announcement'
 import { profileUpdateSummary } from '@/lib/updateStatus'
 import { useUpdateNow } from '@/features/updates/useUpdateNow'
 import { notify, useAccountsStore, useUpdateStore, useViewStore } from '@/state'
+import { activeGithubAccount } from '@/state/accounts'
 import type { GithubStatus } from '@/state'
 import type { GitHubAccount } from '../../../shared/accounts'
 import { HealthCheckDialog } from './HealthCheckDialog'
@@ -38,7 +39,7 @@ function accessibleName(account: GitHubAccount | undefined, githubStatus: Github
 export function ProfileItem() {
   const github = useAccountsStore((state) => state.github)
   const githubStatus = useAccountsStore((state) => state.githubStatus)
-  const account = github.find((candidate) => candidate.active)
+  const account = activeGithubAccount(github)
   const missingCli = githubStatus === 'missing-cli'
   const loadingGithub = githubStatus === 'loading'
   const githubError = githubStatus === 'error'
@@ -160,7 +161,7 @@ export function ProfileItem() {
         false
       )
     }
-    const newActive = useAccountsStore.getState().github.find((candidate) => candidate.active)
+    const newActive = activeGithubAccount(useAccountsStore.getState().github)
     if (newActive && manageAccountsRef.current?.focusAccountSignOutButton(newActive.host, newActive.login)) {
       return true
     }

@@ -1,26 +1,35 @@
-import { ChevronDownIcon, ChevronRightIcon, PencilLineIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { Spinner } from '@/components/ui/spinner'
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react'
+import { BracesIcon, MessageSquareTextIcon, PencilLineIcon, PlayIcon } from 'lucide-react'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Button } from '@/components/ui/button'
-import { draftKey, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
-import { sendItemAction } from '@/state/checklist-item-send'
+import { IconButton } from '@/components/IconButton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { draftKey, selectOpenDrawer, useChecklistDraftsStore, type ItemNote } from '@/state/checklist-drafts'
+import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
+import { runItemNow, sendItemAction } from '@/state/checklist-item-send'
+import { useChecklistClockStore } from '@/state/checklist-clock'
 import { useSessionsStore } from '@/state/sessions-store'
-import type { ChecklistItem } from '../../../../shared/checklist'
-import { ItemForm, ItemNoteLine } from './ItemForm'
-import { TimeBoxFields } from './TimeBoxFields'
+import type { AutoRunState, ChecklistItem } from '../../../../shared/checklist'
+import { autoRunState } from './auto-run'
+import { ItemNoteLine } from './ItemForm'
+import { AskValueDrawer } from './AskValueDrawer'
+import { ChecklistDrawer } from './ChecklistDrawer'
+import { ChecklistRail } from './ChecklistRail'
+import { DependenciesDrawer } from './DependenciesDrawer'
+import { ScheduleDrawer } from './ScheduleDrawer'
+import { drawerId, drawerLabel, drawerTriggerId, drawerTriggerIds } from './row-drawers'
 import {
-  canDoItem,
   canRefocusAfterSend,
+  canRunNowTo,
+  canRunWithAgent,
   derivePresentation,
   dismissForm,
-  doItemHint,
-  doItemLabel,
-  effectiveMode,
   isNoteStale,
+  RUN_WITH_AGENT_LABEL,
+  runWithAgentName,
+  runWithAgentReason,
   shouldFocusOnOpen,
-  showsDoItem,
-  showsDoItemHint,
+  showsRunWithAgent,
   submitAndRefocus,
   itemTargetSession,
   type ItemFormMode
@@ -29,139 +38,242 @@ import {
 interface ControlsViewProps {
   item: ChecklistItem
   open: boolean
-  mode: ItemFormMode
   text: string
   agentRunning: boolean
+  /** Run now's own gate: a running agent, or an idle-stopped one that the send wakes; defaults to `agentRunning`. Run with agent and Ask still need a running agent. */
+  runNowAvailable?: boolean
   inFlight: boolean
   note: ItemNote | undefined
-  /** Focus is somewhere inside this item's controls. */
-  focused: boolean
+  /** Where the scheduled run stands now; "Run now" shows for any step that has one. */
+  runState?: AutoRunState
   rootRef?: Ref<HTMLDivElement>
   disclosureRef?: Ref<HTMLButtonElement>
+  /** The Value set control, so closing the form from it returns focus there rather than to Ask. */
+  valueSetRef?: Ref<HTMLButtonElement>
   textareaRef?: Ref<HTMLTextAreaElement>
-  timeFields?: ReactNode
-  onFocusWithin?: (event: FocusEvent<HTMLDivElement>) => void
-  onBlurWithin?: (event: FocusEvent<HTMLDivElement>) => void
-  onToggle: () => void
-  onNeedsValue: () => void
-  onDoItem: () => void
-  onModeChange: (mode: ItemFormMode) => void
+  /** Rail metadata before the value item (time, bell, deps), in display order; falsy entries are skipped. */
+  metaStart?: readonly ReactNode[]
+  /** Rail metadata after the value item (took, waiting-on, status). */
+  metaEnd?: readonly ReactNode[]
+  /** An action placed before Ask or provide a value. */
+  actionsStart?: ReactNode
+  /** Full-width lines directly under the rail: the needs-a-value reason and a refusal. */
+  belowRail?: ReactNode
+  /** The Schedule or Dependencies drawer when it is the row's open one; the Ask / Value drawer is this view's own. */
+  drawer?: ReactNode
+  /** The DOM id of the control that opened the Ask / Value drawer, which a close returns focus to. */
+  triggerId?: string
+  /** `returnFocusTo` names which control a close gives focus back to; the default is the form's opener. */
+  onToggle: (returnFocusTo?: 'valueSet' | 'disclosure') => void
+  /** `openedFrom` names the control that opened the form, so every close returns focus to it. */
+  onNeedsValue: (openedFrom?: 'valueSet') => void
+  onRunWithAgent: () => void
+  onRunNow?: () => void
   onTextChange: (text: string) => void
-  onSend: () => void
+  /** Sends in the segment the developer chose in the drawer. */
+  onSend: (mode: ItemFormMode) => void
   onClose: () => void
 }
 
-/** Focus alone floats the hint over what follows: leaving focus hides it between a click's mousedown and mouseup, and an in-flow line would slide the control under the pointer away (#2226). An open form keeps it in flow because the form holds it there. */
-function hintClassName(shown: boolean, open: boolean): string {
-  if (!shown) return 'sr-only'
-  if (open) return 'text-xs text-muted-foreground'
-  return 'pointer-events-none absolute left-0 top-full z-10 mt-1 w-max max-w-full rounded-sm border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md'
-}
+export const RUN_NOW_BLOCKED_HINT = 'Start the agent first'
+export const RUN_NOW_SENDING_HINT = 'Sending to the agent'
+
+/** How much of a value the "Value set" tooltip carries; the full value is in the open form. */
+const VALUE_TITLE_MAX = 200
 
 /** The per-item buttons and the one open form; a pure view so it can be tested without a DOM. */
 export function ChecklistItemControlsView({
   item,
   open,
-  mode,
   text,
   agentRunning,
+  runNowAvailable,
   inFlight,
   note,
-  focused,
+  runState = 'off',
   rootRef,
   disclosureRef,
+  valueSetRef,
   textareaRef,
-  timeFields,
-  onFocusWithin,
-  onBlurWithin,
+  metaStart = [],
+  metaEnd = [],
+  actionsStart,
+  belowRail,
+  drawer,
+  triggerId,
   onToggle,
   onNeedsValue,
-  onDoItem,
-  onModeChange,
+  onRunWithAgent,
+  onRunNow,
   onTextChange,
   onSend,
   onClose
 }: ControlsViewProps) {
-  const formId = `checklist-item-form-${item.id}`
-  const hintId = `${formId}-do-hint`
+  const askDrawerId = drawerId('askValue', item.id)
+  const triggerIds = { ask: drawerTriggerId('ask', item.id), valueSet: drawerTriggerId('valueSet', item.id) }
+  const hintId = `checklist-item-form-${item.id}-do-hint`
   const awaitingInput = derivePresentation(item) === 'awaiting_input'
-  const doItem = showsDoItem(item)
-  const hint = doItem ? doItemHint(item, agentRunning) : null
-  const hintShown = showsDoItemHint(hint, open, focused)
+  const runWithAgent = showsRunWithAgent(item)
+  const reason = runWithAgent ? runWithAgentReason(item, agentRunning) : null
+  const reasonVisible = reason !== null && open
   const working = item.status === 'in_progress'
-  const doBlocked = !canDoItem(item) || !agentRunning || inFlight
-  // A spinner leads the Do button while the agent works; on its own line it sits on the status icon column like the chevron.
-  const doOnOwnLine = doItem && (working || inFlight)
-  const Chevron = open ? ChevronDownIcon : ChevronRightIcon
+  const busy = inFlight || working
+  const runBlocked = !canRunWithAgent(item) || !agentRunning || inFlight
+  const runNow = runWithAgent && runState !== 'off'
+  const runNowBlocked = !runNowAvailable || inFlight
+  // Every blocked case says why; a send in flight is brief, so its reason is for the screen reader alone.
+  const runNowHint = !runNowAvailable ? RUN_NOW_BLOCKED_HINT : inFlight ? RUN_NOW_SENDING_HINT : null
+  const runNowHintId = `checklist-item-form-${item.id}-run-now-hint`
+  const hasValue = item.value !== undefined && item.value !== ''
+  const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
   return (
-    <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1" onFocus={onFocusWithin} onBlur={onBlurWithin}>
-      {/* The negative margin cancels the `sm` button's `px-2` plus its 1px transparent border, so the chevron and spinner land exactly on the status icon column while hit areas and focus rings stay inside the row padding. */}
-      <div className={cn('-ml-[9px] flex gap-1', doOnOwnLine ? 'flex-col items-start' : 'flex-wrap items-center')}>
-        <Button
-          ref={disclosureRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={open}
-          aria-controls={open ? formId : undefined}
-          aria-label={`Ask or provide a value for ${item.text}`}
-          onClick={onToggle}
-        >
-          <Chevron aria-hidden />
-          Ask or provide a value
-        </Button>
-        {awaitingInput && (
-          <Button type="button" variant="outline" size="sm" aria-label={`Needs a value: ${item.text}`} onClick={onNeedsValue}>
-            <PencilLineIcon aria-hidden />
-            Needs a value
-          </Button>
-        )}
-        {doItem && (
-          <Button
-            className={working ? undefined : 'aria-disabled:text-muted-foreground'}
-            type="button"
-            variant="ghost"
-            size="sm"
-            // `aria-disabled`, never `disabled`: focus must stay on the button when the agent takes the item.
-            aria-disabled={doBlocked}
-            aria-busy={working || undefined}
-            aria-label={`${doItemLabel(item)}: ${item.text}`}
-            aria-describedby={doBlocked && hint !== null ? hintId : undefined}
-            loading={inFlight && !working}
-            onClick={() => {
-              if (!doBlocked) onDoItem()
-            }}
-          >
-            {working && <Spinner />}
-            {doItemLabel(item)}
-          </Button>
-        )}
-      </div>
-      {hint !== null && (
-        <p id={hintId} className={hintClassName(hintShown, open)}>
-          {hint}
+    <div data-slot="checklist-item-controls" ref={rootRef} className="relative flex flex-col gap-1">
+      <ChecklistRail
+        metadata={[
+          ...metaStart,
+          hasValue && (
+            <IconButton
+              ref={valueSetRef}
+              id={triggerIds.valueSet}
+              size="icon-xs"
+              label={`Value set for ${item.text}`}
+              description={valueTitle}
+              aria-expanded={open}
+              aria-controls={open ? askDrawerId : undefined}
+              onClick={open ? () => onToggle('valueSet') : () => onNeedsValue('valueSet')}
+            >
+              <BracesIcon aria-hidden />
+            </IconButton>
+          ),
+          ...metaEnd
+        ]}
+      >
+        <>
+          {actionsStart}
+          {awaitingInput ? (
+            // One control, not two: the Needs a value call to action is also the form's toggle and focus-return target.
+            <Button
+              ref={disclosureRef}
+              id={triggerIds.ask}
+              type="button"
+              variant="outline"
+              size="xs-compact"
+              aria-expanded={open}
+              aria-controls={open ? askDrawerId : undefined}
+              aria-label={`Needs a value: ${item.text}`}
+              onClick={open ? () => onToggle('disclosure') : () => onNeedsValue()}
+            >
+              <PencilLineIcon aria-hidden />
+              Needs a value
+            </Button>
+          ) : (
+            <IconButton
+              ref={disclosureRef}
+              id={triggerIds.ask}
+              size="icon-xs"
+              label={`Ask or provide a value for ${item.text}`}
+              aria-expanded={open}
+              aria-controls={open ? askDrawerId : undefined}
+              onClick={() => onToggle('disclosure')}
+            >
+              <MessageSquareTextIcon aria-hidden />
+            </IconButton>
+          )}
+          {runWithAgent && (
+            // One element for idle, in-flight and working, so focus stays on it when the agent takes the item.
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
+                  type="button"
+                  variant="ghost"
+                  size="xs-compact"
+                  aria-disabled={runBlocked}
+                  aria-label={runWithAgentName(item)}
+                  aria-describedby={runBlocked && reason !== null ? hintId : undefined}
+                  loading={busy}
+                  onClick={() => {
+                    if (!runBlocked) onRunWithAgent()
+                  }}
+                >
+                  {RUN_WITH_AGENT_LABEL}
+                </Button>
+              </TooltipTrigger>
+              {reason !== null && <TooltipContent>{reason}</TooltipContent>}
+            </Tooltip>
+          )}
+          {runNow && (
+            <Button
+              type="button"
+              variant={runState === 'missed' ? 'outline' : 'ghost'}
+              size="xs-compact"
+              // `aria-disabled`, never `disabled`, so focus stays and the reason can be read.
+              aria-disabled={runNowBlocked}
+              aria-label={`Run now: ${item.text}`}
+              aria-describedby={runNowHint !== null ? runNowHintId : undefined}
+              loading={inFlight}
+              onClick={() => {
+                if (!runNowBlocked) onRunNow?.()
+              }}
+            >
+              <PlayIcon aria-hidden />
+              Run now
+            </Button>
+          )}
+        </>
+      </ChecklistRail>
+      {belowRail}
+      {reason !== null && (
+        <p id={hintId} className={reasonVisible ? 'text-xs text-muted-foreground' : 'sr-only'}>
+          {reason}
+        </p>
+      )}
+      {runNow && runNowHint !== null && (
+        <p id={runNowHintId} className={runNowAvailable ? 'sr-only' : 'text-xs text-muted-foreground'}>
+          {runNowHint}
         </p>
       )}
       <ItemNoteLine note={note} />
+      {drawer}
       {open && (
-        <div id={formId}>
-          <ItemForm
-            itemText={item.text}
-            mode={mode}
-            text={text}
-            agentRunning={agentRunning}
-            inFlight={inFlight}
-            textareaRef={textareaRef}
-            timeFields={timeFields}
-            onModeChange={onModeChange}
-            onTextChange={onTextChange}
-            onSend={onSend}
-            onClose={onClose}
-          />
-        </div>
+        <ChecklistDrawer id={askDrawerId} label={drawerLabel('askValue', item.text)} triggerId={triggerId ?? triggerIds.ask} fallbackTriggerIds={drawerTriggerIds('askValue', item.id)} focusOnOpen={false} onClose={onClose}>
+          <div className="flex flex-col gap-1">
+            {hasValue && (
+              <p className="whitespace-pre-wrap break-words text-xs">
+                <span className="text-muted-foreground">Value: </span>
+                {item.value}
+              </p>
+            )}
+            <AskValueDrawer
+              itemText={item.text}
+              text={text}
+              agentRunning={agentRunning}
+              inFlight={inFlight}
+              needsValue={awaitingInput || triggerId === triggerIds.valueSet}
+              textareaRef={textareaRef}
+              onTextChange={onTextChange}
+              onSend={onSend}
+              onClose={onClose}
+            />
+          </div>
+        </ChecklistDrawer>
       )}
     </div>
+  )
+}
+
+/** The Dependencies drawer's body, read from the store only while the drawer is open so a closed row does not follow every other item's change. */
+function DependenciesDrawerBody({ sessionId, checklistId, item }: { sessionId: string; checklistId: string; item: ChecklistItem }) {
+  const items = useChecklistStore((state) => selectSessionChecklist(state, sessionId).checklist?.items)
+  return (
+    <DependenciesDrawer
+      sessionId={sessionId}
+      checklistId={checklistId}
+      item={item}
+      items={items ?? []}
+      onReveal={(itemId) => useChecklistStore.getState().requestReveal({ sessionId, checklistId, itemId })}
+    />
   )
 }
 
@@ -170,25 +282,39 @@ interface ChecklistItemControlsProps {
   checklistId: string
   item: ChecklistItem
   agentRunning: boolean
+  /** The row's rail metadata, actions and under-rail lines; see `ChecklistItemControlsView`. */
+  metaStart?: readonly ReactNode[]
+  metaEnd?: readonly ReactNode[]
+  actionsStart?: ReactNode
+  belowRail?: ReactNode
 }
 
 /** Wires one item's controls to the drafts store and the send path; only this item's slice re-renders it. */
-export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning: openSessionRunning }: ChecklistItemControlsProps) {
+export function ChecklistItemControls({ sessionId, checklistId, item, agentRunning: openSessionRunning, metaStart, metaEnd, actionsStart, belowRail }: ChecklistItemControlsProps) {
   // The turn goes to the step's Manager, so whether "the agent" is running is that Session's state, not the open panel's.
   const targetId = itemTargetSession(item, sessionId)
-  const agentRunning = useSessionsStore((s) => (targetId === sessionId ? openSessionRunning : (s.sessions.find((x) => x.id === targetId)?.status ?? 'stopped') !== 'stopped'))
+  const target = useSessionsStore((s) => s.sessions.find((x) => x.id === targetId))
+  const agentRunning = targetId === sessionId ? openSessionRunning : (target?.status ?? 'stopped') !== 'stopped'
+  const runNowAvailable = canRunNowTo(agentRunning, target?.stopReason, target?.terminatedUnexpectedly === true, !!target?.archivedAt)
   const key = draftKey({ sessionId, checklistId, itemId: item.id })
-  const open = useChecklistDraftsStore((s) => s.openKey === key)
+  const runState = useChecklistClockStore((s) => autoRunState(item, s.now))
+  const openDrawer = useChecklistDraftsStore((s) => selectOpenDrawer(s, key))
+  const open = openDrawer?.kind === 'askValue'
   const draft = useChecklistDraftsStore((s) => s.drafts[key])
   const inFlight = useChecklistDraftsStore((s) => s.inFlight[key] === true)
   const stored = useChecklistDraftsStore((s) => s.notes[key])
   const note = stored !== undefined && !isNoteStale(stored.stamp, item) ? stored : undefined
   const rootRef = useRef<HTMLDivElement>(null)
   const disclosureRef = useRef<HTMLButtonElement>(null)
+  // Read at focus time: sending a value can swap "Needs a value" for the Ask control, so the clicked-from element may be gone.
+  const disclosureTarget = { focus: () => disclosureRef.current?.focus() }
+  const valueSetRef = useRef<HTMLButtonElement>(null)
+  const valueSetTarget = { focus: () => valueSetRef.current?.focus() }
+  // The control the open form came from; every open sets it and every close path returns focus there.
+  const openedFromValueSet = useRef(false)
+  const closeTarget = () => (openedFromValueSet.current ? valueSetTarget : disclosureTarget)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
-  const [focused, setFocused] = useState(false)
-  const mode = effectiveMode(draft?.mode ?? 'ask', agentRunning)
   const text = draft?.text ?? ''
 
   useEffect(() => {
@@ -197,44 +323,59 @@ export function ChecklistItemControls({ sessionId, checklistId, item, agentRunni
   }, [open])
 
   const drafts = useChecklistDraftsStore.getState
-  // With no agent there is nobody to ask, so the form opens on the value.
-  const openForm = (next?: ItemFormMode) => drafts().open(key, next ?? (agentRunning ? undefined : 'value'))
+  const openForm = (fromValueSet = false) => {
+    openedFromValueSet.current = fromValueSet
+    const ids = { ask: drawerTriggerId('ask', item.id), valueSet: drawerTriggerId('valueSet', item.id) }
+    drafts().openDrawer(key, 'askValue', fromValueSet ? ids.valueSet : ids.ask)
+  }
   const stillWanted = () =>
     canRefocusAfterSend({
-      openKey: drafts().openKey,
-      key,
       focusInsideItem: rootRef.current?.contains(document.activeElement) === true,
       focusOnBody: document.activeElement === document.body
     })
+
+  const sideDrawer =
+    openDrawer !== undefined && openDrawer.kind !== 'askValue' ? (
+      <ChecklistDrawer key={openDrawer.kind} id={drawerId(openDrawer.kind, item.id)} label={drawerLabel(openDrawer.kind, item.text)} triggerId={openDrawer.triggerId} fallbackTriggerIds={drawerTriggerIds(openDrawer.kind, item.id)} onClose={() => drafts().closeDrawer(key)}>
+        {openDrawer.kind === 'schedule' ? <ScheduleDrawer sessionId={sessionId} checklistId={checklistId} item={item} /> : <DependenciesDrawerBody sessionId={sessionId} checklistId={checklistId} item={item} />}
+      </ChecklistDrawer>
+    ) : undefined
 
   return (
     <ChecklistItemControlsView
       item={item}
       open={open}
-      mode={mode}
       text={text}
       agentRunning={agentRunning}
+      runNowAvailable={runNowAvailable}
+      runState={runState}
       inFlight={inFlight}
       note={note}
-      focused={focused}
       rootRef={rootRef}
       disclosureRef={disclosureRef}
+      valueSetRef={valueSetRef}
       textareaRef={textareaRef}
-      timeFields={<TimeBoxFields sessionId={sessionId} item={item} />}
-      onFocusWithin={() => setFocused(true)}
-      onBlurWithin={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
-      }}
-      onToggle={() => (open ? dismissForm(drafts().close, disclosureRef.current) : openForm())}
-      onNeedsValue={() => {
-        openForm('value')
+      metaStart={metaStart}
+      metaEnd={metaEnd}
+      actionsStart={actionsStart}
+      belowRail={belowRail}
+      drawer={sideDrawer}
+      triggerId={openDrawer?.triggerId}
+      onToggle={(returnFocusTo) => (open ? dismissForm(() => drafts().closeDrawer(key), returnFocusTo === 'valueSet' ? valueSetTarget : returnFocusTo === 'disclosure' ? disclosureTarget : closeTarget()) : openForm())}
+      onNeedsValue={(openedFrom) => {
+        openForm(openedFrom === 'valueSet')
         textareaRef.current?.focus()
       }}
-      onDoItem={() => void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning })}
-      onModeChange={(next) => drafts().setMode(key, next)}
+      onRunWithAgent={() => {
+        // Announce only once the send went: a refusal shows its own note, and "Running" would then be false.
+        void sendItemAction({ sessionId, itemId: item.id, action: 'complete', agentRunning }).then((sent) => {
+          if (sent) useChecklistStore.getState().announce(sessionId, `Running with agent: ${item.text}`)
+        })
+      }}
+      onRunNow={() => void runItemNow({ sessionId, itemId: item.id, agentRunning: runNowAvailable })}
       onTextChange={(next) => drafts().setText(key, next)}
-      onSend={() => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: mode, text, agentRunning }), disclosureRef.current, stillWanted)}
-      onClose={() => dismissForm(drafts().close, disclosureRef.current)}
+      onSend={(sentMode) => void submitAndRefocus(() => sendItemAction({ sessionId, itemId: item.id, action: sentMode, text, agentRunning }), closeTarget(), stillWanted)}
+      onClose={() => dismissForm(() => drafts().closeDrawer(key), closeTarget())}
     />
   )
 }

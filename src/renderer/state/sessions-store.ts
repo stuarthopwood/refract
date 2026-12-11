@@ -146,7 +146,6 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       useChecklistDraftsStore.getState().pruneSessions(listedIds)
       useTerminalStore.getState().pruneSessions(listedIds)
       useSessionListStore.getState().pruneParents(liveParentIds(result.value))
-      useSessionListStore.getState().pruneConversationLists(listedIds)
       useSyncStore.getState().pruneSessions(listedIds)
       useBinaryAnswerStore.getState().pruneSessions(listedIds)
       const liveIds = new Set(result.value.filter((session) => !session.archivedAt).map((session) => session.id))

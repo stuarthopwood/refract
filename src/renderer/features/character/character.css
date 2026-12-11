@@ -1,0 +1,34 @@
+/* The canvas is drawn at a fixed 96 CSS px; its backing size follows the display's pixel ratio. */
+.character-canvas {
+  display: block;
+  width: 96px;
+  height: 96px;
+}
+
+/* Canvas pixels are not recoloured by forced colours, so a system-colour outline keeps the character's bounds visible. */
+@media (forced-colors: active) {
+  .character-canvas {
+    forced-color-adjust: none;
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+    border-radius: 8px;
+  }
+}
+
+/*
+ * The 96 px corner plus its 16 px inset must not sit over transcript text. The ChatPane transcript box is a size
+ * container: above 32rem the content reserves a gutter for the corner (unlayered, so it outranks the utility padding);
+ * below it the corner is hidden instead, which also takes its Hide button out of the tab order.
+ */
+@container (width >= 32rem) {
+  :has(> .character-corner) [data-slot='message-scroller-content'] {
+    padding-inline-end: 7.5rem;
+  }
+}
+
+@container (width < 32rem) {
+  .character-corner,
+  .show-character-button {
+    display: none;
+  }
+}

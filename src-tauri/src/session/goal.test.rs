@@ -27,6 +27,23 @@ fn view(status: &str) -> Value {
 }
 
 #[test]
+fn only_an_active_or_paused_goal_is_carried_to_a_new_conversation() {
+    let mut budgeted = view("active");
+    budgeted["tokenBudget"] = json!(5000);
+    assert_eq!(
+        carried_from_view(&budgeted),
+        Some(Carried {
+            objective: "count to 50".into(),
+            token_budget: Some(5000),
+            paused: false
+        })
+    );
+    assert!(carried_from_view(&view("paused")).unwrap().paused);
+    assert_eq!(carried_from_view(&view("complete")), None);
+    assert_eq!(carried_from_view(&Value::Null), None);
+}
+
+#[test]
 fn get_state_goal_shapes_map_to_the_view() {
     assert_eq!(
         state_from_value(Some(&wrapper("active", true))),

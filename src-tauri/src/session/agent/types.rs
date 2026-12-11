@@ -106,6 +106,10 @@ pub enum PendingRequest {
         details: Vec<String>,
         /// Option labels in OMP's order; answered verbatim (#1140).
         options: Vec<String>,
+        /// A Refract host card that only the developer may answer; Away mode declines it with its
+        /// own reason instead of the policy denial. Never sent to the renderer.
+        #[serde(skip)]
+        must_ask: bool,
     },
     #[serde(rename = "question")]
     Question {

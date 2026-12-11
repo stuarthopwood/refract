@@ -6,7 +6,10 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TranscriptItem } from '../../../shared/model'
 
 const store = vi.hoisted(() => ({ settings: {} as object }))
-vi.mock('@/state', () => ({ useSettingsStore: (select: (s: { settings: object }) => unknown) => select({ settings: store.settings }) }))
+vi.mock('@/state', () => ({
+  useStageToggleStore: (select: (s: object) => unknown) => select({ bySession: {}, setManualOpen: () => {} }),
+  useSettingsStore: (select: (s: { settings: object }) => unknown) => select({ settings: store.settings })
+}))
 vi.mock('./ToolRowMenu', () => ({
   ToolRowMenu: ({ children }: { children: ReactNode }) => children,
   ToolRowKebab: () => null

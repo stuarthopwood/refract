@@ -405,7 +405,7 @@ async fn a_pause_target_that_leaves_the_own_tree_unseen_is_cancelled() {
 }
 
 #[tokio::test]
-async fn delete_always_asks_even_in_yolo_then_deletes() {
+async fn delete_outside_the_tree_asks_even_in_yolo_then_deletes() {
     let mut h = host(tree()).await;
     h.yolo = true;
     let h = Arc::new(h);
@@ -418,6 +418,20 @@ async fn delete_always_asks_even_in_yolo_then_deletes() {
 }
 
 #[tokio::test]
+async fn only_a_delete_card_is_must_ask() {
+    for tool in EndTool::ALL {
+        let h = Arc::new(host(tree()).await);
+        match tool {
+            EndTool::Resume => set_status(&h, "other", "paused"),
+            EndTool::Unarchive => h.archive("other").await.unwrap(),
+            _ => {}
+        }
+        call(&h, tool, json!({ "id": "other" })).await.unwrap();
+        assert_eq!(h.must_asks(), [tool == EndTool::Delete], "{tool:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_dirty_delete_card_names_the_loss_and_the_delete_gets_the_same_counts() {
     let h = host(tree()).await;
     *h.worktree_counts.lock().unwrap() = (4, 2);
@@ -425,6 +439,7 @@ async fn a_dirty_delete_card_names_the_loss_and_the_delete_gets_the_same_counts(
     call(&h, EndTool::Delete, json!({ "id": "other" }))
         .await
         .unwrap();
+    assert_eq!(h.must_asks(), [true]);
     let details = card_target(&h).1;
     assert!(
         details
@@ -439,17 +454,6 @@ async fn a_dirty_delete_card_names_the_loss_and_the_delete_gets_the_same_counts(
             unpushed: 2
         }]
     );
-}
-
-#[tokio::test]
-async fn delete_warns_when_live_children_will_be_re_rooted() {
-    let h = Arc::new(host(tree()).await);
-    call(&h, EndTool::Delete, json!({ "id": "kid" }))
-        .await
-        .unwrap();
-    let details = card_target(&h).1;
-    assert_eq!(details.len(), 4, "{details:?}");
-    assert!(details.iter().any(|l| l.contains("become root Sessions")));
 }
 
 #[tokio::test]

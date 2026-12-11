@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 
 #[test]
@@ -71,13 +73,67 @@ async fn a_rejected_prompt_keeps_the_notice_for_the_next_send() {
     fx.finish().await;
 }
 
-async fn prompts(fx: &crate::session::agent::pause_subagents::fixture::Fixture) -> Vec<String> {
+pub(super) async fn prompts(
+    fx: &crate::session::agent::pause_subagents::fixture::Fixture,
+) -> Vec<String> {
     fx.rpcs()
         .await
         .iter()
         .filter(|cmd| cmd["type"] == "prompt")
         .map(|cmd| cmd["message"].as_str().unwrap().to_string())
         .collect()
+}
+
+/// Marks a shake as in flight, the way a settle's claim does, so a send finds one to wait for.
+async fn shake_in_flight(fx: &crate::session::agent::pause_subagents::fixture::Fixture) {
+    fx.agent
+        .with_token_guard_state(|s| assert!(s.claim_shake(1)))
+        .await;
+}
+
+// Real time on purpose: the stub is a real process, and a paused clock never lets its I/O finish.
+#[tokio::test]
+async fn a_scheduled_send_with_a_shake_in_flight_delivers_within_the_bound() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    shake_in_flight(&fx).await;
+    let started = tokio::time::Instant::now();
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Sent);
+    assert_eq!(prompts(&fx).await, ["<turn/>"]);
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_millis(SCHEDULED_SHAKE_WAIT_MS));
+    assert!(
+        waited < Duration::from_millis(SHAKE_PROMPT_WAIT_MS),
+        "a scheduled send must not wait the user's full shake wait, waited {waited:?}"
+    );
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_user_prompt_keeps_waiting_for_a_shake_until_it_finishes() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    shake_in_flight(&fx).await;
+    let agent = fx.agent.clone();
+    let send = tokio::spawn(async move { agent.send("hi".to_string(), None).await });
+    // Longer than the bound a scheduled send gives up at.
+    tokio::time::sleep(Duration::from_millis(SCHEDULED_SHAKE_WAIT_MS + 500)).await;
+    assert!(
+        prompts(&fx).await.is_empty(),
+        "a user prompt must still wait for the shake past the scheduled bound"
+    );
+
+    fx.agent.with_token_guard_state(|s| s.finish_shake()).await;
+
+    send.await.unwrap().unwrap();
+    assert_eq!(prompts(&fx).await.len(), 1);
+    fx.finish().await;
 }
 
 #[tokio::test]
@@ -153,7 +209,7 @@ async fn send_session_message_behaviour_unchanged() {
     fx.finish().await;
 }
 
-async fn prompt_behaviours(
+pub(super) async fn prompt_behaviours(
     fx: &crate::session::agent::pause_subagents::fixture::Fixture,
 ) -> Vec<Option<String>> {
     fx.rpcs()
@@ -233,6 +289,112 @@ async fn checklist_item_to_a_busy_target_stays_a_follow_up() {
         .unwrap();
 
     assert_eq!(prompt_behaviours(&fx).await, [Some("followUp".to_string())]);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_interrupts_a_busy_target_and_is_not_reported_queued() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub {
+        queue_prompts: true,
+        ..Stub::default()
+    })
+    .await;
+    fx.agent.state.lock().await.status = SessionStatus::Working;
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Sent);
+    assert_eq!(prompts(&fx).await, ["<turn/>"]);
+    assert_eq!(prompt_behaviours(&fx).await, [Some("steer".to_string())]);
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_to_an_idle_target_is_a_plain_undecorated_prompt() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    fx.agent.state.lock().await.pending_agent_notice = vec!["Handoff failed: boom".to_string()];
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Sent);
+    assert_eq!(prompts(&fx).await, ["<turn/>"]);
+    assert_eq!(prompt_behaviours(&fx).await, [None]);
+    assert_eq!(
+        fx.agent.state.lock().await.pending_agent_notice,
+        ["Handoff failed: boom"]
+    );
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_is_held_while_paused() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub::default()).await;
+    fx.agent.state.lock().await.pause.hold_for_test(Vec::new());
+
+    let delivery = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await;
+
+    assert_eq!(delivery.unwrap(), MessageDelivery::Held);
+    assert!(prompts(&fx).await.is_empty());
+    fx.finish().await;
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_notes_the_send_for_the_idle_reaper() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    for status in [SessionStatus::Idle, SessionStatus::Working] {
+        let fx = fixture_with(Stub {
+            queue_prompts: true,
+            ..Stub::default()
+        })
+        .await;
+        fx.agent.state.lock().await.status = status;
+        assert_eq!(fx.agent.last_activity_ms().await, None, "{status:?}");
+
+        fx.agent
+            .send_checklist_item_steered("<turn/>".to_string())
+            .await
+            .unwrap();
+
+        assert!(fx.agent.last_activity_ms().await.is_some(), "{status:?}");
+        fx.finish().await;
+    }
+}
+
+#[tokio::test]
+async fn a_steered_checklist_item_wakes_an_idle_stopped_target_first() {
+    use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    {
+        let mut state = fx.agent.state.lock().await;
+        state.status = SessionStatus::Stopped;
+        state.stop_reason = Some(crate::session::agent::status::idle_stop::REASON);
+    }
+
+    // The scratch Session's worktree is missing, so the start attempt fails with that code, where
+    // a send that never tried to start would fail with `agent-not-running`.
+    let err = fx
+        .agent
+        .send_checklist_item_steered("<turn/>".to_string())
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "worktree-missing");
     fx.finish().await;
 }
 

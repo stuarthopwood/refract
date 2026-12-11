@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { EMPTY_TRANSCRIPT, useTranscriptStore } from '@/state'
+import { EMPTY_READOUT_ENTRY, EMPTY_TRANSCRIPT, useReadoutStore, useSettingsStore, useTranscriptStore } from '@/state'
 import { EMPTY_CHAT_NAV, useChatNavStore } from '@/state/chat-nav-store'
 import { NAV_HIGHLIGHT_ATTRIBUTE } from '../highlightRow'
 import { jumpToMessage } from '../jumpToMessage'
-import { collectRowText, getPane, mountedRows, renderedRanges } from './findDom'
-import {
-  LowerCaseCache,
-  MATCH_CAP,
-  searchMessages,
-  type MatchSnippet,
-  type MessageMatchGroup,
-  type SearchMessage,
-  type SearchOutcome
-} from './findMatcher'
+import { getPane, mountedRows, renderedRanges } from './findDom'
+import { LowerCaseCache, MATCH_CAP, searchMessages, type MatchSnippet, type SearchOutcome } from './findMatcher'
 import { clearPane, paintPane } from './findPainter'
-import { sourceTextById } from './sourceText'
+import { flattenMatches, planJump, startIndex } from './flattenMatches'
+import { messageReader, needsRecount } from './findReader'
 import { revealMatchWhenLanded } from './revealMatch'
+import { buildFindIndex } from './findIndex'
+import { type FindKind } from './findKind'
+import { currentRenderedOrdinal, findStatusText, revealAnnouncements } from './findStatus'
+import { useSessionStageNumbers } from '../../chat/useSessionStageNumbers'
+import { useChatAreaAnnouncer } from '../../chat/chatAreaAnnouncer'
 
 const DEBOUNCE_MS = 150
 const PAINT_THROTTLE_MS = 250
@@ -23,7 +21,12 @@ const PAINT_THROTTLE_MS = 250
 export interface FlatMatch {
   id: string
   ordinal: number
-  kind: 'user' | 'agent'
+  kind: FindKind
+  /** Disclosures to open before the match text is on screen. */
+  revealToggleId?: string
+  revealNestedToggleIds?: readonly string[]
+  /** The message row to scroll to when `id` is a card that is not a message row itself. */
+  jumpId?: string
   turnIndex: number
   snippet: MatchSnippet
 }
@@ -31,7 +34,10 @@ export interface FlatMatch {
 interface Settled extends SearchOutcome {
   query: string
   matchCase: boolean
+  flat: FlatMatch[]
 }
+
+const NO_MATCHES: readonly FlatMatch[] = []
 
 export interface ChatFind {
   matches: readonly FlatMatch[]
@@ -39,6 +45,8 @@ export interface ChatFind {
   capped: boolean
   /** Polite live-region text; empty until a search for the current query has settled. */
   status: string
+  /** The status plus the current match's kind, for the live region; the visible counter stays `status`. */
+  liveStatus: string
   next(): void
   previous(): void
   select(index: number): void
@@ -51,68 +59,7 @@ type RunResult = 'jumped' | 'settled' | 'aborted'
 
 const searchKeyOf = (query: string, matchCase: boolean) => `${query}\u0000${matchCase}`
 
-/** The index of the first match at or after the topmost visible message, else the nearest before it. */
-function startIndex(list: readonly FlatMatch[], sessionId: string): number {
-  const entry = useChatNavStore.getState().bySession[sessionId] ?? EMPTY_CHAT_NAV
-  const order = new Map(entry.index.map((message, position) => [message.id, position]))
-  const anchor = (entry.view.currentMessageId !== null ? order.get(entry.view.currentMessageId) : undefined) ?? 0
-  const at = list.findIndex((match) => (order.get(match.id) ?? 0) >= anchor)
-  return at >= 0 ? at : list.length - 1
-}
-
-/** Rendered rows contribute their DOM text; windowed-out ones contribute transcript source text. */
-function messageReader(sessionId: string, index: ReturnType<typeof navIndex>) {
-  const items = useTranscriptStore.getState().bySession[sessionId]?.items ?? EMPTY_TRANSCRIPT.items
-  const sourceText = sourceTextById(items)
-  const pane = getPane(sessionId)
-  const rows = pane ? mountedRows(pane) : new Map<string, HTMLElement>()
-  return (i: number): SearchMessage | null => {
-    const nav = index[i]
-    if (!nav) return null
-    const row = rows.get(nav.id)
-    if (row) {
-      const text = collectRowText(row).text
-      if (text !== '') return { id: nav.id, text, origin: 'rendered' }
-    }
-    const text = sourceText.get(nav.id)
-    return text ? { id: nav.id, text, origin: 'source' } : null
-  }
-}
-
-function navIndex(sessionId: string) {
-  return (useChatNavStore.getState().bySession[sessionId] ?? EMPTY_CHAT_NAV).index
-}
-
-function flatten(groups: readonly MessageMatchGroup[], sessionId: string): FlatMatch[] {
-  const byId = new Map(navIndex(sessionId).map((message) => [message.id, message]))
-  const flat: FlatMatch[] = []
-  for (const group of groups) {
-    const nav = byId.get(group.id)
-    group.spans.forEach((_span, ordinal) => {
-      const snippet = group.snippets[ordinal]
-      if (snippet) flat.push({ id: group.id, ordinal, kind: nav?.kind ?? 'agent', turnIndex: nav?.turnIndex ?? 0, snippet })
-    })
-  }
-  return flat
-}
-
-/** True when a mounted row's rendered match count disagrees with a group counted from source text. */
-function needsRecount(sessionId: string, groups: readonly MessageMatchGroup[], query: string, matchCase: boolean, capped: boolean): boolean {
-  const pane = getPane(sessionId)
-  if (!pane) return false
-  const rows = mountedRows(pane)
-  return groups.some((group, position) => {
-    const row = rows.get(group.id)
-    if (group.origin !== 'source' || row === undefined) return false
-    // The last group of a capped search was truncated, so it may legitimately render more.
-    const truncated = capped && position === groups.length - 1
-    const rendered = renderedRanges(row, query, matchCase, group.spans.length + 1).length
-    return truncated ? rendered < group.spans.length : rendered !== group.spans.length
-  })
-}
-
 export function useChatFind(sessionId: string, query: string, matchCase: boolean): ChatFind {
-  const navLength = useChatNavStore((state) => (state.bySession[sessionId] ?? EMPTY_CHAT_NAV).index.length)
   const [settled, setSettled] = useState<Settled | null>(null)
   const [cursor, setCursor] = useState(-1)
   const [recountTick, setRecountTick] = useState(0)
@@ -129,7 +76,16 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
   const latest = useRef({ query, matchCase })
   latest.current = { query, matchCase }
 
-  const matches = useMemo(() => (settled ? flatten(settled.groups, sessionId) : []), [settled, sessionId])
+  const items = useTranscriptStore((state) => (state.bySession[sessionId] ?? EMPTY_TRANSCRIPT).items)
+  const display = useSettingsStore((state) => state.settings.transcriptDisplay)
+  const summaries = useReadoutStore((state) => (state.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).subagents)
+  const numbers = useSessionStageNumbers(items, summaries)
+  const rows = useMemo(() => buildFindIndex(items, display, summaries, numbers), [items, display, summaries, numbers])
+  const byId = useMemo(() => new Map(rows.map((row) => [row.rowId, row])), [rows])
+  const indexRef = useRef({ rows, byId })
+  indexRef.current = { rows, byId }
+
+  const matches = settled?.flat ?? NO_MATCHES
   const current = matches[cursor]
 
   const goTo = useCallback(
@@ -142,11 +98,11 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
       cursorRef.current = index
       cancelReveal.current?.()
       const pane = getPane(sessionId)
-      const row = pane ? mountedRows(pane).get(match.id) : undefined
-      const sameMessage = !force && previousId === match.id && row !== undefined
-      if (!sameMessage) {
+      const row = pane ? mountedRows(pane).get(match.jumpId ?? match.id) : undefined
+      const plan = planJump(match, previousId, row !== undefined, force)
+      if (!plan.sameMessage) {
         row?.removeAttribute(NAV_HIGHLIGHT_ATTRIBUTE)
-        jumpToMessage(sessionId, match.id, { announce: false })
+        jumpToMessage(sessionId, plan.jumpId, { announce: false, turnIndex: match.turnIndex })
       }
       cancelReveal.current = revealMatchWhenLanded({
         sessionId,
@@ -154,7 +110,10 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
         ordinal: match.ordinal,
         query: latest.current.query,
         matchCase: latest.current.matchCase,
-        immediate: sameMessage
+        immediate: plan.immediate,
+        ...revealAnnouncements((text) => useChatAreaAnnouncer.getState().announce(text)),
+        ...(match.revealToggleId !== undefined ? { revealToggleId: match.revealToggleId } : {}),
+        ...(match.revealNestedToggleIds !== undefined ? { revealNestedToggleIds: match.revealNestedToggleIds } : {})
       })
     },
     [sessionId]
@@ -170,12 +129,13 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
     const keyChanged = lastSearchKey.current !== searchKey
     async function search(): Promise<RunResult> {
       pendingRun.current = null
+      const { rows: searched, byId } = indexRef.current
       const entry = useChatNavStore.getState().bySession[sessionId] ?? EMPTY_CHAT_NAV
       const anchorId = entry.view.currentMessageId
-      const anchor = anchorId === null ? 0 : Math.max(0, entry.index.findIndex((message) => message.id === anchorId))
+      const anchor = anchorId === null ? 0 : Math.max(0, searched.findIndex((row) => row.rowId === anchorId))
       const outcome = await searchMessages({
-        count: navLength,
-        getMessage: messageReader(sessionId, navIndex(sessionId)),
+        count: searched.length,
+        getMessage: messageReader(sessionId, searched),
         query,
         matchCase,
         cache: cache.current,
@@ -183,10 +143,10 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
         signal: controller.signal
       })
       if (!outcome) return 'aborted'
-      const flat = flatten(outcome.groups, sessionId)
+      const flat = flattenMatches(outcome.groups, byId)
       matchesRef.current = flat
       recounting.current = false
-      setSettled({ ...outcome, query, matchCase })
+      setSettled({ ...outcome, query, matchCase, flat })
       lastSearchKey.current = searchKey
       if (!keyChanged) {
         if (cursorRef.current >= flat.length) {
@@ -199,7 +159,7 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
       cursorRef.current = -1
       setCursor(-1)
       if (flat.length === 0) return 'settled'
-      goTo(flat, startIndex(flat, sessionId), true)
+      goTo(flat, startIndex(flat, anchorId, searched), true)
       return 'jumped'
     }
     function run(): Promise<RunResult> {
@@ -225,7 +185,7 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [query, matchCase, navLength, recountTick, sessionId, goTo])
+  }, [query, matchCase, rows, recountTick, sessionId, goTo])
 
   // Painting: reads rendered text, so it follows rows mounting and unmounting as the user scrolls.
   useEffect(() => {
@@ -238,7 +198,7 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
       throttle = undefined
       const pane = getPane(sessionId)
       if (!pane || !settled) return
-      if (needsRecount(sessionId, settled.groups, query, matchCase, settled.capped)) {
+      if (needsRecount(sessionId, settled.groups, indexRef.current.byId, query, matchCase, settled.capped)) {
         // Keep the settled matches (and so the enabled step buttons and their focus) until the recount lands.
         if (recounting.current) return
         recounting.current = true
@@ -254,8 +214,10 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
         if (!row || budget <= 0) continue
         const ranges = renderedRanges(row, query, matchCase, budget)
         budget -= ranges.length
+        // A row whose DOM lists fewer matches than the index still marks its nearest one as current.
+        const currentOrdinal = currentRenderedOrdinal(group.id === current?.id, current?.ordinal ?? 0, ranges.length)
         ranges.forEach((range, ordinal) => {
-          if (group.id === current?.id && ordinal === current.ordinal) currentRange = range
+          if (ordinal === currentOrdinal) currentRange = range
           else others.push(range)
         })
       }
@@ -289,7 +251,8 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
       if (list.length === 0) return
       if (!activated.current) {
         // First step after opening or after typing: begin at the visible message, not at the oldest match.
-        const start = startIndex(list, sessionId)
+        const currentId = (useChatNavStore.getState().bySession[sessionId] ?? EMPTY_CHAT_NAV).view.currentMessageId
+        const start = startIndex(list, currentId, indexRef.current.rows)
         goTo(list, delta > 0 ? start : (start - 1 + list.length) % list.length, true)
         return
       }
@@ -314,19 +277,20 @@ export function useChatFind(sessionId: string, query: string, matchCase: boolean
     [step]
   )
 
-  let status = ''
-  if (settled && settled.query === query && settled.matchCase === matchCase) {
-    const more = settled.capped ? '+' : ''
-    if (matches.length === 0) status = 'No matches'
-    else if (cursor < 0) status = `${matches.length}${more} ${matches.length === 1 && !settled.capped ? 'match' : 'matches'}`
-    else status = `${Math.min(cursor, matches.length - 1) + 1} of ${matches.length}${more}`
-  }
+  const { status, liveStatus } = findStatusText({
+    settled: settled !== null && settled.query === query && settled.matchCase === matchCase,
+    total: matches.length,
+    cursor,
+    capped: settled?.capped ?? false,
+    kind: current?.kind
+  })
 
   return {
     matches,
     cursor,
     capped: settled?.capped ?? false,
     status,
+    liveStatus,
     next: () => void submit(false),
     previous: () => void submit(true),
     select: (index) => goTo(matches, index),

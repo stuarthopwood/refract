@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { UserAvatar } from '@/components/UserAvatar'
 import type { ItemOwner } from '../../../../shared/checklist'
 
-export const OWNER_LABEL: Record<ItemOwner, string> = { human: 'Yours', agent: "Agent's", either: 'Either of you' }
+export const OWNER_LABEL: Record<ItemOwner, string> = { human: 'Human', agent: 'Agent', either: 'Shared' }
 
 export interface OwnerAvatarProps {
   owner: ItemOwner
@@ -24,27 +24,31 @@ export interface OwnerAvatarProps {
 export function OwnerAvatar({ owner, userName, userAvatarUrl, agentName, assigneeName, id }: OwnerAvatarProps) {
   const ownerLabel = OWNER_LABEL[owner]
   const label = assigneeName === undefined ? ownerLabel : `${ownerLabel}, assigned to ${assigneeName}`
-  const you = <UserAvatar size="xs" name={userName ?? 'You'} src={userAvatarUrl} />
-  const agent = <UserAvatar size="xs" name={agentName} fallback={<BotIcon aria-hidden className="size-3" />} />
+  const you = <UserAvatar size="xs" name={userName ?? 'You'} src={userAvatarUrl} className="shrink-0" />
+  const agent = <UserAvatar size="xs" name={agentName} fallback={<BotIcon aria-hidden className="size-3" />} className="shrink-0" />
   return (
     <Tooltip>
       <TooltipTrigger asChild tabIndex={-1} aria-describedby={undefined}>
-        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex min-w-0 shrink-0 items-center gap-1">
+        {/* flex-wrap: at narrow panes the assignee drops to a second line instead of overhanging the row. */}
+        <div id={id} role="img" aria-label={label} data-slot="owner-avatar" data-owner={owner} className="inline-flex max-w-full flex-wrap items-center gap-x-1 gap-y-1">
           {owner === 'human' && you}
           {owner === 'agent' && agent}
           {owner === 'either' && (
-            <AvatarGroup>
+            <AvatarGroup className="shrink-0">
               {you}
               {agent}
             </AvatarGroup>
           )}
+          <span data-slot="owner-word" className="shrink-0 text-xs text-muted-foreground">
+            {ownerLabel}
+          </span>
           {assigneeName !== undefined && (
-            <>
-              <UserAvatar size="xs" name={assigneeName} />
-              <span data-slot="assignee-name" className="max-w-40 truncate text-xs text-muted-foreground">
+            <span data-slot="owner-avatar-assignee" className="inline-flex min-w-0 items-center gap-1">
+              <UserAvatar size="xs" name={assigneeName} className="shrink-0" />
+              <span data-slot="assignee-name" className="min-w-[3ch] max-w-24 truncate text-xs text-muted-foreground">
                 {assigneeName}
               </span>
-            </>
+            </span>
           )}
         </div>
       </TooltipTrigger>

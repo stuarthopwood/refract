@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeChecklist, makeItem } from '../features/right-pane/checklist/checklist-fixtures'
 import { draftKey, useChecklistDraftsStore } from './checklist-drafts'
 import { isNoteStale } from '../features/right-pane/checklist/item-controls'
-import { sendItemAction } from './checklist-item-send'
+import { runItemNow, sendItemAction } from './checklist-item-send'
 import { selectSessionChecklist, useChecklistStore } from './checklist-store'
 
 const mutate = vi.fn()
@@ -16,12 +16,12 @@ const send = (action: 'ask' | 'value' | 'complete', text: string | undefined, ag
 beforeEach(() => {
   useChecklistStore.setState({ bySession: {}, revealRequest: null })
   useChecklistStore.getState().applyUpdate({ sessionId: 's1', checklist: makeChecklist({ rev: 3, items: [makeItem({ id: 'a' })] }), by: 'developer' })
-  drafts.setState({ openKey: null, drafts: {}, inFlight: {}, notes: {} })
+  drafts.setState({ openDrawers: {}, drafts: {}, inFlight: {}, notes: {} })
   mutate.mockReset()
   itemMessage.mockReset()
   get.mockReset()
   vi.stubGlobal('window', { refract: { checklist: { mutate, itemMessage, get } } })
-  drafts.getState().open(key)
+  drafts.getState().openDrawer(key, 'askValue', 'trigger-a')
   drafts.getState().setText(key, 'typed')
 })
 
@@ -29,7 +29,6 @@ describe('sendItemAction', () => {
   it('no_agent_value_saves_through_mutate_and_never_messages', async () => {
     const saved = makeChecklist({ rev: 4, items: [makeItem({ id: 'a', value: 'v', valueBy: 'developer' })] })
     mutate.mockResolvedValue({ ok: true, value: saved })
-    drafts.getState().setMode(key, 'value')
 
     expect(await send('value', 'v', false)).toBe(true)
 
@@ -64,17 +63,15 @@ describe('sendItemAction', () => {
 
   it('a_precheck_refusal_keeps_the_draft_and_says_the_value_is_still_in_the_box', async () => {
     itemMessage.mockResolvedValue({ ok: false, error: { code: 'agent-not-running', message: 'No agent.' } })
-    drafts.getState().setMode(key, 'value')
 
     expect(await send('value', 'v', true)).toBe(false)
 
-    expect(drafts.getState().drafts[key]).toEqual({ mode: 'value', text: 'typed' })
+    expect(drafts.getState().drafts[key]).toEqual({ text: 'typed' })
     expect(drafts.getState().notes[key]).toMatchObject({ kind: 'refusal', message: 'Not sent. Your value is still in the box. The agent is not running.' })
   })
 
   it('an_engine_refusal_says_the_value_was_not_stored', async () => {
     itemMessage.mockResolvedValue({ ok: true, value: { error: { code: 'item_changed', message: 'Changed.' }, checklist: makeChecklist({ rev: 6 }) } })
-    drafts.getState().setMode(key, 'value')
 
     expect(await send('value', 'v', true)).toBe(false)
 
@@ -89,7 +86,7 @@ describe('sendItemAction', () => {
 
     expect(itemMessage).toHaveBeenCalledWith('s1', 'p1', 'a', 3, 'complete', undefined)
     expect(drafts.getState().drafts[key]?.text).toBe('typed')
-    expect(drafts.getState().openKey).toBe(key)
+    expect(drafts.getState().openDrawers[key]?.kind).toBe('askValue')
     expect(drafts.getState().inFlight[key]).toBeUndefined()
   })
 
@@ -172,5 +169,33 @@ describe('sendItemAction', () => {
     await send('complete', undefined, true)
 
     expect(itemMessage.mock.calls[0]?.[0]).toBe('s1')
+  })
+})
+
+describe('runItemNow', () => {
+  const runNow = vi.fn()
+  beforeEach(() => {
+    runNow.mockReset()
+    vi.stubGlobal('window', { refract: { checklist: { mutate, itemMessage, get, runNow } } })
+  })
+
+  it('sends_one_run_now_with_the_ids_and_rev_and_never_the_item_message', async () => {
+    runNow.mockResolvedValue({ ok: true, value: { delivery: 'sent', checklist: makeChecklist({ rev: 4, items: [makeItem({ id: 'a' })] }) } })
+
+    expect(await runItemNow({ sessionId: 's1', itemId: 'a', agentRunning: true })).toBe(true)
+
+    expect(runNow).toHaveBeenCalledOnce()
+    expect(runNow).toHaveBeenCalledWith('s1', 'p1', 'a', 3)
+    expect(itemMessage).not.toHaveBeenCalled()
+    expect(selectSessionChecklist(useChecklistStore.getState(), 's1').checklist?.rev).toBe(4)
+  })
+
+  it('a_stale_revision_refusal_shows_the_existing_refresh_message_and_adopts_the_current_list', async () => {
+    runNow.mockResolvedValue({ ok: true, value: { error: { code: 'item_changed', message: 'The item changed.' }, checklist: makeChecklist({ rev: 6, items: [makeItem({ id: 'a' })] }) } })
+
+    expect(await runItemNow({ sessionId: 's1', itemId: 'a', agentRunning: true })).toBe(false)
+
+    expect(selectSessionChecklist(useChecklistStore.getState(), 's1').checklist?.rev).toBe(6)
+    expect(drafts.getState().notes[key]).toMatchObject({ kind: 'refusal', message: expect.stringContaining('The item changed.') })
   })
 })

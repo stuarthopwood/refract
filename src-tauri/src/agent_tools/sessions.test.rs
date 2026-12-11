@@ -172,6 +172,10 @@ fn the_create_update_and_end_tools_are_checked_against_their_own_schemas() {
         assert_eq!(err.code, INVALID_INPUT, "{tool}");
     }
     assert!(check_args(CREATE_SESSION, &json!({ "prompt": "go" })).is_ok());
+    assert!(
+        is_session_tool(super::super::handoff_tool_schema::REFRACT_HANDOFF),
+        "refract_handoff is routed like the other session tools"
+    );
 }
 
 #[test]

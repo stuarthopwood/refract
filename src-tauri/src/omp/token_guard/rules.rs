@@ -108,6 +108,23 @@ mod tests {
     }
 
     #[test]
+    fn the_rules_tell_agents_to_name_sessions_and_tasks_for_their_work() {
+        let line = RULES
+            .lines()
+            .find(|line| line.contains("Name child Sessions"))
+            .expect("naming rule line");
+        for term in [
+            "unreserved tasks",
+            "2-5 words",
+            "issue number",
+            "Lane X",
+            "refer to each",
+        ] {
+            assert!(line.contains(term), "{term}");
+        }
+    }
+
+    #[test]
     fn the_rule_of_thumb_block_names_the_three_way_choice_within_900_chars() {
         let block = &RULES[RULES.find(BLOCK_HEADING).expect("block heading")..];
         assert!(block.chars().count() <= 900, "{}", block.chars().count());
@@ -122,11 +139,12 @@ mod tests {
     }
 
     #[test]
-    fn the_rules_name_every_end_tool_and_say_delete_always_asks() {
+    fn the_rules_name_every_end_tool_and_say_when_delete_asks() {
         for tool in crate::agent_tools::sessions_end::EndTool::ALL {
             assert!(RULES.contains(tool.name()), "{}", tool.name());
         }
-        assert!(RULES.contains("Delete always asks"));
+        assert!(RULES
+            .contains("Delete asks the developer unless the target is a clean Session of yours"));
     }
 
     #[test]

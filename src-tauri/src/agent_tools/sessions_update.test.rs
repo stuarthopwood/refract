@@ -15,6 +15,8 @@ struct FakeHost {
     approve: bool,
     stopped: bool,
     asks: AtomicUsize,
+    /// The `must_ask` flag of every card raised, in order.
+    must_asks: Mutex<Vec<bool>>,
     roles_set: Mutex<Vec<(String, String)>>,
     role_fails: bool,
     /// Run once when the role path asks for the status: a change made while the call is mid-way.
@@ -40,8 +42,11 @@ impl Host for FakeHost {
     async fn is_yolo(&self) -> bool {
         self.yolo
     }
-    async fn ask(&self, _card: PendingRequest) -> Result<(), ToolError> {
+    async fn ask(&self, card: PendingRequest) -> Result<(), ToolError> {
         self.asks.fetch_add(1, Ordering::SeqCst);
+        if let PendingRequest::Approval { must_ask, .. } = card {
+            self.must_asks.lock().unwrap().push(must_ask);
+        }
         if self.approve {
             Ok(())
         } else {
@@ -153,6 +158,7 @@ async fn host(rows: Vec<Session>) -> FakeHost {
         approve: true,
         stopped: false,
         asks: AtomicUsize::new(0),
+        must_asks: Mutex::new(Vec::new()),
         roles_set: Mutex::new(Vec::new()),
         role_fails: false,
         on_status: Mutex::new(None),
@@ -349,6 +355,24 @@ async fn nesting_an_own_session_under_an_outside_one_asks() {
         .unwrap();
     assert_eq!(out["parentId"], "other");
     assert_eq!(h.asks.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_update_card_outside_the_own_tree_is_must_ask() {
+    let h = Arc::new(host(tree()).await);
+    update_with(&h, &json!({ "id": "other", "name": "renamed" }))
+        .await
+        .unwrap();
+    assert_eq!(*h.must_asks.lock().unwrap(), [true]);
+}
+
+#[tokio::test]
+async fn an_update_inside_the_own_tree_raises_no_card() {
+    let h = Arc::new(host(tree()).await);
+    update_with(&h, &json!({ "id": "kid", "name": "renamed" }))
+        .await
+        .unwrap();
+    assert!(h.must_asks.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

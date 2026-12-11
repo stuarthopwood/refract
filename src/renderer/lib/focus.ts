@@ -78,15 +78,24 @@ export function focusSessionRow(sessionId: string): boolean {
   return true
 }
 
+/** The id after `removedId` in `openIds`, else the one before it; null when it stands alone or is not listed. */
+export function neighbourSessionId(openIds: readonly string[], removedId: string): string | null {
+  const at = openIds.indexOf(removedId)
+  if (at < 0) return null
+  return openIds[at + 1] ?? openIds[at - 1] ?? null
+}
+
+/** Session ids of the reachable open buttons, in list order. */
+export function sessionOpenIds(): string[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-session-open]'))
+    .filter((button) => !button.closest('[inert]'))
+    .map((button) => button.getAttribute('data-session-open') ?? '')
+}
+
 // A row about to unmount hands focus to the open button after it in the list, else the one before it.
 export function focusNeighbourSessionRow(sessionId: string): boolean {
-  const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-session-open]')).filter((button) => !button.closest('[inert]'))
-  const at = buttons.findIndex((button) => button.getAttribute('data-session-open') === sessionId)
-  if (at < 0) return false
-  const neighbour = buttons[at + 1] ?? buttons[at - 1]
-  if (!neighbour) return false
-  neighbour.focus()
-  return true
+  const neighbour = neighbourSessionId(sessionOpenIds(), sessionId)
+  return neighbour !== null && focusSessionRow(neighbour)
 }
 
 // Removing a repository unmounts its whole group at once.

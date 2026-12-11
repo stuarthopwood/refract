@@ -38,12 +38,13 @@ struct Check {
 /// The fixed hint shown whenever the sign-in probe cannot confirm OMP's default model is usable.
 const SIGNED_IN_HINT: &str = "Run omp, complete /login, then Re-check.";
 
-/// Minimum supported OMP is 18.6.3; 18.x up to the tested line passes, newer minors warn.
+/// The OMP floor (MAJOR/MINOR/PATCH below); that version up to the reviewed line passes, newer lines warn.
 const OMP_MINIMUM_MAJOR: u32 = 18;
 const OMP_MINIMUM_MINOR: u32 = 6;
 const OMP_MINIMUM_PATCH: u32 = 3;
-/// Newest OMP minor Refract has been reviewed against (#689); bump it with each review.
-const OMP_TESTED_MINOR: u32 = 17;
+/// The OMP line last reviewed in #689; each review bumps it after the #520 probes pass.
+const OMP_TESTED_MAJOR: u32 = 19;
+const OMP_TESTED_MINOR: u32 = 4;
 
 // The scratch probe needs a shorter ready-wait bound than real Sessions (#512).
 const PROBE_READY_PROMPT_AFTER_MS: u64 = 30_000;
@@ -239,14 +240,25 @@ async fn check_omp() -> Check {
     classify_omp_version(&stdout)
 }
 
-/// Pure version gate so the floor and the newer-major warning are unit-testable without spawning omp.
+/// The floor as shown to the user, built from the constants so a bump never needs a copy edit.
+fn omp_floor_text() -> String {
+    format!("{OMP_MINIMUM_MAJOR}.{OMP_MINIMUM_MINOR}.{OMP_MINIMUM_PATCH}")
+}
+
+/// The reviewed line as shown to the user, for example "19.4.x".
+fn omp_reviewed_line_text() -> String {
+    format!("{OMP_TESTED_MAJOR}.{OMP_TESTED_MINOR}.x")
+}
+
+/// Pure version gate so the floor and the newer-version warning are unit-testable without spawning omp.
 fn classify_omp_version(stdout: &str) -> Check {
+    let floor = omp_floor_text();
     let Some((found, major, minor, patch)) = find_version(stdout) else {
         let found = stdout.trim().to_string();
         return Check {
             ok: false,
             found: Some(found.clone()),
-            hint: Some(format!("Could not read an omp version from {found:?}. Install omp 18.6.3 or newer and relaunch Refract.")),
+            hint: Some(format!("Could not read an omp version from {found:?}. Install omp {floor} or newer and relaunch Refract.")),
             ..Default::default()
         };
     };
@@ -257,13 +269,13 @@ fn classify_omp_version(stdout: &str) -> Check {
         return Check {
             ok: false,
             found: Some(found.clone()),
-            hint: Some(format!("omp {found} is below the minimum supported version, 18.6.3. Install omp 18.6.3 or newer and relaunch Refract.")),
+            hint: Some(format!("omp {found} is below the minimum supported version, {floor}. Install omp {floor} or newer and relaunch Refract.")),
             ..Default::default()
         };
     }
 
-    // A newer major is warned about, not blocked: Refract has not been checked against it.
-    if major == OMP_MINIMUM_MAJOR && minor <= OMP_TESTED_MINOR {
+    // A newer line is warned about, not blocked: Refract has not been checked against it.
+    if (major, minor) <= (OMP_TESTED_MAJOR, OMP_TESTED_MINOR) {
         return Check {
             ok: true,
             found: Some(found),
@@ -271,10 +283,11 @@ fn classify_omp_version(stdout: &str) -> Check {
         };
     }
 
-    let hint = if major == OMP_MINIMUM_MAJOR {
-        format!("omp {found} is newer than 18.{OMP_TESTED_MINOR}.x, the newest version line Refract has been checked against. It is expected to keep working.")
+    let line = omp_reviewed_line_text();
+    let hint = if major == OMP_TESTED_MAJOR {
+        format!("omp {found} is newer than {line}, the newest version line Refract has been checked against. It is expected to keep working.")
     } else {
-        format!("omp {found} is newer than 18.{OMP_TESTED_MINOR}.x, the newest version Refract has been checked against. Refract has not been checked against this version, and some features may not work correctly.")
+        format!("omp {found} is newer than {line}, the newest version Refract has been checked against. Refract has not been checked against this version, and some features may not work correctly.")
     };
     Check {
         ok: true,

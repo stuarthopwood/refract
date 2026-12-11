@@ -57,6 +57,11 @@ function sameAccounts(a: GitHubAccount[], b: GitHubAccount[]): boolean {
   )
 }
 
+/** The profile menu's account: the first active GitHub account on any host. */
+export function activeGithubAccount(accounts: GitHubAccount[]): GitHubAccount | undefined {
+  return accounts.find((account) => account.active)
+}
+
 export const useAccountsStore = create<AccountsState>((set, get) => ({
   github: [],
   githubStatus: 'loading',

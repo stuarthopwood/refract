@@ -90,6 +90,7 @@ fn records() -> Vec<SendRecord> {
         action: SendAction::Ask,
         text_hash: text_hash(&turn()),
         session_id: "s1".into(),
+        trigger: None,
     }]
 }
 

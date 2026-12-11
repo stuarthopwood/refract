@@ -20,6 +20,16 @@ describe('tickDelay', () => {
     expect(tickDelay([running(60)], T0 + 54 * 60_000)).toBe(FAST_TICK_MS)
     expect(tickDelay([running(60)], T0 + 52 * 60_000)).toBe(SLOW_TICK_MS)
   })
+
+  it('is_a_second_within_two_minutes_of_a_scheduled_run_and_of_it_turning_missed', () => {
+    const scheduled = makeItem({ id: 'r', timeBox: { kind: 'due', at: '2026-12-04T11:00:00Z' }, autoRun: { when: 'at', at: '2026-12-04T10:30:00Z' } })
+    const at = Date.parse('2026-12-04T10:30:00Z')
+    expect(tickDelay([scheduled], at - 3 * 60_000)).toBe(SLOW_TICK_MS)
+    expect(tickDelay([scheduled], at - 60_000)).toBe(FAST_TICK_MS)
+    // The run is 90 s late: the chip flips to missed in 30 s, though the due instant is 30 min away.
+    expect(tickDelay([scheduled], at + 90_000)).toBe(FAST_TICK_MS)
+    expect(tickDelay([{ ...scheduled, autoRunState: 'ran' }], at - 60_000)).toBe(SLOW_TICK_MS)
+  })
 })
 
 describe('startChecklistClock', () => {

@@ -73,6 +73,13 @@ describe('ChecklistItemSourceLine', () => {
     expect(html).toMatch(/<button[^>]*>Show in checklist<\/button>/)
   })
 
+  it('a_scheduled_or_run_now_turn_leads_with_its_trigger_in_the_accessible_name', () => {
+    known('s1')
+    expect(render({ ...SOURCE, action: 'complete', trigger: 'scheduled' })).toContain('Scheduled: Checklist item 2:')
+    expect(render({ ...SOURCE, action: 'complete', trigger: 'runNow' })).toContain('Run now: Checklist item 2:')
+    expect(render({ ...SOURCE, action: 'complete' })).not.toMatch(/Scheduled|Run now/)
+  })
+
   it('removed_has_no_button', () => {
     known('s1', { checklist: makeChecklist({ items: [makeItem({ id: 'i1' })] }) })
     const html = render()

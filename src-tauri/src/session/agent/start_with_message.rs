@@ -29,18 +29,29 @@ pub struct StartThenSendError {
 impl SessionAgent {
     /// A Stopped Session launches on a new Conversation; an idle live one starts it in place.
     /// Order is fixed: the Conversation exists, the event fires, the note flag is set, then the send.
+    /// The goal goes with the work (a handoff continues it), so it is re-created in the new Conversation.
     pub async fn start_conversation_then_send(
         &self,
         first: FirstMessage,
     ) -> Result<(), StartThenSendError> {
-        self.start_conversation_and_send(first).await.map(|_| ())
+        let goal = crate::session::goal::carried(self).await;
+        self.start_and_send(first, goal).await.map(|_| ())
     }
 
     /// As `start_conversation_then_send`, returning `send`'s `{ queued }` so a caller can tell a paused
-    /// Session held the first message instead of delivering it.
+    /// Session held the first message instead of delivering it. A user's `/new <prompt>` starts fresh,
+    /// so it carries no goal.
     pub async fn start_conversation_and_send(
         &self,
         first: FirstMessage,
+    ) -> Result<Value, StartThenSendError> {
+        self.start_and_send(first, None).await
+    }
+
+    async fn start_and_send(
+        &self,
+        first: FirstMessage,
+        goal: Option<crate::session::goal::Carried>,
     ) -> Result<Value, StartThenSendError> {
         let started = if self.status().await == SessionStatus::Stopped {
             self.start_with_conversation(None).await
@@ -57,6 +68,9 @@ impl SessionAgent {
         if first.handoff_note {
             self.state.lock().await.handoff.note_live = true;
             recorded = self.record_note_file().await;
+        }
+        if let Some(goal) = goal {
+            self.restore_goal(goal).await;
         }
         let sent = self
             .send(first.text, None)

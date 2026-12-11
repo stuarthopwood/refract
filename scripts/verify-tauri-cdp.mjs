@@ -138,11 +138,20 @@ export class CdpSession {
     throw new Error(`waitFor timed out after ${timeoutMs}ms: ${label} (last value: ${JSON.stringify(lastValue)})`);
   }
 
-  async click(finderExpr, { timeoutMs = 15_000 } = {}) {
+  /** `waitFor`, then again after `settleMs`: a condition that held only for one render (stale state before a loading flag flips) must hold twice. */
+  async waitForStable(expression, { settleMs = 300, ...options } = {}) {
+    await this.waitFor(expression, options);
+    await sleep(settleMs);
+    return this.waitFor(expression, options);
+  }
+
+  /** `requireHit` throws, naming the element, when the point about to be clicked is covered by something outside the target (an overlay or tooltip would swallow the click). */
+  async click(finderExpr, { timeoutMs = 15_000, requireHit = false } = {}) {
     const rect = await this.waitFor(
-      `(() => { const el = ${finderExpr}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+      `(() => { const el = ${finderExpr}; if (!el) return null; const r = el.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; const hit = document.elementFromPoint(x, y); return { x, y, covered: ${requireHit} && !(hit && (hit === el || el.contains(hit))) ? (hit ? hit.outerHTML.slice(0, 200) : 'nothing') : null }; })()`,
       { timeoutMs, label: `click target: ${finderExpr}` },
     );
+    if (rect.covered) throw new Error(`click target is covered at (${rect.x}, ${rect.y}) by: ${rect.covered} | target: ${finderExpr}`);
     await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
     await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
   }

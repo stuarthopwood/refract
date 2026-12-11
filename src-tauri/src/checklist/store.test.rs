@@ -144,13 +144,13 @@ async fn reload_equals_saved() {
 async fn newer_version_file_refused_and_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s1.json");
-    std::fs::write(&path, br#"{"version": 5}"#).unwrap();
+    std::fs::write(&path, br#"{"version": 6}"#).unwrap();
     let store = ChecklistStore::new(dir.path().to_path_buf());
 
     let result = store.apply(&live("s1"), bump).await;
 
     assert!(matches!(result, Err(StoreError::StoreUnsupported)));
-    assert_eq!(std::fs::read(&path).unwrap(), br#"{"version": 5}"#);
+    assert_eq!(std::fs::read(&path).unwrap(), br#"{"version": 6}"#);
 }
 
 #[tokio::test]

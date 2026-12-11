@@ -1,8 +1,10 @@
 import { create } from 'zustand'
-import type { Alarm, Checklist, ItemStatus } from '../../shared/checklist'
+import type { Alarm, AutoRun, Checklist, ItemStatus } from '../../shared/checklist'
 import type { ChecklistOp, ChecklistUpdatePayload, SnoozeMinutes } from '../../shared/ipc-checklist'
+import { AUTO_RUN_CLEARED_CODE, autoRunClearedMessage } from '../features/right-pane/checklist/auto-run'
 import type { TimeBoxChange } from '../features/right-pane/checklist/time-box-input'
 import { describeAgentChange, openedAnnouncement, REPLACED_ANNOUNCEMENT } from '../features/right-pane/checklist/checklist-announcements'
+import { autoRunProgressed } from '../features/right-pane/checklist/auto-run'
 import { useChecklistDraftsStore } from './checklist-drafts'
 import { needsValueToTick } from '../features/right-pane/checklist/checklist-tick'
 
@@ -66,6 +68,8 @@ interface ChecklistState {
   setTimeBox: (sessionId: string, itemId: string, change: TimeBoxChange) => Promise<void>
   /** Sets the item's bell alone, through the same single `checklist.mutate` edit the time box form sends; a refusal shows on the row. */
   setAlarm: (sessionId: string, itemId: string, alarm: Alarm) => Promise<void>
+  /** Arms, changes or turns off (`null`) the step's scheduled run in one `checklist.mutate`; a refusal (`no_time_box`, `moment_passed`) shows on the row. */
+  setAutoRun: (sessionId: string, itemId: string, autoRun: AutoRun | null) => Promise<void>
   /** Re-alerts after 5 or 15 minutes through `checklist.snooze`; the checklist `rev` is untouched. Resolves true when the engine accepted it. */
   snooze: (sessionId: string, itemId: string, minutes: SnoozeMinutes) => Promise<boolean>
   /** Adds a line to the panel's live region, merged with one still waiting. */
@@ -113,8 +117,8 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
   const accept = (sessionId: string, incoming: Checklist, announceAs: { opened: boolean } | null): boolean => {
     const { checklist: held, supersededIds } = selectSessionChecklist(get(), sessionId)
     if (supersededIds.includes(incoming.id)) return false
-    // Another checklist always replaces the held one; the same one only with a higher rev.
-    if (held !== null && held.id === incoming.id && incoming.rev <= held.rev) return false
+    // Another checklist always replaces the held one; the same one with a higher rev, or at the same rev when a step's scheduled run moved on (run stamps do not bump rev).
+    if (held !== null && held.id === incoming.id && incoming.rev <= held.rev && !(incoming.rev === held.rev && autoRunProgressed(held.items, incoming.items))) return false
     const message = announceAs === null ? null : agentAnnouncement(held, incoming, announceAs.opened)
     const replacedId = held !== null && held.id !== incoming.id ? held.id : null
     patch(sessionId, (current) => ({
@@ -170,8 +174,14 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       }))
       return
     }
-    accept(sessionId, result.value, null)
-    patch(sessionId, (state) => ({ pending: withoutPending(state) }))
+    const { autoRunCleared, ...applied } = result.value
+    accept(sessionId, applied, null)
+    patch(sessionId, (state) => ({
+      pending: withoutPending(state),
+      // A cleared run shows as a plain row line so turning it off is never silent; the panel's persistent live region speaks it, since a status that mounts with its text is often missed.
+      refusals: autoRunCleared === undefined ? state.refusals : { ...state.refusals, [itemId]: { code: AUTO_RUN_CLEARED_CODE, message: autoRunClearedMessage(autoRunCleared), op: refusalOp } }
+    }))
+    if (autoRunCleared !== undefined) get().announce(sessionId, `${applied.items.find((candidate) => candidate.id === itemId)?.text ?? 'Step'}: ${autoRunClearedMessage(autoRunCleared)}`)
   }
 
   return {
@@ -211,6 +221,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     setDependencies: (sessionId, itemId, dependsOn) => submit(sessionId, itemId, 'dependencies', { op: 'edit', id: itemId, dependsOn }),
     setTimeBox: (sessionId, itemId, { timeBox, alarm }) => submit(sessionId, itemId, 'time', { op: 'edit', id: itemId, timeBox, ...(alarm === undefined ? {} : { alarm }) }),
     setAlarm: (sessionId, itemId, alarm) => submit(sessionId, itemId, 'time', { op: 'edit', id: itemId, alarm }),
+    setAutoRun: (sessionId, itemId, autoRun) => submit(sessionId, itemId, 'time', { op: 'setAutoRun', id: itemId, autoRun }),
     snooze: async (sessionId, itemId, minutes) => {
       const checklist = selectSessionChecklist(get(), sessionId).checklist
       if (checklist === null) return false

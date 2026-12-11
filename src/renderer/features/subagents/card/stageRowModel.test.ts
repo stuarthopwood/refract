@@ -84,11 +84,11 @@ describe('stageRowModel', () => {
     })
   })
 
-  describe('given the raw label', () => {
-    it('keeps it for the tooltip only when it differs from the clean title', () => {
-      expect(stageRowModel(view([agent('A')], { rawLabel: '## Rules (HARD) in C:/worktrees/x' })).rawLabel).toBe('## Rules (HARD) in C:/worktrees/x')
-      expect(stageRowModel(view([agent('A')], { rawLabel: 'Gate' })).rawLabel).toBeUndefined()
-      expect(stageRowModel(view([agent('A')])).rawLabel).toBeUndefined()
+  describe('given the shared context', () => {
+    it('adds no raw label, so the header tooltip can only repeat the title', () => {
+      // Mutation: bring back a Stage `rawLabel` that the tooltip draws under the title.
+      const model = stageRowModel(view([agent('A')], { cleanTitle: 'Audit the login flow' }))
+      expect(model).not.toHaveProperty('rawLabel')
     })
   })
 })

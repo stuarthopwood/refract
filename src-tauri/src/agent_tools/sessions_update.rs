@@ -211,6 +211,7 @@ async fn update_with<H: Host>(host: &Arc<H>, args: &Value) -> Result<Value, Tool
             UPDATE_SESSION,
             format!("Update Session {target}"),
             details,
+            true,
         );
         host.ask(card).await?;
         asked = true;
@@ -361,7 +362,7 @@ impl Host for AppHost {
             .agent
             .tool_router()
             .wait_for(&approval::request_id(&self.call_id));
-        self.agent.tool_raise_approval(card).await;
+        self.agent.tool_raise_card(card).await;
         approval_outcome(rx.await.ok())
     }
     async fn known_roles(&self) -> Result<Vec<String>, ToolError> {

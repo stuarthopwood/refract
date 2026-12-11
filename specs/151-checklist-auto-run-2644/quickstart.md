@@ -2,7 +2,7 @@
 
 Used by the join task (T041). Run on a scratch build in isolation (skill `refract-tauri-live-check-isolation`: own data dir, own WebView2, never Stuart's profile or `C:\Users\shopwood\Refract\refract-tauri.exe`).
 
-1. Open a Session, ask the agent for a checklist with one agent-capable step. Set its time box to **Due** in 2 minutes. Turn on **Run automatically**, **At due time**. The chip reads "Runs at HH:MM".
+1. Open a Session, ask the agent for a checklist with one agent-capable step. Set its time box to **Due** in 2 minutes. Turn on **Run automatically**, **Due time**. The chip reads "Runs at HH:MM".
 2. **Idle**: leave the agent idle. At HH:MM the chat shows the "complete this step" card labelled **Scheduled** within 5 s.
 3. **Asleep**: repeat; before HH:MM wait for (or force) the idle timeout so the Session shows Stopped. At HH:MM the Session leaves Stopped and the turn arrives.
 4. **Busy**: start a long turn (for example "count slowly to 200, one number per tool call"). At HH:MM the card appears as a steer in the running turn, not queued.

@@ -249,7 +249,7 @@ describe('useSessionsStore.refresh dropping checklist item drafts of deleted Ses
     };
     const live = draftKey({ sessionId: 'live', checklistId: 'c', itemId: 'a' });
     const gone = draftKey({ sessionId: 'gone', checklistId: 'c', itemId: 'a' });
-    useChecklistDraftsStore.setState({ openKey: null, drafts: { [live]: { mode: 'ask', text: 'x' }, [gone]: { mode: 'ask', text: 'y' } }, inFlight: {}, notes: {} });
+    useChecklistDraftsStore.setState({ openDrawers: {}, drafts: { [live]: { text: 'x' }, [gone]: { text: 'y' } }, inFlight: {}, notes: {} });
     await useSessionsStore.getState().refresh();
     expect(Object.keys(useChecklistDraftsStore.getState().drafts)).toEqual([live]);
   });

@@ -2,11 +2,10 @@
 export type AgentToolName = 'refract_list_panels' | 'refract_open_panel' | 'refract_invoke_panel_action';
 export interface AgentToolCall { sessionId: string; callId: string; tool: AgentToolName; args: Record<string, unknown> }
 export type AgentToolReply = { ok: true; value: Record<string, unknown> } | { ok: false; error: { code: string; message: string } };
-
 import type { GithubChangedPayload } from './ipc-github-changed';
 import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './accounts';
 import type { LowMemoryWarning } from './lowMemoryWarning';
-import type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
+import type { TokenGuardAutoHandoff, TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
 import type { OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 import type {
   Alarm,
@@ -27,8 +26,6 @@ import type {
   ModelRoleId,
   PendingRequest,
   PersonalAgentOrbPlacement,
-  McpPolicyView,
-  McpPolicySwitch,
   ReadoutKind,
   ProjectColor,
   Repository,
@@ -45,6 +42,7 @@ import type {
   ToolTargets,
   TranscriptItem,
 } from './model';
+import type { McpPolicySwitch, McpPolicyView } from './mcpPolicy';
 import type { ImageContent, QueueKind, SideChatRecord, SlashCommandDescriptor } from './frames'; import type { ModelApi, RoleChangeSummary } from './ipc-model'; import type { CleanupSummary } from './session-cleanup';
 import type { AgentPersonaTone } from './agentPersonas';
 import type { WorkingMode, WorkingModeApi } from './workingMode';
@@ -59,7 +57,7 @@ import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView';
 import type { ActivityText, SessionActivity } from './activity'; import type { UpdatesApi } from './updates'; import type { ImagesApi } from './ipc-images'; import type { CustomTheme, ThemesApi } from './ipc-themes'; import type { RepositoriesCloneApi, SettingsCloneApi } from './ipc-repositories-clone';
-import type { RepositoriesTrustApi } from './ipc-repositories-trust';
+import type { RepositoriesTrustApi } from './ipc-repositories-trust'; import type { AvatarSettingsApi } from './ipc-avatar';
 
 /** The four top-level items of the in-app menu bar. */
 export const APP_MENU_IDS = ['file', 'edit', 'view', 'window'] as const;
@@ -252,7 +250,7 @@ export type SlashCommand = SlashCommandDescriptor;
 export type ChatAnswer = { approve: boolean; option?: string } | { value: string } | { confirmed: boolean } | { cancelled: true; timedOut?: boolean } | { data: Record<string, string | number | string[]> } | { answers: { id: string; selectedOptions: string[]; customInput?: string; notes?: { option: string; text: string }[] }[] }; // #572: `answers` answers a `kind:'ask'` PendingRequest, one entry per question in request order, each `id` copied exactly (`omp://rpc.md`). `notes` only applies to a `refract_ask` card. `data` answers a `kind:'form'` PendingRequest, keyed by control name; `timedOut` rides a form cancel when its deadline fired.
 
 export type { LowMemoryWarning } from './lowMemoryWarning';
-export type { TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
+export type { TokenGuardAutoHandoff, TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
 export type { OmpSettingInfo, OmpSettingKind, OmpSettingOption, OmpSettingRow, OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 
 export interface SessionStatusEvent {
@@ -365,6 +363,7 @@ export const IPC_REQUESTS = {
   CONVERSATIONS_OPEN: 'conversations.open',
   CONVERSATIONS_DELETE: 'conversations.delete',
   CONVERSATIONS_TREE: 'conversations.tree',
+  CONVERSATIONS_TREE_OF: 'conversations.treeOf',
   CONVERSATIONS_REWIND: 'conversations.rewind',
   CONVERSATIONS_FORK: 'conversations.fork',
   CONVERSATIONS_LABEL: 'conversations.label',
@@ -429,6 +428,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_SUMMARISE_AGENT_CARDS: 'settings.setSummariseAgentCards',
   SETTINGS_SET_AI_COMMIT_MESSAGE: 'settings.setAiCommitMessage',
   SETTINGS_SET_DIRECTOR_STRICT: 'settings.setDirectorStrict',
+  SETTINGS_SET_AUTO_HANDOFF: 'settings.setAutoHandoff',
   SETTINGS_SET_DIRECTOR_MCP_ALLOW: 'settings.setDirectorMcpAllow',
   SETTINGS_SET_SHOW_AI_CREDITS: 'settings.setShowAiCredits',
   SETTINGS_SET_ANIMATED_STATUS_TEXT: 'settings.setAnimatedStatusText',
@@ -573,6 +573,7 @@ export const IPC_EVENTS = {
   MEMORY_WARNING: 'memory:warning',
   TOKEN_GUARD_LAUNCH_WARNING: 'token-guard:launch-warning',
   TOKEN_GUARD_CALLS: 'token-guard:calls',
+  TOKEN_GUARD_AUTO_HANDOFF: 'token-guard:auto-handoff',
   AGENT_TOOLS_CALL: 'agent-tools:call',
   ADVISOR_ROSTER_DETECTED: 'advisor-roster:detected',
   READOUT_UPDATE: 'readout:update',
@@ -667,6 +668,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     open(sessionId: string, file: string): Promise<Result<SessionSnapshot>>;
     delete(sessionId: string, file: string): Promise<Result<{ bytesFreed: number }>>;
     tree(sessionId: string): Promise<Result<ConversationTree>>; // #696: message entries of the current Conversation with labels; works while a turn runs.
+    treeOf(sessionId: string, file: string): Promise<Result<ConversationTree>>; // read-only: any one of the Session's Conversations, by file name, without the live process.
     rewind(sessionId: string, entryId: string, summarize?: boolean): Promise<Result<RewindResult>>; // #696: idle only (`not-idle`); files in the worktree are not changed.
     fork(sessionId: string, entryId: string): Promise<Result<ForkResult>>; // #696: idle only; creates a new Conversation file and makes it current.
     label(sessionId: string, entryId: string, label: string): Promise<Result<null>>; // #696: empty string clears.
@@ -719,7 +721,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   };
   issues: IssuesApi; itemRefs: ItemRefsApi; home: HomeApi; listCache: ListCacheApi;
 
-  settings: SettingsCloneApi & ManagerSettingsApi & {
+  settings: SettingsCloneApi & ManagerSettingsApi & AvatarSettingsApi & {
     get(): Promise<Result<Settings>>;
     setApprovalMode(mode: ApprovalMode): Promise<Result<Settings>>;
     setReadoutVisibility(kind: ReadoutKind, visible: boolean): Promise<Result<Settings>>;
@@ -735,6 +737,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setSummariseAgentCards(enabled: boolean): Promise<Result<Settings>>; // Off stops the two tiny-model calls per agent; the card uses its plain-text fallback.
     setAiCommitMessage(enabled: boolean): Promise<Result<Settings>>; // Off by default; on sends the diff to the commit model's provider.
     setDirectorStrict(enabled: boolean): Promise<Result<Settings>>; // Applies from the next Director launch; never restarts a running Session.
+    setAutoHandoff(enabled: boolean): Promise<Result<Settings>>; // #2670: ON applies from the next Conversation, OFF at once; pushes settings:changed.
     setDirectorMcpAllow(names: string[]): Promise<Result<Settings>>; // Exact `mcp__` tool names a Director launch leaves callable; applies from the next Director launch.
     setWordPredictionEnabled(enabled: boolean): Promise<Result<Settings>>; // Issue #772
     setChatWidth(width: ChatWidth): Promise<Result<Settings>>; // Issue #554 (FR-073): whole-row persist, same race-safety pattern as every other setter here. No separate preview channel -- the live preview (`chat-width-store.ts`) is renderer-local only.
@@ -745,7 +748,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setCodeLigatures(enabled: boolean): Promise<Result<Settings>>; setShowScrollbarMap(enabled: boolean): Promise<Result<Settings>>; // Issue #1246; #754 (spec 041) scrollbar map switch
     setReduceMotion(enabled: boolean): Promise<Result<Settings>>; // Issue #566: the app-wide Reduce motion switch (WCAG 2.2.2 pause path); default off follows the OS setting; applies live.
     setStackedPullRequests(enabled: boolean): Promise<Result<Settings>>; // Issue #1867: default on; the Pull requests Merge button and Session notes read it.
-    setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement.
+    setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<Result<Settings>>; // Issue #2061: default on per placement; `composer` and `row` only (#2512).
     setPersonalAgentMessageable(enabled: boolean): Promise<Result<Settings>>; // Issue #2510: default on; lets Project Sessions see and message the Personal Agent.
     // Issue #2155: with a `repositoryId` the rows carry that Project's effective switches. Never carries env values, headers or commands.
     getMcpPolicy(repositoryId?: string): Promise<Result<McpPolicyView>>;
@@ -867,7 +870,7 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
   onCloseRequested(handler: (payload: { id: number }) => void): Unsubscribe;
   onMemoryWarning(handler: (payload: LowMemoryWarning) => void): Unsubscribe;
   onTokenGuardLaunchWarning(handler: (payload: TokenGuardLaunchWarning) => void): Unsubscribe;
-  onTokenGuardCalls(handler: (payload: TokenGuardCalls) => void): Unsubscribe;
+  onTokenGuardCalls(handler: (payload: TokenGuardCalls) => void): Unsubscribe; onTokenGuardAutoHandoff(handler: (payload: TokenGuardAutoHandoff) => void): Unsubscribe;
   onAgentToolsCall(handler: (payload: AgentToolCall) => void): Unsubscribe;
   onAdvisorRosterDetected(handler: (payload: AdvisorRosterDetected) => void): Unsubscribe;
   onReadoutUpdate(handler: (payload: { sessionId: string; readout: SessionReadout }) => void): Unsubscribe;

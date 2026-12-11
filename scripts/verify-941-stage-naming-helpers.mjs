@@ -54,23 +54,22 @@ export async function launchBuiltExeWithEnv(launcherExe, exePath, { port, dataDi
   return { child, targetPid };
 }
 
-// Ten Stages cover the three-tier naming rule: 1 heading-skip, 2 plain first line, 3 bare "Stage N", 4 truncated first line,
-// 5 plain first line (2nd "Story559"), 6 solo with context, 7 long multi-line context with heading and link near the end,
-// 8 `sharedNamePrefix` fallback, 9 solo without context, 10 borderline-length context for the narrow-viewport check.
-export const STAGE1_TITLE = 'Stage 1 \u00b7 Quality gate for #923';
-export const STAGE2_TITLE = 'Stage 2 \u00b7 Build the fix for #559 and #560.';
-export const STAGE3_TITLE = 'Stage 3';
-export const STAGE4_TITLE = 'Stage 4 \u00b7 Review the extremely long and thoroughly verbose first line\u2026';
-export const STAGE5_TITLE = 'Stage 5 \u00b7 Finish the remaining Story559 polish and run the fail probe.';
-export const STAGE6_SOLO_TITLE = 'Stage 6 \u00b7 Final solo check building on agent://Story559.';
-export const STAGE7_TITLE = "Stage 7 \u00b7 Deep investigation for Stage seven's extended context brief.";
-// No context, "PfxOne"/"PfxTwo" share only a 3-char prefix: `sharedNamePrefix` fallback.
-export const STAGE8_PREFIX_TITLE = 'Stage 8 \u00b7 Pfx';
-// Solo with no context: `computeStageLabel` returns `names[0]`, so the agent name is the whole label.
-export const STAGE9_SOLO_NOCTX_TITLE = 'Stage 9 \u00b7 SoloBare';
+// Ten Stages cover the naming rule: a Stage is titled by the tiny synthesis, else by its agent names joined with ", ". The fixture runs
+// without `-p` replies, so synthesis fails and every title below is the agent-names fallback. Stage 2 and 5 both run "Story559" (async
+// result scoping), 6 and 9 are solo, 7 has a long multi-line context with a heading and link near the end, 10 has a borderline-length
+// context for the narrow-viewport check.
+export const STAGE1_TITLE = 'Stage 1 \u00b7 G923Code, G923Arch';
+export const STAGE2_TITLE = 'Stage 2 \u00b7 Story559, Story560';
+export const STAGE3_TITLE = 'Stage 3 \u00b7 Zeta, Omega';
+export const STAGE4_TITLE = 'Stage 4 \u00b7 LabelA, LabelB';
+export const STAGE5_TITLE = 'Stage 5 \u00b7 Story559, FailAgent';
+export const STAGE6_SOLO_TITLE = 'Stage 6 \u00b7 R8Solo';
+export const STAGE7_TITLE = 'Stage 7 \u00b7 LongCtxA, LongCtxB';
+export const STAGE8_TITLE = 'Stage 8 \u00b7 PfxOne, PfxTwo';
+// Solo: the agent name is the whole title.
+export const STAGE9_SOLO_TITLE = 'Stage 9 \u00b7 SoloBare';
 // One paragraph at the ~6-line/144px collapsed cap, so only narrowing the window pushes it over.
-export const STAGE10_BORDERLINE_TITLE =
-  "Stage 10 \u00b7 This paragraph intentionally stays within the brief's own si\u2026";
+export const STAGE10_BORDERLINE_TITLE = 'Stage 10 \u00b7 BorderlineA, BorderlineB';
 // The plain non-Stage tool row (#941 guard: tool rows stay neutral, never green); `read` gets a literal `title="read"` label.
 export const PLAIN_TOOL_TITLE = 'read';
 
@@ -134,8 +133,8 @@ export async function assertStageNaming(cdp, findings, failures, themeName) {
     ['Stage 5', STAGE5_TITLE, 'plain first-line path (also holds the 2nd "Story559" occurrence)'],
     ['Stage 6 (solo, with context)', STAGE6_SOLO_TITLE, 'solo Stage, context-derived label -- UNIFORM header, same as every multi-agent Stage'],
     ['Stage 7', STAGE7_TITLE, 'long multi-line context with its own Markdown heading, now near the end'],
-    ['Stage 8', STAGE8_PREFIX_TITLE, 'no context, names share only a 3-char prefix -- sharedNamePrefix fallback'],
-    ['Stage 9 (solo, no context)', STAGE9_SOLO_NOCTX_TITLE, 'solo Stage, NO context -- its own agent name is the WHOLE label'],
+    ['Stage 8', STAGE8_TITLE, 'no context, names share only a 3-char prefix -- sharedNamePrefix fallback'],
+    ['Stage 9 (solo, no context)', STAGE9_SOLO_TITLE, 'solo Stage, NO context -- its own agent name is the WHOLE label'],
     ['Stage 10', STAGE10_BORDERLINE_TITLE, 'borderline-length context (narrow-viewport ResizeObserver check only)']
   ];
   // `nodes[0].name` is empty for a plain text span (Chromium names nested leaves), so use `axText`.
@@ -151,7 +150,7 @@ export async function assertStageNaming(cdp, findings, failures, themeName) {
 
 /** A solo Stage's label or `summary` slot contains the agent's name: Stage 9 as its whole label, Stage 6 in the always-mounted trigger's summary (no expand needed). */
 export async function assertSoloAgentName(cdp, findings, failures, themeName, notExercised) {
-  const noCtxText = await cdp.evaluate(`${stageTriggerSelector(STAGE9_SOLO_NOCTX_TITLE)}?.textContent ?? ''`);
+  const noCtxText = await cdp.evaluate(`${stageTriggerSelector(STAGE9_SOLO_TITLE)}?.textContent ?? ''`);
   if (!noCtxText.includes('SoloBare')) {
     failures.push(`[${themeName}] Stage 9 (solo, no context)'s own trigger does not contain its sole agent's name "SoloBare" (got: ${JSON.stringify(noCtxText)}).`);
   } else {
@@ -272,8 +271,8 @@ export async function assertGreenFinished(cdp, findings, failures, themeName) {
     ['Stage 4 header', STAGE4_TITLE],
     ['Stage 6 (solo) header', STAGE6_SOLO_TITLE],
     ['Stage 7 header', STAGE7_TITLE],
-    ['Stage 8 header', STAGE8_PREFIX_TITLE],
-    ['Stage 9 (solo) header', STAGE9_SOLO_NOCTX_TITLE]
+    ['Stage 8 header', STAGE8_TITLE],
+    ['Stage 9 (solo) header', STAGE9_SOLO_TITLE]
   ];
   for (const [label, titleText] of finishedRows) {
     const styles = await cdp.evaluate(`(() => {
@@ -418,16 +417,16 @@ export async function assertChainRow(cdp, findings, failures, themeName, isFirst
   await cdp.waitFor(`document.querySelectorAll('[aria-label="Transcript"] [role="group"]').length >= 10`, { timeoutMs: 10_000, label: `[${themeName}] Chain row expanded, 10 ChainStageLine entries visible` }).catch((err) => failures.push(`[${themeName}] ${err.message}`));
   const groups = await cdp.evaluate(`Array.from(document.querySelectorAll('[aria-label="Transcript"] [role="group"]')).map((el) => el.getAttribute('aria-label') ?? '')`);
   const expectedSubstrings = [
-    'Stage 1, Quality gate for #923',
-    'Stage 2, Build the fix for #559 and #560.',
-    'Stage 3,',
-    'Stage 4, Review the extremely long and thoroughly verbose first line\u2026',
-    'Stage 5, Finish the remaining Story559 polish and run the fail probe.',
-    'Stage 6, Final solo check building on agent://Story559.',
-    "Stage 7, Deep investigation for Stage seven's extended context brief.",
-    'Stage 8, Pfx',
+    'Stage 1, G923Code, G923Arch',
+    'Stage 2, Story559, Story560',
+    'Stage 3, Zeta, Omega',
+    'Stage 4, LabelA, LabelB',
+    'Stage 5, Story559, FailAgent',
+    'Stage 6, R8Solo',
+    'Stage 7, LongCtxA, LongCtxB',
+    'Stage 8, PfxOne, PfxTwo',
     'Stage 9, SoloBare',
-    "Stage 10, This paragraph intentionally stays within the brief's own si\u2026"
+    'Stage 10, BorderlineA, BorderlineB'
   ];
   for (const expected of expectedSubstrings) {
     if (!groups.some((g) => g.includes(expected))) {

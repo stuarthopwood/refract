@@ -87,6 +87,8 @@ pub(super) struct SummaryEntry {
     role: Option<String>,
     /// Synthesised goal of the whole `task()` call, repeated on each of its agents (#1925).
     overall_goal: Option<String>,
+    /// Synthesised title of the whole Stage, from its agents' own tasks and never the shared context.
+    stage_title: Option<String>,
     /// Synthesised one- or two-line summary of this agent: from its brief, replaced by one from its result.
     card_summary: Option<String>,
     /// Paths this agent wrote or edited, first-seen order; live only, never replayed (#1925).
@@ -513,6 +515,7 @@ async fn handle_task_start(agent: &SessionAgent, tool_call_id: &str, args: &Valu
             background: false,
             role: None,
             overall_goal: None,
+            stage_title: None,
             card_summary: None,
             files_touched: Vec::new(),
             recent_steps: Vec::new(),

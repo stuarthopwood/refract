@@ -4,6 +4,7 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CodeBlock, Markdown } from './Markdown'
 import { isLargeValue, type SectionView } from './toolViewRules'
+import { OUTPUT_LINE_CAP } from './toolRowOutput'
 
 export interface Section {
   label: string
@@ -12,11 +13,8 @@ export interface Section {
   defaultView: SectionView
 }
 
-// Same cap `ToolCallBody` applied to its own Arguments/Output blocks before #628 moved them here
-// (T083, WCAG 1.4.10): a 200-line value still needs its own "Show all" opt-in even inside the
-// dialog's own scrolling region, so one huge argument or output can never make the dialog itself
-// unusably long to scroll past.
-const OUTPUT_LINE_CAP = 200
+// A 200-line value still needs its own "Show all" opt-in (T083, WCAG 1.4.10), so one huge output
+// can never make its container unusably long to scroll past.
 
 // A value capped at `OUTPUT_LINE_CAP` visible lines with its own "Show all" opt-in (T083, WCAG
 // 1.4.10, kept from `ToolCallBody`'s pre-#628 Output/write-content blocks); Copy always copies

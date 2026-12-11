@@ -38,6 +38,21 @@ export interface Alarm {
   warnMinutes?: number;
 }
 
+/** When an armed step runs: at its due instant, at its window's start, or at a set time. */
+export type AutoRunWhen = 'due' | 'windowStart' | 'at';
+
+/** The run a developer armed on a timed step; `at` is a UTC ISO 8601 instant, required when `when` is `at`. */
+export interface AutoRun {
+  when: AutoRunWhen;
+  at?: string;
+}
+
+/** Where an armed run stands: `off` has none, `armed` is waiting or about to fire, `ran` was sent, `missed` was too late or failed. */
+export type AutoRunState = 'off' | 'armed' | 'ran' | 'missed';
+
+/** What started a "complete this step" turn that was not the Do this step button. */
+export type Trigger = 'scheduled' | 'runNow';
+
 /** Runtime alarm state for one step, kept beside the items so a snooze or a fired stamp never bumps `rev`. */
 export interface TimerEntry {
   checklistId: string;
@@ -45,6 +60,10 @@ export interface TimerEntry {
   warnedAt?: string;
   dueFiredAt?: string;
   snoozedUntil?: string;
+  /** The scheduled turn was sent (or Run now sent it) at this instant. */
+  runFiredAt?: string;
+  /** The run was found missed, or failed, at this instant. */
+  runMissedAt?: string;
 }
 
 /** One checklist entry with its status, owner, value and change stamps. */
@@ -82,6 +101,10 @@ export interface ChecklistItem {
   assignee?: string;
   /** The Session whose call last changed the step; omitted until a tree member changes it. */
   updatedBySession?: string;
+  /** A run the developer armed: the step is sent to the agent by itself at the run instant; omitted when off. */
+  autoRun?: AutoRun;
+  /** Derived by Rust on every snapshot from the file and the clock; omitted when `off`. */
+  autoRunState?: AutoRunState;
 }
 
 /** The role a `refract_checklist` result reports for its caller in a Director tree. */
@@ -139,6 +162,8 @@ export interface SendRecord {
   textHash: string;
   /** The Session the turn went to; empty on a legacy record, meaning the home Session. */
   sessionId: string;
+  /** What started the turn when it was not the Do this step button; absent for the button and every ask or value. */
+  trigger?: Trigger;
 }
 
 /** A send that completes an item once the agent's turn finishes. */
@@ -163,7 +188,8 @@ export interface ChecklistFile {
 
 /** Rust `MAX_*` constants in `checklist/model.rs`, camelCased (`MAX_TEXT_BYTES` -> `maxTextBytes`). */
 export const CHECKLIST_CAPS = {
-  fileVersion: 4,
+  fileVersion: 5,
+  autoRunLateMs: 120000,
   maxTextBytes: 200,
   maxTitleBytes: 120,
   maxGroupBytes: 60,
@@ -238,6 +264,8 @@ export const ITEM_KEYS = key<ChecklistItem>({
   completedAt: true,
   assignee: true,
   updatedBySession: true,
+  autoRun: true,
+  autoRunState: true,
 });
 /** Property names of a last-developer-op entry. */
 export const LAST_DEVELOPER_OP_KEYS = key<LastDeveloperOp>({ kind: true, rev: true, fields: true });
@@ -253,6 +281,7 @@ export const SEND_RECORD_KEYS = key<SendRecord>({
   action: true,
   textHash: true,
   sessionId: true,
+  trigger: true,
 });
 /** Property names of a timer entry. */
 export const TIMER_ENTRY_KEYS = key<TimerEntry>({
@@ -261,6 +290,8 @@ export const TIMER_ENTRY_KEYS = key<TimerEntry>({
   warnedAt: true,
   dueFiredAt: true,
   snoozedUntil: true,
+  runFiredAt: true,
+  runMissedAt: true,
 });
 /** Property names of a pending-complete entry. */
 export const PENDING_COMPLETE_KEYS = key<PendingComplete>({

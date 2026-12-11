@@ -239,6 +239,7 @@ impl SynthesisLookup for SynthesisCache {
             .map(|synthesis| SubagentLabels {
                 role: synthesis.roles.get(spec_index as usize).cloned().flatten(),
                 overall_goal: synthesis.overall_goal.clone(),
+                stage_title: synthesis.stage_title.clone(),
             })
             .unwrap_or_default()
     }

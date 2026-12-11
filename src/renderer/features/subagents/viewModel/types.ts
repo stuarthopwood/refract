@@ -44,8 +44,7 @@ export interface StageItem {
   /** `stage:${toolCallId}` for the panel, `stage:${first item id}` for the chat. */
   id: string
   number: number
-  rawLabel?: string
-  /** A readable title; null when there is no goal, context or shared name, so callers pick a fallback. */
+  /** The Stage's synthesised title, else its agent names joined with ", "; null only for a Stage with no agents. */
   cleanTitle: string | null
   /** The one agent's outcome for a single-agent Stage, the roll-up for a settled parallel one; absent while running. */
   outcomeSummary?: string

@@ -1,24 +1,27 @@
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useId, type KeyboardEvent } from 'react'
 import { FieldLabel } from '@/components/FieldLabel'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NumberField } from '@/components/ui/NumberField'
-import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { TimeField } from '@/components/ui/TimeField'
-import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-store'
-import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
-import { draftFromItem, resolveTimeBox, type TimeBoxDraft, type TimeBoxKind } from './time-box-input'
+import { CHECKLIST_CAPS, type AutoRunWhen } from '../../../../shared/checklist'
+import type { AutoRunDraft } from './auto-run-input'
+import type { TimeBoxDraft, TimeBoxKind } from './time-box-input'
 
 const KINDS: readonly { value: TimeBoxKind; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'duration', label: 'Duration' },
-  { value: 'due', label: 'Due time' },
+  { value: 'due', label: 'Due' },
   { value: 'window', label: 'Window' }
 ]
 
 const DATE_HINT = 'YYYY-MM-DD, or empty for the next time it is'
+
+// The switch is named by this visible label alone (WCAG 2.5.3); the choice group below names the step.
+const AUTO_RUN_SWITCH_LABEL = 'Send this step to the agent by itself'
 
 /** Enter inside a text field saves the time box; the surrounding form would otherwise send its note instead. */
 export function savesOnEnter(event: { key: string; target: EventTarget }): boolean {
@@ -72,32 +75,37 @@ function DateTimeRow({ label, itemText, date, time, onDate, onTime }: DateTimeRo
   )
 }
 
-/** The time box choices and inputs for one step, as a pure view so it renders without a DOM. */
+/** The time box choice and only the chosen kind's inputs, as a pure view so it renders without a DOM. */
 export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChange, onSave }: TimeBoxFieldsViewProps) {
   const id = useId()
   const errorId = `${id}-error`
   const timed = draft.kind !== 'none'
   return (
-    <fieldset
+    <div
       data-slot="checklist-time-box"
-      className="flex flex-col gap-2 border-0 p-0"
+      className="flex flex-col gap-2"
       onKeyDown={(event: KeyboardEvent) => {
         if (!savesOnEnter(event)) return
         event.preventDefault()
         onSave()
       }}
     >
-      <legend className="text-sm font-medium">Time box</legend>
-      <RadioGroup aria-label={`Time box for ${itemText}`} value={draft.kind} onValueChange={(value) => onDraftChange({ kind: value as TimeBoxKind })} className="gap-1">
+      <ToggleGroup
+        type="single"
+        variant="segmented"
+        aria-label={`Time box for ${itemText}`}
+        value={draft.kind}
+        onValueChange={(value) => {
+          if (value !== '') onDraftChange({ kind: value as TimeBoxKind })
+        }}
+        className="w-full flex-wrap"
+      >
         {KINDS.map(({ value, label }) => (
-          <RadioGroupItem key={value} value={value} variant="bare">
-            <span aria-hidden className={RADIO_RING_CLASS}>
-              <RadioGroupIndicator />
-            </span>
+          <ToggleGroupItem key={value} value={value}>
             {label}
-          </RadioGroupItem>
+          </ToggleGroupItem>
         ))}
-      </RadioGroup>
+      </ToggleGroup>
       {draft.kind === 'duration' && (
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor={`${id}-minutes`}>Minutes</FieldLabel>
@@ -122,71 +130,114 @@ export function TimeBoxFieldsView({ itemText, draft, error, saving, onDraftChang
           <DateTimeRow label="End" itemText={itemText} date={draft.endDate} time={draft.endTime} onDate={(endDate) => onDraftChange({ endDate })} onTime={(endTime) => onDraftChange({ endTime })} />
         </>
       )}
-      {timed && (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex items-center gap-2">
-            <Switch id={`${id}-bell`} size="sm" checked={draft.bell} aria-label={`Bell for ${itemText}`} onCheckedChange={(bell) => onDraftChange({ bell })} />
-            <FieldLabel htmlFor={`${id}-bell`}>Bell</FieldLabel>
-          </div>
-          <div className="flex flex-col gap-1">
-            <FieldLabel htmlFor={`${id}-warn`}>Warn me (minutes before, 0 for off)</FieldLabel>
-            <NumberField
-              id={`${id}-warn`}
-              aria-label={`Warn me (minutes before, 0 for off) for ${itemText}`}
-              min={0}
-              max={CHECKLIST_CAPS.maxWarnMinutes}
-              className="w-28"
-              value={draft.warn}
-              onChange={(event) => onDraftChange({ warn: event.target.value })}
-            />
-          </div>
-        </div>
-      )}
       {error !== null && (
         <InlineStatus id={errorId} tone="error" density="compact" className="px-0">
           {error}
         </InlineStatus>
       )}
-      <div>
-        <Button type="button" size="sm" variant="outline" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
-          Save time box
+      <div className="flex flex-wrap items-center gap-2">
+        {timed && (
+          <>
+            <div className="flex min-h-6 items-center gap-2">
+              <Switch
+                id={`${id}-bell`}
+                size="sm"
+                className='relative after:absolute after:inset-x-0 after:-inset-y-2 after:content-[""]'
+                checked={draft.bell}
+                aria-label={`Bell for ${itemText}`}
+                onCheckedChange={(bell) => onDraftChange({ bell })}
+              />
+              <FieldLabel htmlFor={`${id}-bell`} className="text-xs">
+                Bell
+              </FieldLabel>
+            </div>
+            <div data-slot="checklist-time-box-warn" className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
+              <FieldLabel htmlFor={`${id}-warn`} className="text-xs">
+                Warn
+              </FieldLabel>
+              <NumberField
+                id={`${id}-warn`}
+                aria-label={`Warn me (minutes before, 0 for off) for ${itemText}`}
+                title="Minutes before; 0 for off"
+                min={0}
+                max={CHECKLIST_CAPS.maxWarnMinutes}
+                className="w-16"
+                value={draft.warn}
+                onChange={(event) => onDraftChange({ warn: event.target.value })}
+              />
+              <span className="text-xs">min before</span>
+            </div>
+          </>
+        )}
+        <Button type="button" size="sm" className="ml-auto" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
+          Save
         </Button>
       </div>
-    </fieldset>
+    </div>
   )
 }
 
-interface TimeBoxFieldsProps {
-  sessionId: string
-  item: ChecklistItem
+interface AutoRunFieldsViewProps {
+  itemText: string
+  choices: readonly { value: AutoRunWhen; label: string }[]
+  draft: AutoRunDraft
+  error: string | null
+  saving: boolean
+  onToggle: (on: boolean) => void
+  onDraftChange: (change: Partial<AutoRunDraft>) => void
+  onSave: () => void
 }
 
-/** The time box form for one step: validates locally, so an invalid entry changes nothing, then saves through the store. */
-export function TimeBoxFields({ sessionId, item }: TimeBoxFieldsProps) {
-  const [draft, setDraft] = useState(() => draftFromItem(item))
-  const [error, setError] = useState<string | null>(null)
-  const saving = useChecklistStore((state) => selectSessionChecklist(state, sessionId).pending[item.id] === true)
-  const save = (): void => {
-    if (saving) return
-    const resolved = resolveTimeBox(draft, Date.now())
-    if (!resolved.ok) {
-      setError(resolved.message)
-      return
-    }
-    setError(null)
-    void useChecklistStore.getState().setTimeBox(sessionId, item.id, resolved.change)
-  }
+/** The step's scheduled run: a switch, when it fires, and a set time when that is the choice; a pure view so it renders without a DOM. */
+export function AutoRunFieldsView({ itemText, choices, draft, error, saving, onToggle, onDraftChange, onSave }: AutoRunFieldsViewProps) {
+  const id = useId()
+  const errorId = `${id}-error`
   return (
-    <TimeBoxFieldsView
-      itemText={item.text}
-      draft={draft}
-      error={error}
-      saving={saving}
-      onDraftChange={(change) => {
-        setDraft((current) => ({ ...current, ...change }))
-        setError(null)
+    <fieldset
+      data-slot="checklist-auto-run"
+      className="flex flex-col gap-2 border-0 p-0"
+      onKeyDown={(event: KeyboardEvent) => {
+        if (!savesOnEnter(event) || !draft.on) return
+        event.preventDefault()
+        onSave()
       }}
-      onSave={save}
-    />
+    >
+      <legend className="sr-only">Run automatically</legend>
+      <div className="flex items-start gap-2">
+        <Switch id={`${id}-on`} size="sm" checked={draft.on} aria-busy={saving || undefined} onCheckedChange={onToggle} />
+        <FieldLabel htmlFor={`${id}-on`}>{AUTO_RUN_SWITCH_LABEL}</FieldLabel>
+      </div>
+      {draft.on && (
+        <>
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            aria-label={`When to run ${itemText}`}
+            value={draft.when}
+            onValueChange={(value) => {
+              if (value !== '') onDraftChange({ when: value as AutoRunWhen })
+            }}
+            className="w-full flex-wrap"
+          >
+            {choices.map(({ value, label }) => (
+              <ToggleGroupItem key={value} value={value}>
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {draft.when === 'at' && <DateTimeRow label="Run" itemText={itemText} date={draft.date} time={draft.time} onDate={(date) => onDraftChange({ date })} onTime={(time) => onDraftChange({ time })} />}
+          {error !== null && (
+            <InlineStatus id={errorId} tone="error" density="compact" className="px-0">
+              {error}
+            </InlineStatus>
+          )}
+          <div className="flex justify-end">
+            <Button type="button" size="sm" variant="outline" loading={saving} aria-describedby={error === null ? undefined : errorId} onClick={onSave}>
+              Save run
+            </Button>
+          </div>
+        </>
+      )}
+    </fieldset>
   )
 }

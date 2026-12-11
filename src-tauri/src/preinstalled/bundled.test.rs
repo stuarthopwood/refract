@@ -131,6 +131,12 @@ fn the_safe_delete_hook_is_an_enabled_default_described_by_its_header() {
         "{}",
         item.description
     );
+    let expected = format!(
+        "{}\n{}",
+        include_str!("../../resources/preinstalled/hooks/refract-safe-delete.js"),
+        include_str!("../../resources/preinstalled/hooks/refract-safe-delete-git.js")
+    );
+    assert_eq!(hook.content, expected);
 }
 
 #[tokio::test]

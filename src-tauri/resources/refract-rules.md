@@ -14,6 +14,7 @@ Refract Sessions pay for every token of context on every model call, so keep con
 - Include the facts it needs (paths, line numbers, decisions) so it does not rediscover them.
 - Never reuse a finished worker for new work. Start a fresh one.
 - Ask for a short result: outcome, changed files, evidence, open issues.
+- Name child Sessions and unreserved tasks for their work in 2-5 words plus any issue number, never "Lane X"; refer to each by that name.
 
 ## Read narrowly
 
@@ -26,10 +27,14 @@ Refract Sessions pay for every token of context on every model call, so keep con
 
 - Finish one story per conversation. When the work moves to an unrelated task, or after about 300 model calls, write a short handoff and start a new conversation.
 
+## Ask before discarding work
+
+- Never run git clean without a dry run, git reset --hard or --merge, git checkout or git restore on the whole tree, git branch -D, or git worktree remove -f unless the user approves that exact command.
+
 ## Pick the right way to delegate
 
 - A bounded report you only need back (reading, searching, reviewing): a subagent, OMP `task`.
 - The same work split in parallel: background agents, OMP `task` run async.
 - Own-branch, long-lived work the developer should see and steer: a child Session, `refract_create_session`. It gets its own Worktree and branch, so use it sparingly: depth is at most 3, with at most 4 live children each.
 - A child Session reports back with `refract_send_session_message` to its parent.
-- To end or tidy a Session in your Project, use `refract_archive_session`, `refract_unarchive_session`, `refract_stop_session`, `refract_pause_session`, `refract_resume_session` or `refract_delete_session`. Delete always asks the developer.
+- To end or tidy a Session in your Project, use `refract_archive_session`, `refract_unarchive_session`, `refract_stop_session`, `refract_pause_session`, `refract_resume_session` or `refract_delete_session`. Delete asks the developer unless the target is a clean Session of yours (no uncommitted files, no unpushed commits).

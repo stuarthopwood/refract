@@ -6,9 +6,17 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::checklist::alarms::{self, AlarmKind, AlarmSink, Clock, RaisedAlarm, SystemClock};
+use crate::checklist::auto_run::AutoRunState;
+use crate::checklist::launch_scan;
+use crate::checklist::model::{Actor, Checklist};
+use crate::checklist::run_sink::{RunOutcome, RunSink};
 use crate::checklist::store::LiveSession;
 use crate::checklist::time_box::iso;
-use crate::events::{emit, CHECKLIST_ALARM, UI_REVEAL_CHECKLIST_ITEM};
+use crate::checklist::tree_live::audience_live;
+use crate::events::checklist::emit_checklist_update;
+use crate::events::{emit, EventSink, CHECKLIST_ALARM, UI_REVEAL_CHECKLIST_ITEM};
+use crate::ipc::checklist::AppHost;
+use crate::ipc::checklist_item::scheduled_run_with;
 use crate::ipc::AppState;
 
 const MINUTE_MS: i64 = 60_000;
@@ -104,13 +112,14 @@ impl ShellSink {
 
 impl AlarmSink for ShellSink {
     async fn live(&self, session_id: &str) -> Option<LiveSession> {
+        // An archived Session is out of play: its steps neither alarm nor run.
         let known = self
             .state
             .registry
             .lock()
             .await
             .get_session(session_id)
-            .is_some();
+            .is_some_and(|s| s.archived_at.is_none());
         LiveSession::check(
             session_id,
             |_| known,
@@ -124,12 +133,63 @@ impl AlarmSink for ShellSink {
         let sink = self.clone();
         tauri::async_runtime::spawn(async move { sink.show(&alarm).await });
     }
+
+    async fn runs_changed(
+        &self,
+        session_id: &str,
+        checklist: Checklist,
+        runs: Vec<(String, AutoRunState)>,
+    ) {
+        let audience = audience_live(
+            &self.state.registry,
+            &self.state.session_manager,
+            session_id,
+        )
+        .await;
+        let events = EventSink::new(self.state.app_handle.clone(), self.state.registry.clone());
+        emit_checklist_update(
+            |payload| events.emit_checklist_update(payload),
+            &audience,
+            &checklist,
+            &runs,
+            Actor::Developer,
+            false,
+        );
+    }
+}
+
+impl RunSink for ShellSink {
+    async fn run(
+        &self,
+        session_id: &str,
+        checklist_id: &str,
+        item_id: &str,
+        rev: u64,
+    ) -> RunOutcome {
+        let host = AppHost { state: &self.state };
+        scheduled_run_with(&host, session_id, checklist_id, item_id, rev).await
+    }
 }
 
 /// Starts the one scheduler task for the app. It runs while the window is minimised or hidden.
+/// The launch scan comes first, so a run that fell due while the app was closed is found.
 pub fn spawn(app: AppHandle, state: AppState) {
     let store = state.session_manager.checklists().clone();
-    tauri::async_runtime::spawn(alarms::run(store, SystemClock, ShellSink { app, state }));
+    tauri::async_runtime::spawn(async move {
+        let ids: Vec<String> = state
+            .registry
+            .lock()
+            .await
+            .snapshot()
+            .sessions
+            .iter()
+            .filter(|s| s.archived_at.is_none())
+            .map(|s| s.id.clone())
+            .collect();
+        let sink = ShellSink { app, state };
+        launch_scan::scan(&store, &sink, ids).await;
+        alarms::run(store, SystemClock, sink).await;
+    });
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { OUTSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
-import { formatRelativeTime } from '@/features/sessions/sessionDisplay'
+import { formatRelativeTime, formatRelativeTimeShort } from '@/features/sessions/sessionDisplay'
 
 const FULL_FORMAT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -21,24 +21,29 @@ export function formatFullDateTime(iso: string): string {
   return FULL_FORMAT.format(date)
 }
 
-// A relative time as a `<time datetime>` with the full local date and time in a shared Tooltip,
-// on hover and keyboard focus. Focusable so keyboard users can reach the tooltip; the visible
-// relative text stays the accessible name (WCAG 2.5.3) and Radix describes it with the tooltip.
-// `focusable={false}` renders a plain `<time>` (no tab stop, no tooltip) for places inside another
-// interactive element, where the caller puts the full date in its own accessible description.
+// A relative time as a `<time datetime>` with the full local date and time in a shared Tooltip, on hover and
+// keyboard focus; the visible text stays the accessible name (WCAG 2.5.3). `focusable={false}` renders a plain
+// `<time>` for use inside another interactive element, whose caller describes the full date itself;
+// `nativeTitle={false}` also drops the native `title` when the caller shows the date in its own tooltip.
+// `short` shows the Session row's terse form ("5m", "2d") instead of "5 minutes ago".
 export function RelativeTime({
   value,
   className,
-  focusable = true
+  focusable = true,
+  nativeTitle = true,
+  short = false
 }: {
   value: string
   className?: string
   focusable?: boolean
+  nativeTitle?: boolean
+  short?: boolean
 }) {
+  const text = short ? formatRelativeTimeShort(value) : formatRelativeTime(value)
   if (!focusable) {
     return (
-      <time dateTime={value} title={formatFullDateTime(value)} className={className}>
-        {formatRelativeTime(value)}
+      <time dateTime={value} title={nativeTitle ? formatFullDateTime(value) : undefined} className={className}>
+        {text}
       </time>
     )
   }
@@ -51,7 +56,7 @@ export function RelativeTime({
           tabIndex={0}
           className={cn('rounded-sm', OUTSET_FOCUS_OUTLINE_CLASS, className)}
         >
-          {formatRelativeTime(value)}
+          {text}
         </time>
       </TooltipTrigger>
       <TooltipContent>{full}</TooltipContent>

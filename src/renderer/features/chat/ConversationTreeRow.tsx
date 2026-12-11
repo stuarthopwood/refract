@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CheckIcon, TagIcon, XIcon } from 'lucide-react'
+import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
@@ -8,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { ConversationTreeEntry } from '../../../shared/model'
 import { MAX_TREE_INDENT, roleLabel } from './conversationTree'
+import { messageSnippet } from './messageSnippet'
 
 export interface ConversationTreeRowProps {
   entry: ConversationTreeEntry
@@ -16,6 +18,8 @@ export interface ConversationTreeRowProps {
   isLeaf: boolean
   /** Rewind and Fork are refused while the agent works; `reasonId` names the text that says why. */
   actionsDisabled: boolean
+  /** Labels are written through the live process, so they are refused on a Conversation that is not the current one; `reasonId` says why. */
+  labelDisabled?: boolean
   reasonId: string | undefined
   /** The failure of this row's Rewind or Fork, shown on the action itself. */
   actionError: string | null
@@ -25,7 +29,7 @@ export interface ConversationTreeRowProps {
   onLabel(entry: ConversationTreeEntry, label: string): Promise<string | null>
 }
 
-function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reasonId, actionError, onRewind, onFork, onLabel }: ConversationTreeRowProps) {
+function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, labelDisabled = false, reasonId, actionError, onRewind, onFork, onLabel }: ConversationTreeRowProps) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
@@ -35,6 +39,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
   const errorId = useId()
   const who = roleLabel(entry.role)
   const preview = entry.text || `(${who} message without text)`
+  const snippet = useMemo(() => messageSnippet(preview), [preview])
   const when = useMemo(() => (entry.timestamp ? new Date(entry.timestamp).toLocaleString() : null), [entry.timestamp])
   const shownError = labelError ?? actionError
   const actionDescribedBy = [actionsDisabled ? reasonId : undefined, actionError ? errorId : undefined].filter(Boolean).join(' ') || undefined
@@ -47,6 +52,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
   }, [editing])
 
   function startEditing() {
+    if (labelDisabled) return
     setDraft(entry.label ?? '')
     setLabelError(null)
     setEditing(true)
@@ -74,7 +80,15 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
   }
 
   return (
-    <li data-slot="conversation-tree-row" data-entry-id={entry.id} aria-current={isLeaf ? 'true' : undefined} className="flex min-w-0 flex-col gap-1 rounded-md bg-muted px-2 py-2" style={{ marginLeft: `${Math.min(depth, MAX_TREE_INDENT) * 0.75}rem` }}>
+    // drag-regions-allow: a list row inside the Conversations dialog, never under App.tsx's drag strip despite the `border-b` shape.
+    <li
+      data-slot="conversation-tree-row"
+      data-entry-id={entry.id}
+      aria-current={isLeaf ? 'true' : undefined}
+      className="relative flex min-w-0 flex-col gap-1 border-b border-divider py-2 pr-2 last:border-b-0"
+      style={{ paddingLeft: `${0.5 + Math.min(depth, MAX_TREE_INDENT) * 0.75}rem` }}
+    >
+      {isLeaf && <ActiveIndicatorBar />}
       <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <span className="font-medium text-foreground">{who}</span>
         {when && <span>{when}</span>}
@@ -98,7 +112,7 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
           <Input
             autoFocus
             value={draft}
-            aria-label={`Label for ${who} message: ${preview.slice(0, 40)}`}
+            aria-label={`Label for ${who} message: ${snippet}`}
             aria-describedby={labelError ? errorId : undefined}
             aria-invalid={labelError ? true : undefined}
             placeholder="Label (empty removes it)"
@@ -114,11 +128,11 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
       ) : (
         <div className="flex flex-wrap items-center gap-1">
           <Button
-            variant="outline"
+            variant="ghost"
             size="xs"
             aria-disabled={actionsDisabled}
             aria-describedby={actionDescribedBy}
-            aria-label={`Rewind to here: ${preview.slice(0, 40)}`}
+            aria-label={`Rewind to here: ${snippet}`}
             className={cn(actionsDisabled && 'opacity-50')}
             data-action="rewind"
             onClick={guarded(onRewind)}
@@ -126,17 +140,24 @@ function ConversationTreeRowView({ entry, depth, isLeaf, actionsDisabled, reason
             Rewind to here
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             size="xs"
             aria-disabled={actionsDisabled}
             aria-describedby={actionDescribedBy}
-            aria-label={`Fork from here: ${preview.slice(0, 40)}`}
+            aria-label={`Fork from here: ${snippet}`}
             className={cn(actionsDisabled && 'opacity-50')}
             onClick={guarded(onFork)}
           >
             Fork from here
           </Button>
-          <IconButton ref={editButtonRef} label={`${entry.label ? 'Edit' : 'Add'} label for ${who} message: ${preview.slice(0, 40)}`} onClick={startEditing}>
+          <IconButton
+            ref={editButtonRef}
+            label={`${entry.label ? 'Edit' : 'Add'} label for ${who} message: ${snippet}`}
+            aria-disabled={labelDisabled}
+            aria-describedby={labelDisabled ? reasonId : undefined}
+            className={cn(labelDisabled && 'opacity-50')}
+            onClick={startEditing}
+          >
             <TagIcon />
           </IconButton>
         </div>

@@ -1,7 +1,7 @@
 // One labelled Settings row (ADR 0003, reusable components): an optional leading icon in a fixed
 // 16px slot, a label, a muted description (and an optional note such as a validation message), and
 // the control passed as children. The control points `aria-describedby` at `${id}-description`
-// (and at the note's id when it renders one). Below ~480px (container query) the control stacks
+// (and at the note's id when it renders one). Below 28rem (container query) the control stacks
 // under the label. Replaces the hand-copied row markup; `SettingFieldRow` and `SettingSwitchRow`
 // delegate here.
 import type { ComponentType, ReactNode } from 'react'
@@ -58,7 +58,7 @@ export function SettingRow({ id, label, description, note, icon: Icon, controlId
               )}
             </div>
             {description && (
-              <span id={`${id}-description`} className={`text-xs text-muted-foreground ${disabled ? 'opacity-50' : ''}`}>
+              <span id={`${id}-description`} className={`text-xs text-muted-foreground [overflow-wrap:anywhere] ${disabled ? 'opacity-50' : ''}`}>
                 {description}
               </span>
             )}

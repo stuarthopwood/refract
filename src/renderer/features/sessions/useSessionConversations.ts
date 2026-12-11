@@ -42,6 +42,8 @@ export function useSessionConversations(sessionId: string, open: boolean): Sessi
   const reload = useCallback(async () => {
     const ticket = guard.next()
     setStatus('loading')
+    // A failed read must not keep showing (and offering Retry for) its error while the next one runs.
+    setError(null)
     const result = await readConversations(sessionId)
     if (!guard.isCurrent(ticket)) return
     if (result.ok) {

@@ -2,12 +2,19 @@
 // Files go in `<REFRACT_FAKE_OMP_SERVE_ROOT>/<cwd basename>/`; `serve-procs.jsonl` maps pid to dir. A `prompt` containing `HOLD`
 // stays open until a `__serve_settle__` call or `abort_and_restore_queue`; a prompt sent while held answers `queued`.
 // `REFRACT_FAKE_OMP_NEW_SESSION_REFUSALS` / `..._PROMPT_AFTER_NEW_REFUSALS` / `..._PROMPT_REFUSALS`: scratch files of N refusals.
-// `REFRACT_FAKE_OMP_TREE_SEED` (fake-omp-tree.mjs) seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals.
+// `REFRACT_FAKE_OMP_TREE_SEED` seeds get_tree/navigate_tree/fork/set_label; `..._TREE_REFUSALS`: N refusals; `..._TREE_CHUNK_BYTES`: N chunks get_tree.
 // `STREAM_REPLY:<key>` in a prompt streams that reply of `fixtures/omp-frames/stream-replies.json` one chunk per `delayMs`.
 
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createTree } from './verify-tauri-fake-omp-tree.mjs';
+import { spawn } from 'node:child_process';
+
+/** A child that outlives the turn like an agent's bash job; its pid goes to `REFRACT_FAKE_OMP_JOB_LOG` as `{ompPid,jobPid}`. */
+function spawnJob(env, ompPid) {
+  const job = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore', windowsHide: true });
+  if (env.REFRACT_FAKE_OMP_JOB_LOG) appendFileSync(env.REFRACT_FAKE_OMP_JOB_LOG, `${JSON.stringify({ ompPid, jobPid: job.pid })}\n`);
+}
 
 const MODEL = { provider: 'example-provider', id: 'example-model-1', name: 'Example Model One' };
 
@@ -24,7 +31,15 @@ const PREWALK_NOTICES = {
 /** `2026-11-19T10:15:30.123Z` as omp names files: `:` and `.` become `-`. */
 export const fileStamp = (ms) => new Date(ms).toISOString().replace(/[:.]/g, '-');
 
-export function createServe({ emit, root, cwd, pid, env }) {
+export const chunkLines = (text, part, chunkId) => {
+  const bytes = Buffer.from(text, 'utf8');
+  const count = Math.ceil(bytes.length / part);
+  return Array.from({ length: count }, (_, index) =>
+    JSON.stringify({ type: 'rpc_chunk', chunkId, index, count, byteLength: bytes.length, data: bytes.subarray(index * part, (index + 1) * part).toString('base64') })
+  );
+};
+
+export function createServe({ emit, writeLine, substituteText, root, cwd, pid, env }) {
   const dir = path.join(root, path.basename(cwd));
   let prewalkArmed = false;
   mkdirSync(dir, { recursive: true });
@@ -138,8 +153,14 @@ export function createServe({ emit, root, cwd, pid, env }) {
       case 'get_messages':
         if (tree) return reply({ data: { messages: tree.messages(), totalMessages: tree.messages().length } });
         return reply({ data: { messages: [], totalMessages: 0 } });
-      case 'get_tree':
-        return tree ? reply({ data: tree.getTree() }) : reply();
+      case 'get_tree': {
+        if (!tree) return reply();
+        const text = substituteText(tree.getTreeFrame(cmd.id));
+        const part = Number(env.REFRACT_FAKE_OMP_TREE_CHUNK_BYTES) || 0;
+        if (part > 0) for (const line of chunkLines(text, part, `tree-${cmd.id}`)) writeLine(line);
+        else writeLine(text);
+        return;
+      }
       case 'navigate_tree':
         return tree ? treeReply(tree.navigate(cmd.entryId)) : reply();
       case 'fork': {
@@ -197,6 +218,13 @@ export function createServe({ emit, root, cwd, pid, env }) {
           if (PREWALK_NOTICES[key]) emit({ type: 'notice', level: 'info', source: 'prewalk', message: PREWALK_NOTICES[key] });
           if (key === 'armed') prewalkArmed = true;
         }
+        // #2670: `CALLS:<n>` makes n extra model calls (assistant message_end frames) before the turn settles, so a check crosses the
+        // threshold and the grace window without a model; `SPAWN_JOB` starts a child standing in for an agent's bash job.
+        const callsMarker = /CALLS:(\d+)/.exec(text);
+        for (let i = 0; callsMarker && i < Number(callsMarker[1]); i++) {
+          emit({ type: 'message_end', messageId: `msg-c${messageCount}-${i}`, message: { role: 'assistant', content: [{ type: 'text', text: `Step ${i + 1}.` }], timestamp: 0 } });
+        }
+        if (text.includes('SPAWN_JOB')) spawnJob(env, pid);
         const stream = /STREAM_REPLY:([a-z0-9-]+)/.exec(text);
         if (stream && streamReply(stream[1])) return;
         if (text.includes('HOLD')) held = true;

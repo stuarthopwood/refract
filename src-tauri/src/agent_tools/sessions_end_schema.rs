@@ -38,8 +38,9 @@ developer is asked first unless Refract runs in yolo or the Session is in your o
         }
         EndTool::Delete => {
             "Delete a Session in your Project, removing its Worktree and Conversations; live child \
-Sessions become root Sessions. Removal continues in the background. The developer is always \
-asked, even in yolo."
+Sessions become root Sessions. Removal continues in the background. The developer is asked \
+first unless the target is a clean Session of yours (no uncommitted files, no unpushed commits); \
+anything else is always asked, even in yolo."
         }
     }
 }

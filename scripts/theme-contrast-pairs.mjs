@@ -62,6 +62,7 @@ export const PAIRS = [
   { fg: 'accent-text', bg: 'menu-hover', on: 'menu-surface', min: 3 },
   { fg: 'active-indicator', bg: 'menu-hover', on: 'menu-surface', min: 3 },
   { fg: 'ring', bg: 'menu-hover', on: 'menu-surface', min: 3 }, // the command palette's selected row paints `ring-2 ring-ring` over the wash
+  { fg: 'destructive', bg: 'menu-hover', on: 'menu-surface', min: 4.5 }, // the History popover's delete icon turns destructive on the row hover wash; foreground and muted-foreground on it are gated above
   { fg: 'active-indicator', bg: 'accent', min: 3 }, // #1122: ActiveIndicatorBar now also sits on bg-accent
   { fg: 'active-indicator', bg: 'muted', min: 3 }, // #1122: SubagentPanel.tsx's `hover:bg-muted/50` row hover can paint under a selected row's bar
   { fg: 'ring', bg: 'accent', min: 3 }, // #1122: focus-visible:ring-ring now paints while focused on an accent-filled selected row
@@ -309,6 +310,12 @@ export const PAIRS = [
   { fg: 'button-outline-fg', bg: 'button-outline-bg', on: 'background', min: 4.5 },
   { fg: 'muted-foreground', bg: 'button-outline-bg', on: 'background', min: 4.5 },
   { fg: 'button-outline-fg', bg: 'button-outline-hover-bg', on: 'background', min: 4.5 },
+  // A Graph node paints the outline fill over `--sidebar-right`: its status icon (non-text, 3:1) and `#iN` text read on that stack. Its edges are `accent-text` and `muted-foreground` straight on the pane (graphical, 3:1, below); a faded node's fill is the pane itself.
+  { fg: 'accent-text', bg: 'sidebar-right', min: 3 },
+  { fg: 'muted-foreground', bg: 'sidebar-right', min: 3 },
+  ...['severity-success', 'severity-warning', 'accent-text', 'state-working', 'foreground'].map((fg) => ({ fg, bg: 'button-outline-bg', on: 'sidebar-right', min: 3 })),
+  { fg: 'button-outline-fg', bg: 'button-outline-bg', on: 'sidebar-right', min: 4.5 },
+  { fg: 'muted-foreground', bg: 'button-outline-bg', on: 'sidebar-right', min: 4.5 },
   { fg: 'tooltip-border', bg: 'tooltip-bg', min: 3 },
   // Mermaid labels (#1491): the HC row keeps its stricter 7:1; the flowchart node uses its accent fill, covered by mermaidAccentRows.
   { fg: 'mermaid-text', bg: 'mermaid-bg', min: 4.5 },

@@ -8,15 +8,19 @@ import { ToolIcon } from '@/components/ToolIcon'
 import { SessionRefText } from '@/components/SessionRefText'
 import { formatDuration, type RowStatus } from './toolStatus'
 import { resolveToolDisplay, toolRowLabel } from './toolDisplay'
-import { fullIntentLine, joinAriaParts, toolAriaHead, toolLabelNode, toolRowMeta, toolRowSummary, ToolTarget, toolTargetDisplay, useShowToolNames, useToolTargets } from './toolRowParts'
-import { commandRowText, sanitizeLines } from './formatToolCommand'
+import { joinAriaParts, toolAriaHead, toolLabelNode, toolRowMeta, toolRowSummary, ToolTarget, toolTargetDisplay, useShowToolNames, useToolTargets } from './toolRowParts'
+import { fullIntentLine, rowTarget, sanitizeLines, writeLineCount } from './formatToolCommand'
 import { callDuration, callLead, editStatForItem, diffStatAriaText, joinMetaParts } from './toolRowLabels'
 import { toolResultCountText } from './toolResultCount'
+import { expandedOutput, outputMode } from './toolRowOutput'
+import { CappedCodeBlock } from './ToolSectionBlock'
 import { exploredLabel, exploredSummary } from './exploredGroup'
 import type { ToolGroup } from './groupToolItems'
 import { SpineList, SpineItem, SPINE_HOST_CONTENT_CLASS } from './SpineList'
 import { BashOutputBadges } from './BashOutputBadges'
 import { bashOutputAriaText, bashOutputFacts } from './bashOutputMeta'
+import { useStickyDisclosure } from './useStickyDisclosure'
+import { toolCallToggleRowId, toolGroupToggleRowId } from './toolToggleRowId'
 import { ToolRowKebab, ToolRowMenu } from './ToolRowMenu'
 
 type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
@@ -34,17 +38,6 @@ function middleTruncate(text: string, max: number): string {
   if (text.length <= max) return text
   const tail = Math.ceil((max - 1) * 0.6)
   return `${text.slice(0, max - 1 - tail)}\u2026${text.slice(-tail)}`
-}
-
-// `commandRowText` sanitises bash and grep itself; any other target (a path, a pattern) is stripped of ANSI and bidi here.
-function rowTarget(item: ToolItem): string {
-  const text = commandRowText(item)
-  return item.tool === 'bash' || item.tool === 'grep' ? text : (sanitizeLines(text)[0] ?? '')
-}
-
-function quietSummary(output: string | undefined): string | undefined {
-  if (!output || output.includes('\n') || output.length > QUIET_SUMMARY_MAX_CHARS) return undefined
-  return output
 }
 
 const WALL_TIME_LINE = /^Wall time: \d+(?:\.\d+)? seconds$/
@@ -88,28 +81,21 @@ function errorLine(item: ToolItem): string {
   return line.length > QUIET_SUMMARY_MAX_CHARS ? `${line.slice(0, QUIET_SUMMARY_MAX_CHARS)}…` : line
 }
 
-function quietSummaryOf(item: ToolItem): string | undefined {
-  return item.status === 'done' && item.tool !== 'bash' ? quietSummary(item.output) : undefined
-}
-
-/** True when expanding the row shows something: a longer intent, a diff, a write line or a one-line output. A row without any renders as a static line. */
+/** True when expanding the row shows something: a longer intent, a diff, a write line or the output. A row without any renders as a static line. */
 export function toolBodyHasContent(item: ToolItem, label: string): boolean {
   if (fullIntentLine(item.intent, label)) return true
   if (item.edit) return true
   if (item.status === 'done' && item.write) return true
-  return !item.write && quietSummaryOf(item) !== undefined
+  const mode = outputMode(item)
+  return mode !== undefined && mode !== 'detail'
 }
 
 export function ToolCallBody({ item, label }: ToolCallBodyProps) {
   const isDone = item.status === 'done'
   const sessionId = React.useContext(LinkContext)
-  const summary = quietSummaryOf(item)
+  const output = React.useMemo(() => expandedOutput(item), [item])
   const fullIntent = fullIntentLine(item.intent, label)
-  const writeLineCount = item.write
-    ? item.write.content === ''
-      ? 0
-      : item.write.content.split('\n').length - (item.write.content.endsWith('\n') ? 1 : 0)
-    : 0
+  const lineCount = item.write ? writeLineCount(item.write.content) : 0
 
   return (
     <>
@@ -120,13 +106,14 @@ export function ToolCallBody({ item, label }: ToolCallBodyProps) {
       )}
       {item.edit && <DiffView path={item.edit.path} oldText={item.edit.oldText} newText={item.edit.newText} capped />}
       {isDone && item.write && (
-        <p className="text-xs leading-chat text-tool-row-fg">
-          Wrote {writeLineCount} {writeLineCount === 1 ? 'line' : 'lines'} to <FileLinkButton path={item.write.path} />
+        <p data-find-text="" className="text-xs leading-chat text-tool-row-fg">
+          Wrote {lineCount} {lineCount === 1 ? 'line' : 'lines'} to <FileLinkButton path={item.write.path} />
         </p>
       )}
-      {!item.write && summary && (
-        <p className="[overflow-wrap:anywhere] text-xs leading-chat text-tool-row-fg">{summary}</p>
+      {output?.mode === 'line' && (
+        <p className="[overflow-wrap:anywhere] text-xs leading-chat text-tool-row-fg">{output.text}</p>
       )}
+      {output?.mode === 'block' && <CappedCodeBlock code={output.text} lang={null} />}
     </>
   )
 }
@@ -142,7 +129,7 @@ export function ToolCallRow({ item, summaryWrap, onViewFullCall }: ToolCallRowPr
   const showToolNames = useShowToolNames()
   const sessionId = React.useContext(LinkContext)
   const toolTargets = useToolTargets()
-  const [open, setOpen] = React.useState(false)
+  const { open, onOpenChange: setOpen } = useStickyDisclosure(sessionId ?? null, toolCallToggleRowId(item.id), false, { latch: false })
   const rowRef = React.useRef<HTMLElement>(null)
   const display = resolveToolDisplay(item.tool, item.target)
   const rawId = showToolNames ? display.rawId : undefined
@@ -165,6 +152,7 @@ export function ToolCallRow({ item, summaryWrap, onViewFullCall }: ToolCallRowPr
     <ToolRowMenu item={item} expandable={hasBody} open={open} onOpenChange={setOpen} onViewFullCall={openDialog}>
     <CollapsedLine
       ref={rowRef}
+      findLabel
       icon={<ToolIcon icon={display.icon} tone={failed ? 'error' : 'muted'} />}
       iconTooltip={targetDisplay.tooltip}
       iconTooltipInName={targetDisplay.tooltipInName}
@@ -194,8 +182,8 @@ interface ToolGroupRowProps {
 }
 
 export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps) {
-  const [open, setOpen] = React.useState(false)
   const sessionId = React.useContext(LinkContext)
+  const { open, onOpenChange: setOpen } = useStickyDisclosure(sessionId ?? null, toolGroupToggleRowId(group.id), false, { latch: false })
   const [dialog, setDialog] = React.useState<{ id: string; open: boolean } | null>(null)
   const dialogReturnRef = React.useRef<HTMLElement | null>(null)
   const dialogItem = dialog ? group.items.find((item) => item.id === dialog.id) : undefined
@@ -239,7 +227,7 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
   const exploredText = explored ? exploredSummary(group.items) : undefined
   const summary =
     skillName !== undefined
-      ? toolRowSummary(rawId, <bdi>{skillName}</bdi>)
+      ? toolRowSummary(rawId, <bdi data-find-text="">{skillName}</bdi>)
       : toolRowSummary(rawId, exploredText ?? (solo ? targetDisplay.chip : undefined))
   const totalDurationMs = group.items.reduce((sum, item) => sum + (item.durationMs ?? 0), 0)
   const allHaveDuration = group.items.every((item) => item.durationMs != null)
@@ -288,6 +276,7 @@ export function ToolGroupRow({ group, summaryWrap, shimmer }: ToolGroupRowProps)
     <ToolRowMenu item={soloItem} expandable={hasBody} open={open} onOpenChange={setOpen} onViewFullCall={openSoloDialog}>
     <CollapsedLine
       ref={rowRef}
+      findLabel={solo && !explored}
       icon={<ToolIcon icon={display.icon} tone={failed ? 'error' : 'muted'} />}
       iconTooltip={explored ? undefined : targetDisplay.tooltip}
       iconTooltipInName={targetDisplay.tooltipInName && skillName === undefined}

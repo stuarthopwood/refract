@@ -1078,7 +1078,7 @@ samp {
   --context-usage-70: oklch(0.769 0.163 70.08);
   --context-usage-100: oklch(0.74 0.155 22.216);
   --severity-warning: oklch(0.769 0.188 70.08);
-  --severity-error: oklch(0.74 0.191 22.216);
+  --severity-error: oklch(0.76 0.191 22.216);
   --severity-info: #38BDF8;
   /* #838/#1877: agent-to-agent message identity (glyph + label only); the accent text lightened a step so it keeps headroom on `--muted` (the trigger's hover fill). */
   --agent-message: color-mix(in srgb, var(--accent-text) 94%, white);
@@ -1718,7 +1718,7 @@ samp {
   --context-usage-70: oklch(0.76 0.161 70.08);
   --context-usage-100: oklch(0.76 0.140 22.216);
   --severity-warning: oklch(0.76 0.188 70.08);
-  --severity-error: oklch(0.76 0.191 22.216);
+  --severity-error: oklch(0.78 0.191 22.216);
   --severity-info: oklch(0.70 0.15 255);
   --alert-note: var(--severity-info);
   --alert-tip: var(--severity-success);
@@ -2017,7 +2017,7 @@ samp {
   --context-usage-70: oklch(0.78 0.157 88);
   --context-usage-100: oklch(0.72 0.150 22);
   --severity-warning: oklch(0.78 0.17 88);
-  --severity-error: oklch(0.665 0.12 22);
+  --severity-error: oklch(0.70 0.12 22);
   --severity-info: oklch(0.70 0.12 200);
   --alert-note: var(--severity-info);
   --alert-tip: var(--severity-success);

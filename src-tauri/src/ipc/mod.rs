@@ -21,6 +21,7 @@ pub mod agent_tools;
 pub mod agents;
 pub mod app;
 pub mod attachments;
+pub mod avatar;
 pub mod chat;
 pub mod chat_pause;
 pub mod checklist;
@@ -77,6 +78,7 @@ pub mod settings;
 pub mod settings_agent_personas;
 pub mod settings_alarms;
 pub mod settings_animated_status_text;
+pub mod settings_auto_handoff;
 pub mod settings_chat_row_density;
 pub mod settings_checklist_view;
 pub mod settings_code_ligatures;
@@ -89,6 +91,7 @@ pub mod settings_finished_turn_times;
 pub mod settings_idle_stop;
 pub mod settings_mcp_policy;
 pub mod settings_notification_sounds;
+pub mod settings_personal_agent_character;
 pub mod settings_personal_agent_messageable;
 pub mod settings_personal_agent_orb;
 pub mod settings_reduce_motion;
@@ -200,6 +203,7 @@ impl Dispatcher {
 pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings::register(dispatcher);
     settings_animated_status_text::register(dispatcher);
+    settings_auto_handoff::register(dispatcher);
     settings_collapse::register(dispatcher);
     settings_code_ligatures::register(dispatcher);
     settings_reduce_motion::register(dispatcher);
@@ -217,6 +221,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_status_style::register(dispatcher);
     settings_personal_agent_messageable::register(dispatcher);
     settings_personal_agent_orb::register(dispatcher);
+    settings_personal_agent_character::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
     settings_use_managers::register(dispatcher);
@@ -235,6 +240,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_default_clone_folder::register(dispatcher);
     sessions_lifecycle::register(dispatcher);
     personal_agent::register(dispatcher);
+    avatar::register(dispatcher);
     sessions_visibility::register(dispatcher);
     sessions_cleanup::register(dispatcher);
     sessions_delete_residue::register(dispatcher);

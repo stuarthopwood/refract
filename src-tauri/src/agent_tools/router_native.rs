@@ -33,10 +33,13 @@ pub(super) async fn run_native(
             sessions_end_tools::run(agent, call_id, end, args).await
         }
         super::checklist_schema::CHECKLIST => {
-            super::checklist_tool::checklist(agent, call_id, args).await
+            super::checklist_host::checklist(agent, call_id, args).await
         }
         super::staff_names_schema::STAFF_NAMES => {
             super::staff_names::staff_names(agent, args).await
+        }
+        super::handoff_tool_schema::REFRACT_HANDOFF => {
+            super::handoff_tool::handoff(agent, args).await
         }
         _ => sessions_send::send(agent, args).await,
     }

@@ -300,6 +300,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn delete_check_for_session_is_zero_risk_when_the_folder_and_the_branch_are_both_gone() {
+        let repo = init_repo().await;
+        let missing = repo.join("no-such-worktree");
+        let check = delete_check_for_session(&repo, &missing, "never-existed")
+            .await
+            .unwrap();
+        assert_eq!(check.uncommitted_files, 0);
+        assert_eq!(check.unpushed_commits, 0);
+    }
+
+    #[tokio::test]
+    async fn delete_check_for_session_counts_nothing_when_the_folder_is_gone_and_the_branch_is_pushed(
+    ) {
+        let repo = init_repo().await;
+        let added = add_worktree_with_generated_name(
+            &repo,
+            "main",
+            crate::git::repo_trust::RepoTrust::Trusted,
+        )
+        .await
+        .expect("create worktree");
+        let remote_ref = format!("refs/remotes/origin/{}", added.branch);
+        crate::git::test_support::run_git(&repo, &["update-ref", &remote_ref, &added.branch]).await;
+        tokio::fs::remove_dir_all(&added.worktree_path)
+            .await
+            .unwrap();
+        let check = delete_check_for_session(&repo, &added.worktree_path, &added.branch)
+            .await
+            .unwrap();
+        assert_eq!(check.uncommitted_files, 0);
+        assert_eq!(check.unpushed_commits, 0);
+    }
+
+    #[tokio::test]
     async fn delete_check_for_session_is_zero_risk_when_the_repository_is_unreadable() {
         let missing_repo =
             crate::test_scratch::path(format!("refract-no-such-repo-{}", uuid::Uuid::new_v4()));

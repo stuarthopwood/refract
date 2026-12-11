@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use super::{arg_str, invalid_argument, not_found, AppState, Dispatcher, HandlerFuture, IpcError};
+use crate::checklist::auto_run::{self, checklist_json, run_states};
 use crate::checklist::create::{check_request_id, record_request, recorded_ids};
 use crate::checklist::developer_ops::apply_developer;
 use crate::checklist::model::Actor;
@@ -54,7 +55,11 @@ pub(super) async fn live_session(host: &impl Host, id: &str) -> Result<LiveSessi
 async fn active_of(host: &impl Host, session_id: &str) -> Result<Value, IpcError> {
     let live = live_session(host, session_id).await?;
     host.store()
-        .read(&live, |file| json!(file.active))
+        .read(&live, |file| {
+            file.active.as_ref().map_or(Value::Null, |list| {
+                checklist_json(list, &run_states(list, file, auto_run::now_ms()))
+            })
+        })
         .await
         .map_err(|e| store_error(e, session_id))
 }
@@ -123,7 +128,9 @@ pub async fn mutate_with(
                     .as_deref()
                     .is_some_and(|id| recorded_ids(list, id).is_some())
                 {
-                    return Ok((list.clone(), false));
+                    let list = list.clone();
+                    let runs = run_states(&list, file, auto_run::now_ms());
+                    return Ok((list, runs, false, None));
                 }
                 let applied = apply_developer(list, base_rev, &op)?;
                 let mut next = applied.checklist;
@@ -131,26 +138,34 @@ pub async fn mutate_with(
                     let rev = next.rev;
                     record_request(&mut next, id, rev, applied.added_ids);
                 }
-                *list = next.clone();
+                applied.reconciled.rearm_timers(file, &wanted);
+                file.active = Some(next.clone());
                 clear_resolved(file);
-                Ok((next, true))
+                let runs = run_states(&next, file, auto_run::now_ms());
+                Ok((next, runs, true, applied.reconciled.cleared))
             },
-            move |(list, wrote)| {
+            move |(list, runs, wrote, _)| {
                 if *wrote {
-                    emit_checklist_update(&emit, &audience, list, Actor::Developer, false);
+                    emit_checklist_update(&emit, &audience, list, runs, Actor::Developer, false);
                 }
             },
         )
         .await;
     match outcome {
-        Ok((list, _)) => Ok(json!(list)),
+        Ok((list, runs, _, cleared)) => {
+            let mut out = checklist_json(&list, &runs);
+            if let Some(reason) = cleared {
+                out["autoRunCleared"] = json!(reason);
+            }
+            Ok(out)
+        }
         Err(StoreError::Op(e)) => refusal(host, &home, &e).await,
         Err(other) => Err(store_error(other, session_id)),
     }
 }
 
-pub(super) struct AppHost<'a> {
-    pub(super) state: &'a AppState,
+pub(crate) struct AppHost<'a> {
+    pub(crate) state: &'a AppState,
 }
 
 impl<'a> Host for AppHost<'a> {

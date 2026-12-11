@@ -13,6 +13,7 @@ use super::dependencies::{clear_file_waiting, refresh_file_waiting};
 use super::model::ChecklistFile;
 use super::ops::ChecklistError;
 use super::records::settle_all;
+use super::send_claims::SendClaims;
 use super::store_load::{load, LoadError};
 use super::timers::prune;
 use crate::store::atomic_json::write_json_file;
@@ -76,8 +77,10 @@ pub struct ChecklistStore {
     slots: Mutex<HashMap<String, SlotHandle>>,
     /// Sessions whose omp refused the Refract tools, so the panel can say the agent cannot use a checklist.
     tool_unavailable: Mutex<HashSet<String>>,
-    /// Woken after each write that reached disk, so the alarm scheduler re-reads the instants.
-    changed: Notify,
+    /// Woken after each write that reached disk, and when a send claim frees, so the alarm
+    /// scheduler looks again.
+    changed: Arc<Notify>,
+    claims: SendClaims,
 }
 
 /// A second guard behind the registry: even a live id never reaches the path unless it is plain.
@@ -92,17 +95,24 @@ pub(crate) fn is_plain_id(id: &str) -> bool {
 impl ChecklistStore {
     /// A store rooted at the given directory.
     pub fn new(dir: PathBuf) -> Self {
+        let changed = Arc::new(Notify::new());
         Self {
             dir,
             slots: Mutex::new(HashMap::new()),
             tool_unavailable: Mutex::new(HashSet::new()),
-            changed: Notify::new(),
+            changed: Arc::clone(&changed),
+            claims: SendClaims::new(changed),
         }
     }
 
     /// Resolves after a write reached disk. One waiter is enough: the alarm scheduler.
     pub fn changed(&self) -> &Notify {
         &self.changed
+    }
+
+    /// The scheduled sends' bookkeeping (claims, unstamped turns, held runs).
+    pub fn claims(&self) -> &SendClaims {
+        &self.claims
     }
 
     /// Ids of the Sessions whose file is in memory, the ones the alarm scheduler reads.
@@ -244,6 +254,29 @@ impl ChecklistStore {
             unreachable!("ensure_loaded leaves the slot loaded");
         };
         Ok(read(current))
+    }
+
+    /// Loads a Session's file to ask whether `keep` wants it in memory. A file that was not loaded
+    /// before and is not wanted is released again, so a launch scan over many Sessions holds only
+    /// the files that carry a scheduled run. A file already in memory is never released.
+    pub async fn probe(
+        &self,
+        live: &LiveSession,
+        keep: impl FnOnce(&ChecklistFile) -> bool,
+    ) -> Result<bool, StoreError> {
+        let path = self.session_file(&live.id)?;
+        let handle = self.slot(&live.id);
+        let mut slot = handle.lock().await;
+        let was_loaded = matches!(&*slot, Slot::Loaded(_));
+        ensure_loaded(&mut slot, &path).await?;
+        let Slot::Loaded(current) = &*slot else {
+            unreachable!("ensure_loaded leaves the slot loaded");
+        };
+        let wanted = keep(current);
+        if !wanted && !was_loaded {
+            *slot = Slot::Unloaded;
+        }
+        Ok(wanted)
     }
 
     /// Removes a deleted Session's file and tombstones its entry under the Session lock, so an

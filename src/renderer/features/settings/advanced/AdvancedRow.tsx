@@ -40,8 +40,15 @@ interface AdvancedRowProps {
   save?: KeySave
 }
 
-// The first control to focus after Reset (the Reset button itself is skipped).
-const FIRST_CONTROL = 'input:not(:disabled), [role="switch"], [role="radio"][aria-checked="true"], [role="checkbox"], button:not([data-reset]):not(:disabled)'
+// The first control to focus after Save or Reset (the Reset button itself is skipped). The checked radio is looked up
+// apart: one comma list returns the first match in DOM order, which is option 0 when a later radio is checked.
+const FIRST_CONTROL = 'input:not(:disabled), [role="switch"], [role="checkbox"], button:not([data-reset]):not(:disabled)'
+const CHECKED_RADIO = '[role="radio"][aria-checked="true"]:not(:disabled)'
+
+export function focusCheckedOrFirstControl(row: ParentNode | null | undefined): void {
+  const target = row?.querySelector<HTMLElement>(CHECKED_RADIO) ?? row?.querySelector<HTMLElement>(FIRST_CONTROL)
+  target?.focus()
+}
 
 export function AdvancedRow({ info, value: storedValue, defaultValue, disabledReason, projectOverride, seedPercent, defaultWindow, catalogLoading, save, onChange, onReset }: AdvancedRowProps) {
   const id = `advanced-${info.key}`
@@ -57,7 +64,7 @@ export function AdvancedRow({ info, value: storedValue, defaultValue, disabledRe
   useEffect(() => {
     if (saving || !refocusRef.current) return
     refocusRef.current = false
-    rowRef.current?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus()
+    focusCheckedOrFirstControl(rowRef.current)
   }, [saving])
   const commit = (next: unknown): Promise<boolean> => {
     refocusRef.current = rowRef.current?.contains(document.activeElement) ?? false
@@ -95,7 +102,7 @@ export function AdvancedRow({ info, value: storedValue, defaultValue, disabledRe
       disabled={isDefault || disabled}
       aria-label={`Reset ${info.label} to default`}
       onClick={() => {
-        void onReset().then(() => requestAnimationFrame(() => rowRef.current?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus()))
+        void onReset().then(() => requestAnimationFrame(() => focusCheckedOrFirstControl(rowRef.current)))
       }}
     >
       Reset

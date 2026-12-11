@@ -20,6 +20,8 @@ export function checklistBridge(
         action,
         text
       ),
+    runNow: (sessionId, checklistId, itemId, baseRev) =>
+      request(IPC_CHECKLIST_REQUESTS.CHECKLIST_RUN_NOW, sessionId, checklistId, itemId, baseRev),
     snooze: (sessionId, checklistId, itemId, minutes) =>
       request(IPC_CHECKLIST_REQUESTS.CHECKLIST_SNOOZE, sessionId, checklistId, itemId, minutes),
     onUpdate: (handler) => on<ChecklistUpdatePayload>(IPC_CHECKLIST_EVENTS.CHECKLIST_UPDATE, handler),

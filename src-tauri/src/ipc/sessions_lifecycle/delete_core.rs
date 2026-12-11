@@ -7,6 +7,7 @@ use tokio::sync::OwnedRwLockWriteGuard;
 
 use crate::git::git::GitError;
 use crate::git::worktree_holders;
+use crate::git::worktree_validity::{worktree_is_valid, WorktreeValidity};
 use crate::process::pid_records;
 use crate::session::SessionStatus;
 use crate::store::registry::{Repository, Session};
@@ -78,12 +79,31 @@ pub(crate) async fn delete_precheck(
 pub(crate) async fn delete_counts(state: &AppState, id: &str) -> Result<ConfirmedCounts, IpcError> {
     let (session, repository) = session_and_repository(state, id).await?;
     let binding = project_binding(&session)?;
-    let live = delete_pending::live_check(
+    counts_of(
         &repository,
         Path::new(binding.worktree_path),
         binding.branch,
     )
-    .await?;
+    .await
+}
+
+/// The counts of one worktree. Used only by the agent delete tool, which skips its approval card
+/// for a clean Session, so a Session it cannot count must ask rather than read as clean. A folder
+/// that is on disk but not a worktree git knows has no readable counts: the branch-graph answer
+/// `live_check` gives for it says nothing about the files in the folder.
+pub(crate) async fn counts_of(
+    repository: &Repository,
+    worktree: &Path,
+    branch: &str,
+) -> Result<ConfirmedCounts, IpcError> {
+    let live = delete_pending::live_check(repository, worktree, branch).await?;
+    if tokio::fs::try_exists(worktree).await.unwrap_or(true)
+        && worktree_is_valid(Path::new(&repository.path), worktree).await != WorktreeValidity::Valid
+    {
+        return Err(delete_pending::confirm_required(
+            "This Session's worktree folder is not a worktree git knows, so Refract cannot tell what Delete would lose.",
+        ));
+    }
     Ok(ConfirmedCounts {
         uncommitted: live.uncommitted_files,
         unpushed: live.unpushed_commits,

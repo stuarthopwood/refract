@@ -22,6 +22,8 @@ export const SummaryWrapContext = React.createContext(false)
 /** Props for {@link CollapsedLine}. */
 export interface CollapsedLineProps {
   labelShimmer?: boolean
+  /** Makes the label searchable by chat Find even inside the trigger button (Find skips other trigger text). */
+  findLabel?: boolean
   /** Optional decoration rendered before the icon slot (an advisory row's `SourceTag`, #1041). */
   leading?: React.ReactNode
   icon: React.ReactNode
@@ -65,6 +67,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
   {
     leading,
     labelShimmer,
+    findLabel,
     icon,
     iconTooltip,
     iconTooltipInName,
@@ -182,6 +185,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
         {label !== undefined && (
           <span
             data-slot="collapsed-line-label"
+            data-find-text={findLabel ? '' : undefined}
             className={cn(inlineWrap ? 'mr-2 text-foreground' : 'min-w-0 max-w-full truncate text-foreground', labelClassName)}
             title={typeof label === 'string' ? label : undefined}
           >
@@ -207,7 +211,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
         )}
       </span>
       {meta !== undefined && (
-        <span data-slot="collapsed-line-meta" className={cn('flex h-5 shrink-0 items-center text-xs text-muted-foreground tabular-nums', metaClassName)}>
+        <span data-slot="collapsed-line-meta" data-search-skip="" className={cn('flex h-5 shrink-0 items-center text-xs text-muted-foreground tabular-nums', metaClassName)}>
           <span className="sr-only">, </span>
           {meta}
         </span>
@@ -251,7 +255,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
     return (
       <div className={cn('-mx-2', className)}>
         {line}
-        <p id={detailId} dir="auto" className={cn(LABEL_COLUMN_CONTENT_CLASS, 'pr-2 line-clamp-2 text-left text-xs text-severity-error [overflow-wrap:anywhere]')}>
+        <p id={detailId} dir="auto" data-search-skip="" className={cn(LABEL_COLUMN_CONTENT_CLASS, 'pr-2 line-clamp-2 text-left text-xs text-severity-error [overflow-wrap:anywhere]')}>
           {detail}
         </p>
       </div>
@@ -291,7 +295,7 @@ export const CollapsedLine = React.forwardRef<HTMLElement, CollapsedLineProps>(f
       {detailMounted && (
         <p
           id={detailId}
-          dir="auto"
+          data-search-skip=""
           hidden={detailVisuallyHidden}
           className={cn(LABEL_COLUMN_CONTENT_CLASS, 'pr-2 line-clamp-2 text-left text-xs text-severity-error [overflow-wrap:anywhere]')}
         >

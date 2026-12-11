@@ -85,6 +85,7 @@ If OMP is slow, missing, or a write fails, the Session still starts. A Project's
 ### Functional Requirements
 
 - **FR-001**: Refract MUST hold the baseline below as built-in defaults: `advisor.reviewMode` agent-end; `modelRoles.advisor` github-copilot/gemini-4-argon:auto; `compaction.thresholdTokens` 200000; `compaction.modelThresholds` per model (github-copilot/claude-opus-5.5 200000; claude-sonnet-5.5, claude-sonnet-5 and claude-haiku-5.5 120000; gemini-4-argon and gpt-5.6-terra 150000); `compaction.idleEnabled` true; `compaction.idleThresholdTokens` 80000; `compaction.idleTimeoutSeconds` 240; `task.softRequestBudget` 80; `task.maxConcurrency` 6; `autolearn.autoContinue` false.
+- **FR-001 note** (2026-12-08, issue #2631): `advisor.reviewMode` and `modelRoles.advisor` are no longer part of the baseline; Refract holds no advisor default (spec 001 FR-848).
 - **FR-002**: Refract MUST run the guard once at app start and immediately before each Session launches `omp`.
 - **FR-003**: The guard MUST read OMP's effective global config once and share that read across checks inside a short cache window.
 - **FR-004**: The guard MUST compare values normalised so numbers, booleans and strings that differ only in representation are equal.

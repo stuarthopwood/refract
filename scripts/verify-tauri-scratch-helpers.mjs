@@ -125,6 +125,16 @@ export function buildAndCopyExeFresh(destDir, buildOutputDir, repoRoot, { maxAtt
   throw new Error(`buildAndCopyExeFresh: source exe kept changing across ${maxAttempts} rebuild attempts.`);
 }
 
+/** Uses the absolute prebuilt exe named by env var `envName` (hashed, never rebuilt) when set; otherwise builds fresh as `buildAndCopyExeFresh` does. */
+export function resolveVerifyExe(envName, destDir, buildOutputDir, repoRoot, { label = 'verify' } = {}) {
+  const prebuilt = process.env[envName];
+  if (!prebuilt) return buildAndCopyExeFresh(destDir, buildOutputDir, repoRoot, { label });
+  if (!path.isAbsolute(prebuilt) || !existsSync(prebuilt)) throw new Error(`${label}: ${envName} must be an absolute path to an existing exe (got ${prebuilt})`);
+  const hash = sha256OfFile(prebuilt);
+  console.log(`${label}: using prebuilt exe ${prebuilt} (sha256 ${hash}) via ${envName}; no build.`);
+  return { dest: prebuilt, hash, mtime: statSync(prebuilt).mtime.toISOString(), builtDuringThisRun: false };
+}
+
 /** `webview2DataDir`/`pidFile` are suffixed per call: a relaunch of the same exe would otherwise read
  *  the first launch's stale `target.pid` and accept a dead pid as `targetPid`. */
 function nowStamp() {

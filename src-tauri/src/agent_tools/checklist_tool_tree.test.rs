@@ -11,6 +11,7 @@ fn member(base: &FakeHost, caller: &str, role: Option<Role>) -> FakeHost {
         dir: tempfile::tempdir().unwrap(),
         approve: true,
         asks: AtomicUsize::new(0),
+        must_asks: Mutex::new(Vec::new()),
         entered: Notify::new(),
         checks: AtomicUsize::new(0),
         emitted: Arc::new(Notify::new()),

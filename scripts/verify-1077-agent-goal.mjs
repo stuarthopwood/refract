@@ -55,10 +55,10 @@ const THEMES = [
 
 // Stage A: solo, no batch context.
 const STAGE_A_TITLE = 'Stage 1 \u00b7 SoloSweep';
-// Stage B: two agents sharing one context; label is `extractContextLabel`'s 60-char truncation.
-const STAGE_B_TITLE = "Stage 2 \u00b7 Confirm Stage members never duplicate the Stage's own shared\u2026";
-// Stage C: two agents, no context; label is their shared name prefix "Flat".
-const STAGE_C_TITLE = 'Stage 3 \u00b7 Flat';
+// Stage B: two agents sharing one context; the title is their names (synthesis fails without `-p` replies).
+const STAGE_B_TITLE = 'Stage 2 \u00b7 MemberOne, MemberTwo';
+// Stage C: two agents, no context; the title is their names.
+const STAGE_C_TITLE = 'Stage 3 \u00b7 FlatOne, FlatTwo';
 // Stage D: solo, no context, fails.
 const STAGE_D_TITLE = 'Stage 4 \u00b7 FailSweep';
 const TOGGLE_MARKER_ATTR = 'data-refract-1077-toggle';

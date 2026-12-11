@@ -173,12 +173,6 @@ describe('SubagentCardBody flat (#2318, FR-176)', () => {
     for (const gone of ['GateA11y', 'Flagged one defect', '2m', 'bg-surface-1']) expect(html).not.toContain(gone)
   })
 
-  it('leads with the persona and its title when a flat agent has no role and a fallback label', () => {
-    const html = renderToStaticMarkup(createElement(SubagentCardBody, { agent: agent({ displayName: 'Priya Shah', title: 'Test lead' }), flat: true, fallbackLabel: 'Priya Shah' }))
-    expect(html).toContain('Priya Shah')
-    expect(html).toContain(', Test lead')
-  })
-
   it('shows no heartbeat for a running agent (the Stage header carries its live focus) and no divider above its sub-steps', () => {
     const html = render(agent({ status: 'running', liveDetail: 'On scenario (f)', subSteps: [{ label: 'running now', status: 'running' }] }), true)
     expect(html).not.toContain('On scenario (f)')
@@ -192,14 +186,13 @@ describe('SubagentCardBody flat (#2318, FR-176)', () => {
       const bare = agent({ whatItDid: 'Swept clean' })
       expect(render(bare, true)).toBe('')
       readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-      expect(renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: bare, sessionId: 's1', flat: true, stageTitle: 'GateA11y' }))).toBe('')
+      expect(renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: bare, sessionId: 's1', flat: true }))).toBe('')
     })
 
     it('still draws it for a role, a provenance row, live sub-steps, or a fallback label', () => {
       expect(flatBodyHasContent(agent({ role: 'Gate' }))).toBe(true)
       expect(flatBodyHasContent(agent({ filesTouched: ['a.ts'] }))).toBe(true)
       expect(flatBodyHasContent(agent({ status: 'running', subSteps: [{ label: 'step', status: 'running' }] }))).toBe(true)
-      expect(flatBodyHasContent(agent(), 'GateA11y')).toBe(true)
       expect(flatBodyHasContent(agent({ status: 'finished', subSteps: [{ label: 'step', status: 'done' }] }))).toBe(false)
       expect(render(agent({ role: 'Gate' }), true)).toContain('border-l-2 border-divider')
     })
@@ -259,10 +252,18 @@ describe('SubagentCardButton (#2318, FR-178)', () => {
 
   it('names the flat single-agent button too, and draws no card fill for it', () => {
     readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
-    const html = renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: agent({ role: 'Gate' }), sessionId: 's1', flat: true, stageTitle: 'Other title' }))
+    const html = renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: agent({ role: 'Gate' }), sessionId: 's1', flat: true }))
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(html).toContain('aria-label="GateA11y, Finished, open in Subagents panel"')
     expect(html).not.toContain('bg-surface-1')
     expect(html).toContain('border-l-2 border-divider')
+  })
+
+  // Mutation: lead with the persona name again, so the Stage chip and the row repeat it.
+  it('leads the flat body row with the role, and no persona name, when the agent has one', () => {
+    readout.subagents = [{ id: 'sa1', toolCallId: 't1', specIndex: 0 }]
+    const html = renderToStaticMarkup(createElement(SubagentCardButton, { item: ITEM, agent: agent({ displayName: 'Priya Shah', title: 'Test lead', role: 'Accessibility Gate' }), sessionId: 's1', flat: true }))
+    const text = html.split(/[<>]/).filter((_, i) => i % 2 === 0).join('')
+    expect(text).toBe('Accessibility Gate')
   })
 })

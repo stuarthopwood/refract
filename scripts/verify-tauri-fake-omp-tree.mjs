@@ -54,10 +54,36 @@ export function createTree({ seedPath, file: initialFile, cwd, newPath }) {
     addMessage(message) {
       append({ type: 'message', id: freshId(), parentId: leaf, timestamp: nowIso(), message });
     },
-    getTree() {
+    /**
+     * The whole `get_tree` response as JSON text, built without recursion: OMP nests one level per message, and a deep tree would
+     * overflow node's own stack in `JSON.stringify` long before it reaches the Rust parser under test.
+     */
+    getTreeFrame(id) {
       const marks = labels();
-      const node = (entry) => ({ entry, children: entries.filter((e) => e.parentId === entry.id).map(node), ...(marks.has(entry.id) ? { label: marks.get(entry.id) } : {}) });
-      return { leafId: leaf, tree: entries.filter((e) => e.parentId === null).map(node) };
+      const children = new Map();
+      for (const e of entries) (children.get(e.parentId) ?? children.set(e.parentId, []).get(e.parentId)).push(e);
+      const out = [`{"id":${JSON.stringify(id ?? null)},"type":"response","command":"get_tree","success":true,"data":{"leafId":${JSON.stringify(leaf)},"tree":[`];
+      const stack = [];
+      const open = (entry) => {
+        out.push(`{"entry":${JSON.stringify(entry)},"children":[`);
+        stack.push({ entry, list: children.get(entry.id) ?? [], next: 0 });
+      };
+      (children.get(null) ?? []).forEach((root, n) => {
+        if (n > 0) out.push(',');
+        open(root);
+        while (stack.length > 0) {
+          const top = stack.at(-1);
+          if (top.next < top.list.length) {
+            if (top.next > 0) out.push(',');
+            open(top.list[top.next++]);
+          } else {
+            out.push(`]${marks.has(top.entry.id) ? `,"label":${JSON.stringify(marks.get(top.entry.id))}` : ''}}`);
+            stack.pop();
+          }
+        }
+      });
+      out.push(']}}');
+      return out.join('');
     },
     /** A user target moves the leaf to its parent and hands its text back as `editorText`. */
     navigate(entryId) {

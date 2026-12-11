@@ -2,8 +2,40 @@
 import { findSpans, MATCH_CAP, type TextSpan } from './findMatcher'
 import { MESSAGE_ROW_SELECTOR } from '../messageRow'
 
-const SKIPPED_TEXT_PARENTS =
-  'button, svg, script, style, [aria-hidden="true"], .sr-only, [data-slot="message-header"], [data-slot="message-footer"], [role="group"][aria-label="Attached files"], [data-search-skip]'
+const SKIPPED_TAGS: Record<string, true> = { svg: true, script: true, style: true }
+const SKIPPED_SLOTS: Record<string, true> = { 'message-header': true, 'message-footer': true }
+
+/** The two things the text filter reads from an element, so the rule is testable without a DOM. */
+export interface TextAncestor {
+  tag: string
+  attr: (name: string) => string | null
+}
+
+/**
+ * Whether text under these ancestors (nearest first) is searchable. Trigger buttons are skipped unless the text sits
+ * under `data-find-text`; the index lists exactly that text, so source and DOM ordinals agree.
+ */
+export function countsAsText(ancestors: Iterable<TextAncestor>): boolean {
+  let inButton = false
+  let optedIn = false
+  for (const el of ancestors) {
+    if (SKIPPED_TAGS[el.tag] || el.attr('aria-hidden') === 'true' || el.attr('data-search-skip') !== null) return false
+    const slot = el.attr('data-slot')
+    if (slot !== null && SKIPPED_SLOTS[slot]) return false
+    if (el.attr('role') === 'group' && el.attr('aria-label') === 'Attached files') return false
+    if (el.attr('class')?.split(/\s+/).includes('sr-only')) return false
+    if (el.tag === 'button') inButton = true
+    if (el.attr('data-find-text') !== null) optedIn = true
+  }
+  return optedIn || !inButton
+}
+
+function* ancestorsOf(element: Element | null): Generator<TextAncestor> {
+  for (let el = element; el; el = el.parentElement) {
+    const current = el
+    yield { tag: current.localName, attr: (name) => current.getAttribute(name) }
+  }
+}
 
 export function getPane(sessionId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-session-pane="${CSS.escape(sessionId)}"]`)
@@ -29,7 +61,7 @@ export interface RowText {
 export function collectRowText(row: HTMLElement): RowText {
   const root = row.querySelector<HTMLElement>('[data-slot="message-content"]') ?? row
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (node.parentElement?.closest(SKIPPED_TEXT_PARENTS) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    acceptNode: (node) => (countsAsText(ancestorsOf(node.parentElement)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
   })
   const nodes: Text[] = []
   const starts: number[] = []

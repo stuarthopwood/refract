@@ -23,7 +23,7 @@ import { ArchivedGroup } from './ArchivedGroup'
 import { RepositoryGroup } from './RepositoryGroup'
 import { ShowHiddenToggle } from './ShowHiddenToggle'
 import type { SessionSummary } from '../../../shared/ipc'
-import { searchSessions, showingCountLabel } from './sessionDisplay'
+import { archivedCountByRepository, searchSessions, showingCountLabel } from './sessionDisplay'
 import { createdSessionAnnouncement, newSessionAnnouncements, wasHiddenByFilter } from './createdSessionAnnouncement'
 import { SESSION_FILTER_TOGGLE_ATTR, SESSION_SEARCH_INPUT_ATTR, focusSessionSearch } from './sessionSearchSelector'
 
@@ -47,6 +47,7 @@ export function SessionList() {
     (session) => session.archivedAt && isProjectSession(session) && repositoriesById.has(session.repositoryId) && (!session.hiddenAt || showHidden)
   )
   const archivedVisible = archivedSessions.length > 0
+  const archivedCounts = archivedCountByRepository(sessions)
   // `searchSessions` is the one place that computes query matches, shared with the debounced announcement so they cannot disagree.
   // A group renders only when one of its non-archived Sessions matches (#559).
   const { matchingByRepository, matchingArchived, shownCount, totalCount } = searchSessions(sessions, repositories, query, showHidden)
@@ -268,7 +269,7 @@ export function SessionList() {
               ) : (
                 <>
                   {visibleRepositoryEntries.map(({ repository, sessions }) => (
-                    <RepositoryGroup key={repository.id} repository={repository} sessions={sessions} />
+                    <RepositoryGroup key={repository.id} repository={repository} sessions={sessions} archivedCount={archivedCounts.get(repository.id) ?? 0} />
                   ))}
                   <ArchivedGroup sessions={visibleArchivedSessions} repositoriesById={repositoriesById} />
                 </>

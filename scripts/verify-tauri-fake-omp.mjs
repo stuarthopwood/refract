@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
 import { createServe } from './verify-tauri-fake-omp-serve.mjs';
+import { isPrintMode, runPrintMode } from './verify-tauri-fake-omp-print.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.join(__dirname, 'fixtures', 'omp-frames');
@@ -174,6 +175,8 @@ async function main() {
     process.stdout.write(`${JSON.stringify(catalogByKind[kind] ?? [])}\n`);
     process.exit(0);
   }
+  // `omp -p` one-shot calls (the `tiny`-role Stage title synthesis) are answered by the print module, never by a tape.
+  if (isPrintMode(rawArgs)) await runPrintMode(rawArgs, process.env);
 
   const scenarioName = argv.noSession ? 'readiness' : (process.env.REFRACT_FAKE_OMP_SCENARIO || 'session');
   const tape = loadScenario(scenarioName);
@@ -221,6 +224,8 @@ async function main() {
     debugLog(`pid=${process.pid} EMIT ${line}`);
     process.stdout.write(line + '\n');
   }
+  // Tape `$var` values are whole JSON strings; skipping the parse when none appears keeps a deeply nested frame off node's recursive stringify.
+  const substituteText = (text) => (text.includes('"$') ? JSON.stringify(substitute(JSON.parse(text), vars)) : text);
 
   async function advance() {
     while (cursor < tape.length) {
@@ -239,7 +244,11 @@ async function main() {
         cursor++;
         const root = process.env.REFRACT_FAKE_OMP_SERVE_ROOT;
         if (!root) throw new Error('__serve__ needs REFRACT_FAKE_OMP_SERVE_ROOT');
-        serve = createServe({ emit, root, cwd: process.cwd(), pid: process.pid, env: process.env });
+        const writeLine = (text) => {
+          debugLog(`pid=${process.pid} WRITE ${text.slice(0, 120)} (${text.length} chars)`);
+          process.stdout.write(text + '\n');
+        };
+        serve = createServe({ emit, writeLine, substituteText, root, cwd: process.cwd(), pid: process.pid, env: process.env });
         waitingFor = null;
         return;
       }

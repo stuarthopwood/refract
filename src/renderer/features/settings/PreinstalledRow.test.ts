@@ -141,6 +141,12 @@ describe('PreinstalledRow markup', () => {
     expect(render(item(), false)).not.toContain('Applies the next time a Session starts')
   })
 
+  it('prints a long listed description whole, ellipsis included, for the wrapping layout to contain', () => {
+    const long = `${'https://example.test/a/'.repeat(46).slice(0, 1024)}\u2026`
+    const html = render(item({ kind: 'skill', name: 'mine', origin: 'user', enabled: undefined, description: long }))
+    expect(html).toContain(`>${long}</span>`)
+  })
+
   it('prefixes a command with a slash and a hook without one', () => {
     expect(render(item({ kind: 'command', name: 'standup' }))).toContain('>/standup</span>')
     expect(render(item())).toContain('>refract-safe-delete</span>')

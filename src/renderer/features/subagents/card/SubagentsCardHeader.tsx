@@ -94,17 +94,19 @@ export function SubagentsHeaderBelow({
   return (
     <>
       {total > 0 && (
-        <ProgressStrip
-          className="px-2 pb-2"
-          label={formatProgressText(done, total)}
-          value={done}
-          max={total}
-          segments={stageStates}
-          segmentLabels={segmentLabels}
-          runLabel={stagesRunLabel}
-          valueText={formatProgressValueText(done, total)}
-          doneText={stagesDoneText(announceDone)}
-        />
+        <div data-search-skip="">
+          <ProgressStrip
+            className="px-2 pb-2"
+            label={formatProgressText(done, total)}
+            value={done}
+            max={total}
+            segments={stageStates}
+            segmentLabels={segmentLabels}
+            runLabel={stagesRunLabel}
+            valueText={formatProgressValueText(done, total)}
+            doneText={stagesDoneText(announceDone)}
+          />
+        </div>
       )}
       <GoalStrip goal={goal} sessionId={sessionId} className={goalClassName} />
     </>
@@ -128,8 +130,9 @@ export function SubagentsCardHeader({
   return (
     <CollapsedLine
       icon={<SubagentStatusGlyph status={status} />}
+      findLabel
       label="Subagents"
-      summary={headerStats}
+      summary={<span data-find-text="">{headerStats}</span>}
       summaryWrap
       meta={<SubagentsHeaderMeta status={status} durationMs={durationMs} />}
       metaClassName="min-w-0 shrink"

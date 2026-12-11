@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useChecklistClockStore } from '@/state/checklist-clock'
 import { selectSessionChecklist, useChecklistStore, type ChecklistAnnouncement } from '@/state/checklist-store'
+import { autoRunState } from './auto-run'
+import { followAutoRunStates } from './checklist-announcements'
 import { followTimeStates, timeStatesKey } from './checklist-time-announcements'
 import type { TimeState } from './time-box'
+import type { AutoRunState } from '../../../../shared/checklist'
 
 /** How old a line may be and still count as news; the panel mounts a moment after the update that opened it. */
 export const ANNOUNCEMENT_FRESH_MS = 2000
@@ -27,8 +30,11 @@ export function useChecklistAnnouncer(sessionId: string | null): AnnouncerLine {
   const items = useChecklistStore((state) => selectSessionChecklist(state, sessionId).checklist?.items)
   // The key, not `now`: the effect needs the clock only when a step has entered another state, so a tick that moves none leaves the panel alone.
   const statesKey = useChecklistClockStore((state) => (items === undefined ? '' : timeStatesKey(items, state.now)))
+  // The same for scheduled runs: the clock flips an armed run to missed, and a snapshot moves it to ran.
+  const runStatesKey = useChecklistClockStore((state) => (items === undefined ? '' : items.map((item) => autoRunState(item, state.now)).join()))
   const [line, setLine] = useState(SILENT_LINE)
   const seenStates = useRef<ReadonlyMap<string, TimeState> | null>(null)
+  const seenRunStates = useRef<ReadonlyMap<string, AutoRunState> | null>(null)
   useEffect(() => {
     if (sessionId === null || pending === null) return
     // Taking is the source of truth: a repeated effect run finds nothing left to say.
@@ -39,6 +45,7 @@ export function useChecklistAnnouncer(sessionId: string | null): AnnouncerLine {
   useEffect(() => {
     setLine(SILENT_LINE)
     seenStates.current = null
+    seenRunStates.current = null
   }, [sessionId])
   useEffect(() => {
     if (items === undefined) return
@@ -48,5 +55,12 @@ export function useChecklistAnnouncer(sessionId: string | null): AnnouncerLine {
     const { message } = followed
     if (message !== null) setLine((previous) => ({ message, serial: previous.serial + 1 }))
   }, [items, statesKey, sessionId])
+  useEffect(() => {
+    if (items === undefined) return
+    const followed = followAutoRunStates(seenRunStates.current, items, Date.now())
+    seenRunStates.current = followed.states
+    const { message } = followed
+    if (message !== null) setLine((previous) => ({ message, serial: previous.serial + 1 }))
+  }, [items, runStatesKey, sessionId])
   return line
 }

@@ -15,6 +15,7 @@ fn new_item(text: &str) -> NewItem {
         time_box: None,
         alarm: None,
         assignee: None,
+        auto_run: None,
     }
 }
 

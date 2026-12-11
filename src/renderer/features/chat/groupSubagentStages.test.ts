@@ -47,7 +47,7 @@ describe('groupSubagentStages', () => {
     const [stage] = groupSubagentStages([subagentItem({ name: 'A', context: 'Ship the thing' })], []).filter(isStageGroup)
     expect(stage!.items).toHaveLength(1)
     expect(stage!.context).toBe('Ship the thing')
-    expect(stage!.view.cleanTitle).toBe('Ship the thing')
+    expect(stage!.view.cleanTitle).toBe('A')
   })
 
   it('overlays a readout summary on the matching item', () => {

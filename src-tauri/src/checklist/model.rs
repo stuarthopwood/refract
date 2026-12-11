@@ -10,9 +10,11 @@ use serde::{Deserialize, Serialize};
 /// Schema version of the on-disk checklist file. Version 2 added item `dependsOn`; 3 added `timeBox`,
 /// `alarm`, `startedAt`, `completedAt` and the file's `timers`; 4 added `assignee` and
 /// `updatedBySession` and replaced the list's `agentSeenRev` and `issuedSeenRev` with `readers`, one
-/// cursor per reader Session. An older file reads unchanged and is rewritten as version 4 on its
-/// next save.
-pub const FILE_VERSION: u32 = 4;
+/// cursor per reader Session; 5 added item `autoRun`, the timers' run stamps and the send record's
+/// `trigger`. An older file reads unchanged and is rewritten as version 5 on its next save.
+pub const FILE_VERSION: u32 = 5;
+/// How long after its instant a scheduled run may still be sent, in milliseconds; later is Missed.
+pub const AUTO_RUN_LATE_MS: i64 = 120_000;
 /// Byte cap for an item's text.
 pub const MAX_TEXT_BYTES: usize = 200;
 /// Byte cap for a checklist title.
@@ -132,7 +134,27 @@ pub struct Alarm {
     pub warn_minutes: Option<u32>,
 }
 
-/// Runtime alarm state for one step, kept beside the items so a stamp or a snooze never bumps `rev`.
+/// Which instant a scheduled run waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AutoRunWhen {
+    Due,
+    WindowStart,
+    At,
+}
+
+/// The developer's request that Refract sends the "complete this step" turn by itself. `at` is a UTC
+/// instant in the format of `createdAt` and is present exactly when `when` is `At`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoRun {
+    pub when: AutoRunWhen,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+}
+
+/// Runtime alarm and run state for one step, kept beside the items so a stamp or a snooze never
+/// bumps `rev`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TimerEntry {
@@ -144,6 +166,12 @@ pub struct TimerEntry {
     pub due_fired_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<String>,
+    /// The scheduled turn was sent (or Run now sent it) at this instant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_fired_at: Option<String>,
+    /// The run was found missed, or failed to send, at this instant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_missed_at: Option<String>,
 }
 
 /// One record per op kind per item: the raw material of the agent's `userChanges`.
@@ -206,6 +234,9 @@ pub struct ChecklistItem {
     /// The Session whose agent last changed the step; absent until a tree member changes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_by_session: Option<String>,
+    /// Developer-written: send "complete this step" by itself at the chosen instant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_run: Option<AutoRun>,
 }
 
 /// A retired item id. The id is never reused (the counter only rises); this list is only for the
@@ -269,6 +300,24 @@ pub enum SendAction {
     Value,
 }
 
+/// What started a "complete this step" turn when it was not the Do this step button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Trigger {
+    Scheduled,
+    RunNow,
+}
+
+impl Trigger {
+    /// The wire name, shared with the envelope attribute and the TypeScript mirror.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Scheduled => "scheduled",
+            Self::RunNow => "runNow",
+        }
+    }
+}
+
 /// Hash-only: the turn text is never stored (design "Envelope").
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -282,6 +331,9 @@ pub struct SendRecord {
     /// which means the home Session.
     #[serde(default)]
     pub session_id: String,
+    /// Absent for the button and for every record written before version 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<Trigger>,
 }
 
 /// A queued "complete this step" turn. `turn_marker` is the checklist `rev` after the item went

@@ -20,10 +20,10 @@ interface RewindConfirmDialogProps {
   sessionId: string
   actions: RewindDialogState
   /** Where focus goes when the dialog closes: return false to let Radix restore it, anything else means the caller moved it. */
-  onCloseAutoFocus: () => boolean | void
+  onCloseAutoFocus: (event: Event) => boolean | void
 }
 
-/** The Rewind confirmation, with the Summarise choice, shared by the tree dialog and the chat log's message actions. */
+/** The Rewind confirmation, with the Summarise choice, shared by the Conversations dialog and the chat log's message actions. */
 export function RewindConfirmDialog({ sessionId, actions, onCloseAutoFocus }: RewindConfirmDialogProps) {
   const { rewindEntry, working, busy, summarize, setSummarize, actionError, cancelRewind, confirmRewind } = actions
   return (

@@ -39,9 +39,9 @@ All `parameters` are `{ type: "object", additionalProperties: false }`, `id` req
 | stop | `Stop Session NAME` | none |
 | pause / resume | `Pause Session NAME` / `Resume Session NAME` | none |
 | unarchive | `Unarchive Session NAME` | none |
-| delete | `Delete Session NAME` | `Its worktree and Conversations are removed.`, and `Live child Sessions become root Sessions.` when it has any |
+| delete | `Delete Session NAME` | `Its worktree and Conversations are removed.`, `Live child Sessions become root Sessions.` when it has any, the uncommitted and unpushed counts when the worktree holds work, and `Refract could not read this worktree.` when the counts cannot be read |
 
-Card policy: archive and stop ask unless `yolo`; pause, resume and unarchive ask unless `yolo` or the target is in the caller's own tree; delete always asks.
+Card policy: archive and stop ask unless `yolo`; pause, resume and unarchive ask unless `yolo` or the target is in the caller's own tree; delete asks unless the target is in the caller's own tree and its worktree is clean (no uncommitted files, no unpushed commits), in every mode, and `yolo` never skips it (amended 2026-12-09, #2822). A worktree that cannot be read is not clean. A card-less delete keeps `refuse_target`, the Project check, the precheck, the in-flight check and `settle_counts` (`confirm-required` if the worktree turned dirty), and the re-check under the tree gate returns `cancelled` if the target left the own tree or is no longer clean.
 
 ## Side effects
 

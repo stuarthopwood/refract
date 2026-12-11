@@ -2,7 +2,7 @@
 // store, so the hook runs as a plain function. `render` is one pass: it reads the slots in call order and runs
 // the effects whose dependencies changed (cleaning up the previous run first), as React does after a commit.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { McpPolicyView } from '../../../shared/model'
+import type { McpPolicyView } from '../../../shared/mcpPolicy'
 
 const stand = vi.hoisted(() => {
   type Deps = readonly unknown[]

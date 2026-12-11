@@ -82,13 +82,11 @@ impl SessionAgent {
         let proc = self
             .tree_process("read the Conversation tree", false)
             .await?;
-        let res = self
-            .tree_request(
-                &proc,
-                json!({ "type": "get_tree" }),
-                DEFAULT_REQUEST_TIMEOUT_MS,
-            )
-            .await?;
+        // Only `get_tree` may answer deeper than 128 levels; every other command stays depth-guarded.
+        let res = proc
+            .request_deep(json!({ "type": "get_tree" }), DEFAULT_REQUEST_TIMEOUT_MS)
+            .await
+            .map_err(tree_failed)?;
         Ok(project_tree(data_of(&res)?))
     }
 
@@ -329,3 +327,7 @@ impl SessionAgent {
         self.emit_patch_reset().await;
     }
 }
+
+#[cfg(test)]
+#[path = "tree_deep.test.rs"]
+mod deep_tests;

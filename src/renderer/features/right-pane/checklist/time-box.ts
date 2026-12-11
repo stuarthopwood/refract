@@ -1,4 +1,5 @@
 import { CHECKLIST_CAPS, type ChecklistItem } from '../../../../shared/checklist'
+import { exactMinutesTitle, formatDuration } from './duration-format'
 
 /** Where a step stands against its time box, derived from the item and `now`, never stored. */
 export type TimeState = 'none' | 'not_started' | 'starts_in' | 'running' | 'warning' | 'overdue' | 'done'
@@ -72,28 +73,47 @@ function takenLabel(item: ChecklistItem): string | null {
   const taken = Math.round(seconds / 60)
   const box = item.timeBox
   if (box?.kind === 'duration') {
-    return taken <= box.minutes ? `Took ${taken} min of ${box.minutes} min` : `Took ${taken} min, ${taken - box.minutes} min over`
+    return taken <= box.minutes ? `Took ${formatDuration(taken)} of ${formatDuration(box.minutes)}` : `Took ${formatDuration(taken)}, ${formatDuration(taken - box.minutes)} over`
   }
   const due = dueAt(item)
   const completed = instant(item.completedAt)
   if (due !== null && completed !== null && completed > due) {
-    return `Took ${taken} min, ${minutesPast(completed - due)} min over`
+    return `Took ${formatDuration(taken)}, ${formatDuration(minutesPast(completed - due))} over`
   }
-  return `Took ${taken} min`
+  return `Took ${formatDuration(taken)}`
+}
+
+interface TimeFigure {
+  minutes: number
+  kind: 'overdue' | 'left'
+  /** Wraps the formatted duration in the chip's words. */
+  say: (duration: string) => string
+}
+
+function timeFigure(item: ChecklistItem, now: number): TimeFigure | null {
+  const state = timeState(item, now)
+  if (state === 'none' || state === 'done') return null
+  if (state === 'not_started') return item.timeBox?.kind === 'duration' ? { minutes: item.timeBox.minutes, kind: 'left', say: (duration) => duration } : null
+  const due = dueAt(item)
+  if (due === null) return null
+  if (state === 'overdue') return { minutes: minutesPast(now - due), kind: 'overdue', say: (duration) => `Overdue ${duration}` }
+  if (state === 'starts_in') return { minutes: minutesLeft((boxStart(item) ?? now) - now), kind: 'left', say: (duration) => `Starts in ${duration}` }
+  const left = minutesLeft(due - Math.max(now, boxStart(item) ?? now))
+  return { minutes: left, kind: 'left', say: (duration) => (item.timeBox?.kind === 'window' ? `Ends in ${duration}` : `${duration} left`) }
 }
 
 /** The chip's words, or null when the step has nothing to say about time. */
 export function timeLabel(item: ChecklistItem, now: number): string | null {
   if (item.status === 'complete') return takenLabel(item)
-  const state = timeState(item, now)
-  if (state === 'none') return null
-  if (state === 'not_started') return item.timeBox?.kind === 'duration' ? `${item.timeBox.minutes} min` : null
-  const due = dueAt(item)
-  if (due === null) return null
-  if (state === 'overdue') return `Overdue ${minutesPast(now - due)} min`
-  if (state === 'starts_in') return `Starts in ${minutesLeft((boxStart(item) ?? now) - now)} min`
-  const left = minutesLeft(due - Math.max(now, boxStart(item) ?? now))
-  return item.timeBox?.kind === 'window' ? `Ends in ${left} min` : `${left} min left`
+  const figure = timeFigure(item, now)
+  return figure === null ? null : figure.say(formatDuration(figure.minutes))
+}
+
+/** The chip's tooltip with the exact minutes; null whenever the chip has no words. */
+export function timeTitle(item: ChecklistItem, now: number): string | null {
+  if (item.status === 'complete') return null
+  const figure = timeFigure(item, now)
+  return figure === null ? null : exactMinutesTitle(figure.minutes, figure.kind)
 }
 
 /** Whether the step is timed, unfinished and past its due instant. */

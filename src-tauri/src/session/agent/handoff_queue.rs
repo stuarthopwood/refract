@@ -138,7 +138,7 @@ fn failure_reason(failed: StartThenSendError) -> String {
 }
 
 /// The reason is flattened and capped, because it is prefixed onto the agent's next prompt.
-fn notice_with(prefix: &str, reason: &str) -> String {
+pub(super) fn notice_with(prefix: &str, reason: &str) -> String {
     format!(
         "{prefix}: {}",
         crate::agent_tools::approval::clip_line(reason)

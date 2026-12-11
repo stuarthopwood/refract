@@ -1,6 +1,6 @@
 [package]
 name = "refract-tauri"
-version = "0.79.0"
+version = "0.80.0"
 description = "Rust (Tauri v2) backend of Refract (spec 016, issue #780, the architecture spec\nsince the parity gate and cutover, issue #796). The only desktop shell: the Electron build\n(src/main, src/preload) was deleted at the cutover."
 edition = "2021"
 rust-version = "1.90"
@@ -37,7 +37,10 @@ tauri-plugin-log = "2.10.1"
 tauri-plugin-notification = "2.6.0"
 tauri-plugin-single-instance = "2.5.3"
 serde = { version = "1.0.229", features = ["derive", "rc"] }
-serde_json = "1.0.154"
+# `unbounded_depth` + `serde_stacker` parse a `get_tree` answer for a long Conversation, which nests
+# two JSON levels per message, past serde_json's 128-level limit.
+serde_json = { version = "1.0.154", features = ["unbounded_depth"] }
+serde_stacker = "0.1"
 tokio = { version = "1.53.2", features = ["full"] }
 uuid = { version = "1.28.0", features = ["v4"] }
 # Pinned to match `reqwest = { features = ["rustls"] }`'s own `base64 = "0.23"` dependency

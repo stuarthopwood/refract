@@ -14,6 +14,7 @@ import { StageFoldRow } from './StageFoldRow'
 import type { StageGroup } from './groupSubagentStages'
 import { deriveHeader } from '../subagents/viewModel/derive'
 import { SubagentsCardHeader } from '../subagents/card/SubagentsCardHeader'
+import { chainToggleRowId } from './toolToggleRowId'
 import { useStickyDisclosure } from './useStickyDisclosure'
 import { summarizeSubagentStatuses } from '../subagents/subagentStatus'
 import { overallStatus } from './subagentChainStatus'
@@ -75,7 +76,7 @@ export function SubagentChainRow({ stages, sessionId }: { stages: StageGroup[]; 
   const isUnsettled = counts.running > 0 || counts.failed > 0 || counts.cancelled > 0 || counts.exited > 0
   // `turnKey` is undefined only with no Stages, where useStickyDisclosure falls back to local state.
   const turnKey = stages[0]?.id
-  const toggleRowId = turnKey ? `chain:${turnKey}` : null
+  const toggleRowId = turnKey ? chainToggleRowId(turnKey) : null
   const { open, onOpenChange } = useStickyDisclosure(sessionId, toggleRowId, isUnsettled)
 
   if (stages.length < 1) return null

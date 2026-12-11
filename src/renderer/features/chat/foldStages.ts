@@ -1,4 +1,5 @@
 // A long chain would bury the Stages that need a look under finished ones, so past `FOLD_ABOVE` Stages the old all-done ones fold into one row.
+import { stageFoldToggleRowId } from './toolToggleRowId'
 import { formatElapsed } from './formatElapsed'
 import type { StageGroup } from './groupSubagentStages'
 
@@ -20,7 +21,7 @@ export function foldStages(stages: readonly StageGroup[]): StageListEntry[] {
   const entries: StageListEntry[] = []
   let run: StageGroup[] = []
   const flush = () => {
-    if (run.length > 0) entries.push({ kind: 'fold', id: `fold:${run[0]!.id}`, stages: run })
+    if (run.length > 0) entries.push({ kind: 'fold', id: stageFoldToggleRowId(run[0]!.id), stages: run })
     run = []
   }
   const recentFrom = stages.length - RECENT_STAGES

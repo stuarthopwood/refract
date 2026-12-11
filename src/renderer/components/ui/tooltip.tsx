@@ -24,9 +24,21 @@ function Tooltip({
 }
 
 function TooltipTrigger({
+  pointerOnly = false,
+  onFocus,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+}: React.ComponentProps<typeof TooltipPrimitive.Trigger> & {
+  /** Opens on pointer hover only, never on keyboard focus: for a tooltip that repeats what the trigger's own accessible name and description already say. */
+  pointerOnly?: boolean
+}) {
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      // Radix skips its open-on-focus handler when the event is default-prevented.
+      onFocus={pointerOnly ? (event) => { onFocus?.(event); event.preventDefault() } : onFocus}
+      {...props}
+    />
+  )
 }
 
 function TooltipContent({

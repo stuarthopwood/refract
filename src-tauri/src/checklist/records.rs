@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use super::dependencies::refresh_waiting;
 use super::model::{
     Actor, Checklist, ChecklistFile, ItemStatus, OpKind, PendingComplete, SendAction, SendRecord,
-    MAX_SEND_RECORDS,
+    Trigger, MAX_SEND_RECORDS,
 };
 use super::ops::{bump_rev, stamp, stamp_times};
 
@@ -16,7 +16,7 @@ pub fn text_hash(text: &str) -> String {
 }
 
 /// Newest last; the oldest records are evicted once the cap is exceeded. `session_id` is the
-/// Session the turn is sent to.
+/// Session the turn is sent to. A turn the button, an ask or a value sends has no trigger.
 pub fn add_send_record(
     file: &mut ChecklistFile,
     checklist_id: &str,
@@ -26,6 +26,29 @@ pub fn add_send_record(
     text: &str,
     session_id: &str,
 ) {
+    push_send_record(
+        file,
+        checklist_id,
+        item_id,
+        rev,
+        action,
+        text,
+        session_id,
+        None,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_send_record(
+    file: &mut ChecklistFile,
+    checklist_id: &str,
+    item_id: &str,
+    rev: u64,
+    action: SendAction,
+    text: &str,
+    session_id: &str,
+    trigger: Option<Trigger>,
+) {
     file.send_records.push(SendRecord {
         checklist_id: checklist_id.to_string(),
         item_id: item_id.to_string(),
@@ -33,6 +56,7 @@ pub fn add_send_record(
         action,
         text_hash: text_hash(text),
         session_id: session_id.to_string(),
+        trigger,
     });
     let excess = file.send_records.len().saturating_sub(MAX_SEND_RECORDS);
     file.send_records.drain(..excess);
@@ -59,8 +83,20 @@ pub fn is_recorded(
     action: SendAction,
     text: &str,
 ) -> bool {
+    find_recorded(records, checklist_id, item_id, rev, action, text).is_some()
+}
+
+/// The send record that vouches for `text`, so a reader can take the trigger from it.
+pub fn find_recorded<'a>(
+    records: &'a [SendRecord],
+    checklist_id: &str,
+    item_id: &str,
+    rev: u64,
+    action: SendAction,
+    text: &str,
+) -> Option<&'a SendRecord> {
     let hash = text_hash(text);
-    records.iter().any(|r| {
+    records.iter().find(|r| {
         r.checklist_id == checklist_id
             && r.item_id == item_id
             && r.rev == rev
@@ -104,12 +140,14 @@ fn has_complete_record(file: &ChecklistFile, entry: &PendingComplete) -> bool {
 /// Under the Session lock, before the turn goes out: the item becomes `in_progress`, an entry and
 /// the send record are added for the Session the turn goes to. `build` receives the new `rev` and
 /// returns the turn text, so the envelope carries the `rev` it is recorded under and the record
-/// hashes the text actually sent. Returns the `turnMarker` and that text, or `None` when there is
+/// hashes the text actually sent. `trigger` is what started the turn, written into the record;
+/// the button passes none. Returns the `turnMarker` and that text, or `None` when there is
 /// nothing to start (the caller checks owner and value rules).
 pub fn accept_complete(
     file: &mut ChecklistFile,
     item_id: &str,
     session_id: &str,
+    trigger: Option<Trigger>,
     build: impl FnOnce(u64) -> String,
 ) -> Option<(u64, String)> {
     let list = file.active.as_mut()?;
@@ -139,7 +177,7 @@ pub fn accept_complete(
         started: false,
         session_id: session_id.to_string(),
     });
-    add_send_record(
+    push_send_record(
         file,
         &checklist_id,
         item_id,
@@ -147,6 +185,7 @@ pub fn accept_complete(
         SendAction::Complete,
         &text,
         session_id,
+        trigger,
     );
     Some((rev, text))
 }

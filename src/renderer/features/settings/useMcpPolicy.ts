@@ -2,7 +2,7 @@
 // a time. A write reloads the view so the rows always show what the store holds, never a guess.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { notify, useSettingsStore } from '@/state'
-import type { McpPolicySwitch, McpPolicyView } from '../../../shared/model'
+import type { McpPolicySwitch, McpPolicyView } from '../../../shared/mcpPolicy'
 
 export type McpPolicyLoad = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; view: McpPolicyView }
 

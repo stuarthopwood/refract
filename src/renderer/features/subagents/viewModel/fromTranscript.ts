@@ -36,6 +36,7 @@ export function overlay(item: TranscriptSubagentItem, resultSummary: string | un
     background: summary?.background,
     role: summary?.role ?? item.role,
     overallGoal: summary?.overallGoal ?? item.overallGoal,
+    stageTitle: summary?.stageTitle ?? item.stageTitle,
     resultSummary,
     taskSummary: summary?.taskSummary,
     cardSummary: summary?.cardSummary,
@@ -45,11 +46,10 @@ export function overlay(item: TranscriptSubagentItem, resultSummary: string | un
 }
 
 function toStageInput(items: readonly TranscriptSubagentItem[], summaries: ReadonlyMap<string, SubagentSummary>): StageInput {
-  const { context, agentRefs, resultSummaries } = runFacts(items)
+  const { agentRefs, resultSummaries } = runFacts(items)
   return {
     id: `stage:${items[0]!.id}`,
     stageKey: stageKeyOf(items[0]!.messageId, items[0]!.toolCallId),
-    context,
     agentRefs,
     agents: items.map((item, index) => overlay(item, resultSummaries[index], summaries.get(agentKey(item.toolCallId, item.specIndex))))
   }

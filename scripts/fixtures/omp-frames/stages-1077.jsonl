@@ -9,7 +9,7 @@
 // round 1 fix, item 7: ordered before "Uses:", the same position a context-bearing Stage's own
 // `StageContextBrief` takes). Its own task is deliberately a MULTI-LINE brief with a leading
 // "# Goal" heading (the same heading-only-line convention `stageMeta.ts`'s own
-// `extractContextLabel`/`extractTaskGoalPreview` already strip) and several further lines, long
+// `extractTaskGoalPreview` already strips) and several further lines, long
 // enough to genuinely overflow a `line-clamp-3` paragraph at a normal composer width -- proves
 // the clamp is a real CSS constraint, not a component that merely never renders more than 3
 // lines of text in the first place. A deliberate `{"__delay__":2500}` between the assistant-

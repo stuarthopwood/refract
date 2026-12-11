@@ -23,7 +23,7 @@ import { ReportIssueDialog } from './ReportIssueDialog'
 import { useSidebarRgb } from './useSidebarRgb'
 import { projectColorCss } from '@/lib/projectColor'
 import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmount'
-import { collapsedActiveSessions, groupWaitingState } from './sessionDisplay'
+import { collapsedActiveSessions, emptyGroupText, groupWaitingState } from './sessionDisplay'
 import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
@@ -34,10 +34,13 @@ import { TRUST_ROW_STATUS, isProjectTrusted } from '@/lib/project-trust'
 
 export function RepositoryGroup({
   repository,
-  sessions
+  sessions,
+  archivedCount
 }: {
   repository: Repository
   sessions: SessionSummary[]
+  /** This Project's archived Sessions in the registry, which decide the empty line. */
+  archivedCount: number
 }) {
   const createSession = useSessionsStore((state) => state.create)
   // Archived Sessions live in `ArchivedGroup`; the marker and bar must read only this group's listed Sessions (#527).
@@ -298,9 +301,8 @@ export function RepositoryGroup({
         </ContextMenu>
         <CollapsibleContent>
           {active.length === 0 ? (
-            // Empty-state line; "yet" is wrong when the only Sessions are archived (#567).
             <InlineStatus density="compact" className="pl-6">
-              {sessions.length === 0 ? 'No sessions yet' : 'No active sessions'}
+              {emptyGroupText(sessions.length, archivedCount)}
             </InlineStatus>
           ) : nested ? (
             <SessionTreeList nodes={tree} repository={repository} label={`${repository.name} sessions`} />

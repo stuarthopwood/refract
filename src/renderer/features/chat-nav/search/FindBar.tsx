@@ -51,7 +51,7 @@ export function FindBar({ sessionId }: { sessionId: string }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const returnTo = useRef<HTMLElement | null>(entry.returnFocus ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null))
   const find = useChatFind(sessionId, query, matchCase)
-  const announced = useSettledText(find.status)
+  const announced = useSettledText(find.liveStatus)
   useLayoutEffect(trackOpenFindBar, [])
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export function FindBar({ sessionId }: { sessionId: string }) {
           </TooltipContent>
         </Tooltip>
       </div>
-      {query === '' && <p className="px-2 pb-1 text-compact text-muted-foreground">Searches your messages and the agent&apos;s replies</p>}
+      {query === '' && <p className="px-2 pb-1 text-compact text-muted-foreground">Searches messages, tool calls, notices and cards</p>}
       <FindResultsList matches={find.matches} cursor={find.cursor} capped={find.capped} onSelect={find.select} />
     </FloatingLayer>
   )

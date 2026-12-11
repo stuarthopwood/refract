@@ -21,6 +21,7 @@ function fromSummaryOnly(item: SubagentSummary): AgentInput {
     background: item.background,
     role: item.role,
     overallGoal: item.overallGoal,
+    stageTitle: item.stageTitle,
     taskSummary: item.taskSummary,
     cardSummary: item.cardSummary,
     filesTouched: item.filesTouched,
@@ -43,7 +44,6 @@ function toStageInput(run: readonly SubagentSummary[], itemsByKey: ReadonlyMap<s
   return {
     id: `stage:${run[0]!.toolCallId}`,
     stageKey: stageKeyOf(run[0]!.stageKey, run[0]!.toolCallId),
-    context: facts?.context,
     agentRefs: [...new Set([...(facts?.agentRefs ?? []), ...extractAgentRefs(unmatchedNames.join('\n'))])],
     agents
   }

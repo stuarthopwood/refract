@@ -80,6 +80,12 @@ The Tauri v2 Rust build (`src-tauri/`) is Refract's only build; the Electron bui
 - Build every UI element from a shared component in `src/renderer/components/`; extend it with a prop or slot when a use case needs more, never copy it into a feature folder or hand-style a primitive in place (#934, ADR 0003). Reviewers block a PR that adds a one-off control.
 - Put this rule in every delegation brief for UI work. Detail: `docs/design/components.md` ("Reusable components first"), `docs/agent-rules.md`.
 
+## Narrow-pane layout (HARD RULE)
+
+- Follow `docs/design/layout-rules.md` (rules R1-R10 and the blueprints) for every sidebar, drawer, list row, checklist or chat card change.
+- Reviewers check its pre-merge layout gate; the PR template carries a short version.
+- Put this rule in every UI delegation brief.
+
 ## The plan
 
 `docs/PLAN.md` holds the ordered work queue, dependencies and status. When the user asks "What's next?" or "Implement the next story", read it first and follow its "How to use this file" section. Keep it current: update the row's status in the same change as the work. When the user asks for new issues to be created, update the plan in the same turn (working rule 8).

@@ -7,12 +7,13 @@ use serde_json::{json, Value};
 use tokio::sync::Mutex as AsyncMutex;
 
 use super::{
-    abort_summary_core, conversations_fork, conversations_label, conversations_rewind, fork_core,
-    label_core, rewind_core, tree_core,
+    abort_summary_core, conversations_fork, conversations_label, conversations_rewind,
+    conversations_tree_of, fork_core, label_core, rewind_core, tree_core, tree_of_core,
 };
 use crate::events::EventSink;
 use crate::ipc::AppState;
 use crate::omp::process::OmpProcess;
+use crate::session::conversation_tree::MAX_FILE_BYTES;
 use crate::session::{SessionManager, SessionStatus};
 use crate::store::registry::{RegistryStore, Session};
 use crate::store::settings::SettingsStore;
@@ -88,6 +89,10 @@ struct Rig {
     id: String,
     log: PathBuf,
     fork_file: String,
+    dir: PathBuf,
+    sessions: PathBuf,
+    current: String,
+    outside_file: PathBuf,
 }
 
 fn session_row(id: &str, session_dir: &str, current: &str) -> Session {
@@ -123,7 +128,8 @@ fn session_row(id: &str, session_dir: &str, current: &str) -> Session {
     }
 }
 
-async fn rig(status: SessionStatus) -> Rig {
+/// A Session whose agent never started: nothing runs, and the files are on disk only.
+async fn rig_without_agent() -> Rig {
     let id = format!("session-tree-{}", uuid::Uuid::new_v4());
     let dir = crate::test_scratch::path(format!("conversations-tree-{}", uuid::Uuid::new_v4()));
     let sessions = dir.join("sessions");
@@ -173,29 +179,38 @@ async fn rig(status: SessionStatus) -> Rig {
         session_manager,
     };
 
-    let script = dir.join("stub.js");
     let log = dir.join("rpc.jsonl");
-    tokio::fs::write(&script, STUB).await.unwrap();
-    let mut command = tokio::process::Command::new("node");
-    command
-        .arg(&script)
-        .arg(&log)
-        .arg(&current)
-        .arg(&fork_file)
-        .arg(&outside_file)
-        .current_dir(&dir);
-    let process = OmpProcess::from_command(command).unwrap();
-    state
-        .session_manager
-        .get_or_create_agent(&id)
-        .adopt_process_for_test(process, status)
-        .await;
     Rig {
         state,
         id,
         log,
         fork_file,
+        dir,
+        sessions,
+        current,
+        outside_file,
     }
+}
+
+async fn rig(status: SessionStatus) -> Rig {
+    let r = rig_without_agent().await;
+    let script = r.dir.join("stub.js");
+    tokio::fs::write(&script, STUB).await.unwrap();
+    let mut command = tokio::process::Command::new("node");
+    command
+        .arg(&script)
+        .arg(&r.log)
+        .arg(&r.current)
+        .arg(&r.fork_file)
+        .arg(&r.outside_file)
+        .current_dir(&r.dir);
+    let process = OmpProcess::from_command(command).unwrap();
+    r.state
+        .session_manager
+        .get_or_create_agent(&r.id)
+        .adopt_process_for_test(process, status)
+        .await;
+    r
 }
 
 impl Rig {
@@ -494,5 +509,228 @@ async fn oversized_ids_and_labels_and_a_non_boolean_summarize_are_invalid_argume
     conversations_label(r.state.clone(), at_limit)
         .await
         .unwrap();
+    r.finish().await;
+}
+
+const TREE_BODY: &str = concat!(
+    "{\"type\":\"session\",\"id\":\"s\"}\n",
+    "{\"type\":\"message\",\"id\":\"u1\",\"timestamp\":\"2026-11-13T00:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n",
+    "{\"type\":\"message\",\"id\":\"a1\",\"parentId\":\"u1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+);
+
+/// A rig without an agent whose non-current Conversation (`FORK_FILE`) holds a two-message tree.
+async fn tree_of_rig() -> Rig {
+    let r = rig_without_agent().await;
+    tokio::fs::write(&r.fork_file, TREE_BODY).await.unwrap();
+    r
+}
+
+fn entry_ids(tree: &Value) -> Vec<&str> {
+    tree["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect()
+}
+
+async fn assert_tree_of_refused(r: &Rig, file: &str) {
+    let err = tree_of_core(&r.state, &r.id, file).await.unwrap_err();
+    assert_eq!(err.code, "invalid-argument", "{file}");
+}
+
+#[tokio::test]
+async fn tree_of_reads_a_non_current_conversation_by_its_bare_basename() {
+    let r = rig(SessionStatus::Idle).await;
+    tokio::fs::write(&r.fork_file, TREE_BODY).await.unwrap();
+    let tree = tree_of_core(&r.state, &r.id, FORK_FILE).await.unwrap();
+    assert_eq!(entry_ids(&tree), ["u1", "a1"]);
+    assert_eq!(tree["entries"][1]["parentId"], "u1");
+    assert_eq!(tree["leafId"], "a1");
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_works_for_a_session_with_no_running_agent() {
+    let r = tree_of_rig().await;
+    let tree = tree_of_core(&r.state, &r.id, FORK_FILE).await.unwrap();
+    assert_eq!(entry_ids(&tree), ["u1", "a1"]);
+    assert_eq!(r.status().await, SessionStatus::Stopped);
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_full_path() {
+    let r = tree_of_rig().await;
+    assert_tree_of_refused(&r, &r.fork_file).await;
+    assert_tree_of_refused(&r, &r.current).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_name_with_a_forward_slash() {
+    let r = tree_of_rig().await;
+    // Lexically this resolves to the listed FORK_FILE, so only an explicit refusal stops it.
+    assert_tree_of_refused(&r, &format!("2026-11-13T00-00-00-000Z_x/../{FORK_FILE}")).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_name_with_a_backslash() {
+    let r = tree_of_rig().await;
+    assert_tree_of_refused(&r, &format!("2026-11-13T00-00-00-000Z_x\\..\\{FORK_FILE}")).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_listed_name_that_contains_dot_dot() {
+    let r = tree_of_rig().await;
+    let name = "2026-11-13T00-00-00-000Z_a..b.jsonl";
+    tokio::fs::write(r.sessions.join(name), TREE_BODY)
+        .await
+        .unwrap();
+    assert_tree_of_refused(&r, name).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_symlinked_file() {
+    let r = tree_of_rig().await;
+    let name = "2026-11-14T00-00-00-000Z_link.jsonl";
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(&r.outside_file, r.sessions.join(name));
+    #[cfg(not(windows))]
+    let linked = std::os::unix::fs::symlink(&r.outside_file, r.sessions.join(name));
+    if linked.is_err() {
+        assert!(
+            std::env::var("CI").is_err(),
+            "symlink creation failed with env CI set"
+        );
+        eprintln!(
+            "skipped: this environment cannot create symlinks (no Developer Mode / not elevated)"
+        );
+        r.finish().await;
+        return;
+    }
+    assert_tree_of_refused(&r, name).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_file_outside_the_sessions_folder() {
+    let r = tree_of_rig().await;
+    let name = "2026-11-15T00-00-00-000Z_out.jsonl";
+    let outside = r.dir.join(name);
+    tokio::fs::write(&outside, TREE_BODY).await.unwrap();
+    assert_tree_of_refused(&r, name).await;
+    assert_tree_of_refused(&r, &outside.to_string_lossy()).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_refuses_an_unknown_session() {
+    let r = tree_of_rig().await;
+    let err = tree_of_core(&r.state, "nope", FORK_FILE).await.unwrap_err();
+    assert_eq!(err.code, "not-found");
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_writes_nothing() {
+    let r = tree_of_rig().await;
+    let snapshot = || async {
+        let mut files = Vec::new();
+        let mut entries = tokio::fs::read_dir(&r.sessions).await.unwrap();
+        while let Some(entry) = entries.next_entry().await.unwrap() {
+            let bytes = tokio::fs::read(entry.path()).await.unwrap();
+            files.push((entry.file_name(), bytes));
+        }
+        files.sort();
+        files
+    };
+    let before = snapshot().await;
+    tree_of_core(&r.state, &r.id, FORK_FILE).await.unwrap();
+    assert_eq!(snapshot().await, before);
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_reads_the_current_conversation_by_basename_with_no_running_agent() {
+    let r = rig_without_agent().await;
+    tokio::fs::write(&r.current, TREE_BODY).await.unwrap();
+    let tree = tree_of_core(&r.state, &r.id, CURRENT_FILE).await.unwrap();
+    assert_eq!(entry_ids(&tree), ["u1", "a1"]);
+    assert_eq!(r.status().await, SessionStatus::Stopped);
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_reports_tree_failed_for_a_listed_file_over_the_size_cap() {
+    let r = tree_of_rig().await;
+    let name = "2026-11-16T00-00-00-000Z_big.jsonl";
+    let big = std::fs::File::create(r.sessions.join(name)).unwrap();
+    big.set_len(MAX_FILE_BYTES + 1).unwrap();
+    drop(big);
+    let err = tree_of_core(&r.state, &r.id, name).await.unwrap_err();
+    assert_eq!(err.code, "tree-failed");
+    assert!(err.message.contains("too large"), "{}", err.message);
+    r.finish().await;
+}
+
+/// A second Session of the same Project with its own folder holding a valid-named Conversation `name`.
+async fn add_sibling_session(r: &Rig, name: &str) -> String {
+    let id = format!("session-sibling-{}", uuid::Uuid::new_v4());
+    let folder = r.dir.join("sibling-sessions");
+    tokio::fs::create_dir_all(&folder).await.unwrap();
+    let file = folder.join(name);
+    tokio::fs::write(&file, TREE_BODY).await.unwrap();
+    let mut row = session_row(&id, &folder.to_string_lossy(), &file.to_string_lossy());
+    row.branch = Some("feat/sibling".to_string());
+    row.worktree_path = Some("C:/nowhere/sibling".to_string());
+    r.state
+        .registry
+        .lock()
+        .await
+        .add_session(row)
+        .await
+        .unwrap();
+    id
+}
+
+#[tokio::test]
+async fn tree_of_refuses_a_valid_named_file_that_lives_in_a_sibling_sessions_folder() {
+    let r = tree_of_rig().await;
+    let name = "2026-11-17T00-00-00-000Z_sibling.jsonl";
+    let sibling = add_sibling_session(&r, name).await;
+    // The file is a real Conversation for its owner, so the refusal below is about ownership.
+    let own = tree_of_core(&r.state, &sibling, name).await.unwrap();
+    assert_eq!(entry_ids(&own), ["u1", "a1"]);
+    assert_tree_of_refused(&r, name).await;
+    r.finish().await;
+}
+
+#[tokio::test]
+async fn tree_of_without_a_string_file_or_session_id_is_an_invalid_argument() {
+    let r = tree_of_rig().await;
+    let cases: [Vec<Value>; 7] = [
+        vec![],
+        vec![json!(r.id)],
+        vec![json!(r.id), Value::Null],
+        vec![json!(r.id), json!(7)],
+        vec![json!(r.id), json!([FORK_FILE])],
+        vec![json!(7), json!(FORK_FILE)],
+        vec![Value::Null, json!(FORK_FILE)],
+    ];
+    for args in cases {
+        let shown = format!("{args:?}");
+        let err = conversations_tree_of(r.state.clone(), args)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "invalid-argument", "{shown}");
+    }
+    let ok = conversations_tree_of(r.state.clone(), r.args(&[json!(FORK_FILE)]))
+        .await
+        .unwrap();
+    assert_eq!(entry_ids(&ok), ["u1", "a1"]);
     r.finish().await;
 }

@@ -20,7 +20,8 @@ const WRAPPERS = new Map([
   ['nice', wrapper(['-n', '--adjustment'])],
   ['xargs', wrapper(['-I', '-n', '-P', '-L', '-d', '-E', '-s', '-a', '--max-procs', '--max-args', '--max-lines', '--max-chars', '--delimiter', '--eof', '--arg-file'])],
   ['npx', wrapper(['-c', '--call', '-p', '--package'])],
-  ...['command', 'exec', 'time', 'nohup', 'bunx', 'pnpx', 'if', 'while', 'until', 'then', 'do', 'else', 'elif', '!', '{'].map((name) => [name, wrapper()]),
+  ['exec', wrapper(['-a'])],
+  ...['command', 'time', 'nohup', 'bunx', 'pnpx', 'if', 'while', 'until', 'then', 'do', 'else', 'elif', '!', '{'].map((name) => [name, wrapper()]),
 ])
 const PATH_FLAGS = new Set(['-path', '-literalpath'])
 const VALUE_FLAGS = new Set(['-include', '-exclude', '-filter', '-stream', '-erroraction', '-errorvariable', '-credential', '-outvariable'])
@@ -40,6 +41,8 @@ const ESCAPABLE = '"\'\\$`;&|()<>#'
 const DQ_ESCAPABLE = '"\\$`'
 
 const endsWord = (c) => c === undefined || ' \t\r\n;&|)<>0123456789'.includes(c)
+const dropSlashes = (s) => s.replace(/\\/g, '')
+const unslashed = (t) => dropSlashes(t.text)
 // Bash drops a backslash before a newline (or CRLF) as a line continuation.
 const continuation = (text, i) => (text[i + 1] === '\n' ? 1 : text[i + 1] === '\r' ? (text[i + 2] === '\n' ? 2 : 1) : 0)
 
@@ -129,9 +132,9 @@ function tokenize(command, dialect, windowsQuotes) {
   const posix = dialect === 'posix'
   const escape = posix ? '\\' : dialect === 'pwsh' ? '`' : ''
   const statements = [], subs = [], pending = [], pipes = [], feeds = []
-  let tokens = [], token = null, quote = '', unterminated = false, pipe = 0, doc = null
+  let tokens = [], token = null, quote = '', unterminated = false, pipe = 0, doc = null, escaped = false
 
-  const current = () => (token ??= { text: '', dynamic: false, wild: false, redir: false, brace: false })
+  const current = () => (token ??= { text: '', dynamic: false, wild: false, redir: false, brace: 0 })
   const add = (char, quoted) => {
     const t = current()
     const ntPrefix = char === '?' && /^[\\/]{1,2}$/.test(t.text)
@@ -139,7 +142,7 @@ function tokenize(command, dialect, windowsQuotes) {
     if (char === '*' || (char === '?' && !ntPrefix) || (char === '[' && !quoted)) t.wild = true
   }
   const endToken = () => {
-    if (token) tokens.push(token)
+    if (token) tokens.push(dialect === 'cmd' && /%[^%]+%/.test(token.text) ? { ...token, dynamic: true } : token)
     token = null
   }
   const endStatement = () => {
@@ -194,6 +197,9 @@ function tokenize(command, dialect, windowsQuotes) {
   for (let i = 0; i < command.length; i++) {
     const c = command[i]
     const next = command[i + 1]
+    // Bash reads `\{` and `\}` as literal braces, so neither changes the depth; a `\\` pair is consumed by the escape branch.
+    const afterBackslash = escaped
+    escaped = false
     const skip = posix && c === '\\' ? continuation(command, i) : 0
     if (quote === "'") {
       if (c === "'") quote = ''
@@ -250,16 +256,18 @@ function tokenize(command, dialect, windowsQuotes) {
         if (command[i - 1] !== '|') pipe++
       }
     } else if (c === '|' && token && token.redir && /[<>]$/.test(token.text)) add(c, false)
-    else if (c === ';' || c === '\n' || c === '|' || c === '(' || c === ')') {
+    else if (c === ';' || c === '\n' || c === '|' || c === '(' || c === ')' || (dialect === 'pwsh' && (c === '{' || c === '}'))) {
       endStatement()
       if (c !== '|' || next === '|' || command[i - 1] === '|') pipe++
       if (c === '\n' && pending.length > 0) i = skipHeredocs(i)
     } else if (c === ' ' || c === '\t' || c === '\r') endToken()
     else {
       if (c === '$' && dialect !== 'cmd') current().dynamic = true
-      if (c === '{') current().brace = true
-      else if (c === ',' && posix && token && token.brace) token.wild = true
+      if (c === '{' && !afterBackslash) current().brace++
+      else if (c === '}' && token && token.brace > 0 && !afterBackslash) token.brace--
+      else if (posix && token && token.brace > 0 && (c === ',' || (c === '.' && token.text.endsWith('.')))) token.dynamic = true
       add(c, false)
+      escaped = posix && c === '\\'
     }
   }
   if (quote || pending.length > 0) unterminated = true
@@ -328,9 +336,9 @@ function commandIndex(tokens) {
   let split
   while (i < tokens.length) {
     const text = tokens[i].text
-    const name = baseName(text)
+    const name = reading(text, (n) => WRAPPERS.has(n) || PACKAGE_MANAGERS.has(n))
     const wraps = WRAPPERS.get(name)
-    if (/^[A-Za-z_]\w*=/.test(text)) i++
+    if (/^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(dropSlashes(text))) i++
     else if (name === 'if' && conditionEnd(tokens, i) >= 0) i = conditionEnd(tokens, i)
     else if (wraps) {
       const flagsEnd = skipFlags(tokens, i + 1, wraps.values)
@@ -418,7 +426,7 @@ function checkDeleter(cmd, args, xargs) {
   return null
 }
 
-const isFindDelete = (args, k) => args[k].text === '-delete' || (['-exec', '-execdir', '-ok', '-okdir'].includes(args[k].text) && k + 1 < args.length && DELETERS.has(baseName(args[k + 1].text)))
+const isFindDelete = (args, k) => unslashed(args[k]) === '-delete' || (['-exec', '-execdir', '-ok', '-okdir'].includes(unslashed(args[k])) && k + 1 < args.length && DELETERS.has(reading(args[k + 1].text, (n) => DELETERS.has(n))))
 const isOr = (text) => text === '-o' || text === '-or'
 
 // Whether the expression before the delete leaves only some files: every `-o` branch needs a plain filter, and a negated one does not count.
@@ -458,7 +466,7 @@ function checkFind(args) {
   let i = 0
   while (i < args.length && ['-H', '-L', '-P'].includes(args[i].text)) i++
   const starts = []
-  while (i < args.length && !/^(?:[-!(]|\\!)/.test(args[i].text)) starts.push(args[i++])
+  while (i < args.length && !/^\\*[-!(]/.test(args[i].text)) starts.push(args[i++])
   const action = args.findIndex((_, k) => k >= i && isFindDelete(args, k))
   if (action < 0 || narrows(args.slice(i), action - i)) return null
   if (starts.length === 0) return blockReason('find', 'find')
@@ -493,20 +501,21 @@ function checkStatement(rawTokens, scope) {
   if (splitReason || at >= tokens.length) return splitReason
   // cmd allows `rd/s/q x`: the switches follow the name with no space.
   const joined = /^(rmdir|rd|del|erase)((?:\/[A-Za-z])+)$/i.exec(tokens[at].text)
-  const cmd = joined ? joined[1].toLowerCase() : baseName(tokens[at].text)
+  const cmd = joined ? joined[1].toLowerCase() : reading(tokens[at].text, isCommand)
   const switches = joined ? joined[2].match(/\/[A-Za-z]/g).map((text) => ({ ...tokens[at], text })) : []
   const args = [...switches, ...tokens.slice(at + 1)]
   if (DELETERS.has(cmd)) return checkDeleter(cmd, args, here.xargs)
-  if (cmd === 'find') return checkFind(args)
-  if (cmd === 'eval' && args.length > 0) return checkNested(cmd, args.map((a) => a.text).join(' '), here, scope.dialect)
+  if (cmd === 'find') return checkFind(args) || checkFindGit(args, here)
+  if (cmd === 'git' || DASHED_GIT.test(cmd)) return checkGit(dashedGit(tokens, at, cmd), at, here)
+  if (EVALS.has(cmd) && args.length > 0) return checkNested(cmd, args.map((a) => a.text).join(' '), here, scope.dialect)
   if (SHELLS.has(cmd)) return checkShell(cmd, args, here)
-  return null
+  return opaqueCommand(tokens, at, here)
 }
 
 function stdinShell(rawTokens) {
   const tokens = withoutRedirects(rawTokens)
   const { at } = commandIndex(tokens)
-  const cmd = at < tokens.length ? baseName(tokens[at].text) : ''
+  const cmd = at < tokens.length ? reading(tokens[at].text, (n) => SHELLS.has(n)) : ''
   return SHELLS.has(cmd) && commandFlagAt(cmd, tokens.slice(at + 1)) < 0 ? cmd : null
 }
 
@@ -531,12 +540,9 @@ function checkFed(statements, pipes, feeds, scope) {
   return null
 }
 
-// Past a work or nesting limit, or on text that never closes, the hook cannot vouch for the command, so it blocks when that mentions a deleter.
-const guard = (text) => (DELETER_WORD.test(text) ? UNPARSEABLE : null)
-
 function findUnsafeDelete(command, scope) {
   const readings = scope.dialect === 'posix' && command.includes('\\"') ? [false, true] : [false]
-  if (scope.nest > MAX_NEST || (scope.work.left -= command.length * readings.length) < 0) return guard(scope.work.raw)
+  if (scope.nest > MAX_NEST || (scope.work.left -= command.length * readings.length) < 0) return exhausted(scope.work.raw)
   let allBroken = true
   const scanned = new Set()
   for (const windowsQuotes of readings) {
@@ -568,7 +574,8 @@ function checkCommand(command) {
 function failClosed(event) {
   try {
     const command = event.input.command
-    return event.toolName === 'bash' && typeof command === 'string' && DELETER_WORD.test(command) ? { block: true, reason: UNPARSEABLE } : undefined
+    const reason = event.toolName === 'bash' && typeof command === 'string' ? guard(command) : null
+    return reason ? { block: true, reason } : undefined
   } catch {
     return undefined
   }

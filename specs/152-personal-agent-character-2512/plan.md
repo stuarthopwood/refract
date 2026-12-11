@@ -79,14 +79,22 @@ A and B touch disjoint files except the settings model (B owns the Rust field an
 
 ### Assets (T301)
 
-`scripts/downscale-character-frames.ps1` (committed) reads the six 1024 px alpha PNGs from a directory argument (the kit extracted under `%TEMP%\scratch\<task>\`), draws each into a 512 x 512 `Format32bppArgb` bitmap with `InterpolationMode.HighQualityBicubic` and `PixelOffsetMode.HighQuality`, and saves PNG; it prints each output's size, and each source's SHA-256 so the step is repeatable. Tool: Windows PowerShell with `System.Drawing` (present on the dev machine, no dependency). The Rust CLI `chroma_key` of the kit is not used: the alpha frames are already transparent.
+*(Amended 2026-12-09, see "Assets: six-character catalog".)* `scripts/downscale-character-frames.ps1` (committed) read the six 1024 px kit frames and wrote 512 px PNGs. That step produced the first set only; the Skippy-likeness frames are removed (FR-029).
+
+### Assets: six-character catalog (convergence, T332 onward)
+
+- Renderer: `src/renderer/features/character/assets/<character-id>/<frame>.png`, six characters (`bot-1` Bolt default, `bot-2` Cog, `bot-3` Pixel, `bot-4` Rivet, `girl-1` Juno, `holo-1` Halo) by six frames, 512 px RGBA PNG, 5,320,910 bytes total (under the 6 MB cap, so no WebP). `frames.ts` maps character id and frame key to a lazy loader (`import()` or a per-character glob), so the startup chunk holds no frame.
+- Rust: `resources/character/manifest.json` is a catalog: `defaultCharacterId: "bot-1"` plus six characters, each carrying the FR-009 manifest fields. `avatar/manifest.rs` adds `AvatarCatalog`, `bundled_catalog()` and `resolve(id)`, which maps an unknown id to `bot-1`.
+- Setting: `personalAgentCharacterId` (`store/personal_agent_character_id.rs`: `parse_id`, `set_personal_agent_character_id`; missing key reads `bot-1`).
+- IPC: `settings.setPersonalAgentCharacterId(id)` (`invalid-argument` on an unknown id); `avatar.getCharacters` returns `{ defaultCharacterId, characters[] }`; `avatar.getManifest` returns the selected character's manifest.
+- UI: `CharacterPicker` in `PersonalAgentSection` over the shared `RadioGroup` `tile` variant, disabled while Show character is off; the About credit "Character art by Stuart Hopwood".
 
 ## Changes from the kit
 
 | # | Kit | Here | Reason |
 | --- | --- | --- | --- |
-| 1 | Frames 1024 px at `assets/skippy_hybrid_*_alpha.png`; manifest `canvasResolution: 1024` | 512 px, `<frame>.png`, `canvasResolution: 512` | The animator draws into a 512 px buffer; installer cost 6 MB to under 2 MB (Decided on #2515). |
-| 2 | Manifest id and name "Skippy Hybrid" | `default` / "Default character" | Refract carries no persona-specific code (AGENTS.md rule held in Stuart's memory note); the art itself is unchanged. |
+| 1 | Frames 1024 px at `assets/skippy_hybrid_*_alpha.png`; manifest `canvasResolution: 1024` | *(Amended 2026-12-09)* six characters of 512 px frames at `<character-id>/<frame>.png`, `canvasResolution: 512` | The animator draws into a 512 px buffer; the art is Stuart's own (FR-021). |
+| 2 | Manifest id and name "Skippy Hybrid" | *(Amended 2026-12-09)* ids `bot-1`..`holo-1` with display names Bolt, Cog, Pixel, Rivet, Juno, Halo; the Skippy frames are removed | Refract carries no persona-specific code; the Skippy source is the personal pack (#2514). |
 | 3 | Separate crate `skippy-avatar-core` with a library, CLI and `NdjsonSink` | Module `src-tauri/src/avatar/`; no sink trait; no CLI or `chroma_key` | Decided on #2515; one crate target less; the Tauri event emitter already exists. |
 | 4 | Manifest parsed with plain serde | `deny_unknown_fields` plus `validate()` | Repo rule: Rust validates what the renderer trusts (`store/theme_files.rs` pattern). |
 | 5 | `reason` filled with tool names, prompts, summaries, errors | never set | Transcript, prompt and tool text must not enter events (FR-020). |

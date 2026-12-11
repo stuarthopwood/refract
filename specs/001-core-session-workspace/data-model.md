@@ -121,10 +121,10 @@ One record per running `omp` root process, written when it starts and removed wh
 ### `sessions/<sessionId>/subagent-synthesis.json` (issue #1925)
 
 ```ts
-type SubagentSynthesisCache = Record<string /* toolCallId */, { overallGoal?: string; roles: (string | null)[] /* by spec index */ }>;
+type SubagentSynthesisCache = Record<string /* toolCallId */, { overallGoal?: string; stageTitle?: string /* issue #2557 */; roles: (string | null)[] /* by spec index */ }>;
 ```
 
-The model-written labels of each live `task()` call, so a restart or replay shows them with no new model call. Written atomically (temp file then rename) once per `toolCallId` when the `tiny`-role call returns; an absent or corrupt file is read as empty, and a history item with no entry stays unlabelled. Lives under the data folder, not the worktree. `role` and `overallGoal` are mirrored on the in-memory `SubagentSummary`; `filesTouched` and `recentSteps` are held only in memory.
+The model-written labels of each live `task()` call, so a restart or replay shows them with no new model call. Written atomically (temp file then rename) once per `toolCallId` when the `tiny`-role call returns; an absent or corrupt file is read as empty, and a history item with no entry stays unlabelled. Lives under the data folder, not the worktree. `role`, `overallGoal` and `stageTitle` are mirrored on the in-memory `SubagentSummary`; an entry written before `stageTitle` existed loads with no title and its Stage shows its agent names; `filesTouched` and `recentSteps` are held only in memory.
 
 ### `checklists/<sessionId>.json` (epic #2015, issue #2167, FR-330)
 

@@ -64,7 +64,7 @@ const TARGET_WRAPPED_CLASS = 'inline overflow-visible text-clip whitespace-pre-w
 export function ToolTarget({ className, inline, children }: { className?: string; inline?: boolean; children: React.ReactNode }) {
   const wrapped = React.useContext(SummaryWrapContext) || inline === true
   return (
-    <InlineCode data-slot="tool-target" className={cn(TARGET_CHIP_CLASS, wrapped ? TARGET_WRAPPED_CLASS : TARGET_COLLAPSED_CLASS, className)}>
+    <InlineCode data-slot="tool-target" data-find-text="" className={cn(TARGET_CHIP_CLASS, wrapped ? TARGET_WRAPPED_CLASS : TARGET_COLLAPSED_CLASS, className)}>
       {/* A command, path or pattern is code: a reference in it stays plain (FR-256). */}
       <RefTextPlain>{children}</RefTextPlain>
     </InlineCode>
@@ -87,7 +87,7 @@ export function toolLabelNode(label: string, sessionId: string | null): React.Re
 function RawIdSummary({ rawId, children }: { rawId: string; children: React.ReactNode }) {
   const wrapped = React.useContext(SummaryWrapContext)
   const id = (
-    <span data-slot="tool-raw-id" className={wrapped ? undefined : 'shrink-0'}>
+    <span data-slot="tool-raw-id" data-search-skip="" className={wrapped ? undefined : 'shrink-0'}>
       {rawId}
     </span>
   )
@@ -172,12 +172,6 @@ export function toolAriaHead(
   const intentShown = hasIntent(intent)
   const prefix = intentShown && status === 'running' ? undefined : toolAriaPrefix(status, entryTool)
   return [prefix, intentShown ? intent?.trim() : label, rawId, target].filter(Boolean).join(' ')
-}
-
-// FR-140: the row shows the brief label, so the expanded row carries the full intent when it says more.
-export function fullIntentLine(intent: string | undefined, label: string): string | undefined {
-  const full = intent?.trim()
-  return full && full !== label ? full : undefined
 }
 
 export function joinAriaParts(parts: Array<string | undefined>): string {

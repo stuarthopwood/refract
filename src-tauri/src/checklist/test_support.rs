@@ -37,6 +37,7 @@ pub fn item(id: &str) -> ChecklistItem {
         completed_at: None,
         assignee: None,
         updated_by_session: None,
+        auto_run: None,
     }
 }
 

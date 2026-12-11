@@ -39,7 +39,9 @@ pub async fn snooze_with(
         item_id.to_string(),
         minutes as u32,
         now_ms,
-        move |list| emit_checklist_update(&emit, &audience, list, Actor::Developer, false),
+        move |list, runs| {
+            emit_checklist_update(&emit, &audience, list, runs, Actor::Developer, false)
+        },
     )
     .await
     .map_err(|e| match e {

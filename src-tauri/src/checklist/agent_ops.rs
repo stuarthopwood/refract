@@ -1,12 +1,13 @@
 // Agent authority and all-or-none apply. The agent has bounded authority
 // over what the developer wrote or filled in, and a completed item is frozen for it.
 
+use super::assign::assign_item;
+use super::auto_run_ops::reconcile;
 use super::dependencies::{check_can_start, refresh_waiting};
 use super::model::{Actor, Checklist, ChecklistItem, ItemOwner, ItemStatus};
 use super::ops::{
-    add_item, assign_item, bump_rev, check_op_count, edit_item, find, move_item, reject_locked,
-    remove_item, set_status, set_value, Applied, ChecklistError, ChecklistOp, EditFields,
-    ErrorCode,
+    add_item, bump_rev, check_op_count, edit_item, find, move_item, reject_locked, remove_item,
+    set_status, set_value, Applied, ChecklistError, ChecklistOp, EditFields, ErrorCode,
 };
 
 /// Applies an agent's op batch to a checklist all-or-none under agent authority. `reader` is the
@@ -27,9 +28,11 @@ pub fn apply_agent(
         apply_one(&mut next, op, rev, &mut added_ids)?;
     }
     refresh_waiting(&mut next);
+    let reconciled = reconcile(list, &mut next);
     Ok(Applied {
         checklist: next,
         added_ids,
+        reconciled,
     })
 }
 
@@ -172,6 +175,10 @@ fn apply_one(
             let at = find(list, id)?;
             frozen(&list.items[at])?;
             assign_item(&mut list.items[at], assignee.as_deref(), rev, Actor::Agent)?;
+        }
+        // The scheduled run is the developer's call: it sends the agent a turn on its own.
+        ChecklistOp::SetAutoRun { .. } => {
+            return Err(ChecklistError::field(ErrorCode::FieldLocked, "autoRun"));
         }
     }
     Ok(())

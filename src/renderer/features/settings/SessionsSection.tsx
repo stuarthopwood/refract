@@ -7,6 +7,7 @@ import { SettingsPage } from '@/components/settings/SettingsPage'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 import { useGhStackStore } from '@/state/gh-stack-store'
+import { AutoHandoffSetting } from './AutoHandoffSetting'
 import { ConversationCleanupGroup } from './ConversationCleanupGroup'
 import { DirectorMcpAllowGroup } from './DirectorMcpAllowGroup'
 import { DirectorStrictGroup } from './DirectorStrictGroup'
@@ -72,6 +73,9 @@ export function SessionsSection() {
           checked={stackedPullRequests}
           onCheckedChange={(checked) => void setStackedPullRequests(checked)}
         />
+      </SettingsGroup>
+      <SettingsGroup title="Long Conversations">
+        <AutoHandoffSetting />
       </SettingsGroup>
       <UseManagersGroup />
       <AgentPersonasGroup />

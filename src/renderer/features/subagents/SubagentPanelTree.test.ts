@@ -13,6 +13,7 @@ vi.mock('@/state', () => ({
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentsGroup } from '../../../shared/ipc'
 import { AgentDetailSummary, AgentsGroupSection, AgentsStatusLine } from './SubagentPanelTree'
+import { markupText } from '../settings/markupText'
 import { buildGroupRows } from './subagentPanelRows'
 import { selectScenarioFromSummaries } from './viewModel'
 import { subagentSummary } from './viewModel/testFixtures'
@@ -36,14 +37,7 @@ const MIXED = [
 ]
 
 /** The markup's text content, as a screen reader would join it. */
-const textOf = (html: string): string => {
-  let text = html
-  for (let prev = ''; prev !== text; ) {
-    prev = text
-    text = text.replace(/<[^>]*>/g, '')
-  }
-  return text
-}
+const textOf = markupText
 
 describe('AgentsGroupSection', () => {
   it('anchors the group by Session id for a later scroll-to', () => {

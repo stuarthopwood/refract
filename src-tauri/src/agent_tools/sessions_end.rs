@@ -167,13 +167,19 @@ pub fn refuse_target<'a>(
 }
 
 /// Archive and stop ask unless `yolo`; pause, resume and unarchive also skip the card inside the
-/// caller's own tree; delete always asks.
-pub fn needs_card(tool: EndTool, inside_own_tree: bool, yolo: bool) -> bool {
+/// caller's own tree. Delete skips it only for a clean Session in the own tree, in every approval
+/// mode: yolo never lets an agent delete outside its tree or a worktree holding work (#2822).
+pub fn needs_card(tool: EndTool, inside_own_tree: bool, worktree_clean: bool, yolo: bool) -> bool {
     match tool {
-        EndTool::Delete => true,
+        EndTool::Delete => !(inside_own_tree && worktree_clean),
         EndTool::Archive | EndTool::Stop => !yolo,
         EndTool::Pause | EndTool::Resume | EndTool::Unarchive => !yolo && !inside_own_tree,
     }
+}
+
+/// Clean only when the counts were read and both are zero; an unreadable repository is not clean.
+pub fn counts_are_clean(counts: Option<ConfirmedCounts>) -> bool {
+    counts.is_some_and(|c| c.uncommitted == 0 && c.unpushed == 0)
 }
 
 /// How one Session reads on a card. The agent picks the name and branch, so the id and the
@@ -270,7 +276,13 @@ pub fn card_for(
         ),
         EndTool::Delete => {
             let mut lines = context;
-            lines.extend(lost.and_then(loss_line));
+            match lost {
+                Some(counts) => lines.extend(loss_line(counts)),
+                None => lines.push(
+                    "Refract could not read the worktree, so it cannot say what Delete would lose."
+                        .to_string(),
+                ),
+            }
             lines.push("Its worktree and Conversations are removed.".to_string());
             if reroots {
                 lines.push("Live child Sessions become root Sessions.".to_string());
@@ -279,7 +291,14 @@ pub fn card_for(
         }
         other => (format!("{} Session {first}", other.verb()), context),
     };
-    approval::session_card(call_id, tool.name(), title, details)
+    // Every Delete card is raised only where `needs_card` refuses the quiet path.
+    approval::session_card(
+        call_id,
+        tool.name(),
+        title,
+        details,
+        tool == EndTool::Delete,
+    )
 }
 
 /// What the end tools need from the running app; a fake stands in for it in tests. The calls the
@@ -405,7 +424,7 @@ impl EndHost for AppEndHost {
             .agent
             .tool_router()
             .wait_for(&approval::request_id(&self.call_id));
-        self.agent.tool_raise_approval(card).await;
+        self.agent.tool_raise_card(card).await;
         approval_outcome(rx.await.ok())
     }
     async fn is_running(&self, id: &str) -> bool {

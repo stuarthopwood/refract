@@ -260,6 +260,100 @@ async fn a_miss_calls_the_model_once_then_labels_the_cards_and_saves_the_cache()
 }
 
 #[tokio::test]
+async fn a_reply_with_a_title_sets_it_on_every_card_with_one_call_and_saves_it() {
+    let reply = r#"{"stageTitle": "Research then build the card", "overallGoal": "Ship the card", "roles": ["Researcher", "Builder"]}"#;
+    let fx = fixture(FakeExec::new(roles_with_tiny(), reply)).await;
+
+    super::super::handle_task_start(&fx.agent, "call-1", &task_args()).await;
+    wait_for(&fx.agent, |s| {
+        s.iter().all(|e| e.get("stageTitle").is_some())
+    })
+    .await;
+
+    let cards = summaries(&fx.agent).await;
+    assert!(cards
+        .iter()
+        .all(|c| c["stageTitle"] == "Research then build the card"));
+    assert_eq!(fx.exec.model_calls(), 1);
+    let saved = SynthesisCache::load(&cache_dir(&fx));
+    assert_eq!(
+        saved.get("call-1").and_then(|s| s.stage_title.as_deref()),
+        Some("Research then build the card")
+    );
+}
+
+#[tokio::test]
+async fn a_reply_with_no_title_leaves_the_key_off_the_cards_and_the_cache() {
+    let fx = fixture(FakeExec::new(roles_with_tiny(), GOOD_REPLY)).await;
+
+    super::super::handle_task_start(&fx.agent, "call-1", &task_args()).await;
+    wait_for(&fx.agent, |s| s.iter().all(|e| e.get("role").is_some())).await;
+
+    assert!(summaries(&fx.agent)
+        .await
+        .iter()
+        .all(|c| c.get("stageTitle").is_none()));
+    let saved = SynthesisCache::load(&cache_dir(&fx));
+    assert_eq!(saved.get("call-1").unwrap().stage_title, None);
+    let text = std::fs::read_to_string(cache_dir(&fx).join("subagent-synthesis.json")).unwrap();
+    assert!(!text.contains("stageTitle"));
+}
+
+#[tokio::test]
+async fn a_cache_hit_shows_the_saved_title_without_any_call() {
+    let fx = fixture(FakeExec::new(roles_with_tiny(), GOOD_REPLY)).await;
+    SynthesisCache::load(&cache_dir(&fx))
+        .insert(
+            "call-1",
+            Synthesis {
+                stage_title: Some("Saved title".to_string()),
+                overall_goal: None,
+                roles: vec![None, None],
+            },
+        )
+        .unwrap()
+        .write()
+        .unwrap();
+
+    super::super::handle_task_start(&fx.agent, "call-1", &task_args()).await;
+
+    assert!(summaries(&fx.agent)
+        .await
+        .iter()
+        .all(|c| c["stageTitle"] == "Saved title"));
+    settle().await;
+    assert_eq!(fx.exec.model_calls(), 0);
+}
+
+#[tokio::test]
+async fn a_reply_with_no_title_never_clears_a_title_already_shown() {
+    let fx = fixture(FakeExec::new(
+        json!({ "default": "anthropic/claude-big" }),
+        GOOD_REPLY,
+    ))
+    .await;
+    super::super::handle_task_start(&fx.agent, "call-1", &task_args()).await;
+    poll_until("the roles were read", || fx.exec.config_reads() > 0).await;
+    let titled = Synthesis {
+        stage_title: Some("Wire the flag".to_string()),
+        overall_goal: None,
+        roles: vec![None, None],
+    };
+    let untitled = Synthesis {
+        stage_title: None,
+        overall_goal: Some("Ship it".to_string()),
+        roles: vec![None, None],
+    };
+
+    apply_synthesis(&fx.agent, "call-1", &titled).await;
+    apply_synthesis(&fx.agent, "call-1", &untitled).await;
+
+    let cards = summaries(&fx.agent).await;
+    assert!(cards.iter().all(|c| c["stageTitle"] == "Wire the flag"));
+    assert!(cards.iter().all(|c| c["overallGoal"] == "Ship it"));
+}
+
+#[tokio::test]
 async fn a_second_start_for_the_same_tool_call_makes_no_second_call() {
     let fx = fixture(FakeExec::new(roles_with_tiny(), GOOD_REPLY)).await;
 
@@ -280,6 +374,7 @@ async fn a_cache_hit_labels_the_cards_without_any_call() {
             "call-1",
             Synthesis {
                 overall_goal: Some("From disk".to_string()),
+                stage_title: None,
                 roles: vec![None, Some("Cached builder".to_string())],
             },
         )
@@ -374,6 +469,25 @@ async fn an_unusable_reply_leaves_the_cards_unlabelled_and_is_not_retried() {
         .iter()
         .all(|c| c.get("role").is_none()));
     assert_eq!(SynthesisCache::load(&cache_dir(&fx)).get("call-1"), None);
+}
+
+#[tokio::test]
+async fn a_failed_synthesis_sets_no_stage_title_and_the_cards_keep_their_agent_names() {
+    for reply in ["no json here", ""] {
+        let fx = fixture(FakeExec::new(roles_with_tiny(), reply)).await;
+
+        super::super::handle_task_start(&fx.agent, "call-1", &task_args()).await;
+        poll_until("the model was called", || fx.exec.model_calls() > 0).await;
+        settle().await;
+
+        let cards = summaries(&fx.agent).await;
+        assert!(
+            cards.iter().all(|c| c.get("stageTitle").is_none()),
+            "reply {reply:?} set a title"
+        );
+        assert_eq!(cards[0]["name"], "Alpha");
+        assert_eq!(cards[1]["name"], "Beta");
+    }
 }
 
 #[tokio::test]

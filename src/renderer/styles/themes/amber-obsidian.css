@@ -131,7 +131,7 @@
   --context-usage-70: oklch(0.769 0.163 70.08);
   --context-usage-100: oklch(0.74 0.155 22.216);
   --severity-warning: oklch(0.769 0.188 70.08);
-  --severity-error: oklch(0.74 0.191 22.216);
+  --severity-error: oklch(0.76 0.191 22.216);
   --severity-info: #38BDF8;
   --agent-message: color-mix(in srgb, var(--accent-text) 94%, white);
   --diff-added: var(--state-working);

@@ -12,6 +12,7 @@ vi.mock('@/state', () => ({
   useSessionsStore: (select: (state: { sessions: [] }) => unknown) => select({ sessions: [] })
 }))
 import { AskedUserLine } from './AskedUserLine'
+import { markupText } from '@/features/settings/markupText'
 
 const pick = (label: string, extra: Partial<AskedUserAnswer> = {}): AskedUserAnswer => ({ label, other: false, recommended: false, ...extra })
 const question = (prompt: string, answers: AskedUserAnswer[] = [pick('Postgres')], multi = false): AskedUserQuestion => ({ prompt, multi, answers })
@@ -23,7 +24,7 @@ function render(model: AskedUserLineModel, open = false) {
 
 /** The text of every element carrying `attribute`, in order. */
 function textsOf(html: string, attribute: string): string[] {
-  return [...html.matchAll(new RegExp(`<(\\w+)[^>]*${attribute}[^>]*>(.*?)</\\1>`, 'gs'))].map((match) => match[2]!.replace(/<[^>]+>/g, ''))
+  return [...html.matchAll(new RegExp(`<(\\w+)[^>]*${attribute}[^>]*>(.*?)</\\1>`, 'gs'))].map((match) => markupText(match[2]!))
 }
 
 describe('AskedUserLine collapsed (FR-139)', () => {

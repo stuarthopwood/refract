@@ -3,6 +3,7 @@ import type { PullRequestState } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
 import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
 import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images'; import type { ProjectTrustFields, SessionTrustFields } from './trust';
+import type { McpPolicy } from './mcpPolicy';
 
 /** A local git project the developer has added to Refract. */
 export interface Repository extends ProjectTrustFields {
@@ -17,8 +18,7 @@ export interface Repository extends ProjectTrustFields {
   mcpPolicy?: McpPolicy;
   // Folders omp always asks about for this Project's Sessions (#2525); absolute paths, absent when none.
   restrictedFolders?: string[];
-  // NEVER persisted in `registry.json` -- the remote can change on disk with no Refract action.
-  // Optional only because it is absent until that first computation.
+  // NEVER persisted in `registry.json` (the remote can change on disk with no Refract action); absent until first computed.
   remote?: RepositoryRemote;
 }
 
@@ -28,8 +28,7 @@ export type ProjectColor = { kind: 'preset'; id: string } | { kind: 'custom'; he
 /** `unknown` means detection could not confirm either way, never conflated with a confirmed `none`. */
 export type RepositoryRemote =
   | { kind: 'none' }
-  // `owner` and `repo` come from the remote URL path (credentials never included); absent when the
-  // path does not hold two segments.
+  // `owner` and `repo` come from the remote URL path (no credentials); absent when it holds fewer than two segments.
   | { kind: 'has'; host: string; owner?: string; repo?: string }
   | { kind: 'unknown' };
 
@@ -93,38 +92,10 @@ export type ReadoutKind =
 /** One-shot composer-clock alarm (#1426); `fireAtMs` is a UTC epoch in ms and `active` turns false once it fires. */
 export interface Alarm { id: string; label: string; fireAtMs: number; active: boolean }
 /** Alarm list and label caps; the Rust store enforces the same values (`store/alarms.rs`). */
-export const MAX_ALARMS = 20
-export const MAX_ALARM_LABEL_CHARS = 80
+export const MAX_ALARMS = 20; export const MAX_ALARM_LABEL_CHARS = 80
 
 /** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
-export type PersonalAgentOrbPlacement = 'chat' | 'composer' | 'row';
-/** One MCP server's switches; a missing switch means on (#2155). */
-export interface McpServerPolicy { enabled?: boolean; instructions?: boolean }
-/** Server name to its switches; a server with no entry is on and on. */
-export type McpPolicy = Record<string, McpServerPolicy>;
-/** Which of a server's two switches a write sets. */
-export type McpPolicySwitch = 'enabled' | 'instructions';
-/** A Settings row: names, flags and fixed reasons only, never a command, env value, header or token. */
-export interface McpServerRow {
-  name: string;
-  /** False for a server seen only in a Session's tool list: it has no entry to copy. */
-  fromNativeFiles: boolean;
-  /** `null` is "unknown": no Session has reported a tool list yet. */
-  toolCount: number | null;
-  /** Effective switches for the asked Project, or the global default. */
-  enabled: boolean;
-  instructions: boolean;
-  /** Why the switches cannot take effect for this server, or `null`. */
-  unavailableReason: string | null;
-}
-export interface McpProjectPolicy { repositoryId: string; policy: McpPolicy }
-export interface McpPolicyView {
-  global: McpPolicy;
-  projects: McpProjectPolicy[];
-  servers: McpServerRow[];
-  /** Set when the asked Project's repository owns its `.omp/mcp.json`, so no switch here has an effect (FR-247). */
-  unavailableReason?: string | null;
-}
+export type PersonalAgentOrbPlacement = 'composer' | 'row';
 
 export interface Settings {
   version: 1;
@@ -138,14 +109,15 @@ export interface Settings {
   showSampleData: boolean;
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; aiCommitMessage?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
-  personalAgentOrbChat?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean; personalAgentMessageable?: boolean;
+  personalAgentCharacter?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean; personalAgentMessageable?: boolean; // #2512: the corner character; absent reads as on.
+  personalAgentCharacterId?: string; // #2512: absent or unknown reads as bot-1.
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
-  sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
+  autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
 }
-export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; expandedConversationSessionIds: string[]; }
-export const DEFAULT_SESSION_LIST_COLLAPSE: Readonly<SessionListCollapse> = Object.freeze({ collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [], expandedConversationSessionIds: [] });
+export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; }
+export const DEFAULT_SESSION_LIST_COLLAPSE: Readonly<SessionListCollapse> = Object.freeze({ collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [] });
 export { type TranscriptDisplaySettings, type TranscriptDisplayFlag, type ToolTargets, DEFAULT_TRANSCRIPT_DISPLAY } from './transcriptDisplay';
 
 /** OMP model-role ids: built-in chat roles plus model-kind roles. */
@@ -377,6 +349,8 @@ export interface SubagentSummary {
   role?: string;
   /** The orchestration's goal, at most 120 characters; the same on every agent of one `toolCallId`. */
   overallGoal?: string;
+  /** The Stage's own title, at most 80 characters, written from the agents' assignments and never the shared context. Omitted when unknown. */
+  stageTitle?: string;
   /** Files the agent touched: at most 50, deduplicated, first-seen order. Live only, so best-effort. */
   filesTouched?: string[];
   /** The agent's last steps, newest last, at most 5. Live only. */
@@ -401,7 +375,7 @@ export type MessageSource =
   /** A child Session's first turn, from its parent (#2062); the name comes from the Session list. */
   | { kind: 'parent'; sessionId: string }
   | { kind: 'developer'; managerId: string; managerName: string; developer: string }
-  | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete' };
+  | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete'; trigger?: 'scheduled' | 'runNow' };
 
 /** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
 export type NoticeSource = 'extension' | 'prewalk';
@@ -456,6 +430,7 @@ export type TranscriptItem =
       role?: string;
       /** From the synthesis cache only; at most 120 characters, the same on every agent of one `toolCallId`. */
       overallGoal?: string;
+      stageTitle?: string;
       messageId: string;
     }
   | {

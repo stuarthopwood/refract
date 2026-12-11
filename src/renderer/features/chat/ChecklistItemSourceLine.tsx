@@ -5,6 +5,7 @@ import { selectSessionChecklist, useChecklistStore } from '@/state/checklist-sto
 import type { MessageSource } from '../../../shared/model'
 import { hydrateIfUnseen, showInChecklist } from './checklistItemActions'
 import { resolveChecklistItemLine, type ChecklistItemLine } from './checklistItemLine'
+import { checklistTriggerLabel } from './userTurnText'
 
 interface ChecklistItemSourceLineProps {
   source: Extract<MessageSource, { kind: 'checklist-item' }>
@@ -14,14 +15,19 @@ interface ChecklistItemSourceLineProps {
   id: string
 }
 
-function labelFor(line: ChecklistItemLine): string {
-  if (line.kind === 'item') return `Checklist item ${line.position}:`
-  if (line.kind === 'removed') return 'Checklist item (removed)'
-  if (line.kind === 'replaced') return 'Checklist item (replaced checklist)'
-  return 'Checklist item'
+function labelFor(line: ChecklistItemLine, trigger: string | null): string {
+  const base =
+    line.kind === 'item'
+      ? `Checklist item ${line.position}:`
+      : line.kind === 'removed'
+        ? 'Checklist item (removed)'
+        : line.kind === 'replaced'
+          ? 'Checklist item (replaced checklist)'
+          : 'Checklist item'
+  return trigger === null ? base : `${trigger}: ${base}`
 }
 
-/** "Checklist item N: <text>" above a user turn the developer sent from a checklist item. */
+/** "Checklist item N: <text>" above a user turn the developer sent from a checklist item; a scheduled or Run now turn leads with that trigger. */
 export function ChecklistItemSourceLine({ source, sessionId, id }: ChecklistItemSourceLineProps) {
   // Subscribed here, not in the row, so ordinary user turns never read the checklist store.
   const state = useChecklistStore((s) => selectSessionChecklist(s, sessionId))
@@ -37,7 +43,7 @@ export function ChecklistItemSourceLine({ source, sessionId, id }: ChecklistItem
   return (
     <div className="mb-1 flex min-w-0 justify-end text-xs">
       {/* The id names the bubble, so it sits on the words alone and leaves "Show in checklist" out. */}
-      <SourceTag icon={ListChecksIcon} label={labelFor(line)} detail={detail} tooltip={detail} action={action} nameId={id} />
+      <SourceTag icon={ListChecksIcon} label={labelFor(line, checklistTriggerLabel(source))} detail={detail} tooltip={detail} action={action} nameId={id} />
     </div>
   )
 }

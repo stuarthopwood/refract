@@ -15,8 +15,8 @@
 | `task.softRequestBudget` | number | 80 |
 | `task.maxConcurrency` | number | 6 |
 | `autolearn.autoContinue` | boolean | false |
-| `advisor.reviewMode` | string | agent-end |
-| `modelRoles.advisor` | string | github-copilot/gemini-4-argon:auto |
+| `advisor.reviewMode` | string | unset (no Refract default; written as agent-end with a chosen advisor; spec 001 FR-848, issue #2631) |
+| `modelRoles.advisor` | string | unset (no Refract default; spec 001 FR-848, issue #2631) |
 | `grep.contextBefore` / `grep.contextAfter` | number | 0 / 1 |
 | `read.defaultLimit` | number | 200 |
 | `tools.artifactSpillThreshold` | number | 30 |

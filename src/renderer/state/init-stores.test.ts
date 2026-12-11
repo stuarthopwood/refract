@@ -25,6 +25,9 @@ import { openGateAfterFirstFrame, resetFirstFrameGateForTests } from './first-fr
 import { useGitChangesStore } from './git-changes-store'
 import { initStores } from './init-stores'
 import { notifyPersistentError } from './notify'
+import { useSessionsStore } from './sessions-store'
+import { useTranscriptStore } from './transcript-store'
+import { subscribeConversationsChanged } from '../features/chat/conversationChanges'
 
 // The non-visual loads FR-184 defers: GitHub accounts (gates the PR count), update state, holiday overrides.
 const DEFERRED_CALLS = ['accounts.github.list', 'updates.getState', 'debug.getOverrides']
@@ -118,5 +121,60 @@ describe('initStores prewalk failure notice (#1865)', () => {
     await vi.advanceTimersByTimeAsync(0)
     handlers['goal.onPrewalkFailed']?.({ sessionId: 's1', message: 'Model "nope" not found' })
     expect(notifyPersistentError).toHaveBeenCalledExactlyOnceWith('Model "nope" not found')
+  })
+})
+
+describe('initStores first-message announce (#2483)', () => {
+  const userItem = { kind: 'user', id: 'u1', text: 'hi', at: 0 }
+
+  it('tells_the_Session_list_once_when_an_IPC_originated_first_message_lands_and_the_Session_settles', async () => {
+    const heard = vi.fn()
+    const unsubscribe = subscribeConversationsChanged(heard)
+    try {
+      useTranscriptStore.getState().reset('s-ipc', [])
+      initStores()
+      await vi.advanceTimersByTimeAsync(0)
+      handlers['onTranscriptPatch']?.({ sessionId: 's-ipc', ops: [{ op: 'upsert', item: userItem }] })
+      handlers['onSessionStatus']?.({ sessionId: 's-ipc', status: 'working' })
+      expect(heard).not.toHaveBeenCalled()
+      handlers['onSessionStatus']?.({ sessionId: 's-ipc', status: 'idle' })
+      handlers['onTranscriptPatch']?.({ sessionId: 's-ipc', ops: [{ op: 'upsert', item: { ...userItem, id: 'u2' } }] })
+      handlers['onSessionStatus']?.({ sessionId: 's-ipc', status: 'idle' })
+      expect(heard.mock.calls).toEqual([['s-ipc']])
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('tells_the_Session_list_when_a_brand_new_Session_gets_its_first_message_as_a_reset_carrying_it', async () => {
+    const heard = vi.fn()
+    const unsubscribe = subscribeConversationsChanged(heard)
+    try {
+      initStores()
+      await vi.advanceTimersByTimeAsync(0)
+      useSessionsStore.setState({ sessions: [{ id: 's-new', currentConversation: null }] as never })
+      handlers['onTranscriptPatch']?.({ sessionId: 's-new', ops: [{ op: 'reset', items: [userItem] }] })
+      handlers['onSessionStatus']?.({ sessionId: 's-new', status: 'idle' })
+      expect(heard.mock.calls).toEqual([['s-new']])
+    } finally {
+      unsubscribe()
+      useSessionsStore.setState({ sessions: [] })
+    }
+  })
+
+  it('stays_quiet_when_a_reset_carrying_a_user_message_opens_a_Session_that_already_has_a_Conversation', async () => {
+    const heard = vi.fn()
+    const unsubscribe = subscribeConversationsChanged(heard)
+    try {
+      initStores()
+      await vi.advanceTimersByTimeAsync(0)
+      useSessionsStore.setState({ sessions: [{ id: 's-old', currentConversation: 'old.jsonl' }] as never })
+      handlers['onTranscriptPatch']?.({ sessionId: 's-old', ops: [{ op: 'reset', items: [userItem] }] })
+      handlers['onSessionStatus']?.({ sessionId: 's-old', status: 'idle' })
+      expect(heard).not.toHaveBeenCalled()
+    } finally {
+      unsubscribe()
+      useSessionsStore.setState({ sessions: [] })
+    }
   })
 })

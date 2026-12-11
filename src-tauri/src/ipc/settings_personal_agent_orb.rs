@@ -19,7 +19,7 @@ pub fn register(d: &mut Dispatcher) {
 fn parse_args(args: &[Value]) -> Result<(Placement, bool), IpcError> {
     let Some(placement) = arg_str(args, 0).and_then(Placement::from_wire) else {
         return Err(invalid_argument(format!(
-            "{CHANNEL} expects placement 'chat' | 'composer' | 'row'"
+            "{CHANNEL} expects placement 'composer' | 'row'"
         )));
     };
     let enabled = require_bool(args, 1, CHANNEL, "enabled")?;
@@ -79,11 +79,7 @@ mod tests {
 
     #[test]
     fn accepts_each_known_placement_with_a_boolean() {
-        for (wire, placement) in [
-            ("chat", Placement::Chat),
-            ("composer", Placement::Composer),
-            ("row", Placement::Row),
-        ] {
+        for (wire, placement) in [("composer", Placement::Composer), ("row", Placement::Row)] {
             assert_eq!(
                 parse_args(&[json!(wire), json!(false)]).unwrap(),
                 (placement, false)
@@ -94,6 +90,10 @@ mod tests {
     #[test]
     fn rejects_an_unknown_placement_a_non_boolean_and_missing_arguments() {
         assert!(parse_args(&[json!("sidebar"), json!(true)]).is_err());
+        assert!(
+            parse_args(&[json!("chat"), json!(true)]).is_err(),
+            "retired"
+        );
         assert!(parse_args(&[json!(1), json!(true)]).is_err());
         assert!(parse_args(&[json!("row"), json!("true")]).is_err());
         assert!(parse_args(&[json!("row")]).is_err());
@@ -113,10 +113,10 @@ mod tests {
                 .expect("a known placement with a boolean is accepted");
 
         assert_eq!(result["personalAgentOrbRow"], json!(false));
-        assert_eq!(result["personalAgentOrbChat"], json!(true));
+        assert!(result.get("personalAgentOrbChat").is_none());
         let stored = state.settings.lock().await.get();
         assert!(!stored.personal_agent_orb_row);
-        assert!(stored.personal_agent_orb_chat && stored.personal_agent_orb_composer);
+        assert!(stored.personal_agent_orb_composer && stored.personal_agent_character);
         let emitted = emitted.lock().unwrap();
         assert_eq!(emitted.len(), 1, "exactly one settings:changed per call");
         assert_eq!(emitted[0], result);
@@ -135,7 +135,7 @@ mod tests {
                 .expect_err("an unknown placement is refused");
 
         assert_eq!(err.code, "invalid-argument");
-        assert!(state.settings.lock().await.get().personal_agent_orb_chat);
+        assert!(state.settings.lock().await.get().personal_agent_orb_row);
         assert!(emitted.lock().unwrap().is_empty());
     }
 
@@ -150,7 +150,7 @@ mod tests {
         let _ = std::fs::remove_file(&file);
         std::fs::create_dir(&file).expect("stand-in directory");
 
-        let err = settings_set_personal_agent_orb(state, vec![json!("chat"), json!(false)])
+        let err = settings_set_personal_agent_orb(state, vec![json!("composer"), json!(false)])
             .await
             .expect_err("the write must fail");
 

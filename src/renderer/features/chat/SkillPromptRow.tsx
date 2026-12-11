@@ -13,9 +13,7 @@ interface SkillPromptRowProps {
 // `/skill:<name>` custom message row: the injected skill text stays collapsed (a sample ran ~3,900 chars) and
 // renders as sanitised Markdown (constitution V). No status icon: it is a message, not a tool call (#547).
 export function SkillPromptRow({ item }: SkillPromptRowProps) {
-  const summaryParts = [item.args, item.lineCount != null ? `${item.lineCount} line${item.lineCount === 1 ? '' : 's'}` : undefined].filter(
-    (part): part is string => part !== undefined
-  )
+  const lines = item.lineCount != null ? `${item.lineCount} line${item.lineCount === 1 ? '' : 's'}` : undefined
   return (
     <CollapsedLine
       icon={<BookOpenIcon className="size-4 shrink-0 text-muted-foreground" />}
@@ -28,12 +26,20 @@ export function SkillPromptRow({ item }: SkillPromptRowProps) {
            * reorder the summary parts after it, and kept out of `label` (which doesn't
            * truncate) so a long or no-space name truncates with the rest of the summary
            * instead of overflowing the row. */}
-          <bdi>{item.name}</bdi>
-          {summaryParts.length > 0 ? ` \u00b7 ${summaryParts.join(' \u00b7 ')}` : null}
+          <bdi data-find-text="">{item.name}</bdi>
+          {item.args !== undefined && (
+            <>
+              {' \u00b7 '}
+              <span data-find-text="">{item.args}</span>
+            </>
+          )}
+          {lines !== undefined ? ` \u00b7 ${lines}` : null}
         </>
       }
     >
-      <Markdown id={item.id} text={item.text} className="text-muted-foreground" />
+      <div data-search-skip="">
+        <Markdown id={item.id} text={item.text} className="text-muted-foreground" />
+      </div>
     </CollapsedLine>
   )
 }

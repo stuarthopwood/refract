@@ -57,13 +57,35 @@ describe('Conversation tree row (FR-197)', () => {
   })
 
   it('Given a deeper entry, When its row renders, Then it is indented and capped', () => {
-    expect(row({ depth: 2 })).toContain('margin-left:1.5rem')
-    expect(row({ depth: 50 })).toContain('margin-left:4.5rem')
+    expect(row({ depth: 2 })).toContain('padding-left:2rem')
+    expect(row({ depth: 50 })).toContain('padding-left:5rem')
   })
 
   it('Given an entry, When its row renders, Then the label button names the message it tags', () => {
     expect(row()).toContain('aria-label="Add label for You message: Fix the build"')
     expect(row({ entry: entry({ label: 'x' }) })).toContain('aria-label="Edit label for You message: Fix the build"')
+  })
+
+  it('Given an entry, When its row renders, Then Rewind and Fork each name the message they act on after the visible label', () => {
+    const html = row()
+    expect(html).toContain('aria-label="Rewind to here: Fix the build"')
+    expect(html).toContain('aria-label="Fork from here: Fix the build"')
+  })
+
+  it('Given a long multi-line message, When its row renders, Then the action names use one flattened, ellipsised snippet', () => {
+    const html = row({ entry: entry({ text: `Fix the\n\n  build ${'word '.repeat(60)}end` }) })
+    const names = [...html.matchAll(/aria-label="(Rewind to here|Fork from here|Add label for You message): ([^"]*)"/g)]
+    expect(names).toHaveLength(3)
+    for (const [, , snippet] of names) {
+      expect(snippet?.startsWith('Fix the build word word')).toBe(true)
+      expect(snippet?.endsWith('…')).toBe(true)
+      expect(snippet?.length).toBeLessThanOrEqual(34)
+    }
+  })
+
+  it('Given a message cut inside an emoji sequence, When its row renders, Then the action names end on a whole sequence', () => {
+    const html = row({ entry: entry({ text: `${'a'.repeat(32)}👩‍👩‍👧‍👦 and more` }) })
+    expect([...html.matchAll(/aria-label="Rewind to here: ([^"]*)"/g)].map((match) => match[1])).toEqual([`${'a'.repeat(32)}…`])
   })
 })
 

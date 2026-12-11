@@ -67,7 +67,7 @@ impl OmpExecutor for FakeOmp {
                 return Ok(self.version.to_string());
             }
             match args[1].as_str() {
-                // The advisor already holds its default, so the migration does not go through the role merge.
+                // A stored advisor stays as it is: the migration writes no advisor key.
                 "list" => Ok(
                     r#"{"modelRoles":{"value":{"advisor":"github-copilot/gemini-4-argon:auto"}}}"#
                         .to_string(),
@@ -163,6 +163,11 @@ async fn reset_and_reset_all_write_the_defaults() {
     assert!(all
         .sets()
         .contains(&set_call("compaction.thresholdPercent", "70")));
+    let calls = all.calls.lock().unwrap();
+    assert!(calls
+        .iter()
+        .all(|c| !c.iter().any(|a| a.contains("advisor"))));
+    drop(calls);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

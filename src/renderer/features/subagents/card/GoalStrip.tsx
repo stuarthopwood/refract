@@ -16,7 +16,7 @@ export function GoalStrip({ goal, sessionId = null, className }: { goal: string 
           <span aria-hidden="true" className={cn(ICON_SLOT_CLASS, 'text-muted-foreground')}>
             <TargetIcon className="size-3.5" />
           </span>
-          <span className="shrink-0 font-medium text-muted-foreground">Goal:</span>
+          <span data-search-skip="" className="shrink-0 font-medium text-muted-foreground">Goal:</span>
           {/* The clamp only hides overflow visually; the whole text stays in the DOM for a screen reader. */}
           <span className="line-clamp-2 min-w-0 break-words text-foreground">
             <SessionRefText text={goal} sessionId={sessionId} />

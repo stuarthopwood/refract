@@ -3,6 +3,9 @@
 
 pub mod agent_ops;
 pub mod alarms;
+pub mod assign;
+pub mod auto_run;
+pub mod auto_run_ops;
 pub mod changes;
 pub mod create;
 pub mod dependencies;
@@ -10,11 +13,14 @@ pub mod developer_ops;
 pub mod hint;
 pub mod ids;
 pub mod item_message;
+pub mod launch_scan;
 pub mod manager_ops;
 pub mod model;
 pub mod ops;
 pub mod records;
 pub mod result;
+pub mod run_sink;
+pub mod send_claims;
 pub mod store;
 pub mod store_load;
 pub mod time_box;

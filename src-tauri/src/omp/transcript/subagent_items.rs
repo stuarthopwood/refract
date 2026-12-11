@@ -116,6 +116,7 @@ pub(super) fn upsert_subagent_items(
                 job_id: None,
                 role: None,
                 overall_goal: None,
+                stage_title: None,
                 message_id: String::new(),
                 async_settled: false,
             })),
@@ -248,6 +249,7 @@ fn items_from_spawn_result(
             job_id,
             role: None,
             overall_goal: None,
+            stage_title: None,
             message_id: String::new(),
             async_settled: false,
         }));
@@ -546,6 +548,7 @@ pub(super) fn build_message_subagent_items(
                 job_id,
                 role,
                 overall_goal,
+                stage_title,
                 async_settled,
                 ..
             }) => result.push(TranscriptItem::Subagent {
@@ -562,6 +565,7 @@ pub(super) fn build_message_subagent_items(
                 job_id: job_id.clone(),
                 role: role.clone(),
                 overall_goal: overall_goal.clone(),
+                stage_title: stage_title.clone(),
                 message_id: message_id.to_string(),
                 async_settled: *async_settled,
             }),
@@ -579,6 +583,7 @@ pub(super) fn build_message_subagent_items(
                 job_id: None,
                 role: None,
                 overall_goal: None,
+                stage_title: None,
                 message_id: message_id.to_string(),
                 async_settled: false,
             }),

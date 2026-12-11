@@ -62,6 +62,7 @@ const ipcGoalSource = readFile(path.join(repoRoot, 'src/shared/ipc-goal.ts'));
 const ipcWorktreeHygieneSource = readFile(path.join(repoRoot, 'src/shared/ipc-worktree-hygiene.ts'));
 const ipcManagersSource = readFile(path.join(repoRoot, 'src/shared/ipc-managers.ts'));
 const ipcVoiceSource = readFile(path.join(repoRoot, 'src/shared/ipc-voice.ts'));
+const ipcAvatarSource = readFile(path.join(repoRoot, 'src/shared/ipc-avatar.ts'));
 const requests = [
   ...extractConstObject(ipcSource, 'IPC_REQUESTS'),
   ...extractConstObject(ipcUsageSource, 'IPC_USAGE_REQUESTS'),
@@ -71,6 +72,7 @@ const requests = [
   ...extractConstObject(ipcWorktreeHygieneSource, 'IPC_WORKTREE_HYGIENE_REQUESTS'),
   ...extractConstObject(ipcManagersSource, 'IPC_MANAGER_REQUESTS'),
   ...extractConstObject(ipcVoiceSource, 'IPC_VOICE_REQUESTS'),
+  ...extractConstObject(ipcAvatarSource, 'IPC_AVATAR_REQUESTS'),
 ];
 const events = [
   ...extractConstObject(ipcSource, 'IPC_EVENTS'),
@@ -79,6 +81,7 @@ const events = [
   ...extractConstObject(ipcConversationSource, 'IPC_CONVERSATION_EVENTS'),
   ...extractConstObject(ipcGoalSource, 'IPC_GOAL_EVENTS'),
   ...extractConstObject(ipcVoiceSource, 'IPC_VOICE_EVENTS'),
+  ...extractConstObject(ipcAvatarSource, 'IPC_AVATAR_EVENTS'),
 ];
 const bootstrapMatch = ipcSource.match(/export const THEME_BOOTSTRAP_CHANNEL = '([^']+)';/);
 if (!bootstrapMatch) throw new Error(`check-parity: could not find THEME_BOOTSTRAP_CHANNEL in ${relPath(ipcTsPath)}`);
@@ -290,6 +293,7 @@ const REQUEST_LANES = {
   CONVERSATIONS_OPEN: 'R1',
   CONVERSATIONS_DELETE: 'R1', // #2161, ipc/conversations_delete.rs
   CONVERSATIONS_TREE: 'R1', // #696, ipc/conversations_tree.rs
+  CONVERSATIONS_TREE_OF: 'R1', // ipc/conversations_tree.rs
   CONVERSATIONS_REWIND: 'R1',
   CONVERSATIONS_FORK: 'R1',
   CONVERSATIONS_LABEL: 'R1',
@@ -453,6 +457,7 @@ const EVENT_LANES = {
   MEMORY_WARNING: 'R5', // #788, "memory warning" in R5's own work description
   TOKEN_GUARD_LAUNCH_WARNING: 'TG', // #1212, token guard launch warning
   TOKEN_GUARD_CALLS: 'TG', // #1212, per-Conversation model-call count
+  TOKEN_GUARD_AUTO_HANDOFF: 'TG', // #2670, automatic handoff progress
   ADVISOR_ROSTER_DETECTED: 'TG', // #1409, roster found at Session launch
   READOUT_UPDATE: 'R5',
   SUBAGENTS_UPDATE: 'R5',

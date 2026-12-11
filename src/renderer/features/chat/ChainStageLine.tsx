@@ -15,9 +15,7 @@ import { stageHeading } from './stageMeta'
 import { useStickyDisclosure } from './useStickyDisclosure'
 import type { StageGroup } from './groupSubagentStages'
 import type { SubagentRowStatus } from '../subagents/subagentStatus'
-
-/** The Stage's own toggle key; `card:` keeps it apart from the panel's `panel:` keys (FR-150 d). */
-export const stageToggleRowId = (stageId: string): string => `card:${stageId}`
+import { stageToggleRowId } from './toolToggleRowId'
 
 // A labelled `role="group"` per stage: `SpineList`'s `<ol>` only gives an unlabelled "1 of 2".
 // A running Stage opens, a settled all-succeeded one collapses, and one with a failed, cancelled or exited agent stays open so a failure is never hidden;
@@ -91,7 +89,7 @@ export const ChainStageLine = React.memo(function ChainStageLine({ stage, sessio
                   {/* The row is one button, so Show sits beside it, never inside it; it appears on hover or focus and stays out of sight otherwise. */}
                   <div className="flex items-start gap-1">
                     <div className="min-w-0 flex-1">
-                      <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} stageTitle={stage.view.cleanTitle} />
+                      <SubagentCardButton item={item} agent={agent} sessionId={sessionId} flat={soloItem != null} />
                     </div>
                     <div className="shrink-0 pt-1 opacity-0 focus-within:opacity-100 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100 pointer-coarse:opacity-100 forced-colors:opacity-100">
                       <AgentShowButton item={item} name={agent.displayName} sessionId={sessionId} />

@@ -6,7 +6,7 @@ vi.mock('@/state', () => ({ notifyInfo }))
 
 import { answerFailureFor, answerFailureText, REQUEST_GONE_CANCEL_MESSAGE, REQUEST_GONE_MESSAGE, sendAnswer } from './askAnswerError'
 
-const gone = { code: 'request-gone', message: 'SessionAgent s1: the question is no longer waiting for an answer' } as const
+const gone = { code: 'request-gone', message: 'SessionAgent s1: the request is no longer waiting for an answer' } as const
 
 describe('answerFailureText (#1989, #2135)', () => {
   beforeEach(() => notifyInfo.mockClear())

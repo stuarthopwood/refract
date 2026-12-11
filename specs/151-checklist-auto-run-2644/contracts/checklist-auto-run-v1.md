@@ -10,7 +10,7 @@ The one interface between the Rust lane and the renderer lane. Neither lane chan
 | `checklist.runNow` (new) | `(sessionId, checklistId, itemId, baseRev)` | `{ delivery: "sent" \| "queued" \| "held", checklist }` | The same turn as `checklist.itemMessage` action `complete`, trigger `runNow`, delivered as a steer. Allowed on an armed, ran or missed step; refuses a complete or non-agent-completable one with the existing `not-agent-completable` code |
 | `checklist.itemMessage` (existing) | unchanged | unchanged | Still the **Do this step** button; sends no trigger and does not steer |
 
-Errors for `setAutoRun` (existing `ErrorCode` set plus two new): `not-agent-completable`, `no-time-box` (new), `moment-passed` (new; the message points at **Run now**), `invalid-input` (field `autoRun.when` or `autoRun.at`), `item-complete`.
+Errors for `setAutoRun` (existing `ErrorCode` set plus two new): `not-agent-completable`, `no-time-box` (new), `moment-passed` (new; a past time chosen in setup, so the message points at **Run with agent**; a run that was missed is started with **Run now**), `invalid-input` (field `autoRun.when` or `autoRun.at`), `item-complete`.
 
 ## Events
 

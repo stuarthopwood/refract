@@ -414,6 +414,9 @@ pub(super) fn summaries_to_value(summaries: &[super::SummaryEntry]) -> Value {
                 if let Some(goal) = &e.overall_goal {
                     obj["overallGoal"] = json!(goal);
                 }
+                if let Some(title) = &e.stage_title {
+                    obj["stageTitle"] = json!(title);
+                }
                 if let Some(summary) = &e.card_summary {
                     obj["cardSummary"] = json!(summary);
                 }

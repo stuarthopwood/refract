@@ -241,7 +241,11 @@ async fn pending_global(dir: &Path) -> Global {
 fn token_guard_get(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let (global, windows) = if migrate::is_done(&state.data_dir).await {
-            let (global, windows) = tokio::join!(values::load_global(), context_windows(true));
+            let config = agent_dir().map(|d| d.join("config.yml"));
+            let (global, windows) = tokio::join!(
+                values::load_global(config.as_deref()),
+                context_windows(true)
+            );
             (global.map_err(invalid_argument)?, windows)
         } else {
             // Cached windows only: `omp models` would queue on the lock the migration is holding.

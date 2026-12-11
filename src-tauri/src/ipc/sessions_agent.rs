@@ -28,8 +28,7 @@ pub fn register(d: &mut Dispatcher) {
 }
 
 /// Non-gating allow-list: a passive `sessions.open` never starts the agent. Unknown stop reasons fail closed.
-#[cfg_attr(not(test), allow(dead_code))]
-fn can_auto_start(stop_reason: Option<&str>, terminated_unexpectedly: bool) -> bool {
+pub(crate) fn can_auto_start(stop_reason: Option<&str>, terminated_unexpectedly: bool) -> bool {
     let normally_allowed = matches!(
         stop_reason,
         None | Some("not-started") | Some("worktree-missing") | Some("idle-timeout")

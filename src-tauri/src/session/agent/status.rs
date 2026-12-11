@@ -11,7 +11,7 @@ use super::{AgentState, SessionAgent, SessionStatus};
 mod collab_gate;
 // Declared here for the same reason; `AgentState` reaches it as `status::idle_stop`.
 #[path = "idle_stop.rs"]
-pub(super) mod idle_stop;
+pub(crate) mod idle_stop;
 
 impl SessionAgent {
     pub(super) fn status_event_locked(&self, state: &AgentState) -> Value {

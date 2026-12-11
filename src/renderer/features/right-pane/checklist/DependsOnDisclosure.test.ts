@@ -1,0 +1,52 @@
+// The repo has no jsdom, so the trigger renders to a string and the assertions read that markup.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { ChecklistItem } from '../../../../shared/checklist'
+import { DependenciesTrigger, dependsOnLabel } from './DependsOnDisclosure'
+import { makeItem } from './checklist-fixtures'
+import type { DrawerTrigger } from './row-drawers'
+
+const closed: DrawerTrigger = { id: 'deps-a', expanded: false, controls: undefined, onOpen: () => {} }
+const open: DrawerTrigger = { id: 'deps-a', expanded: true, controls: 'checklist-drawer-deps-a', onOpen: () => {} }
+
+const trigger = (item: ChecklistItem, state: DrawerTrigger): string => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(DependenciesTrigger, { item, trigger: state })))
+
+describe('dependsOnLabel', () => {
+  it('says_the_plain_action_at_zero_and_the_count_after', () => {
+    expect(dependsOnLabel(0)).toBe('Depends on')
+    expect(dependsOnLabel(1)).toBe('1 dep')
+    expect(dependsOnLabel(4)).toBe('4 deps')
+  })
+})
+
+describe('DependenciesTrigger', () => {
+  it('an_item_with_no_dependencies_gets_the_icon_button_named_for_its_step', () => {
+    const html = trigger(makeItem({ id: 'a', text: 'Write' }), closed)
+    expect(html).toContain('aria-label="Depends on for Write"')
+    expect(html).toContain('id="deps-a"')
+  })
+
+  it('an_item_with_dependencies_shows_the_count_and_a_name_that_says_who_it_waits_on', () => {
+    const html = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2', 'i3'], waitingOn: ['i2'] }), closed)
+    expect(html).toContain('>2 deps<')
+    expect(html).toMatch(/aria-label="2 deps for Write\. [^"]*i2/)
+  })
+
+  it('an_item_that_waits_on_nothing_keeps_the_plain_count_name', () => {
+    const html = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2'], waitingOn: [] }), closed)
+    expect(html).toContain('aria-label="1 dep for Write"')
+  })
+
+  it('expanded_and_controls_follow_the_drawer_state_the_trigger_was_given', () => {
+    for (const item of [makeItem({ id: 'a' }), makeItem({ id: 'a', dependsOn: ['i2'] })]) {
+      const shut = trigger(item, closed)
+      expect(shut).toContain('aria-expanded="false"')
+      expect(shut).not.toContain('aria-controls')
+      const shown = trigger(item, open)
+      expect(shown).toContain('aria-expanded="true"')
+      expect(shown).toContain('aria-controls="checklist-drawer-deps-a"')
+    }
+  })
+})
