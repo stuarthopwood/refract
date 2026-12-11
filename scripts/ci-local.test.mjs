@@ -157,22 +157,24 @@ describe('formatDuration', () => {
 });
 
 describe('formatSummary', () => {
-  it('lists every step with status and time, a dash for skipped steps, and the total last', () => {
+  it('labels tier-skipped and not-reached steps, dashes their time, and ends with the total', () => {
     const lines = formatSummary(
       [
         { name: 'Typecheck', status: 'ran', durationMs: 4_200 },
         { name: 'Rust tests', status: 'failed', durationMs: 940_000 },
-        { name: 'Rust lint', status: 'skipped' },
+        { name: 'Rust lint', status: 'skipped (rust tier)' },
+        { name: 'Bundle', status: 'not run' },
       ],
       944_200,
     );
 
     expect(lines).toEqual([
-      '  step        status       time',
-      '  Typecheck   ran          4.2s',
-      '  Rust tests  failed     15m40s',
-      '  Rust lint   skipped         -',
-      '  total                  15m44s',
+      '  step        status                   time',
+      '  Typecheck   ran                      4.2s',
+      '  Rust tests  failed                 15m40s',
+      '  Rust lint   skipped (rust tier)         -',
+      '  Bundle      not run                     -',
+      '  total                              15m44s',
     ]);
   });
 });

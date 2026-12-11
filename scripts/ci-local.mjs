@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeJobs, formatSummary, parseSteps, printListIfRequested, resolveCargoJobs, stepEnv } from './ci-local-steps.mjs';
-import { decideRustTier, describeSkips, isSkipped, listChangedPaths } from './ci-local-tier.mjs';
+import { decideRustTier, describeSkips, isSkipped, listChangedPaths, summaryRows } from './ci-local-tier.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
 import { CACHE_WARN_BYTES, dirSizeBytes, formatGiB, runningCargoExecutables } from './cargo-cache-helpers.mjs';
 
@@ -108,13 +108,7 @@ function main() {
     }
   }
 
-  const rows = steps.map((step, i) => {
-    const result = results[i];
-    if (!result) {
-      return { name: step.name, status: 'skipped' };
-    }
-    return { name: step.name, status: result.ok ? 'ran' : 'failed', durationMs: result.durationMs };
-  });
+  const rows = summaryRows(steps, results, decision);
   console.log('\nci-local summary:');
   formatSummary(rows, Date.now() - startedAt).forEach((line) => console.log(line));
 
