@@ -73,8 +73,8 @@ from the former Electron CDP skill (`scripts/verify-tauri-cdp.mjs`).
   time, printed even when a step fails; steps the Rust tier skipped read `skipped (rust tier)` and
   steps an earlier failure kept from running read `not run`. `tier: rust` steps are skipped when the
   branch's changes touch no Rust input; `pnpm ci:local --full` forces them. The trigger list is in
-  `docs/development/test-strategy.md`; a `@tauri-apps/cli` or toolchain-adjacent dependency bump
-  needs `pnpm ci:local --full`.
+  `docs/development/test-strategy.md`; a `package.json` or `pnpm-lock.yaml` change triggers it only
+  when it touches an `@tauri-apps/*` package.
 - `scripts/verify-tauri.mjs` (`pnpm verify:tauri`, issue #795) is the CDP harness: a scratch data
   directory (`REFRACT_DATA_DIR`, debug builds only, since Tauri has no `--user-data-dir`
   equivalent), a scratch git repository, and a recorded-frame fake `omp` on PATH ahead of the
