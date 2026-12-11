@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  describeJobs,
   formatDuration,
   formatStepList,
   formatSummary,
@@ -91,18 +92,28 @@ describe('printListIfRequested', () => {
 
 describe('resolveCargoJobs', () => {
   it('defaults to 2 when nothing is set', () => {
-    expect(resolveCargoJobs({})).toEqual({ jobs: 2, source: 'default' });
+    expect(resolveCargoJobs({})).toEqual({ jobs: 2, source: 'default', overridden: undefined });
   });
 
-  it('prefers REFRACT_CI_JOBS over an already exported CARGO_BUILD_JOBS', () => {
+  it('prefers REFRACT_CI_JOBS over an already exported CARGO_BUILD_JOBS and reports the override', () => {
     expect(resolveCargoJobs({ REFRACT_CI_JOBS: '4', CARGO_BUILD_JOBS: '1' })).toEqual({
       jobs: 4,
       source: 'REFRACT_CI_JOBS',
+      overridden: '1',
     });
   });
 
-  it('keeps a caller-exported CARGO_BUILD_JOBS when REFRACT_CI_JOBS is unset', () => {
-    expect(resolveCargoJobs({ CARGO_BUILD_JOBS: '1' })).toEqual({ jobs: 1, source: 'CARGO_BUILD_JOBS' });
+  it('ignores an inherited CARGO_BUILD_JOBS when REFRACT_CI_JOBS is unset and uses the default', () => {
+    expect(resolveCargoJobs({ CARGO_BUILD_JOBS: '1' })).toEqual({ jobs: 2, source: 'default', overridden: '1' });
+  });
+
+  it('reports no override when the inherited value already equals the resolved jobs', () => {
+    expect(resolveCargoJobs({ CARGO_BUILD_JOBS: ' 2 ' }).overridden).toBeUndefined();
+    expect(resolveCargoJobs({ REFRACT_CI_JOBS: '3', CARGO_BUILD_JOBS: '3' }).overridden).toBeUndefined();
+  });
+
+  it('does not validate the inherited CARGO_BUILD_JOBS, since it is discarded', () => {
+    expect(resolveCargoJobs({ CARGO_BUILD_JOBS: 'junk' })).toMatchObject({ jobs: 2, overridden: 'junk' });
   });
 
   it.each(['0', '-1', '2.5', 'abc', '', ' ', '1e3', '08', '99999999999999999999'])(
@@ -111,6 +122,15 @@ describe('resolveCargoJobs', () => {
       expect(() => resolveCargoJobs({ REFRACT_CI_JOBS: value })).toThrow(/REFRACT_CI_JOBS must be a positive integer/);
     },
   );
+});
+
+describe('describeJobs', () => {
+  it('names the source and says when an inherited CARGO_BUILD_JOBS was overridden', () => {
+    expect(describeJobs({ jobs: 2, source: 'default', overridden: undefined })).toBe('CARGO_BUILD_JOBS=2 (default)');
+    expect(describeJobs({ jobs: 4, source: 'REFRACT_CI_JOBS', overridden: '1' })).toBe(
+      'CARGO_BUILD_JOBS=4 (REFRACT_CI_JOBS) (overrode inherited CARGO_BUILD_JOBS=1)',
+    );
+  });
 });
 
 describe('stepEnv', () => {
