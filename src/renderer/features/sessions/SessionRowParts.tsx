@@ -118,7 +118,7 @@ export function DropdownActionItems({ actions }: { actions: SessionRowAction[] }
       <DropdownMenuSeparator key={`sep-${index}`} />
     ) : (
       withReason(action, idPrefix, (props, label) => (
-        <DropdownMenuItem key={action.key} variant={action.variant} icon={action.icon} {...props}>
+        <DropdownMenuItem key={action.key} variant={action.variant} icon={action.icon} busy={action.busy} {...props}>
           {label}
         </DropdownMenuItem>
       ))
@@ -133,7 +133,7 @@ export function ContextActionItems({ actions }: { actions: SessionRowAction[] })
       <ContextMenuSeparator key={`sep-${index}`} />
     ) : (
       withReason(action, idPrefix, (props, label) => (
-        <ContextMenuItem key={action.key} variant={action.variant} icon={action.icon} {...props}>
+        <ContextMenuItem key={action.key} variant={action.variant} icon={action.icon} busy={action.busy} {...props}>
           {label}
         </ContextMenuItem>
       ))

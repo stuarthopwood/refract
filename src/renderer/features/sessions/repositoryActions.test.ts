@@ -17,10 +17,16 @@ beforeEach(() => {
 })
 
 describe('buildRepositoryActions trust entry', () => {
-  const trustEntry = (trusted: boolean, onToggleTrust = vi.fn()) => {
-    const handlers = { onRename: vi.fn(), onColour: vi.fn(), onReport: vi.fn(), onRemove: vi.fn(), onToggleTrust }
-    return buildRepositoryActions(handlers, false, trusted).find((action) => action.kind === 'item' && action.key === 'trust')
-  }
+  const handlers = (onToggleTrust = vi.fn(), onPullOrigin = vi.fn()) => ({
+    onRename: vi.fn(),
+    onColour: vi.fn(),
+    onReport: vi.fn(),
+    onRemove: vi.fn(),
+    onToggleTrust,
+    onPullOrigin
+  })
+  const trustEntry = (trusted: boolean, onToggleTrust = vi.fn()) =>
+    buildRepositoryActions(handlers(onToggleTrust), false, trusted, 'hidden').find((action) => action.kind === 'item' && action.key === 'trust')
 
   it('Given an untrusted Project, When the menu is built, Then the entry offers to trust it', () => {
     expect(trustEntry(false)).toMatchObject({ kind: 'item', label: 'Trust this Project' })
@@ -35,6 +41,37 @@ describe('buildRepositoryActions trust entry', () => {
     const entry = trustEntry(false, onToggleTrust)
     if (entry?.kind === 'item') entry.onSelect()
     expect(onToggleTrust).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('buildRepositoryActions pull entry', () => {
+  const handlers = { onRename: vi.fn(), onColour: vi.fn(), onReport: vi.fn(), onRemove: vi.fn(), onToggleTrust: vi.fn(), onPullOrigin: vi.fn() }
+  const keys = (pull: 'hidden' | 'idle' | 'running', github = true) =>
+    buildRepositoryActions(handlers, github, false, pull).flatMap((action) => (action.kind === 'item' ? [action.key] : []))
+  const pullEntry = (pull: 'idle' | 'running', onPullOrigin = vi.fn()) =>
+    buildRepositoryActions({ ...handlers, onPullOrigin }, false, false, pull).find((action) => action.kind === 'item' && action.key === 'pull-origin')
+
+  it('Given a Project with no origin, When the menu is built, Then there is no pull entry', () => {
+    expect(keys('hidden')).not.toContain('pull-origin')
+  })
+
+  it('Given a Project with origin, When the menu is built, Then the pull entry sits after trust and before the GitHub report', () => {
+    expect(keys('idle')).toEqual(['rename', 'colour', 'trust', 'pull-origin', 'report', 'remove'])
+  })
+
+  it('Given an idle pull entry, When selected, Then the pull handler runs and the item is enabled', () => {
+    const onPullOrigin = vi.fn()
+    const entry = pullEntry('idle', onPullOrigin)
+    if (entry?.kind !== 'item') throw new Error('missing pull entry')
+    entry.onSelect()
+    expect(onPullOrigin).toHaveBeenCalledTimes(1)
+    expect(entry).toMatchObject({ label: 'Pull from origin' })
+    expect(entry.disabled).toBeUndefined()
+    expect(entry.busy).toBeUndefined()
+  })
+
+  it('Given a pull is running, When the menu is built, Then the entry is disabled with a reason and shows busy', () => {
+    expect(pullEntry('running')).toMatchObject({ disabled: true, busy: true, reason: 'Pulling from origin…' })
   })
 })
 
