@@ -240,6 +240,7 @@ export function RepositoryGroup({
             <GroupHeaderTrigger
               triggerRef={triggerRef}
               label={repository.name}
+              count={active.length}
               title={repository.path}
               icon={remoteIcon}
               tooltip={remoteTooltip}
