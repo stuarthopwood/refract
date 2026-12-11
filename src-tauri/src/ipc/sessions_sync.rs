@@ -83,7 +83,7 @@ where
     is_dirty(worktree).await.then_some("dirty")
 }
 
-fn is_turn_running(status: SessionStatus) -> bool {
+pub(super) fn is_turn_running(status: SessionStatus) -> bool {
     matches!(status, SessionStatus::Working | SessionStatus::NeedsYou)
 }
 

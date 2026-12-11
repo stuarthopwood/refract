@@ -63,6 +63,7 @@ pub mod readiness;
 pub mod repositories;
 pub mod repositories_clone;
 pub mod repositories_color;
+pub mod repositories_pull;
 pub mod repositories_restricted;
 pub mod repositories_trust;
 pub mod session_kickoff;
@@ -236,6 +237,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     repositories_color::register(dispatcher);
     repositories_restricted::register(dispatcher);
     repositories_trust::register(dispatcher);
+    repositories_pull::register(dispatcher);
     repositories_clone::register(dispatcher);
     settings_default_clone_folder::register(dispatcher);
     sessions_lifecycle::register(dispatcher);
