@@ -7,7 +7,7 @@ interface AutoTreeInput {
   armed: boolean
   /** The agent is idle; the transcript changes on every token otherwise. */
   idle: boolean
-  /** A prompt is on its way to the agent; the read waits so the two never overlap on its stdio (FR-939). */
+  /** A prompt is on its way to the agent; the read waits so the two never overlap on its stdio. */
   held: boolean
   /** Re-reads when the settled transcript changes. */
   settled: unknown
