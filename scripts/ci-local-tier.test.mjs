@@ -83,10 +83,10 @@ index 1111111..2222222 100644
 --- a/package.json
 +++ b/package.json
 @@ -40,7 +40,7 @@
-   "devDependencies": {
+    "devDependencies": {
 -    "@tauri-apps/cli": "2.9.1",
 +    "@tauri-apps/cli": "2.9.4",
-     "vitest": "^3.2.4"
+      "vitest": "^3.2.4"
 `;
 const PNPM_LOCK_TAURI_BUMP = `diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
 --- a/pnpm-lock.yaml
@@ -94,7 +94,7 @@ const PNPM_LOCK_TAURI_BUMP = `diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
 @@ -2000,5 +2000,5 @@
 -  '@tauri-apps/cli@2.9.1':
 +  '@tauri-apps/cli@2.9.4':
-     resolution: {integrity: sha512-abc}
+      resolution: {integrity: sha512-abc}
 `;
 const PACKAGE_JSON_REACT_BUMP = `diff --git a/package.json b/package.json
 --- a/package.json
@@ -102,7 +102,7 @@ const PACKAGE_JSON_REACT_BUMP = `diff --git a/package.json b/package.json
 @@ -12,7 +12,7 @@
 -    "react": "19.1.0",
 +    "react": "19.1.1",
-     "@tauri-apps/api": "unchanged context only"
+      "@tauri-apps/api": "unchanged context only"
 `;
 const PNPM_LOCK_REACT_BUMP = `diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
 --- a/pnpm-lock.yaml
@@ -110,8 +110,8 @@ const PNPM_LOCK_REACT_BUMP = `diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
 @@ -900,5 +900,5 @@
 -  react@19.1.0:
 +  react@19.1.1:
-     resolution: {integrity: sha512-def}
-   '@tauri-apps/cli@2.9.1':
+      resolution: {integrity: sha512-def}
+    '@tauri-apps/cli@2.9.1':
 `;
 
 describe('findTauriPackage', () => {
