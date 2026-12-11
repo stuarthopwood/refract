@@ -403,6 +403,18 @@ async fn sort_round_trips_through_the_setter_and_a_reopen() {
 }
 
 #[tokio::test]
+async fn name_sort_round_trips_through_the_setter_and_a_reopen() {
+    let dir = crate::test_scratch::path(format!("refract-settings-test-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    let mut value = store.get().session_list_collapse.clone();
+    value.sort = SessionSort::Name;
+    store.set_session_list_collapse(value).await.unwrap();
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(reopened.get().session_list_collapse.sort, SessionSort::Name);
+}
+
+#[tokio::test]
 async fn malformed_expanded_conversation_session_ids_reset_to_empty_without_dropping_the_other_fields(
 ) {
     let too_many: Vec<String> = (0..=SESSION_LIST_COLLAPSE_MAX_IDS)
