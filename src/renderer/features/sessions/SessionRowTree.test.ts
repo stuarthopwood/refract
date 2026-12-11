@@ -19,6 +19,7 @@ import {
   treeIndentPx,
   treeItemAttributes,
   treeNamePart,
+  treeRollUpIcon,
   treeOpenButtonId,
   type SessionRowTreeProps
 } from './SessionRowTree'
@@ -111,9 +112,17 @@ describe('treeItemAttributes', () => {
 
 describe('treeNamePart and treeDescription', () => {
   it('puts the roll-up in a collapsed parent name only', () => {
-    expect(treeNamePart(props(family, 'p', { open: false }))).toBe('1 needs you')
+    expect(treeNamePart(props(family, 'p', { open: false }))).toBe('1 needs you · 2 children')
     expect(treeNamePart(props(family, 'p', { open: true }))).toBeNull()
     expect(treeNamePart(props(family, 'c1'))).toBeNull()
+  })
+
+  it('carries working in the name too, and nothing when nothing waits or works', () => {
+    const busy = [session('p'), session('c1', { parentSessionId: 'p', status: 'working' }), session('c2', { parentSessionId: 'p', status: 'working' })]
+    expect(treeNamePart(props(busy, 'p', { open: false }))).toBe('2 working · 2 children')
+    expect(treeNamePart(props(busy, 'p', { open: true }))).toBeNull()
+    const idle = [session('p'), session('c', { parentSessionId: 'p' })]
+    expect(treeNamePart(props(idle, 'p', { open: false }))).toBeNull()
   })
 
   it('describes the count and the from line, and nothing for a plain root', () => {
@@ -121,6 +130,42 @@ describe('treeNamePart and treeDescription', () => {
     expect(treeDescription(props(family, 'p'))).toBe('2 children')
     expect(treeDescription(props(family, 'c2', { from }))).toBe('from Session p (archived)')
     expect(treeDescription(props([session('solo')], 'solo'))).toBeNull()
+  })
+
+  it('leaves the count out of the description while the name already carries it', () => {
+    expect(treeDescription(props(family, 'p', { open: false }))).toBeNull()
+    const idle = [session('p'), session('c', { parentSessionId: 'p' })]
+    expect(treeDescription(props(idle, 'p', { open: false }))).toBe('1 child')
+  })
+})
+
+describe('treeRollUpIcon', () => {
+  const working = [session('p'), session('g', { parentSessionId: 'c', status: 'working' }), session('c', { parentSessionId: 'p' })]
+  const mixed = [...working, session('n', { parentSessionId: 'p', status: 'needs-you' })]
+
+  it('borrows the working icon from a grandchild while collapsed', () => {
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'idle')).toBe('working')
+  })
+
+  it('puts needs-you ahead of working', () => {
+    expect(treeRollUpIcon(props(mixed, 'p', { open: false }), 'idle')).toBe('needs-you')
+  })
+
+  it('lets a paused or unread parent follow its descendants', () => {
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'paused')).toBe('working')
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'unread-response')).toBe('working')
+  })
+
+  it('keeps a parent that is itself working or needing you', () => {
+    expect(treeRollUpIcon(props(mixed, 'p', { open: false }), 'working')).toBeNull()
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'needs-you')).toBeNull()
+  })
+
+  it('does nothing for an open parent, a leaf, or a parent with only idle descendants', () => {
+    expect(treeRollUpIcon(props(mixed, 'p', { open: true }), 'idle')).toBeNull()
+    expect(treeRollUpIcon(props(working, 'g'), 'idle')).toBeNull()
+    const idle = [session('p'), session('c', { parentSessionId: 'p' })]
+    expect(treeRollUpIcon(props(idle, 'p', { open: false }), 'idle')).toBeNull()
   })
 })
 
@@ -153,14 +198,33 @@ describe('TreeLineTwo', () => {
 
   it('shows the roll-up alone for a collapsed parent with something waiting', () => {
     const html = line(props(family, 'p', { open: false }))
-    expect(html).toContain('1 needs you, 2 children')
+    expect(html).toContain('1 needs you · 2 children')
     expect(html).not.toContain('b-p')
   })
 
-  it('keeps the slot for a collapsed parent when nothing waits', () => {
+  it('shows working and needs-you together on one line, and still one line', () => {
+    const mixed = [session('p'), session('a', { parentSessionId: 'p', status: 'needs-you' }), session('b', { parentSessionId: 'p', status: 'working' }), session('c', { parentSessionId: 'p', status: 'working' }), session('d', { parentSessionId: 'p' })]
+    const html = line(props(mixed, 'p', { open: false }))
+    expect(html).toContain('1 needs you · 2 working · 4 children')
+    expect(html).not.toContain('b-p')
+    expect(html.match(/session-tree-count/g)).toHaveLength(1)
+  })
+
+  it('shows only working and the count when nothing needs you', () => {
+    const busy = [session('p'), session('a', { parentSessionId: 'p', status: 'working' }), session('b', { parentSessionId: 'p' })]
+    expect(line(props(busy, 'p', { open: false }))).toContain('1 working · 2 children')
+  })
+
+  it('keeps the slot for a collapsed parent when nothing waits or works', () => {
     const idle = [session('p'), session('c', { parentSessionId: 'p' })]
     const html = line(props(idle, 'p', { open: false }))
     expect(html).toContain('1 child<')
+    expect(html).toContain('b-p')
+  })
+
+  it('keeps the plain count and the slot for an open parent whatever its children do', () => {
+    const html = line(props(family, 'p', { open: true }))
+    expect(html).toContain('2 children<')
     expect(html).toContain('b-p')
   })
 })

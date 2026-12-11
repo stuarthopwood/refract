@@ -5,7 +5,8 @@ import { ChevronRightIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/components/ui/composerFocus'
 import { cn } from '@/lib/utils'
-import { childCountLabel, fromLabelText, needsYouLabel, rollUp, rollUpLabel, type FromLabel, type SessionTreeNode } from './sessionTree'
+import type { SessionDisplayStatus } from './sessionDisplay'
+import { childCountLabel, fromLabelText, rollUp, rollUpHasAttention, rollUpLabel, type FromLabel, type SessionTreeNode } from './sessionTree'
 
 /** What `SessionTree` hands a row: its place in the tree and the state of its own disclosure. */
 export interface SessionRowTreeProps {
@@ -54,15 +55,25 @@ export function treeItemAttributes(tree: SessionRowTreeProps, sessionId: string)
   }
 }
 
-/** A collapsed parent puts what waits inside it in its name; an open parent's child says so itself. */
-export function treeNamePart(tree: SessionRowTreeProps): string | null {
-  return hasTreeChildren(tree) && !tree.open ? needsYouLabel(rollUp(tree.node).needsYou) : null
+/** The icon a collapsed parent borrows from its descendants: needs you over working; null when open or when its own status is already working or needs-you. */
+export function treeRollUpIcon(tree: SessionRowTreeProps, ownStatus: SessionDisplayStatus): 'needs-you' | 'working' | null {
+  if (!hasTreeChildren(tree) || tree.open || ownStatus === 'working' || ownStatus === 'needs-you') return null
+  const roll = rollUp(tree.node)
+  return roll.needsYou > 0 ? 'needs-you' : roll.working > 0 ? 'working' : null
 }
 
-/** The count and the "from" line, which the sr-only description and the details card carry instead of the name. */
+/** A collapsed parent puts what waits or works inside its name; an open parent's child says so itself. Line 2 reads the same text. */
+export function treeNamePart(tree: SessionRowTreeProps): string | null {
+  if (!hasTreeChildren(tree)) return null
+  const roll = rollUp(tree.node)
+  const collapsed = !tree.open
+  return rollUpHasAttention(roll, collapsed) ? rollUpLabel(roll, collapsed) : null
+}
+
+/** The count and the "from" line, which the sr-only description and the details card carry instead of the name; the count moves into the name while a roll-up shows. */
 export function treeDescription(tree: SessionRowTreeProps): string | null {
-  const parts = [hasTreeChildren(tree) ? childCountLabel(tree.node.children.length) : null, tree.from ? fromLabelText(tree.from) : null]
-  const text = parts.filter((part): part is string => Boolean(part)).join('. ')
+  const count = hasTreeChildren(tree) && treeNamePart(tree) === null ? childCountLabel(tree.node.children.length) : null
+  const text = [count, tree.from ? fromLabelText(tree.from) : null].filter((part): part is string => Boolean(part)).join('. ')
   return text || null
 }
 
@@ -106,7 +117,7 @@ export function TreeToggle({
 export function TreeLineTwo({ tree, metaFg, slot }: { tree: SessionRowTreeProps; metaFg: string; slot: ReactNode }) {
   const collapsed = !tree.open
   const roll = rollUp(tree.node)
-  const rollShowing = collapsed && roll.needsYou > 0
+  const rollShowing = rollUpHasAttention(roll, collapsed)
   return (
     <span className="flex min-w-0 items-baseline gap-1 pl-6 text-xs">
       <span data-testid="session-tree-count" className={cn('shrink-0 whitespace-nowrap', metaFg)}>

@@ -62,6 +62,7 @@ import {
   treeDescription,
   treeItemAttributes,
   treeNamePart,
+  treeRollUpIcon,
   treeOpenButtonId
 } from './SessionRowTree'
 import type { SessionRowTreeProps } from './SessionRowTree'
@@ -293,7 +294,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                     {busyDeleting || session.startProgress ? (
                       <Spinner className="size-4 shrink-0" />
                     ) : (
-                      rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={displayStatus(session)} />
+                      rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={(parentTree && treeRollUpIcon(parentTree, displayStatus(session))) || displayStatus(session)} />
                     )}
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
                     {session.persona && <PersonaName displayName={session.persona.displayName} title={session.persona.title} className="max-w-[50%] shrink-0 text-xs font-normal text-muted-foreground" />}
