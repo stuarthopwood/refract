@@ -210,6 +210,11 @@ impl SessionAgent {
             cmd["streamingBehavior"] = Value::String("followUp".to_string());
         }
         let sent = proc.request(cmd, DEFAULT_REQUEST_TIMEOUT_MS).await;
+        // OMP has the prompt but a chunk failure on another request ate its response: the send
+        // is accepted, so nothing is restored and no failure surfaces.
+        if matches!(&sent, Err(err) if err.response_lost) {
+            return Ok(json!({ "queued": working }));
+        }
         let accepted =
             matches!(&sent, Ok(res) if res.get("success").and_then(Value::as_bool) == Some(true));
         if !accepted {

@@ -130,6 +130,9 @@ impl OmpProcessOptions {
 pub struct ProcessError {
     pub message: String,
     pub ready_ceiling: bool,
+    /// A `prompt` already on OMP's stdin lost its response to a chunk failure on another request:
+    /// OMP got it, so the caller treats it as sent.
+    pub response_lost: bool,
 }
 
 impl ProcessError {
@@ -137,6 +140,7 @@ impl ProcessError {
         Self {
             message: message.into(),
             ready_ceiling: false,
+            response_lost: false,
         }
     }
 }
@@ -177,6 +181,15 @@ pub enum ProcessEvent {
     Exit { code: Option<i32>, requested: bool },
 }
 
+/// A request waiting for its `response`.
+struct PendingRequest {
+    tx: oneshot::Sender<Result<DeepValue, ProcessError>>,
+    is_prompt: bool,
+    /// Set once the stdin write succeeded; the entry exists before that so a fast response is
+    /// not missed.
+    written: bool,
+}
+
 struct ChunkAssembly {
     parts: Vec<Option<Vec<u8>>>,
     got: usize,
@@ -195,7 +208,7 @@ struct Inner {
     exited: AtomicBool,
     request_counter: AtomicU64,
     latency: latency::RpcLatency,
-    pending: StdMutex<HashMap<String, oneshot::Sender<Result<DeepValue, ProcessError>>>>,
+    pending: StdMutex<HashMap<String, PendingRequest>>,
     chunks: StdMutex<HashMap<String, ChunkAssembly>>,
     stderr_tail: StdMutex<StderrTail>,
     stdin: TokioMutex<Option<tokio::process::ChildStdin>>,
@@ -230,8 +243,8 @@ impl Inner {
         broadcast_event(self, ProcessEvent::Exit { code, requested });
         // Nothing will answer an in-flight request now; fail them rather than await timeouts.
         let mut pending = self.pending.lock().unwrap();
-        for (_, tx) in pending.drain() {
-            let _ = tx.send(Err(ProcessError::new(format!(
+        for (_, request) in pending.drain() {
+            let _ = request.tx.send(Err(ProcessError::new(format!(
                 "OmpProcess: process exited (code {code:?})"
             ))));
         }
@@ -410,11 +423,22 @@ impl OmpProcess {
         }
 
         let (tx, rx) = oneshot::channel();
-        self.inner.pending.lock().unwrap().insert(id.clone(), tx);
+        self.inner.pending.lock().unwrap().insert(
+            id.clone(),
+            PendingRequest {
+                tx,
+                is_prompt: cmd_type == "prompt",
+                written: false,
+            },
+        );
         let sent_at = Instant::now();
         if let Err(err) = self.write_line(&cmd).await {
             self.inner.pending.lock().unwrap().remove(&id);
             return Err(err);
+        }
+        // Gone already means the response or a drain beat this line; nothing to record then.
+        if let Some(request) = self.inner.pending.lock().unwrap().get_mut(&id) {
+            request.written = true;
         }
 
         match tokio::time::timeout(Duration::from_millis(timeout_ms), rx).await {
@@ -605,8 +629,8 @@ fn dispatch_frame(frame_type: &str, frame: DeepValue, raw_len: usize, inner: &Ar
         let id = frame.get("id").and_then(Value::as_str).map(str::to_string);
         if let Some(id) = id {
             let sender = inner.pending.lock().unwrap().remove(&id);
-            if let Some(tx) = sender {
-                let _ = tx.send(Ok(frame));
+            if let Some(request) = sender {
+                let _ = request.tx.send(Ok(frame));
             }
         }
         // Responses are consumed by request() only; they are never broadcast as a frame.
@@ -629,15 +653,18 @@ fn dispatch_frame(frame_type: &str, frame: DeepValue, raw_len: usize, inner: &Ar
 
 /// rpc_chunk reassembly: validates `chunkId`/`index`/`count`/`byteLength`, rejects interleaved or
 /// duplicate sequences, enforces the 64 MiB ceiling and decodes strictly as UTF-8. Any failure
-/// drops the assembly and fails every pending request.
+/// drops the assembly and fails every pending request, except a `prompt` already written to
+/// stdin: OMP has it, so its error is marked `response_lost` and the sender treats it as sent.
 fn handle_chunk(frame: DeepValue, inner: &Arc<Inner>) {
     if let Err(err) = try_handle_chunk(&frame, inner) {
         log::error!("OmpProcess: dropping malformed rpc_chunk: {err}");
         let rejection =
             format!("OmpProcess: request failed: a chunked response failed reassembly ({err})");
         let mut pending = inner.pending.lock().unwrap();
-        for (_, tx) in pending.drain() {
-            let _ = tx.send(Err(ProcessError::new(rejection.clone())));
+        for (_, request) in pending.drain() {
+            let mut error = ProcessError::new(rejection.clone());
+            error.response_lost = request.is_prompt && request.written;
+            let _ = request.tx.send(Err(error));
         }
     }
 }
