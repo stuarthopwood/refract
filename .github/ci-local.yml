@@ -92,8 +92,9 @@ jobs:
       - name: Check OMP schema drift self-test
         run: pnpm check:omp-schema -- --self-test
 
-      # The renderer bundle the Tauri build wraps (`beforeBuildCommand` in tauri.conf.json), built on its own so the
-      # two bundle checks below also run when the Rust tier is skipped. The Tauri build below rebuilds it.
+      # The renderer bundle, built once: the Tauri build below skips its own `beforeBuildCommand` (an empty override in
+      # src-tauri/tauri.prebuilt-frontend.conf.json) and wraps this output. It sits outside the Rust tier so the two bundle
+      # checks below also run when the Rust tier is skipped.
       - name: Build renderer bundle
         run: pnpm exec vite build --config tauri.vite.config.ts
 
@@ -130,7 +131,8 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       # Debug profile: reuses the dev-profile artefacts from the test and lint steps. The
-      # release build (pnpm build) is the same code with optimisation.
+      # release build (pnpm build) is the same code with optimisation. `--config` empties
+      # `beforeBuildCommand` so the bundle built above is reused, not rebuilt; keep this step after it.
       - name: Build (Tauri debug, no bundle smoke)
         tier: rust
-        run: pnpm tauri build --debug --no-bundle
+        run: pnpm tauri build --debug --no-bundle --config src-tauri/tauri.prebuilt-frontend.conf.json
