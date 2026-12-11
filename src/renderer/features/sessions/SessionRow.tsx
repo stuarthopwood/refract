@@ -33,7 +33,7 @@ import { StateIcon, displayLabel, displayStatus, formatRelativeTimeShort } from 
 import { useSessionRowActions } from './useSessionRowActions'
 import { handsOffFocusOnRemoval } from './sessionRemovalFocus'
 import { useRemovalFocusHandOff } from './useRemovalFocusHandOff'
-import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
+import { lineTwoKind, rollUpReplacesLineTwo, rowKeepsTwoLines } from './SessionRowLineTwo'
 import { DeleteResidueLine, DeleteResidueRetry, residueStatusText } from './DeleteResidueRow'
 import { describeResidue } from '../../../shared/ipc-worktree-hygiene'
 import { useDeleteResidueStore, useRowFailedAgain, useRowResidue, useRowRetrying } from '@/state/delete-residue-store'
@@ -151,6 +151,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const fg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-fg'
   const metaFg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-meta-fg'
   const lineTwo = lineTwoKind(session, activityText, deleting, Boolean(props.tree && hasTreeChildren(props.tree)), residue)
+  const ownStatus = displayStatus(session)
   // Nothing runs on an incomplete delete, so the row stops looking busy while it stays unopenable.
   const incompleteResidue = lineTwo === 'delete-incomplete' ? residue : null
   const busyDeleting = deleting && !incompleteResidue
@@ -225,7 +226,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         </span>
       )
     )
-  const lineTwoNode = parentTree ? <TreeLineTwo tree={parentTree} metaFg={metaFg} slot={lineTwoSlot} /> : lineTwoSlot
+  // The retry button sits at the row's bottom-right, so the roll-up never shares its line.
+  const lineTwoNode = parentTree ? <TreeLineTwo tree={parentTree} metaFg={metaFg} slot={lineTwoSlot} rollUpWins={rollUpReplacesLineTwo(lineTwo) && !retrying} /> : lineTwoSlot
 
   const body = (
     <>
@@ -294,7 +296,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                     {busyDeleting || session.startProgress ? (
                       <Spinner className="size-4 shrink-0" />
                     ) : (
-                      rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={(parentTree && treeRollUpIcon(parentTree, displayStatus(session))) || displayStatus(session)} />
+                      rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={(parentTree && treeRollUpIcon(parentTree, ownStatus)) || ownStatus} />
                     )}
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
                     {session.persona && <PersonaName displayName={session.persona.displayName} title={session.persona.title} className="max-w-[50%] shrink-0 text-xs font-normal text-muted-foreground" />}
