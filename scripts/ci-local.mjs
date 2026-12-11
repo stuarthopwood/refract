@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // `pnpm ci:local`: runs every `run:` step of `.github/ci-local.yml` locally, in order, stopping at the first failure.
 // Re-parses the file so the step list cannot drift; `uses:` setup steps are skipped. `--list` prints the steps and exits.
+// Steps marked `tier: rust` are skipped when no changed path touches a Rust input (ci-local-tier.mjs); `--full` runs them all.
 // REFRACT_CI_JOBS (positive integer, default 2) sets CARGO_BUILD_JOBS for every step, overriding any inherited value; a final table gives per-step wall time.
 // CARGO_TARGET_DIR passes through unchanged; incremental compilation is off repo-wide in `.cargo/config.toml` (#1736).
 // Cargo/tauri steps refuse a worktree-local target (#946) and warn when the cache is over 10 GB.
@@ -10,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeJobs, formatSummary, parseSteps, printListIfRequested, resolveCargoJobs, stepEnv } from './ci-local-steps.mjs';
+import { decideRustTier, describeSkips, isSkipped, listChangedPaths } from './ci-local-tier.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
 import { CACHE_WARN_BYTES, dirSizeBytes, formatGiB, runningCargoExecutables } from './cargo-cache-helpers.mjs';
 
@@ -72,8 +74,16 @@ function main() {
   const resolved = resolveJobsOrFail();
   const env = stepEnv(process.env, resolved.jobs);
   console.log(`ci-local: ${describeJobs(resolved)}; RUST_TEST_THREADS is left as set.`);
+  const full = process.argv.includes('--full');
+  const decision = decideRustTier({ full, changed: full ? { paths: [] } : listChangedPaths(spawnSync, repoRoot) });
+  console.log(
+    decision.runRust
+      ? `ci-local: running every step (${decision.reason}).`
+      : `ci-local: skipping the Rust tier (${decision.reason}); \`--full\` runs it anyway.`,
+  );
+  describeSkips(steps, decision).forEach((line) => console.log(line));
   // Unset, cargo falls back to a worktree-local `src-tauri/target` (#946); refuse before any step runs.
-  if (steps.some((step) => /\b(cargo|tauri)\b/i.test(step.run))) {
+  if (steps.some((step) => step.tier === 'rust' && !isSkipped(step, decision))) {
     try {
       requireSharedCargoTarget(repoRoot);
     } catch (err) {
@@ -87,21 +97,23 @@ function main() {
   let failedAt = -1;
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
+    if (isSkipped(step, decision)) {
+      continue;
+    }
     console.log(`\n> ${step.name}\n  $ ${step.run}`);
-    const result = runStep(step, env);
-    results.push({ step, result });
-    if (!result.ok) {
+    results[i] = runStep(step, env);
+    if (!results[i].ok) {
       failedAt = i;
       break;
     }
   }
 
   const rows = steps.map((step, i) => {
-    const entry = results[i];
-    if (!entry) {
+    const result = results[i];
+    if (!result) {
       return { name: step.name, status: 'skipped' };
     }
-    return { name: step.name, status: entry.result.ok ? 'ran' : 'failed', durationMs: entry.result.durationMs };
+    return { name: step.name, status: result.ok ? 'ran' : 'failed', durationMs: result.durationMs };
   });
   console.log('\nci-local summary:');
   formatSummary(rows, Date.now() - startedAt).forEach((line) => console.log(line));
@@ -110,7 +122,8 @@ function main() {
     fail(`"${steps[failedAt].name}" failed; stopping.`);
   }
 
-  console.log(`\nci-local: all ${steps.length} step(s) passed.`);
+  const ranCount = results.filter(Boolean).length;
+  console.log(`\nci-local: ${ranCount} step(s) passed, ${steps.length - ranCount} skipped.`);
 }
 
 main();

@@ -13,7 +13,7 @@ This page covers *where* tests run, not how to write them.
 | --- | --- | --- | --- | --- |
 | Fast | `pnpm test:fast` | Locally, on demand | 3 minutes | Feedback while you work |
 | Fast | `.github/workflows/pr-fast.yml` | GitHub Actions, on pull requests to `main` | 3 minutes of work, 10-minute timeout | Catch regressions on every PR |
-| Full | `pnpm ci:local` | Locally | None | The merge gate |
+| Full | `pnpm ci:local` | Locally | None | The merge gate; skips the Rust steps when nothing Rust-related changed (`--full` runs them) |
 
 ### Fast tier
 
@@ -64,7 +64,15 @@ typecheck, vitest, the `check:*` scripts, `cargo fmt --check`, `cargo clippy --a
 warnings`, `cargo test`, the debug Tauri build, and `check:ui-text`.
 
 Run it before you open a PR and again on the merged tree. It needs `CARGO_TARGET_DIR` set to a
-shared directory outside the repository (`docs/rust-build.md`).
+shared directory outside the repository when the Rust tier runs (`docs/rust-build.md`).
+
+Steps marked `tier: rust` in `ci-local.yml` (voice build, `cargo fmt`, `cargo test`, `cargo clippy`,
+the debug Tauri build) are skipped, and named as skipped, when no path changed against `origin/main`
+(commits, staged, unstaged or untracked) touches a Rust input: `src-tauri/` (both crates),
+`Cargo.toml`, `Cargo.lock`, `.cargo/`, `src/shared/ipc*`, `.github/ci-local.yml`, the `ci-local`
+scripts or `scripts/fetch-voice-binaries.mjs`. If git cannot list the changes, everything runs.
+`pnpm ci:local --full` forces every step, and `pnpm release` always passes it. The renderer bundle
+is built by its own step, so `check:ui-text` and `check:startup-chunk` run either way.
 
 It ends with a per-step table (status and wall time, plus the total), printed even when a step
 fails. `REFRACT_CI_JOBS` sets the cargo job count (`docs/rust-build.md`).

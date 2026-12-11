@@ -7,7 +7,7 @@ const DEFAULT_WORKFLOW_REL = '.github/ci-local.yml';
 // Strict parse: an unknown job/step key (`env`, `if`, `strategy`, `working-directory`, ...) changes execution
 // semantics ci-local does not implement, so it must fail loudly rather than diverge silently from Actions.
 const ALLOWED_JOB_KEYS = new Set(['name', 'runs-on', 'timeout-minutes', 'permissions', 'steps']);
-const ALLOWED_STEP_KEYS = new Set(['name', 'run', 'uses', 'with', 'id']);
+const ALLOWED_STEP_KEYS = new Set(['name', 'run', 'uses', 'with', 'id', 'tier']);
 
 export function parseSteps(raw, workflowRel = DEFAULT_WORKFLOW_REL) {
   let doc;
@@ -66,7 +66,10 @@ export function parseSteps(raw, workflowRel = DEFAULT_WORKFLOW_REL) {
             'Actions expression in its "run:", which ci-local.mjs cannot evaluate locally',
         );
       }
-      steps.push({ job: jobName, name: step.name ?? step.run, run: step.run });
+      if (step.tier !== undefined && step.tier !== 'rust') {
+        throw new Error(`${workflowRel}: ${where} ("${step.name ?? '(unnamed)'}") has tier ${JSON.stringify(step.tier)}; the only tier is "rust"`);
+      }
+      steps.push({ job: jobName, name: step.name ?? step.run, run: step.run, tier: step.tier ?? 'core' });
     });
   }
 
@@ -77,7 +80,10 @@ export function parseSteps(raw, workflowRel = DEFAULT_WORKFLOW_REL) {
 }
 
 export function formatStepList(steps) {
-  return steps.map((step, i) => `${String(i + 1).padStart(2)}. ${step.name} :: ${step.run}`);
+  return steps.map((step, i) => {
+    const tag = step.tier === 'rust' ? ' [rust]' : '';
+    return `${String(i + 1).padStart(2)}. ${step.name} :: ${step.run}${tag}`;
+  });
 }
 
 // Returns true when `--list` was given and the steps were printed, so the caller stops before running any.

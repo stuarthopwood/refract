@@ -2,7 +2,7 @@
 # `.github/workflows/` on purpose: GitHub Actions never runs it, because the full Windows suite
 # used up the Actions minutes (2026-10-14). Actions runs only the fast tier in
 # `workflows/pr-fast.yml` (#1807); keep that file's steps a subset of the `run:` steps below.
-# ci-local.mjs reads only `jobs.*.steps[].run`; there is no runner here, so no `uses:` steps.
+# ci-local.mjs reads only `jobs.*.steps[].run` and `tier`; there is no runner here, so no `uses:` steps.
 jobs:
   build:
     name: Typecheck, test, lint, build
@@ -92,33 +92,45 @@ jobs:
       - name: Check OMP schema drift self-test
         run: pnpm check:omp-schema -- --self-test
 
-      - name: Rust formatting
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+      # The renderer bundle the Tauri build wraps (`beforeBuildCommand` in tauri.conf.json), built on its own so the
+      # two bundle checks below also run when the Rust tier is skipped. The Tauri build below rebuilds it.
+      - name: Build renderer bundle
+        run: pnpm exec vite build --config tauri.vite.config.ts
 
-      # tauri-build refuses to compile src-tauri while the bundle's sidecar and DLLs are missing
-      # (bundle.externalBin and bundle.resources in tauri.conf.json), and they are gitignored, so
-      # the Rust steps below need them first. Debug profile to match those steps.
-      - name: Build speech sidecar and fetch its libraries
-        run: pnpm voice:build --debug
-
-      # Includes the issue #795 (R12b) Rust integration tests under src-tauri/tests/
-      # (transcript_golden.rs, contract_replay.rs, transcript_terminated_unexpectedly_tests.rs)
-      # -- Cargo auto-discovers everything under tests/, so no separate step is needed for them.
-      - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
-
-      - name: Rust lint
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-
-      # Debug profile: reuses the dev-profile artefacts from the test and lint steps. The
-      # release build (pnpm build) is the same code with optimisation.
-      - name: Build (Tauri debug, no bundle smoke)
-        run: pnpm tauri build --debug --no-bundle
-
-      # Scans the renderer bundle the build step just wrote to out/tauri-web.
+      # Scans the renderer bundle written to out/tauri-web.
       - name: Check UI text
         run: pnpm check:ui-text
 
       # The editor (CodeMirror, Lezer) must stay in its own lazily loaded chunk (FR-046, SC-008); scans the same bundle.
       - name: Check startup chunk
         run: pnpm check:startup-chunk
+
+      # Steps marked `tier: rust` are skipped when no changed path touches a Rust input
+      # (scripts/ci-local-tier.mjs); `pnpm ci:local --full` always runs them.
+      - name: Rust formatting
+        tier: rust
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+
+      # tauri-build refuses to compile src-tauri while the bundle's sidecar and DLLs are missing
+      # (bundle.externalBin and bundle.resources in tauri.conf.json), and they are gitignored, so
+      # the Rust steps below need them first. Debug profile to match those steps.
+      - name: Build speech sidecar and fetch its libraries
+        tier: rust
+        run: pnpm voice:build --debug
+
+      # Includes the issue #795 (R12b) Rust integration tests under src-tauri/tests/
+      # (transcript_golden.rs, contract_replay.rs, transcript_terminated_unexpectedly_tests.rs)
+      # -- Cargo auto-discovers everything under tests/, so no separate step is needed for them.
+      - name: Rust tests
+        tier: rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Rust lint
+        tier: rust
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      # Debug profile: reuses the dev-profile artefacts from the test and lint steps. The
+      # release build (pnpm build) is the same code with optimisation.
+      - name: Build (Tauri debug, no bundle smoke)
+        tier: rust
+        run: pnpm tauri build --debug --no-bundle

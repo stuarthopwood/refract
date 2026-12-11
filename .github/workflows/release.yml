@@ -138,7 +138,7 @@ jobs:
       - name: Run the full suite
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}\cargo-target
-        run: pnpm ci:local
+        run: pnpm ci:local --full
 
   build:
     name: Build unsigned installer

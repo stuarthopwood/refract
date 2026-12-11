@@ -28,9 +28,15 @@ describe('parseSteps', () => {
       ),
     );
     expect(steps).toEqual([
-      { job: 'build', name: 'Typecheck', run: 'pnpm typecheck' },
-      { job: 'build', name: 'pnpm test', run: 'pnpm test' },
+      { job: 'build', name: 'Typecheck', run: 'pnpm typecheck', tier: 'core' },
+      { job: 'build', name: 'pnpm test', run: 'pnpm test', tier: 'core' },
     ]);
+  });
+
+  it('reads tier: rust and rejects any other tier', () => {
+    const [step] = parseSteps(yamlWith('      - name: Rust tests\n        tier: rust\n        run: cargo test'));
+    expect(step.tier).toBe('rust');
+    expect(() => parseSteps(yamlWith('      - name: X\n        tier: slow\n        run: cargo test'))).toThrow(/only tier is "rust"/);
   });
 
   it('rejects an unknown step key that would change execution semantics', () => {
