@@ -1,8 +1,13 @@
 // The mode a Session with no stored mode starts in: the Settings picker for a root Session the
 // developer created, Interactive for every other kind.
 
+use serde_json::Value;
+use tokio::sync::Mutex;
+
 use super::{manager, WorkingMode};
+use crate::omp::config::{get_config_with, OmpExecutor};
 use crate::session::agent::SessionAgent;
+use crate::store::settings::{Settings, SettingsStore};
 
 pub(super) const DIRECTOR_NOTICE: &str =
     "New Sessions start in Director mode. Change it in Settings > Sessions.";
@@ -35,16 +40,105 @@ pub(super) async fn start_for(agent: &SessionAgent) -> Start {
             from_picker: false,
         };
     }
-    let mode = agent
-        .settings()
-        .lock()
-        .await
-        .get()
-        .default_working_mode
-        .mode;
+    let mode = resolve(agent.settings()).await.default_working_mode.mode;
     Start {
         mode,
         from_picker: true,
+    }
+}
+
+/// The omp key that makes omp itself start in plan mode; the picker owns it from the first pick on.
+pub(crate) const PLAN_ON_STARTUP_KEY: &str = "plan.defaultOnStartup";
+
+/// `Some(on)` when omp answered, `None` when it could not be read (so the check is retried later).
+async fn legacy_plan_on_startup(executor: &dyn OmpExecutor) -> Option<bool> {
+    let answer = get_config_with(executor, PLAN_ON_STARTUP_KEY, &[])
+        .await
+        .ok()?;
+    Some(answer.get("value").and_then(Value::as_bool) == Some(true))
+}
+
+/// Settings with the default mode resolved. While the picker key has never been written, omp's old
+/// plan-on-startup switch decides once (Plan when on, else Director) and the answer is persisted, so
+/// the picker owns the key from then on. Serving settings and starting a Session share this, so the
+/// picker never shows a mode other than the one Sessions start in. omp is read outside the settings
+/// lock, and the key is checked again before writing.
+pub(crate) async fn resolve_with(
+    settings: &Mutex<SettingsStore>,
+    executor: &dyn OmpExecutor,
+) -> Settings {
+    let current = settings.lock().await.get();
+    if current.default_working_mode.picker_written {
+        return current;
+    }
+    let legacy = legacy_plan_on_startup(executor).await;
+    let mut store = settings.lock().await;
+    let latest = store.get();
+    let Some(plan) = legacy else {
+        return latest;
+    };
+    if latest.default_working_mode.picker_written {
+        return latest;
+    }
+    let mode = if plan {
+        WorkingMode::Plan
+    } else {
+        WorkingMode::Director
+    };
+    if let Err(err) = store.set_default_working_mode(mode).await {
+        log::warn!("working_mode: could not persist the default mode: {err}");
+    }
+    store.get()
+}
+
+#[cfg(not(test))]
+pub(crate) async fn resolve(settings: &Mutex<SettingsStore>) -> Settings {
+    resolve_with(settings, &crate::omp::config::RealOmpExecutor).await
+}
+
+#[cfg(test)]
+pub(crate) async fn resolve(settings: &Mutex<SettingsStore>) -> Settings {
+    resolve_with(settings, &test_omp::SeamOmp).await
+}
+
+/// What the test build's `omp` answers for the legacy switch; unset means omp cannot be read, so no
+/// test ever spawns the real binary.
+#[cfg(test)]
+pub(crate) mod test_omp {
+    use std::cell::Cell;
+    use std::future::Future;
+    use std::pin::Pin;
+
+    use crate::omp::config::{OmpConfigError, OmpConfigErrorCode, OmpExecutor};
+
+    thread_local! {
+        static LEGACY_PLAN: Cell<Option<bool>> = const { Cell::new(None) };
+    }
+
+    pub(crate) fn set_legacy_plan(answer: Option<bool>) {
+        LEGACY_PLAN.with(|slot| slot.set(answer));
+    }
+
+    pub(super) struct SeamOmp;
+
+    impl OmpExecutor for SeamOmp {
+        fn call<'a>(
+            &'a self,
+            _args: &'a [String],
+            _failure_message: &'a str,
+            _strip_env_vars: &'a [&'a str],
+        ) -> Pin<Box<dyn Future<Output = Result<String, OmpConfigError>> + Send + 'a>> {
+            let answer = LEGACY_PLAN.with(Cell::get);
+            Box::pin(async move {
+                match answer {
+                    Some(on) => Ok(serde_json::json!({ "value": on }).to_string()),
+                    None => Err(OmpConfigError::new(
+                        OmpConfigErrorCode::OmpNotFound,
+                        "omp is not available in tests",
+                    )),
+                }
+            })
+        }
     }
 }
 

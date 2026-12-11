@@ -64,7 +64,7 @@ pub fn register(d: &mut Dispatcher) {
 
 pub fn settings_get(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let settings = state.settings.lock().await.get();
+        let settings = crate::session::working_mode::default_mode::resolve(&state.settings).await;
         Ok(serde_json::to_value(settings).expect("Settings is always JSON-serialisable"))
     })
 }

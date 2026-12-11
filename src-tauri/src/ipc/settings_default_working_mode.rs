@@ -6,11 +6,9 @@ use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 use crate::omp::advisor_roster::agent_dir;
 use crate::omp::config::{OmpExecutor, RealOmpExecutor};
 use crate::omp::token_guard::overlay;
+use crate::session::working_mode::default_mode::PLAN_ON_STARTUP_KEY;
 use crate::session::working_mode::WorkingMode;
 use crate::store::settings::is_valid_default;
-
-/// The omp key that makes omp itself start in plan mode; the picker owns it so the two never disagree.
-const PLAN_ON_STARTUP_KEY: &str = "plan.defaultOnStartup";
 
 pub fn register(d: &mut Dispatcher) {
     d.register(
@@ -57,7 +55,7 @@ async fn apply(
         .await
         .set_default_working_mode(mode)
         .await
-        .map_err(|err| IpcError::new("git-failed", err.to_string()))?;
+        .map_err(|err| IpcError::new("store-failed", err.to_string()))?;
     Ok(serde_json::to_value(settings).expect("Settings is always JSON-serialisable"))
 }
 

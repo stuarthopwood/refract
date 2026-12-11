@@ -10,6 +10,7 @@ use crate::events::EventSink;
 use crate::omp::config::{OmpConfigError, OmpConfigErrorCode};
 use crate::omp::curated::SERIAL;
 use crate::omp::token_guard::values;
+use crate::session::working_mode::default_mode::test_omp;
 use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
@@ -163,4 +164,41 @@ async fn a_failed_omp_write_leaves_the_stored_mode_alone() {
         .expect_err("omp refused the write");
     assert_eq!(err.code, "invalid-argument");
     assert_eq!(stored_mode(&state).await, WorkingMode::Grill);
+}
+
+#[tokio::test]
+async fn switching_from_plan_to_grill_turns_omps_plan_start_off_again() {
+    let _serial = SERIAL.lock().await;
+    values::forget();
+    let state = make_state().await;
+    let omp = FakeOmp::new(false);
+
+    apply(&omp, &state, None, false, WorkingMode::Plan)
+        .await
+        .unwrap();
+    apply(&omp, &state, None, false, WorkingMode::Grill)
+        .await
+        .unwrap();
+
+    assert_eq!(omp.written(), vec![plan_switch(true), plan_switch(false)]);
+    assert_eq!(stored_mode(&state).await, WorkingMode::Grill);
+}
+
+#[tokio::test]
+async fn serving_settings_carries_a_legacy_plan_start_over_once() {
+    test_omp::set_legacy_plan(Some(true));
+    let state = make_state().await;
+
+    let served = crate::ipc::settings::settings_get(state.clone(), vec![])
+        .await
+        .unwrap();
+    test_omp::set_legacy_plan(Some(false));
+    let served_again = crate::ipc::settings::settings_get(state.clone(), vec![])
+        .await
+        .unwrap();
+    test_omp::set_legacy_plan(None);
+
+    assert_eq!(served["defaultWorkingMode"], json!("plan"));
+    assert_eq!(served_again["defaultWorkingMode"], json!("plan"));
+    assert_eq!(stored_mode(&state).await, WorkingMode::Plan);
 }

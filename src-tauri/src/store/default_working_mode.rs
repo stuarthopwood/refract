@@ -18,6 +18,10 @@ pub struct DefaultModeSettings {
     /// Whether the "New Sessions start in Director mode" notice was already shown.
     #[serde(rename = "defaultModeNoticeSeen", default)]
     pub notice_seen: bool,
+    /// Whether the picker key was ever written. Until it is, the one-time upgrade check may still
+    /// carry omp's old plan-on-startup switch over; it is not part of the wire or the renderer's concern.
+    #[serde(skip)]
+    pub picker_written: bool,
 }
 
 impl Default for DefaultModeSettings {
@@ -25,6 +29,7 @@ impl Default for DefaultModeSettings {
         Self {
             mode: default_mode(),
             notice_seen: false,
+            picker_written: false,
         }
     }
 }
@@ -50,14 +55,19 @@ pub(super) fn parse(object: &Map<String, Value>) -> DefaultModeSettings {
             .get(NOTICE_KEY)
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        picker_written: object.contains_key(KEY),
     }
 }
 
+/// The picker key stays absent from the file until the picker (or the upgrade check) writes it, so
+/// "never written" survives unrelated settings saves.
 pub(super) fn write(map: &mut Map<String, Value>, settings: &DefaultModeSettings) {
-    map.insert(
-        KEY.to_string(),
-        serde_json::to_value(settings.mode).expect("a mode serialises"),
-    );
+    if settings.picker_written {
+        map.insert(
+            KEY.to_string(),
+            serde_json::to_value(settings.mode).expect("a mode serialises"),
+        );
+    }
     map.insert(NOTICE_KEY.to_string(), Value::Bool(settings.notice_seen));
 }
 
@@ -76,6 +86,7 @@ impl SettingsStore {
         let next = Settings {
             default_working_mode: DefaultModeSettings {
                 mode,
+                picker_written: true,
                 ..self.data.default_working_mode.clone()
             },
             ..self.data.clone()
@@ -174,5 +185,23 @@ mod tests {
                 "{raw}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn the_picker_key_stays_off_disk_until_it_is_written() {
+        let dir = scratch_dir().await;
+        let mut store = SettingsStore::open(&dir).await.unwrap();
+        store.mark_default_mode_notice_seen().await.unwrap();
+        let reopened = SettingsStore::open(&dir).await.unwrap();
+        assert!(!reopened.get().default_working_mode.picker_written);
+        assert!(reopened.serialize_for_disk().get(KEY).is_none());
+
+        store
+            .set_default_working_mode(WorkingMode::Director)
+            .await
+            .unwrap();
+        let reopened = SettingsStore::open(&dir).await.unwrap();
+        assert!(reopened.get().default_working_mode.picker_written);
+        assert_eq!(reopened.serialize_for_disk()[KEY], json!("director"));
     }
 }
