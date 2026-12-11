@@ -85,6 +85,7 @@ pub mod settings_code_ligatures;
 pub mod settings_collapse;
 pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
+pub mod settings_default_working_mode;
 pub mod settings_director_mcp_allow;
 pub mod settings_director_strict;
 pub mod settings_finished_turn_times;

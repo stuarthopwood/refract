@@ -16,15 +16,20 @@ pub(crate) struct AgentFixture {
 
 /// Builds an agent for a fresh Session; `visible` decides whether `subagents:update` is pushed live.
 pub(crate) async fn agent_fixture(visible: bool) -> AgentFixture {
-    fixture_for(visible, false).await
+    fixture_with(visible, |_| {}).await
 }
 
 /// Like `agent_fixture`, with the Session's row marked as a Manager (#2673).
 pub(crate) async fn manager_fixture() -> AgentFixture {
-    fixture_for(false, true).await
+    fixture_with(false, |row| row.manager = true).await
 }
 
-async fn fixture_for(visible: bool, manager: bool) -> AgentFixture {
+/// Like `agent_fixture`, with `edit` applied to the Session's registry row before the agent is built.
+pub(crate) async fn row_fixture(edit: impl FnOnce(&mut Session)) -> AgentFixture {
+    fixture_with(false, edit).await
+}
+
+async fn fixture_with(visible: bool, edit: impl FnOnce(&mut Session)) -> AgentFixture {
     let id = format!("session-synth-{}", uuid::Uuid::new_v4());
     let dir = crate::test_scratch::path(format!("refract-synth-hook-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&dir).await.unwrap();
@@ -45,39 +50,38 @@ async fn fixture_for(visible: bool, manager: bool) -> AgentFixture {
         })
         .await
         .unwrap();
-    registry_store
-        .add_session(Session {
-            id: id.clone(),
-            kind: crate::store::session_kind::SessionKind::Project,
-            repository_id: Some("repo-synth".to_string()),
-            name: "test".to_string(),
-            branch: Some("feat/test".to_string()),
-            base_branch: Some("main".to_string()),
-            worktree_path: Some(dir.join("worktree").to_string_lossy().into_owned()),
-            session_dir: None,
-            current_conversation: None,
-            last_message_count: None,
-            last_model: None,
-            last_thinking_level: None,
-            created_at: "2026-11-26T00:00:00.000Z".to_string(),
-            last_activity_at: "2026-11-26T00:00:00.000Z".to_string(),
-            archived_at: None,
-            archived_by: None,
-            hidden_at: None,
-            delete_pending: None,
-            branch_untrusted: false,
-            manager,
-            persona: None,
-            paused_held: None,
-            current_turn_subagents: None,
-            stopped_on_request_conversation: None,
-            stopped_on_request_at_size: None,
-            pinned_model: false,
-            origin_issue: None,
-            parent_session_id: None,
-        })
-        .await
-        .unwrap();
+    let mut row = Session {
+        id: id.clone(),
+        kind: crate::store::session_kind::SessionKind::Project,
+        repository_id: Some("repo-synth".to_string()),
+        name: "test".to_string(),
+        branch: Some("feat/test".to_string()),
+        base_branch: Some("main".to_string()),
+        worktree_path: Some(dir.join("worktree").to_string_lossy().into_owned()),
+        session_dir: None,
+        current_conversation: None,
+        last_message_count: None,
+        last_model: None,
+        last_thinking_level: None,
+        created_at: "2026-11-26T00:00:00.000Z".to_string(),
+        last_activity_at: "2026-11-26T00:00:00.000Z".to_string(),
+        archived_at: None,
+        archived_by: None,
+        hidden_at: None,
+        delete_pending: None,
+        branch_untrusted: false,
+        manager: false,
+        persona: None,
+        paused_held: None,
+        current_turn_subagents: None,
+        stopped_on_request_conversation: None,
+        stopped_on_request_at_size: None,
+        pinned_model: false,
+        origin_issue: None,
+        parent_session_id: None,
+    };
+    edit(&mut row);
+    registry_store.add_session(row).await.unwrap();
     let registry = Arc::new(tokio::sync::Mutex::new(registry_store));
     let settings = Arc::new(tokio::sync::Mutex::new(
         crate::store::settings::SettingsStore::open(&dir)
