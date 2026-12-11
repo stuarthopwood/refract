@@ -67,7 +67,7 @@ async function main() {
     await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 15_000, label: 'Settings opened' });
     await cdp.click(`Array.from(document.querySelectorAll('nav[aria-label="Settings sections"] button')).find((el) => el.textContent.trim() === 'Advanced')`);
     await cdp.waitFor(`document.body.textContent.includes('File read line limit')`, { timeoutMs: 15_000, label: 'Advanced section rendered' });
-    for (const label of ['File read line limit', 'Summarise files on read', 'Automatic todo lists', 'Start Sessions with prewalk', 'Start in plan mode']) {
+    for (const label of ['File read line limit', 'Summarise files on read', 'Automatic todo lists', 'Start Sessions with prewalk']) {
       const found = await cdp.evaluate(`document.body.textContent.includes(${JSON.stringify(label)})`);
       findings.push(`Advanced row "${label}": ${found}`);
       if (!found) failures.push(`Advanced row missing: ${label}`);
@@ -75,7 +75,7 @@ async function main() {
     await cdp.evaluate(`Array.from(document.querySelectorAll('*')).find((el) => el.children.length === 0 && el.textContent.trim() === 'File read line limit')?.scrollIntoView()`);
     await settleForScreenshot(cdp);
     await cdp.screenshot(path.join(SHOTS_DIR, '110-advanced-tool-output.png'));
-    await cdp.evaluate(`Array.from(document.querySelectorAll('*')).find((el) => el.children.length === 0 && el.textContent.trim() === 'Start in plan mode')?.scrollIntoView()`);
+    await cdp.evaluate(`Array.from(document.querySelectorAll('*')).find((el) => el.children.length === 0 && el.textContent.trim() === 'Start Sessions with prewalk')?.scrollIntoView()`);
     await settleForScreenshot(cdp);
     await cdp.screenshot(path.join(SHOTS_DIR, '110-advanced-session-start.png'));
     await cdp.evaluate(`document.querySelector('[aria-label="Back to chat"]').click()`);

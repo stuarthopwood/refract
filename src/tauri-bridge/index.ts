@@ -316,7 +316,7 @@ const refract: RefractApi = {
     setShowAgentStoppedBar: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SHOW_AGENT_STOPPED_BAR, enabled),
     setSummariseAgentCards: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_SUMMARISE_AGENT_CARDS, enabled),
     setAiCommitMessage: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AI_COMMIT_MESSAGE, enabled),
-    setDirectorStrict: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_STRICT, enabled), setAutoHandoff: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AUTO_HANDOFF, enabled), setDirectorMcpAllow: (names) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_MCP_ALLOW, names),
+    setDirectorStrict: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_STRICT, enabled), setDefaultWorkingMode: (mode) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DEFAULT_WORKING_MODE, mode), setAutoHandoff: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AUTO_HANDOFF, enabled), setDirectorMcpAllow: (names) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DIRECTOR_MCP_ALLOW, names),
     setAnimatedStatusText: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_ANIMATED_STATUS_TEXT, enabled), setAgentPersonas: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AGENT_PERSONAS, enabled), setAgentPersonaTone: (tone) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_AGENT_PERSONA_TONE, tone),
     setCodeLigatures: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CODE_LIGATURES, enabled),
     setReduceMotion: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_REDUCE_MOTION, enabled),
