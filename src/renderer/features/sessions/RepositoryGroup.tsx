@@ -25,6 +25,7 @@ import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmou
 import { EMPTY_PROJECT_REASON, activeSessionCount, collapsedActiveSessions, groupWaitingState, openChangeWrite, projectGroupOpen } from './sessionDisplay'
 import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
+import { sortSessions } from './sessionSort'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
 import { buildRepositoryActions, toggleProjectTrust } from './repositoryActions'
 import { pullOriginMenuState, pullProjectFromOrigin } from './pullOrigin'
@@ -34,8 +35,12 @@ import { TRUST_ROW_STATUS, isProjectTrusted } from '@/lib/project-trust'
 
 export function RepositoryGroup({ repository, sessions }: { repository: Repository; sessions: SessionSummary[] }) {
   const createSession = useSessionsStore((state) => state.create)
+  const sort = useSessionListStore((state) => state.sort)
   // Archived Sessions live in `ArchivedGroup`; the marker and bar must read only this group's listed Sessions (#527).
-  const active = sessions.filter((session) => !session.archivedAt).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
+  const active = sortSessions(
+    sessions.filter((session) => !session.archivedAt),
+    sort
+  )
   // `role="tree"` is for a group that actually nests; a flat group keeps its plain list.
   const tree = buildSessionTree(active)
   const nested = tree.some((node) => node.children.length > 0)

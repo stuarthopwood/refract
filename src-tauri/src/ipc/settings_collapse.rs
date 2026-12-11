@@ -2,7 +2,7 @@
 use serde_json::Value;
 
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture};
-use crate::store::settings::SessionListCollapse;
+use crate::store::settings::{SessionListCollapse, SessionSort};
 
 pub fn register(d: &mut Dispatcher) {
     d.register(
@@ -12,8 +12,8 @@ pub fn register(d: &mut Dispatcher) {
 }
 
 /// `settings.setSessionListCollapse` (#735): `{ collapsedRepositoryIds, archivedOpen,
-/// collapsedParentIds }`. Ids are de-duplicated silently; an over-cap count or id length is
-/// `invalid-argument`.
+/// collapsedParentIds, sort? }`. Ids are de-duplicated silently; an over-cap count or id length
+/// is `invalid-argument`. `sort` is optional and an unknown value reads as Recent.
 const SESSION_LIST_COLLAPSE_SHAPE_MESSAGE: &str =
     "settings.setSessionListCollapse expects { collapsedRepositoryIds: string[], archivedOpen: boolean, collapsedParentIds: string[] }";
 
@@ -52,6 +52,7 @@ fn parse_session_list_collapse_arg(value: &Value) -> Result<SessionListCollapse,
         show_hidden,
         collapsed_parent_ids,
         expanded_conversation_session_ids,
+        sort: SessionSort::from_value(object.get("sort")),
     })
 }
 
@@ -151,5 +152,22 @@ mod tests {
         for bad in [json!(too_many), json!([too_long])] {
             assert!(parse_session_list_collapse_arg(&collapse_arg_with_expanded(bad)).is_err());
         }
+    }
+
+    #[test]
+    fn collapse_arg_reads_sort_and_falls_back_to_recent() {
+        let sort_of = |sort: Option<Value>| {
+            let mut arg = json!({
+                "collapsedRepositoryIds": [], "archivedOpen": false, "collapsedParentIds": []
+            });
+            if let Some(sort) = sort {
+                arg["sort"] = sort;
+            }
+            parse_session_list_collapse_arg(&arg).unwrap().sort
+        };
+        assert_eq!(sort_of(Some(json!("name"))), SessionSort::Name);
+        assert_eq!(sort_of(Some(json!("status"))), SessionSort::Status);
+        assert_eq!(sort_of(None), SessionSort::Recent);
+        assert_eq!(sort_of(Some(json!("oldest"))), SessionSort::Recent);
     }
 }

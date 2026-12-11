@@ -366,6 +366,43 @@ async fn expanded_conversation_session_ids_default_empty_on_an_older_file_and_ke
 }
 
 #[tokio::test]
+async fn sort_defaults_to_recent_on_a_file_saved_before_the_key_and_keeps_the_other_fields() {
+    let store = open_scratch_store(Some(collapse_file(json!({
+        "collapsedRepositoryIds": ["r1"], "archivedOpen": true, "collapsedParentIds": ["p1"]
+    }))))
+    .await;
+    let collapse = &store.get().session_list_collapse;
+    assert_eq!(collapse.sort, SessionSort::Recent);
+    assert_eq!(collapse.collapsed_repository_ids, ["r1".to_string()]);
+    assert_eq!(collapse.collapsed_parent_ids, ["p1".to_string()]);
+}
+
+#[tokio::test]
+async fn an_unknown_or_mistyped_sort_reads_as_recent_without_dropping_the_other_fields() {
+    for bad in [json!("oldest"), json!(2), json!(null)] {
+        let store = open_scratch_store(Some(collapse_file(json!({
+            "collapsedRepositoryIds": ["r1"], "archivedOpen": true, "sort": bad
+        }))))
+        .await;
+        let collapse = &store.get().session_list_collapse;
+        assert_eq!(collapse.sort, SessionSort::Recent);
+        assert_eq!(collapse.collapsed_repository_ids, ["r1".to_string()]);
+    }
+}
+
+#[tokio::test]
+async fn sort_round_trips_through_the_setter_and_a_reopen() {
+    let dir = crate::test_scratch::path(format!("refract-settings-test-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    let mut value = store.get().session_list_collapse.clone();
+    value.sort = SessionSort::Status;
+    store.set_session_list_collapse(value).await.unwrap();
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(reopened.get().session_list_collapse.sort, SessionSort::Status);
+}
+
+#[tokio::test]
 async fn malformed_expanded_conversation_session_ids_reset_to_empty_without_dropping_the_other_fields(
 ) {
     let too_many: Vec<String> = (0..=SESSION_LIST_COLLAPSE_MAX_IDS)

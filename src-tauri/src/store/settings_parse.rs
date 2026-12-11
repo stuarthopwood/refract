@@ -68,6 +68,27 @@ pub(super) fn parse_split_layout(value: &Value) -> Option<SplitLayout> {
     })
 }
 
+/// The session list's order inside a Project group; the wire value is the lowercase name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionSort {
+    #[default]
+    Recent,
+    Name,
+    Status,
+}
+
+impl SessionSort {
+    /// An absent, mistyped or unknown value (an older file, or a newer build's order) is Recent.
+    pub(crate) fn from_value(value: Option<&Value>) -> Self {
+        match value.and_then(Value::as_str) {
+            Some("name") => Self::Name,
+            Some("status") => Self::Status,
+            _ => Self::Recent,
+        }
+    }
+}
+
 /// A malformed `sessionListCollapse` resets to the default; duplicate ids are de-duplicated (#735).
 pub(super) fn default_session_list_collapse() -> SessionListCollapse {
     SessionListCollapse {
@@ -76,6 +97,7 @@ pub(super) fn default_session_list_collapse() -> SessionListCollapse {
         show_hidden: false,
         collapsed_parent_ids: Vec::new(),
         expanded_conversation_session_ids: Vec::new(),
+        sort: SessionSort::Recent,
     }
 }
 
@@ -129,6 +151,7 @@ pub(super) fn parse_session_list_collapse(value: &Value) -> Option<SessionListCo
         show_hidden,
         collapsed_parent_ids,
         expanded_conversation_session_ids,
+        sort: SessionSort::from_value(object.get("sort")),
     })
 }
 

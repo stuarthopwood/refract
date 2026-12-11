@@ -2,7 +2,7 @@
 // a stub on `globalThis`; the store's debounced write runs on fake timers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectGroupOpen } from '../features/sessions/sessionDisplay';
-import { DEFAULT_SESSION_LIST_COLLAPSE } from '../../shared/model';
+import { DEFAULT_SESSION_LIST_COLLAPSE, SESSION_SORTS } from '../../shared/model';
 import { useSessionListStore } from './session-list-store';
 
 vi.mock('@/state', () => ({
@@ -20,6 +20,7 @@ beforeEach(() => {
     collapsedParentIds: new Set(),
     archivedOpen: false,
     showHidden: false,
+    sort: 'recent',
     query: '',
     searchOverride: null,
     restored: false,
@@ -46,6 +47,7 @@ describe('parent collapse', () => {
       collapsedRepositoryIds: [],
       archivedOpen: false,
       collapsedParentIds: ['p'],
+      sort: 'recent',
     });
   });
 
@@ -110,7 +112,60 @@ describe('a settings file saved before the Conversation list moved into a popove
       collapsedRepositoryIds: [],
       archivedOpen: false,
       collapsedParentIds: ['p', 'q'],
+      sort: 'recent',
     });
+  });
+});
+
+describe('session sort', () => {
+  const savedBeforeTheKeyExisted = { collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [] };
+
+  it('loads a stored state without the sort key as Recent and does not write it back', () => {
+    useSessionListStore.setState({ sort: 'name' });
+    useSessionListStore.getState().restore(savedBeforeTheKeyExisted);
+    expect(useSessionListStore.getState().sort).toBe('recent');
+    expect(useSessionListStore.getState().restored).toBe(true);
+
+    vi.advanceTimersByTime(300);
+    expect(setSessionListCollapse).not.toHaveBeenCalled();
+  });
+
+  it.each(SESSION_SORTS)('restores a saved %s order', (sort) => {
+    useSessionListStore.getState().restore({ ...savedBeforeTheKeyExisted, sort });
+    expect(useSessionListStore.getState().sort).toBe(sort);
+  });
+
+  it('loads an unknown stored order as Recent', () => {
+    useSessionListStore.getState().restore({ ...savedBeforeTheKeyExisted, sort: 'oldest' as never });
+    expect(useSessionListStore.getState().sort).toBe('recent');
+  });
+
+  it('saves a chosen order with the rest of the collapse state', () => {
+    useSessionListStore.setState({ collapsedRepositoryIds: new Set(['r']), archivedOpen: true });
+    useSessionListStore.getState().setSort('status');
+    expect(useSessionListStore.getState().sort).toBe('status');
+
+    vi.advanceTimersByTime(300);
+    expect(setSessionListCollapse).toHaveBeenCalledTimes(1);
+    expect(setSessionListCollapse).toHaveBeenCalledWith({
+      collapsedRepositoryIds: ['r'],
+      archivedOpen: true,
+      collapsedParentIds: [],
+      sort: 'status',
+    });
+  });
+
+  it('writes nothing when the chosen order is already active', () => {
+    useSessionListStore.getState().setSort('recent');
+    vi.advanceTimersByTime(300);
+    expect(setSessionListCollapse).not.toHaveBeenCalled();
+  });
+
+  it('keeps the chosen order while a search is active', () => {
+    useSessionListStore.getState().setSort('name');
+    useSessionListStore.getState().setQuery('abc');
+    useSessionListStore.getState().setQuery('');
+    expect(useSessionListStore.getState().sort).toBe('name');
   });
 });
 

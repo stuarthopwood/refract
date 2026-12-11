@@ -117,8 +117,15 @@ export interface Settings {
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
   autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
 }
-export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; }
-export const DEFAULT_SESSION_LIST_COLLAPSE: Readonly<SessionListCollapse> = Object.freeze({ collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [] });
+export const SESSION_SORTS = ['recent', 'name', 'status'] as const;
+export type SessionSort = (typeof SESSION_SORTS)[number];
+export const DEFAULT_SESSION_SORT: SessionSort = 'recent';
+/** Reads a stored sort; anything absent or unknown (an older file, a newer build's value) is the default. */
+export function sessionSortOf(value: unknown): SessionSort {
+  return SESSION_SORTS.find((sort) => sort === value) ?? DEFAULT_SESSION_SORT;
+}
+export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; sort?: SessionSort; }
+export const DEFAULT_SESSION_LIST_COLLAPSE: Readonly<SessionListCollapse> = Object.freeze({ collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [], sort: DEFAULT_SESSION_SORT });
 export { type TranscriptDisplaySettings, type TranscriptDisplayFlag, type ToolTargets, DEFAULT_TRANSCRIPT_DISPLAY } from './transcriptDisplay';
 
 /** OMP model-role ids: built-in chat roles plus model-kind roles. */

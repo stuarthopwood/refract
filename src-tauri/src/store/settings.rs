@@ -37,9 +37,8 @@ pub struct SplitLayout {
     pub focused_index: u8,
 }
 
-/// Stores only the difference from the default: an id absent from `collapsed_repository_ids` is
-/// open; `archived_open` defaults `false` (#735). `collapsed_parent_ids` does the same for parent
-/// Sessions in the tree (#1862): absent means expanded.
+/// Stores only the difference from the default: an absent repository or parent id is open and
+/// `archived_open` defaults `false` (#735, #1862).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListCollapse {
@@ -51,10 +50,12 @@ pub struct SessionListCollapse {
     /// Absent in a pre-#1862 file reads as empty, so every parent starts expanded.
     #[serde(default)]
     pub collapsed_parent_ids: Vec<String>,
-    /// Sessions whose nested Conversation list is open (#472). Absent in an older file reads as
-    /// empty, so every Session starts collapsed.
+    /// Sessions whose nested Conversation list is open (#472); absent reads as empty.
     #[serde(default)]
     pub expanded_conversation_session_ids: Vec<String>,
+    /// The order inside each Project group; absent or unknown reads as Recent.
+    #[serde(default)]
+    pub sort: settings_parse::SessionSort,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -155,7 +156,7 @@ pub struct Settings {
 // Per-setting modules (#806); parse helpers are in `settings_parse.rs`.
 #[path = "settings_parse.rs"]
 mod settings_parse;
-pub(crate) use settings_parse::sanitize_collapsed_ids;
+pub(crate) use settings_parse::{sanitize_collapsed_ids, SessionSort};
 use settings_parse::{
     clamp_pull_requests_list_width_px, default_session_list_collapse,
     parse_pull_requests_list_width_px, parse_session_list_collapse, parse_session_readout,
