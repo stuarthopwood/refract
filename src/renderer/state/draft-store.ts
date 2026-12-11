@@ -13,12 +13,14 @@ export interface Draft {
   attachmentAnnouncement: { seq: number; message: string } | null
   // Background image reads aren't awaited, so `handleSend` refuses while this is above 0 or the image lands on the next draft. (#723)
   pendingAttachmentReads: number
+  // Prompts handed to `chat.send` and not yet answered; the Conversation tree fetch waits on it so the two requests never overlap. (#2824)
+  promptsInFlight: number
   // What Esc cleared, kept until the next non-empty edit, a send, or a restore, so Ctrl+Z can undo the clear. (#71)
   escCleared: { text: string; textChips: PendingTextChip[] } | null
 }
 
 // Stable reference so a selector never returns a fresh object (which would loop useSyncExternalStore).
-export const EMPTY_DRAFT: Draft = { text: '', attachments: EMPTY_ATTACHMENTS, attachmentAnnouncement: null, pendingAttachmentReads: 0, escCleared: null }
+export const EMPTY_DRAFT: Draft = { text: '', attachments: EMPTY_ATTACHMENTS, attachmentAnnouncement: null, pendingAttachmentReads: 0, promptsInFlight: 0, escCleared: null }
 
 interface DraftState {
   bySession: Record<string, Draft>
@@ -39,6 +41,9 @@ interface DraftState {
   /** See `Draft.pendingAttachmentReads`. */
   incrementPendingAttachmentReads(sessionId: string): void
   decrementPendingAttachmentReads(sessionId: string): void
+  /** See `Draft.promptsInFlight`. */
+  incrementPromptsInFlight(sessionId: string): void
+  decrementPromptsInFlight(sessionId: string): void
 }
 
 export const useDraftStore = create<DraftState>((set, get) => ({
@@ -83,10 +88,10 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     const attachments = typeof updater === 'function' ? updater(current.attachments) : updater
     set({ bySession: { ...get().bySession, [sessionId]: { ...current, attachments } } })
   },
-  // The in-flight read counter survives a clear; resetting it would reopen the Enter-mid-read race. (#723)
+  // Both in-flight counters survive a clear; resetting either would reopen the Enter-mid-read race (#723) or release the tree hold early.
   clear: (sessionId) => {
     const current = get().bySession[sessionId]
-    set({ bySession: { ...get().bySession, [sessionId]: { ...EMPTY_DRAFT, pendingAttachmentReads: current?.pendingAttachmentReads ?? 0 } } })
+    set({ bySession: { ...get().bySession, [sessionId]: { ...EMPTY_DRAFT, pendingAttachmentReads: current?.pendingAttachmentReads ?? 0, promptsInFlight: current?.promptsInFlight ?? 0 } } })
   },
   announceAttachment: (sessionId, message) => {
     const current = get().bySession[sessionId] ?? EMPTY_DRAFT
@@ -100,5 +105,13 @@ export const useDraftStore = create<DraftState>((set, get) => ({
   decrementPendingAttachmentReads: (sessionId) => {
     const current = get().bySession[sessionId] ?? EMPTY_DRAFT
     set({ bySession: { ...get().bySession, [sessionId]: { ...current, pendingAttachmentReads: Math.max(0, current.pendingAttachmentReads - 1) } } })
+  },
+  incrementPromptsInFlight: (sessionId) => {
+    const current = get().bySession[sessionId] ?? EMPTY_DRAFT
+    set({ bySession: { ...get().bySession, [sessionId]: { ...current, promptsInFlight: current.promptsInFlight + 1 } } })
+  },
+  decrementPromptsInFlight: (sessionId) => {
+    const current = get().bySession[sessionId] ?? EMPTY_DRAFT
+    set({ bySession: { ...get().bySession, [sessionId]: { ...current, promptsInFlight: Math.max(0, current.promptsInFlight - 1) } } })
   }
 }))

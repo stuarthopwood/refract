@@ -2,9 +2,11 @@
 // tree and the shared confirmation, so a row only asks "what can I do for this message?" and mounts no state of its own.
 import * as React from 'react'
 import { notifyInfo } from '@/state/notify'
-import type { ConversationTree, ConversationTreeEntry, TranscriptItem } from '../../../shared/model'
+import type { ConversationTreeEntry, TranscriptItem } from '../../../shared/model'
 import { turnEntries } from './messageEntry'
 import { RewindConfirmDialog } from './RewindConfirmDialog'
+import { useDraftStore } from '@/state/draft-store'
+import { useAutoConversationTree } from './useAutoConversationTree'
 import { focusComposer, useConversationActions } from './useConversationActions'
 
 /** What one matched message can do right now. */
@@ -101,18 +103,9 @@ export function MessageActionsProvider({ sessionId, items, children }: MessageAc
   if (idle && settled !== items) setSettled(items)
 
   const [armed, setArmed] = React.useState(false)
-  const [tree, setTree] = React.useState<ConversationTree | null>(null)
+  const promptInFlight = useDraftStore((s) => (s.bySession[sessionId]?.promptsInFlight ?? 0) > 0)
   const arm = React.useCallback(() => setArmed(true), [])
-  React.useEffect(() => {
-    if (!armed || !idle) return
-    let stale = false
-    void window.refract.conversations.tree(sessionId).then((result) => {
-      if (!stale) setTree(result.ok ? result.value : null)
-    })
-    return () => {
-      stale = true
-    }
-  }, [armed, idle, sessionId, settled])
+  const tree = useAutoConversationTree({ sessionId, armed, idle, held: promptInFlight, settled })
 
   // The entries hold message text; nothing is read until a row is touched.
   const entries = React.useMemo(() => turnEntries(tree, settled), [tree, settled])
