@@ -271,7 +271,8 @@ async function main() {
     const collapsed = await cdp.evaluate(readItem(P.id));
     const hidden = await cdp.evaluate(`!document.querySelector(${q(k1.id)}) && !document.querySelector(${q(g1.id)})`);
     ariaReadings.push({ step: 'collapsed', P: collapsed });
-    check(hidden && collapsed?.count?.trim() === '2 children', `Collapsed P hides its descendants and reads "${collapsed?.count}".`, `collapsed P: ${JSON.stringify(collapsed)} hidden=${hidden}`);
+    // k1 stays Working in the fake omp after its create call, so the collapsed roll-up carries a working segment.
+    check(hidden && collapsed?.count?.trim() === '1 working · 2 children', `Collapsed P hides its descendants and reads "${collapsed?.count}".`, `collapsed P: ${JSON.stringify(collapsed)} hidden=${hidden}`);
     const askId = post('refract_create_session', { prompt: 'needs approval', name: 'k1-kid' }, k1.pid);
     await waitForSessionStatus(cdp, k1.id, 'needs-you');
     await cdp.waitFor(`document.querySelector(${q(P.id)})?.querySelector('[data-testid="session-tree-count"]')?.textContent.includes('needs you')`, { timeoutMs: 15_000, label: 'roll-up text on collapsed P' });
