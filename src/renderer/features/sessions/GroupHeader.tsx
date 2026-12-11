@@ -112,7 +112,7 @@ export function GroupHeaderTrigger({
         </Badge>
       )}
       {/* #567 decision 5: a separate `tabular-nums` count, never `Archived (N)` in brackets. */}
-      {count !== undefined && <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>}
+      {count !== undefined && <span className="shrink-0 font-normal tabular-nums text-muted-foreground">{count}</span>}
       {/* Issue #1854: sits in the flow beside the label, so the Waiting marker below keeps its `ml-auto` column (#908). The list is in the trigger's accessible name and tooltip. */}
       {activeSessions.length > 0 && (
         <Badge aria-hidden variant="secondary" className="tabular-nums">

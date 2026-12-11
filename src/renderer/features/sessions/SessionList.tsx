@@ -144,7 +144,7 @@ export function SessionList() {
             <div className="px-2">
               <Separator className="bg-divider" />
             </div>
-            {/* One row: the heading takes the slack, the toolbar keeps its 24px buttons; add a button inside the toolbar group (#2784). */}
+            {/* One row: the heading takes the slack, the toolbar keeps its 24px buttons; add a button inside the toolbar group. */}
             <div className="flex items-center gap-1">
               <SectionHeading count={visibleRepositoryEntries.length} className="min-w-0 flex-1">
                 Projects

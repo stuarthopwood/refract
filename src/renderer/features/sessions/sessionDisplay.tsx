@@ -118,12 +118,17 @@ export function archivedCountByRepository(sessions: SessionSummary[]): Map<strin
   return counts
 }
 
+/** The Sessions a group's count shows: its listed Sessions less archived ones, which live in the Archived group. */
+export function activeSessionCount(sessions: SessionSummary[]): number {
+  return sessions.reduce((n, s) => (s.archivedAt ? n : n + 1), 0)
+}
+
 export interface ProjectEntry {
   repository: Repository
   sessions: SessionSummary[]
 }
 
-/** The Project groups the list renders; the Projects heading counts these, so it follows Show hidden and the filter (#2784). */
+/** The Project groups the list renders; the Projects heading counts these, so it follows Show hidden and the filter. */
 export function visibleProjectEntries(
   repositories: Repository[],
   sessions: SessionSummary[],
