@@ -2,7 +2,6 @@ import { memo, useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSessionListStore } from '@/state'
 import { useEnterOnAppear } from '@/components/useEnterOnAppear'
-import { PersonaName } from '@/components/PersonaName'
 import { HiddenMarker } from './HiddenMarker'
 import { MANAGER_ACCESSIBLE_PART, ManagerMarker } from './ManagerMarker'
 import { GoalMarker, goalAccessiblePart, useSessionGoal } from './GoalMarker'
@@ -35,7 +34,7 @@ import { handsOffFocusOnRemoval } from './sessionRemovalFocus'
 import { useRemovalFocusHandOff } from './useRemovalFocusHandOff'
 import { lineTwoKind, rollUpReplacesLineTwo, rowKeepsTwoLines } from './SessionRowLineTwo'
 import { runningSubagentCount, sessionRail } from './sessionRail'
-import { BranchRailSlot } from './SessionRowRail'
+import { MetaRail } from '@/components/MetaRail'
 import { DeleteResidueLine, DeleteResidueRetry, residueStatusText } from './DeleteResidueRow'
 import { describeResidue } from '../../../shared/ipc-worktree-hygiene'
 import { useDeleteResidueStore, useRowFailedAgain, useRowResidue, useRowRetrying } from '@/state/delete-residue-store'
@@ -154,6 +153,8 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const metaFg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-meta-fg'
   const rail = sessionRail(session, props.tree?.node.children.length ?? 0)
   const lineTwo = lineTwoKind(session, activityText, deleting, Boolean(props.tree && hasTreeChildren(props.tree)), residue, rail !== null)
+  const railShows = lineTwo === 'branch' && rail !== null
+  const parentTree = props.tree && hasTreeChildren(props.tree) ? props.tree : null
   const ownStatus = displayStatus(session)
   // Nothing runs on an incomplete delete, so the row stops looking busy while it stays unopenable.
   const incompleteResidue = lineTwo === 'delete-incomplete' ? residue : null
@@ -175,8 +176,9 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   ]
     .filter((part): part is string => Boolean(part))
     .join(', ')
-  // The rail's counts join the description unless a collapsed parent's roll-up already carries the children.
-  const railCounts = lineTwo === 'branch' && !(props.tree && hasTreeChildren(props.tree) && treeNamePart(props.tree) !== null) ? (rail?.counts ?? null) : null
+  // A collapsed parent's roll-up already carries its children, so its description adds only the subagents.
+  const rollUpShows = parentTree !== null && rollUpReplacesLineTwo(lineTwo) && !retrying && treeNamePart(parentTree) !== null
+  const railDescription = railShows ? (rollUpShows ? rail?.subagents : rail?.counts) : null
   // An archived row's line 2 is the Project name, which the hover card doesn't expose to screen readers
   // and which tells rows apart in the cross-Project Archived list (#527).
   const activityDescription = [
@@ -190,18 +192,22 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
           ? (repository?.name ?? '')
           : lineTwo === 'activity'
             ? (activityText ?? undefined)
-            : (railCounts ?? undefined),
+            : (railDescription ?? undefined),
     // The count and the "from" line are in the sr-only description, not the name, so the name stays short (FR-008).
-    props.tree ? treeDescription(props.tree, railCounts !== null) : props.from ? fromLabelText(props.from) : null
+    props.tree ? treeDescription(props.tree, railShows) : props.from ? fromLabelText(props.from) : null
   ]
     .filter((part): part is string => Boolean(part))
     .join('. ') || undefined
 
   const { tree, children } = props
   const from = tree ? tree.from : props.from
-  const parentTree = tree && hasTreeChildren(tree) ? tree : null
   // A parent's count shares line 2 with the slot, so the slot drops its own indent there.
   const linePad = parentTree ? undefined : 'pl-6'
+  const branchNode = session.branch ? (
+    <span className="font-code">
+      <RowBranchText branch={session.branch} repository={repository} sessionId={session.id} />
+    </span>
+  ) : null
   // A collapsed parent takes the open-Session state while a hidden descendant is the selected Session.
   const showSelected = isVisible || Boolean(tree?.selectedBelow && !tree.open)
   const lineTwoSlot =
@@ -225,19 +231,13 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         {activityText}
       </span>
     ) : (
-      <BranchRailSlot rail={lineTwo === 'branch' && !parentTree ? rail : null} metaFg={metaFg} linePad={linePad}>
-        {session.branch && <RowBranchText branch={session.branch} repository={repository} sessionId={session.id} />}
-      </BranchRailSlot>
+      branchNode
     )
   // The retry button sits at the row's bottom-right, so the roll-up never shares its line.
   const lineTwoNode = parentTree ? (
-    <TreeLineTwo
-      tree={parentTree}
-      metaFg={metaFg}
-      slot={lineTwoSlot}
-      rollUpWins={rollUpReplacesLineTwo(lineTwo) && !retrying}
-      rail={lineTwo === 'branch' ? (rail?.label ?? null) : null}
-    />
+    <TreeLineTwo tree={parentTree} metaFg={metaFg} slot={lineTwoSlot} rollUpWins={rollUpReplacesLineTwo(lineTwo) && !retrying} rail={railShows ? rail : null} />
+  ) : lineTwo === 'branch' || lineTwo === 'none' ? (
+    <MetaRail className={cn(linePad, metaFg)} text={railShows ? rail?.text : null} counts={railShows ? rail?.counts : null} trailing={lineTwoSlot} />
   ) : (
     lineTwoSlot
   )
@@ -312,7 +312,6 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                       rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={(parentTree && treeRollUpIcon(parentTree, ownStatus)) || ownStatus} />
                     )}
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
-                    {session.persona && <PersonaName displayName={session.persona.displayName} title={session.persona.title} className="max-w-[50%] shrink-0 text-xs font-normal text-muted-foreground" />}
                     {session.hiddenAt && <HiddenMarker compact />}
                     {session.manager && <ManagerMarker compact />}
                     <GoalMarker sessionId={session.id} compact />

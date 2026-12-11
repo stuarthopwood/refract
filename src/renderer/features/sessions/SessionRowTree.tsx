@@ -3,10 +3,12 @@
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
+import { MetaRail } from '@/components/MetaRail'
 import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/components/ui/composerFocus'
 import { cn } from '@/lib/utils'
 import type { SessionDisplayStatus } from './sessionDisplay'
 import { isTerminatedUnexpectedly } from './SessionRowLineTwo'
+import type { SessionRail } from './sessionRail'
 import { childCountLabel, fromLabelText, rollUp, rollUpHasAttention, rollUpLabel, rollUpSegments, type FromLabel, type SessionTreeNode } from './sessionTree'
 
 /** What `SessionTree` hands a row: its place in the tree and the state of its own disclosure. */
@@ -119,10 +121,9 @@ export function TreeToggle({
 }
 
 /**
- * A parent's second line: the count first, then whatever the row shows today in the slot that
- * truncates. A collapsed parent with something waiting shows the roll-up alone (`rollUpWins`), in a
- * segment that truncates so a long roll-up never overflows the row. Otherwise the rail (`rail`, which
- * carries the lane count) stands for the plain count, and truncates too, leaving the slot at least 30%.
+ * A parent's second line: the count first, then whatever the row shows today in the slot. A collapsed parent with
+ * something waiting shows the roll-up alone (`rollUpWins`), in a text segment that truncates. Otherwise the rail
+ * (which carries the lane count) stands for the plain count; its counts and the plain count never shrink.
  */
 export function TreeLineTwo({
   tree,
@@ -135,37 +136,19 @@ export function TreeLineTwo({
   metaFg: string
   slot: ReactNode
   rollUpWins: boolean
-  rail: string | null
+  rail: SessionRail | null
 }) {
-  const collapsed = !tree.open
   const roll = rollUp(tree.node)
-  const rollShowing = rollUpWins && rollUpHasAttention(roll, collapsed)
+  const rollShowing = rollUpWins && rollUpHasAttention(roll, !tree.open)
   const railShowing = !rollShowing && rail !== null
-  const label = rollShowing ? rollUpLabel(roll, true) : (rail ?? rollUpLabel(roll, false))
-  const showsSlot = !rollShowing && Boolean(slot)
   return (
-    <span className="flex min-w-0 items-baseline gap-1 pl-6 text-xs">
-      <span
-        data-testid="session-tree-count"
-        title={rollShowing || railShowing ? label : undefined}
-        className={cn(
-          'tabular-nums',
-          rollShowing || railShowing ? 'min-w-0 truncate' : 'shrink-0 whitespace-nowrap',
-          railShowing && showsSlot && 'max-w-[70%]',
-          metaFg
-        )}
-      >
-        {label}
-      </span>
-      {showsSlot ? (
-        <>
-          <span aria-hidden className={cn('shrink-0', metaFg)}>
-            ·
-          </span>
-          {slot}
-        </>
-      ) : null}
-    </span>
+    <MetaRail
+      testId="session-tree-count"
+      className={cn('pl-6', metaFg)}
+      text={rollShowing ? rollUpLabel(roll, true) : railShowing ? rail.text : null}
+      counts={rollShowing ? null : railShowing ? rail.counts : rollUpLabel(roll, false)}
+      trailing={rollShowing ? null : slot}
+    />
   )
 }
 

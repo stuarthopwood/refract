@@ -51,6 +51,10 @@ Six PNG frames plus a manifest JSON that maps each of the 14 emotions to a frame
 A **Session** created by another Session's agent (#1304), linked to that parent and nested under it in the session list. Has its own **Worktree** and branch; otherwise a full Session the developer can open, message, stop and archive. Nesting goes to depth 3 (developer-created Session is depth 1, its child 2, a grandchild 3); a parent has at most 4 live children; a Session at depth 3 cannot create a child. Rust enforces both limits (#1859). Not a **Subagent**, which runs inside its parent's Worktree through OMP's `task` tool and is not a Session.
 _Avoid_: Sub-session, nested session, spawned session
 
+**Lane**:
+A live **Child Session** under a Manager, counted as "N lanes" on the row's metadata rail (#2787).
+_Avoid_: Worker session
+
 **Own tree**:
 A calling agent's **Session** plus its descendant **Child Sessions** (ADR 0009). An agent's changes to Sessions in its own tree run without the approval card; changes to siblings, parents and other roots raise it.
 _Avoid_: Subtree, family
