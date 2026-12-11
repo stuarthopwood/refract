@@ -1,5 +1,5 @@
 // The composer's send round trip (`submitPrompt`, the tail of `sendOnce`): what happens to the draft and the toast once
-// `chat.send` answers, and the in-flight mark the Conversation tree read waits on (FR-936).
+// `chat.send` answers, and the in-flight mark the Conversation tree read waits on (FR-939).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatScrollStore } from '@/state/scroll-store'
 import { useDraftStore } from '@/state/draft-store'
