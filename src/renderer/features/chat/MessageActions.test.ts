@@ -1,5 +1,5 @@
 // The automatic Conversation tree read behind the message actions (`useAutoConversationTree`): no request while a prompt
-// is in flight, exactly one once it settles (FR-939). Hooks are a small slot store, as in useSelectedConversationTree.test.ts.
+// is in flight, exactly one once it settles. Hooks are a small slot store, as in useSelectedConversationTree.test.ts.
 import type * as React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

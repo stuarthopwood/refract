@@ -1,4 +1,4 @@
-// The `chat.send` round trip behind the composer's Send, plain so it tests without mounting the composer (FR-939).
+// The `chat.send` round trip behind the composer's Send, plain so it tests without mounting the composer.
 import { useChatScrollStore } from '@/state/scroll-store'
 import { useDraftStore } from '@/state/draft-store'
 import { dismissSlashCommandRefusalToast, notify } from '@/state/notify'
