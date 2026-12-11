@@ -32,6 +32,11 @@ export function isNeedsYouSession(s: Pick<SessionSummary, 'status' | 'archivedAt
   return s.status === 'needs-you' && !s.archivedAt && !s.hiddenAt
 }
 
+/** A live (not archived or hidden) Session that is working and not paused; a pausing one still works, so it counts. */
+export function isWorkingSession(s: Pick<SessionSummary, 'status' | 'pause' | 'archivedAt' | 'hiddenAt'>): boolean {
+  return s.status === 'working' && s.pause !== 'paused' && !s.archivedAt && !s.hiddenAt
+}
+
 /** A Session whose agent process is alive (anything but `stopped`): the ones archive-with-children stops, so the dialog names them (#1862). */
 export function isRunning(s: Pick<SessionSummary, 'status'>): boolean {
   return s.status !== 'stopped'
