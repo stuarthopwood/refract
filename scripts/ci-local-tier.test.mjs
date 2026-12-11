@@ -123,4 +123,28 @@ describe('ci-local.yml tiers', () => {
     expect(bundleAt).toBeGreaterThan(-1);
     expect(bundleAt).toBeLessThan(core.indexOf('pnpm check:ui-text'));
   });
+
+  describe('the renderer bundle is built once', () => {
+    const bundle = steps.find((step) => step.name === 'Build renderer bundle');
+    const tauri = steps.find((step) => /\btauri build\b/.test(step.run));
+    const configArg = /--config\s+(\S+)/.exec(tauri.run)?.[1];
+
+    it('runs the bundle before the Tauri build, which stays in the rust tier', () => {
+      expect(steps.indexOf(bundle)).toBeLessThan(steps.indexOf(tauri));
+      expect(tauri.tier).toBe('rust');
+    });
+
+    it('keeps the Tauri build from re-running the bundle through a beforeBuildCommand override', () => {
+      expect(configArg).toBeDefined();
+      const override = JSON.parse(readFileSync(new URL(`../${configArg}`, import.meta.url), 'utf8'));
+
+      expect(override).toEqual({ build: { beforeBuildCommand: '' } });
+    });
+
+    it('builds the bundle with the command tauri.conf.json would otherwise run before a build', () => {
+      const conf = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+
+      expect(conf.build.beforeBuildCommand).toBe(bundle.run);
+    });
+  });
 });

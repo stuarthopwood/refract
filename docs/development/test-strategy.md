@@ -72,7 +72,8 @@ the debug Tauri build) are skipped, and named as skipped, when no path changed a
 `Cargo.toml`, `Cargo.lock`, `.cargo/`, `src/shared/ipc*`, `.github/ci-local.yml`, the `ci-local`
 scripts or `scripts/fetch-voice-binaries.mjs`. If git cannot list the changes, everything runs.
 `pnpm ci:local --full` forces every step, and `pnpm release` always passes it. The renderer bundle
-is built by its own step, so `check:ui-text` and `check:startup-chunk` run either way.
+is built by its own step, so `check:ui-text` and `check:startup-chunk` run either way; the Tauri debug build
+reuses that bundle (`--config src-tauri/tauri.prebuilt-frontend.conf.json` empties `beforeBuildCommand`), so a full run builds it once.
 
 It ends with a per-step table (status and wall time, plus the total), printed even when a step
 fails. `REFRACT_CI_JOBS` sets the cargo job count (`docs/rust-build.md`).
