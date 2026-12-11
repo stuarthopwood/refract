@@ -119,6 +119,18 @@ jobs:
         tier: rust
         run: pnpm voice:build --debug
 
+      # Clippy runs right before the tests so the two share the dev-profile build scripts, proc
+      # macros and dependency metadata in one target dir, and a lint failure stops the run before
+      # the slow test link. `--no-run` then `cargo test` is split so the table times compile and
+      # test separately; the second step relinks nothing.
+      - name: Rust lint
+        tier: rust
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Rust tests (compile)
+        tier: rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-run
+
       # Includes the issue #795 (R12b) Rust integration tests under src-tauri/tests/
       # (transcript_golden.rs, contract_replay.rs, transcript_terminated_unexpectedly_tests.rs)
       # -- Cargo auto-discovers everything under tests/, so no separate step is needed for them.
@@ -126,11 +138,7 @@ jobs:
         tier: rust
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Rust lint
-        tier: rust
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-
-      # Debug profile: reuses the dev-profile artefacts from the test and lint steps. The
+      # Debug profile: reuses the dev-profile artefacts from the lint and test steps. The
       # release build (pnpm build) is the same code with optimisation. `--config` empties
       # `beforeBuildCommand` so the bundle built above is reused, not rebuilt; keep this step after it.
       - name: Build (Tauri debug, no bundle smoke)

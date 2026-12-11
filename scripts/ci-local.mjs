@@ -10,7 +10,17 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeJobs, formatSummary, parseSteps, printListIfRequested, resolveCargoJobs, stepEnv } from './ci-local-steps.mjs';
+import {
+  describeJobs,
+  envForStep,
+  formatSummary,
+  formatTargetSize,
+  parseSteps,
+  printListIfRequested,
+  resolveCargoJobs,
+  resolveIncremental,
+  stepEnv,
+} from './ci-local-steps.mjs';
 import { decideRustTier, describeSkips, isSkipped, listChangedPaths, summaryRows } from './ci-local-tier.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
 import { CACHE_WARN_BYTES, dirSizeBytes, formatGiB, runningCargoExecutables } from './cargo-cache-helpers.mjs';
@@ -51,6 +61,14 @@ function resolveJobsOrFail() {
   }
 }
 
+function resolveIncrementalOrFail() {
+  try {
+    return resolveIncremental(process.env);
+  } catch (err) {
+    return fail(err.message);
+  }
+}
+
 function warnIfCacheLarge() {
   const size = dirSizeBytes(path.resolve(process.env.CARGO_TARGET_DIR), CACHE_WARN_BYTES);
   if (size > CACHE_WARN_BYTES) {
@@ -73,7 +91,10 @@ function main() {
   }
   const resolved = resolveJobsOrFail();
   const env = stepEnv(process.env, resolved.jobs);
-  console.log(`ci-local: ${describeJobs(resolved)}; RUST_TEST_THREADS is left as set.`);
+  const incremental = resolveIncrementalOrFail();
+  console.log(
+    `ci-local: ${describeJobs(resolved)}; RUST_TEST_THREADS is left as set; Rust steps ${incremental ? 'build incrementally (REFRACT_CI_INCREMENTAL=1)' : 'use the repo incremental setting'}.`,
+  );
   const full = process.argv.includes('--full');
   const decision = decideRustTier({ full, changed: full ? { paths: [] } : listChangedPaths(spawnSync, repoRoot), steps });
   console.log(
@@ -101,16 +122,20 @@ function main() {
       continue;
     }
     console.log(`\n> ${step.name}\n  $ ${step.run}`);
-    results[i] = runStep(step, env);
+    results[i] = runStep(step, envForStep(env, step, incremental));
     if (!results[i].ok) {
       failedAt = i;
       break;
     }
   }
-
   const rows = summaryRows(steps, results, decision);
+  const totalMs = Date.now() - startedAt;
   console.log('\nci-local summary:');
-  formatSummary(rows, Date.now() - startedAt).forEach((line) => console.log(line));
+  formatSummary(rows, totalMs).forEach((line) => console.log(line));
+  if (results.some((result, i) => result && steps[i].tier === 'rust')) {
+    const size = dirSizeBytes(path.resolve(process.env.CARGO_TARGET_DIR));
+    console.log(`ci-local: ${formatTargetSize(size, CACHE_WARN_BYTES, formatGiB)}.`);
+  }
 
   if (failedAt !== -1) {
     fail(`"${steps[failedAt].name}" failed; stopping.`);
