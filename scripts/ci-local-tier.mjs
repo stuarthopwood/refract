@@ -28,18 +28,60 @@ const GIT_LISTINGS = [
   ['ls-files', '--others', '--exclude-standard', '-z'],
 ];
 
-// The branch's commits plus staged, unstaged and untracked work. Returns `{ paths }` or `{ error }`.
+// Only a change that touches the Tauri JS packages can move the Rust build; any other dependency bump stays on the fast tier.
+const MANIFESTS = new Set(['package.json', 'pnpm-lock.yaml']);
+const isManifest = (raw) => MANIFESTS.has(normalizePath(raw));
+const TAURI_PACKAGE = /@tauri-apps\/[\w.-]+/;
+
+// First `@tauri-apps/*` package named on an added or removed line of a unified diff, skipping the ---/+++ headers.
+export function findTauriPackage(diffText) {
+  for (const line of diffText.split(/\r?\n/)) {
+    if ((line[0] === '+' || line[0] === '-') && !line.startsWith('+++ ') && !line.startsWith('--- ')) {
+      const match = TAURI_PACKAGE.exec(line);
+      if (match) {
+        return match[0];
+      }
+    }
+  }
+  return undefined;
+}
+
+const failure = (args, result) => {
+  const why = result.error?.message ?? (result.stderr?.trim() || `exit ${result.status}`);
+  return { error: `git ${args.join(' ')} failed: ${why}` };
+};
+
+// The branch's commits plus staged, unstaged and untracked work. Returns `{ paths, manifestDiffs, untrackedManifests }` or
+// `{ error }`; the last two are only filled for a root package.json or pnpm-lock.yaml that changed.
 export function listChangedPaths(run, cwd) {
   const paths = new Set();
+  const untracked = [];
   for (const args of GIT_LISTINGS) {
     const result = run('git', args, { cwd, encoding: 'utf8' });
     if (result.error || result.status !== 0) {
-      const why = result.error?.message ?? (result.stderr?.trim() || `exit ${result.status}`);
-      return { error: `git ${args.join(' ')} failed: ${why}` };
+      return failure(args, result);
     }
-    result.stdout.split('\0').filter(Boolean).forEach((p) => paths.add(p));
+    const listed = result.stdout.split('\0').filter(Boolean);
+    listed.forEach((p) => paths.add(p));
+    if (args[0] === 'ls-files') {
+      untracked.push(...listed);
+    }
   }
-  return { paths: [...paths] };
+  const manifests = [...paths].filter(isManifest);
+  const untrackedManifests = untracked.filter(isManifest);
+  const manifestDiffs = {};
+  for (const file of manifests.filter((m) => !untrackedManifests.includes(m))) {
+    manifestDiffs[file] = '';
+    for (const range of ['origin/main...HEAD', 'HEAD']) {
+      const args = ['diff', range, '--', file];
+      const result = run('git', args, { cwd, encoding: 'utf8' });
+      if (result.error || result.status !== 0) {
+        return failure(args, result);
+      }
+      manifestDiffs[file] += result.stdout;
+    }
+  }
+  return { paths: [...paths], manifestDiffs, untrackedManifests };
 }
 
 // `changed` is the result of listChangedPaths; `full` is the --full flag.
@@ -53,6 +95,17 @@ export function decideRustTier({ full, changed }) {
   const trigger = changed.paths.find(touchesRustTier);
   if (trigger) {
     return { runRust: true, reason: `${trigger} changed` };
+  }
+  // An untracked manifest has no diff to inspect, so its contents are unknown: run everything.
+  const untrackedManifest = changed.untrackedManifests?.[0];
+  if (untrackedManifest) {
+    return { runRust: true, reason: `${untrackedManifest} is untracked` };
+  }
+  for (const [file, diff] of Object.entries(changed.manifestDiffs ?? {})) {
+    const tauriPackage = findTauriPackage(diff);
+    if (tauriPackage) {
+      return { runRust: true, reason: `${file} touches ${tauriPackage}` };
+    }
   }
   const reason =
     changed.paths.length === 0
