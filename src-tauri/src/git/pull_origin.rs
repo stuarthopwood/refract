@@ -74,13 +74,13 @@ async fn origin_upstream(repo: &Path) -> Option<String> {
 /// `(ahead, behind)` of HEAD against `origin/<upstream>`; `None` when it cannot be counted.
 async fn ahead_behind(repo: &Path, upstream: &str) -> Option<(u32, u32)> {
     let range = format!("HEAD...origin/{upstream}");
-    let args = [
+    let args: [&str; 6] = [
         "-c",
         "core.fsmonitor=false",
         "rev-list",
         "--left-right",
         "--count",
-        &range,
+        &range[..],
     ];
     let result = git_raw(repo, &args, Some(READ_TIMEOUT)).await;
     if result.code != 0 {

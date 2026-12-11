@@ -63,6 +63,75 @@ fn the_folder_match_ignores_case_and_a_trailing_slash() {
     );
 }
 
+fn statuses(entries: &[(&str, SessionStatus)]) -> impl Fn(&str) -> Option<SessionStatus> {
+    let map: HashMap<String, SessionStatus> = entries
+        .iter()
+        .map(|(id, status)| ((*id).to_string(), *status))
+        .collect();
+    move |id| map.get(id).copied()
+}
+
+#[test]
+fn a_working_session_in_the_repository_folder_refuses_the_pull() {
+    let sessions = vec![session("in-main", "C:/Repos/app")];
+
+    assert!(session_working_in_main_checkout(
+        &sessions,
+        "C:/Repos/app",
+        statuses(&[("in-main", SessionStatus::Working)])
+    ));
+}
+
+#[test]
+fn a_session_waiting_on_the_user_in_the_repository_folder_refuses_the_pull() {
+    let sessions = vec![session("in-main", "C:/Repos/app")];
+
+    assert!(session_working_in_main_checkout(
+        &sessions,
+        "C:/Repos/app",
+        statuses(&[("in-main", SessionStatus::NeedsYou)])
+    ));
+}
+
+#[test]
+fn an_idle_session_in_the_repository_folder_allows_the_pull() {
+    let sessions = vec![session("in-main", "C:/Repos/app")];
+
+    assert!(!session_working_in_main_checkout(
+        &sessions,
+        "C:/Repos/app",
+        statuses(&[("in-main", SessionStatus::Idle)])
+    ));
+}
+
+#[test]
+fn a_session_with_no_live_agent_allows_the_pull() {
+    let sessions = vec![session("in-main", "C:/Repos/app")];
+
+    assert!(!session_working_in_main_checkout(
+        &sessions,
+        "C:/Repos/app",
+        statuses(&[])
+    ));
+}
+
+#[test]
+fn a_session_working_in_a_worktree_allows_the_pull() {
+    let sessions = vec![
+        session("in-main", "C:/Repos/app"),
+        session("in-worktree", "C:/Repos/app-worktrees/feature"),
+    ];
+
+    assert!(!session_working_in_main_checkout(
+        &sessions,
+        "C:/Repos/app",
+        statuses(&[
+            ("in-main", SessionStatus::Idle),
+            ("in-worktree", SessionStatus::Working)
+        ])
+    ));
+}
+
 #[test]
 fn a_pulled_result_serialises_to_the_contract() {
     let result = PullOriginResult::from(PullOutcome::Pulled {
