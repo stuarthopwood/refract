@@ -224,6 +224,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_personal_agent_character::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
+    settings_default_working_mode::register(dispatcher);
     settings_use_managers::register(dispatcher);
     sessions_tell_director::register(dispatcher);
     settings_agent_personas::register(dispatcher);

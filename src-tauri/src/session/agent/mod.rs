@@ -274,6 +274,21 @@ impl SessionAgent {
         state.status = status;
     }
 
+    /// The transcript's notice texts in order, for tests outside this module.
+    #[cfg(test)]
+    pub(crate) async fn notice_texts_for_test(&self) -> Vec<String> {
+        let state = self.state.lock().await;
+        state
+            .transcript
+            .items()
+            .iter()
+            .filter_map(|item| match &**item {
+                TranscriptItem::Notice { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Needs the registry row to record and clear the termination marker.
     pub(super) fn registry(&self) -> &SharedRegistry {
         &self.registry
