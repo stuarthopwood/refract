@@ -12,6 +12,7 @@ import { worktreeHygieneBridge } from './worktreeHygiene'
 import { preinstalledBridge } from './preinstalled'
 import { goalBridge } from './goal'
 import { avatarBridge, avatarSettingsBridge } from './avatar'
+import { repositoriesPullBridge } from './repositoriesPull'
 import { onFileDrop } from './fileDrop'
 import { voiceBridge } from './voice'
 import { terminalBridge } from './terminal'
@@ -134,7 +135,8 @@ const refract: RefractApi = {
     listGitHub: (owner) => request<GitHubRepoListing>(IPC_REQUESTS.REPOSITORIES_LIST_GITHUB, ...(owner === undefined ? [] : [owner])),
     clone: (cloneRequest) => request<CloneStartResult>(IPC_REQUESTS.REPOSITORIES_CLONE, cloneRequest),
     cloneCancel: (cloneId) => request<void>(IPC_REQUESTS.REPOSITORIES_CLONE_CANCEL, cloneId),
-    onCloneProgress: (handler) => on<CloneProgressEvent>(IPC_EVENTS.REPOSITORIES_CLONE_PROGRESS, handler)
+    onCloneProgress: (handler) => on<CloneProgressEvent>(IPC_EVENTS.REPOSITORIES_CLONE_PROGRESS, handler),
+    ...repositoriesPullBridge(request)
   },
 
   sessions: {

@@ -221,6 +221,7 @@ Every method returns the whole list as it now stands, `PreinstalledCommand[]` = 
 | Method | Returns | Notes |
 |---|---|---|
 | `repositories.setTrusted(id, trusted)` | `Repository` | Records the decision and refreshes the Session list. A running Session keeps its launch; the next launch reads the new value. Refuses an unknown id with `not-found` and restores the stored value when the write fails. |
+| `repositories.pullOrigin(repositoryId)` | `PullOriginResult` | Pull from origin (FR-942). Fast-forwards the Project's main checkout, never a Session worktree, from its current branch's `origin` counterpart. `{ outcome: 'pulled', branch, commits }`, `{ outcome: 'upToDate', branch }` or `{ outcome: 'refused', reason, message }` with `reason` one of `dirty`, `detached`, `noUpstream`, `diverged`, `sessionWorking`, `noOrigin`: a refusal changes nothing. Git never prompts. Any other failure is an IPC error with git's message; an unknown id is `not-found`. |
 
 `omp commit` generation returns `untrusted-project` when the Session does not load Project config.
 

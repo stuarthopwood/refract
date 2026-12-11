@@ -63,6 +63,7 @@ const ipcWorktreeHygieneSource = readFile(path.join(repoRoot, 'src/shared/ipc-wo
 const ipcManagersSource = readFile(path.join(repoRoot, 'src/shared/ipc-managers.ts'));
 const ipcVoiceSource = readFile(path.join(repoRoot, 'src/shared/ipc-voice.ts'));
 const ipcAvatarSource = readFile(path.join(repoRoot, 'src/shared/ipc-avatar.ts'));
+const ipcRepositoriesPullSource = readFile(path.join(repoRoot, 'src/shared/ipc-repositories-pull.ts'));
 const requests = [
   ...extractConstObject(ipcSource, 'IPC_REQUESTS'),
   ...extractConstObject(ipcUsageSource, 'IPC_USAGE_REQUESTS'),
@@ -73,6 +74,7 @@ const requests = [
   ...extractConstObject(ipcManagersSource, 'IPC_MANAGER_REQUESTS'),
   ...extractConstObject(ipcVoiceSource, 'IPC_VOICE_REQUESTS'),
   ...extractConstObject(ipcAvatarSource, 'IPC_AVATAR_REQUESTS'),
+  ...extractConstObject(ipcRepositoriesPullSource, 'IPC_REPOSITORIES_PULL_REQUESTS'),
 ];
 const events = [
   ...extractConstObject(ipcSource, 'IPC_EVENTS'),

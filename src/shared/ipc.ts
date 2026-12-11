@@ -57,7 +57,7 @@ import type { ListCacheApi } from './ipc-list-cache';
 import type { ChangedFile, FilterTab, MergeMethod, PullRequestDetail, PullRequestStateFilter, PullRequestSummary, ReviewVerdict } from './github';
 import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView';
 import type { ActivityText, SessionActivity } from './activity'; import type { UpdatesApi } from './updates'; import type { ImagesApi } from './ipc-images'; import type { CustomTheme, ThemesApi } from './ipc-themes'; import type { RepositoriesCloneApi, SettingsCloneApi } from './ipc-repositories-clone';
-import type { RepositoriesTrustApi } from './ipc-repositories-trust'; import type { AvatarSettingsApi } from './ipc-avatar';
+import type { RepositoriesTrustApi } from './ipc-repositories-trust'; import type { AvatarSettingsApi } from './ipc-avatar'; import type { RepositoriesPullApi } from './ipc-repositories-pull';
 
 /** The four top-level items of the in-app menu bar. */
 export const APP_MENU_IDS = ['file', 'edit', 'view', 'window'] as const;
@@ -608,7 +608,7 @@ export const THEME_BOOTSTRAP_CHANNEL = 'theme:bootstrap';
 export type Unsubscribe = () => void;
 
 export interface RefractApi extends UpdatesApi, ImagesApi {
-  repositories: RepositoriesCloneApi & RepositoriesTrustApi & {
+  repositories: RepositoriesCloneApi & RepositoriesTrustApi & RepositoriesPullApi & {
     list(): Promise<Result<Repository[]>>;
     add(path: string): Promise<Result<Repository>>;
     remove(id: string): Promise<Result<void>>;
