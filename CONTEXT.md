@@ -264,7 +264,7 @@ _Avoid_: Version, sequence number
 _Avoid_: Plan tool, todo tool
 
 **Working mode**:
-How a **Session** is told to work: Refract's `WorkingMode` in `src/shared/workingMode.ts`, one of `interactive`, `plan`, `grill`, `away` or `director` (see **Away Mode** and **Director mode**). Plan mode is one value of it. "Plan" means only this mode; the **Checklist** is a separate feature. OMP also has its own plan mode, which is a different thing from Refract's.
+How a **Session** is told to work: Refract's `WorkingMode` in `src/shared/workingMode.ts`, one of `interactive`, `plan`, `grill`, `away` or `director` (see **Away Mode** and **Director mode**). Plan mode is one value of it. "Plan" means only this mode; the **Checklist** is a separate feature. OMP also has its own plan mode, which is a different thing from Refract's. A root **Session** the developer creates, with no stored mode, starts in the default working mode (Settings > Sessions; Interactive, Plan, Grill or Director, Director unless changed; never Away); a Manager, an agent-created child Session and the **Personal Agent** always start Interactive, and a Session with a stored mode keeps it (#2826).
 _Avoid_: Plan (for the Checklist), OMP plan mode (for Refract's plan mode), agent mode
 
 **Away Mode**:
