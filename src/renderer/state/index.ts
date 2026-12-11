@@ -1,5 +1,5 @@
 import { initStores } from './init-stores'
-import { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress } from './notify'
+import { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress, notifyQuiet } from './notify'
 import { useAdvisorStore } from './advisor-store'
 import { useAgentsStore } from './agents-store'
 import { useBinaryAnswerStore } from './binary-answer-store'
@@ -39,7 +39,7 @@ import { useUpdateStore } from './update-store'
 import { EMPTY_CHAT_NAV, useChatNavStore } from './chat-nav-store'
 
 export { initStores }
-export { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress }
+export { dismissSlashCommandRefusalToast, notify, notifyComposerRefusal, notifyInfo, notifyPersistentError, notifyProgress, notifyQuiet }
 export { useAccountsStore }
 export { useAdvisorStore }
 export { useBinaryAnswerStore }

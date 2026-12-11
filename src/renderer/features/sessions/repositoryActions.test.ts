@@ -59,6 +59,16 @@ describe('buildRepositoryActions pull entry', () => {
     expect(keys('idle')).toEqual(['rename', 'colour', 'trust', 'pull-origin', 'report', 'remove'])
   })
 
+  it('Given a Project with origin, When the menu is built, Then a separator closes the settings group and another sets Remove apart', () => {
+    const kinds = buildRepositoryActions(handlers, true, false, 'idle').map((action) => (action.kind === 'item' ? action.key : '|'))
+    expect(kinds).toEqual(['rename', 'colour', 'trust', '|', 'pull-origin', 'report', '|', 'remove'])
+  })
+
+  it('Given a Project with no remote actions, When the menu is built, Then only one separator precedes Remove', () => {
+    const kinds = buildRepositoryActions(handlers, false, false, 'hidden').map((action) => (action.kind === 'item' ? action.key : '|'))
+    expect(kinds).toEqual(['rename', 'colour', 'trust', '|', 'remove'])
+  })
+
   it('Given an idle pull entry, When selected, Then the pull handler runs and the item is enabled', () => {
     const onPullOrigin = vi.fn()
     const entry = pullEntry('idle', onPullOrigin)
