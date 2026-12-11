@@ -7,6 +7,7 @@ vi.mock('@/state', () => ({
 }))
 
 import {
+  activeSessionCount,
   activeSessionEntries,
   activeSessionLine,
   activeSessionsAccessibleText,
@@ -165,6 +166,17 @@ describe('archivedCountByRepository (issue #2840, FR-928)', () => {
       session({ id: 'p', kind: 'personal', repositoryId: null, archivedAt: '2026-12-01T00:00:00Z' } as Partial<SessionSummary> & { id: string })
     ])
     expect(counts.size).toBe(0)
+  })
+})
+
+describe('activeSessionCount', () => {
+  it('excludes archived Sessions and follows archiving and adding', () => {
+    const a = session({ id: 'a' })
+    const b = session({ id: 'b' })
+    expect(activeSessionCount([a, b, session({ id: 'c', archivedAt: '2026-01-01T00:00:00Z' })])).toBe(2)
+    expect(activeSessionCount([a, { ...b, archivedAt: '2026-01-01T00:00:00Z' }])).toBe(1)
+    expect(activeSessionCount([a, b, session({ id: 'd' })])).toBe(3)
+    expect(activeSessionCount([])).toBe(0)
   })
 })
 

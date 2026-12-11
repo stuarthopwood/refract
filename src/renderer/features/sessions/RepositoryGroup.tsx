@@ -23,7 +23,7 @@ import { ReportIssueDialog } from './ReportIssueDialog'
 import { useSidebarRgb } from './useSidebarRgb'
 import { projectColorCss } from '@/lib/projectColor'
 import { useFocusSearchOnStrandedUnmount } from './useFocusSearchOnStrandedUnmount'
-import { collapsedActiveSessions, emptyGroupText, groupWaitingState } from './sessionDisplay'
+import { activeSessionCount, collapsedActiveSessions, emptyGroupText, groupWaitingState } from './sessionDisplay'
 import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
@@ -240,7 +240,7 @@ export function RepositoryGroup({
             <GroupHeaderTrigger
               triggerRef={triggerRef}
               label={repository.name}
-              count={active.length}
+              count={activeSessionCount(sessions)}
               title={repository.path}
               icon={remoteIcon}
               tooltip={remoteTooltip}
