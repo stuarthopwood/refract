@@ -11,12 +11,12 @@ pub fn register(d: &mut Dispatcher) {
     );
 }
 
-/// `settings.setSessionListCollapse` (#735): `{ collapsedRepositoryIds, archivedOpen,
-/// collapsedParentIds, sort? }`. Ids are de-duplicated silently; an over-cap count or id length
-/// is `invalid-argument`. An absent `sort` is Recent; a present one must be a known string.
 const SESSION_LIST_COLLAPSE_SHAPE_MESSAGE: &str =
     "settings.setSessionListCollapse expects { collapsedRepositoryIds: string[], archivedOpen: boolean, collapsedParentIds: string[], sort?: 'recent' | 'name' | 'status' }";
 
+/// `settings.setSessionListCollapse` (#735): `{ collapsedRepositoryIds, archivedOpen,
+/// collapsedParentIds, sort? }`. Ids are de-duplicated silently; an over-cap count or id length
+/// is `invalid-argument`. An absent `sort` is Recent; a present one must be a known string.
 fn parse_session_list_collapse_arg(value: &Value) -> Result<SessionListCollapse, super::IpcError> {
     let object = value
         .as_object()
