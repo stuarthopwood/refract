@@ -10,7 +10,7 @@ export interface SessionRail {
   subagents: string | null
 }
 
-export const RAIL_SEPARATOR = ' · '
+const RAIL_SEPARATOR = ' · '
 
 /** A stopped Session has no running agents whatever its last activity said. */
 export function runningSubagentCount(session: SessionSummary): number {
