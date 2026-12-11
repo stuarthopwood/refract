@@ -141,9 +141,12 @@ export function envForStep(env, step, incremental) {
 }
 
 // The `pnpm cache:sweep` family only prunes by age; the one size threshold in the repo is the 10 GB warning limit.
+// Over the cap, `bytes` is only a lower bound (the walk stops early), so the exact figure is not printed.
 export function formatTargetSize(bytes, capBytes, formatBytes) {
-  const verdict = bytes > capBytes ? `OVER the ${formatBytes(capBytes)} warning limit; run \`pnpm cache:sweep\`` : `within the ${formatBytes(capBytes)} warning limit`;
-  return `shared cargo target after the Rust tier: ${formatBytes(bytes)} (${verdict})`;
+  const over = bytes > capBytes;
+  const size = over ? `over ${formatBytes(capBytes)}` : formatBytes(bytes);
+  const verdict = over ? `OVER the ${formatBytes(capBytes)} warning limit; run \`pnpm cache:sweep\`` : `within the ${formatBytes(capBytes)} warning limit`;
+  return `shared cargo target after the Rust tier: ${size} (${verdict})`;
 }
 
 export function formatDuration(ms) {

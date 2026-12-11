@@ -188,8 +188,10 @@ describe('formatTargetSize', () => {
     expect(formatTargetSize(4 * 2 ** 30, 10 * 2 ** 30, gib)).toBe('shared cargo target after the Rust tier: 4 GB (within the 10 GB warning limit)');
   });
 
-  it('flags a size over the cap and points at cache:sweep', () => {
-    expect(formatTargetSize(12 * 2 ** 30, 10 * 2 ** 30, gib)).toMatch(/12 GB \(OVER the 10 GB warning limit; run `pnpm cache:sweep`\)/);
+  it('flags a size over the cap without printing the early-exit lower bound as the size', () => {
+    expect(formatTargetSize(10 * 2 ** 30 + 1, 10 * 2 ** 30, gib)).toBe(
+      'shared cargo target after the Rust tier: over 10 GB (OVER the 10 GB warning limit; run `pnpm cache:sweep`)',
+    );
   });
 
   it('treats exactly the cap as within it', () => {
