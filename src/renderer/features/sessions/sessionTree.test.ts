@@ -12,7 +12,9 @@ import {
   fromLabelText,
   liveDescendants,
   rollUp,
+  rollUpHasAttention,
   rollUpLabel,
+  rollUpSegments,
   subtreeContains,
   treeKeyMove,
   type SessionTreeNode,
@@ -166,21 +168,63 @@ describe('rollUp', () => {
     session('c2', { parentSessionId: 'p' }),
     session('g1', { parentSessionId: 'c2', status: 'needs-you' }),
   ])
+  const working = (id: string, parent: string, over: Partial<SessionSummary> = {}) =>
+    session(id, { parentSessionId: parent, status: 'working', ...over })
+  const rolled = (sessions: SessionSummary[]) => rollUp(buildSessionTree(sessions)[0]!)
 
   it('counts direct children but needs-you at every depth', () => {
-    expect(rollUp(tree[0]!)).toEqual({ children: 2, needsYou: 2 })
+    expect(rollUp(tree[0]!)).toEqual({ children: 2, needsYou: 2, working: 0 })
+  })
+
+  it('counts working descendants at every depth, a great-grandchild included', () => {
+    const sessions = [session('p'), session('c', { parentSessionId: 'p' }), session('g', { parentSessionId: 'c' }), working('gg', 'g'), working('w', 'p')]
+    expect(rolled(sessions)).toEqual({ children: 2, needsYou: 0, working: 2 })
+  })
+
+  it('counts a pausing Session as working and leaves a paused one out', () => {
+    const sessions = [session('p'), working('a', 'p', { pause: 'pausing' }), working('b', 'p', { pause: 'paused' })]
+    expect(rolled(sessions).working).toBe(1)
+  })
+
+  it('does not count a hidden or archived descendant as working or needing you', () => {
+    const hiddenAt = '2026-01-02T00:00:00Z'
+    const sessions = [
+      session('p'),
+      working('h', 'p', { hiddenAt }),
+      session('hn', { parentSessionId: 'p', status: 'needs-you', hiddenAt }),
+      working('a', 'p', { archivedAt: hiddenAt }),
+    ]
+    expect(rolled(sessions)).toMatchObject({ needsYou: 0, working: 0 })
+  })
+
+  it('counts a Session once, as needs-you rather than working', () => {
+    expect(rolled([session('p'), session('c', { parentSessionId: 'p', status: 'needs-you' })])).toMatchObject({ needsYou: 1, working: 0 })
   })
 
   it('reads attention first only while collapsed, with singular and plural text', () => {
-    expect(rollUpLabel({ children: 2, needsYou: 2 }, true)).toBe('2 need you, 2 children')
-    expect(rollUpLabel({ children: 3, needsYou: 1 }, true)).toBe('1 needs you, 3 children')
-    expect(rollUpLabel({ children: 2, needsYou: 2 }, false)).toBe('2 children')
-    expect(rollUpLabel({ children: 1, needsYou: 0 }, true)).toBe('1 child')
+    expect(rollUpLabel({ children: 2, needsYou: 2, working: 0 }, true)).toBe('2 need you · 2 children')
+    expect(rollUpLabel({ children: 3, needsYou: 1, working: 0 }, true)).toBe('1 needs you · 3 children')
+    expect(rollUpLabel({ children: 2, needsYou: 2, working: 0 }, false)).toBe('2 children')
+    expect(rollUpLabel({ children: 1, needsYou: 0, working: 0 }, true)).toBe('1 child')
+  })
+
+  it('joins needs you, working and the count in that order, and drops what is zero', () => {
+    expect(rollUpLabel({ children: 4, needsYou: 1, working: 2 }, true)).toBe('1 needs you · 2 working · 4 children')
+    expect(rollUpLabel({ children: 4, needsYou: 0, working: 2 }, true)).toBe('2 working · 4 children')
+    expect(rollUpLabel({ children: 1, needsYou: 0, working: 1 }, true)).toBe('1 working · 1 child')
+    expect(rollUpLabel({ children: 4, needsYou: 1, working: 2 }, false)).toBe('4 children')
+  })
+
+  it('exposes the same segments the label joins, for a later metadata rail to extend', () => {
+    expect(rollUpSegments({ children: 4, needsYou: 1, working: 2 }, true)).toEqual(['1 needs you', '2 working', '4 children'])
+    expect(rollUpHasAttention({ children: 4, needsYou: 0, working: 0 }, true)).toBe(false)
+    expect(rollUpHasAttention({ children: 4, needsYou: 0, working: 1 }, false)).toBe(false)
+    expect(rollUpHasAttention({ children: 4, needsYou: 0, working: 1 }, true)).toBe(true)
   })
 
   it('does not count a hidden needs-you child', () => {
     const hidden = buildSessionTree([session('p'), session('c', { parentSessionId: 'p', status: 'needs-you', hiddenAt: '2026-01-02T00:00:00Z' })])
-    expect(rollUp(hidden[0]!)).toEqual({ children: 1, needsYou: 0 })
+    expect(rollUp(hidden[0]!)).toEqual({ children: 1, needsYou: 0, working: 0 })
   })
 })
 

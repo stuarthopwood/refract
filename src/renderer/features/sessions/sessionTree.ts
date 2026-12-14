@@ -1,7 +1,7 @@
 // The Session tree a Project group draws from `parentSessionId` links (#1862). Pure functions over
 // `SessionSummary[]`, shared by the rows, the keyboard handler and the archive dialog.
 import type { SessionSummary } from '../../../shared/ipc'
-import { isNeedsYouSession } from './sessionDisplay'
+import { isNeedsYouSession, isWorkingSession } from './sessionDisplay'
 
 /** The indent stops growing here so a bad file never overflows the row; `level` itself stays true for `aria-level`. */
 export const MAX_INDENT_LEVEL = 4
@@ -79,12 +79,22 @@ export interface RollUp {
   children: number
   /** Descendants at any depth waiting on the developer. */
   needsYou: number
+  /** Descendants at any depth that are working (not paused). */
+  working: number
 }
 
 export function rollUp(node: SessionTreeNode): RollUp {
-  const needsYou = (nodes: readonly SessionTreeNode[]): number =>
-    nodes.reduce((sum, child) => sum + (isNeedsYouSession(child.session) ? 1 : 0) + needsYou(child.children), 0)
-  return { children: node.children.length, needsYou: needsYou(node.children) }
+  let needsYou = 0
+  let working = 0
+  const walk = (nodes: readonly SessionTreeNode[]): void => {
+    for (const child of nodes) {
+      if (isNeedsYouSession(child.session)) needsYou += 1
+      else if (isWorkingSession(child.session)) working += 1
+      walk(child.children)
+    }
+  }
+  walk(node.children)
+  return { children: node.children.length, needsYou, working }
 }
 
 export function childCountLabel(children: number): string {
@@ -96,10 +106,20 @@ export function needsYouLabel(needsYou: number): string | null {
   return needsYou > 0 ? `${needsYou} ${needsYou === 1 ? 'needs' : 'need'} you` : null
 }
 
-/** Attention first, then the count ("1 needs you, 2 children"); the attention half shows only while the parent is collapsed, because an open parent's child says so itself. */
+/** True while a collapsed parent has something to report beyond its child count. */
+export function rollUpHasAttention(roll: RollUp, collapsed: boolean): boolean {
+  return collapsed && (roll.needsYou > 0 || roll.working > 0)
+}
+
+/** The segments of a parent's line 2, needs you first, then working, then the count; the first two show only while collapsed, because an open parent's children say so themselves. */
+export function rollUpSegments(roll: RollUp, collapsed: boolean): string[] {
+  const attention = collapsed ? [needsYouLabel(roll.needsYou), roll.working > 0 ? `${roll.working} working` : null] : []
+  return [...attention, childCountLabel(roll.children)].filter((segment): segment is string => segment !== null)
+}
+
+/** "1 needs you · 2 working · 4 children": the segments joined by a middle dot. */
 export function rollUpLabel(roll: RollUp, collapsed: boolean): string {
-  const attention = collapsed ? needsYouLabel(roll.needsYou) : null
-  return attention ? `${attention}, ${childCountLabel(roll.children)}` : childCountLabel(roll.children)
+  return rollUpSegments(roll, collapsed).join(' · ')
 }
 
 export type FromSuffix = '(archived)' | '(hidden)'
