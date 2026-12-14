@@ -118,6 +118,37 @@ export function archivedCountByRepository(sessions: SessionSummary[]): Map<strin
   return counts
 }
 
+/** The Sessions a group's count shows: its listed Sessions less archived ones, which live in the Archived group. */
+export function activeSessionCount(sessions: SessionSummary[]): number {
+  return sessions.reduce((n, s) => (s.archivedAt ? n : n + 1), 0)
+}
+
+export interface ProjectEntry {
+  repository: Repository
+  sessions: SessionSummary[]
+}
+
+/** The Project groups the list renders; the Projects heading counts these, so it follows Show hidden and the filter. */
+export function visibleProjectEntries(
+  repositories: Repository[],
+  sessions: SessionSummary[],
+  matchingByRepository: Map<string, SessionSummary[]>,
+  hasQuery: boolean,
+  showHidden: boolean
+): ProjectEntry[] {
+  return repositories
+    .map((repository) => ({ repository, sessions: matchingByRepository.get(repository.id) ?? [] }))
+    .filter((entry) => !hasQuery || entry.sessions.length > 0)
+    .filter(
+      (entry) =>
+        showHidden ||
+        hasQuery ||
+        entry.sessions.length > 0 ||
+        // Issue #748: a Project whose every non-archived Session is hidden disappears while Show hidden is off.
+        !sessions.some((s) => s.repositoryId === entry.repository.id && s.hiddenAt && !s.archivedAt)
+    )
+}
+
 // ISO timestamps sort and compare lexically, so no Date parsing is needed until formatting.
 export function formatRelativeTime(iso: string): string {
   const deltaMs = Date.now() - new Date(iso).getTime()
