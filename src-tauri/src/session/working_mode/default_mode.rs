@@ -213,7 +213,9 @@ pub(super) async fn announce_director_default(agent: &SessionAgent) {
             && settings.mark_default_mode_notice_seen().await.is_ok()
     };
     if claimed {
-        agent.lane_notice(DIRECTOR_NOTICE.to_string(), "info").await;
+        agent
+            .lane_default_mode_notice(DIRECTOR_NOTICE.to_string())
+            .await;
     }
 }
 
