@@ -553,6 +553,11 @@ impl RegistryStore {
     pub fn repositories(&self) -> &[Repository] {
         &self.data.repositories
     }
+
+    /// The Sessions, borrowed; callers that only look must not copy the registry with `snapshot`.
+    pub fn sessions(&self) -> &[Session] {
+        &self.data.sessions
+    }
 }
 
 /// Case-insensitive lexical path comparison; never touches the filesystem, so unborn worktrees work.

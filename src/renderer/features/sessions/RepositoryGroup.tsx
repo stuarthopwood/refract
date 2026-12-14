@@ -28,6 +28,7 @@ import { SessionFlatList, SessionTreeList } from './SessionTreeList'
 import { buildSessionTree } from './sessionTree'
 import { ContextActionItems, DropdownActionItems } from './SessionRowParts'
 import { buildRepositoryActions, toggleProjectTrust } from './repositoryActions'
+import { pullOriginMenuState, pullProjectFromOrigin } from './pullOrigin'
 import { requestProjectSessionStart } from './startSessionRequest'
 import { IconButton } from '@/components/IconButton'
 import { TRUST_ROW_STATUS, isProjectTrusted } from '@/lib/project-trust'
@@ -83,6 +84,13 @@ export function RepositoryGroup({
   useFocusSearchOnStrandedUnmount(groupRootRef)
 
   const trusted = isProjectTrusted(repository)
+  const [pulling, setPulling] = useState(false)
+
+  function handlePullOrigin(): void {
+    if (pulling) return
+    setPulling(true)
+    void pullProjectFromOrigin(repository).finally(() => setPulling(false))
+  }
 
   function handleQuickCreate(): void {
     // A second click while a create is in flight is ignored.
@@ -173,10 +181,12 @@ export function RepositoryGroup({
         reportRequestedRef.current = true
       },
       onRemove: () => setRemoveOpen(true),
-      onToggleTrust: () => void toggleProjectTrust(repository)
+      onToggleTrust: () => void toggleProjectTrust(repository),
+      onPullOrigin: handlePullOrigin
     },
     !!githubRemoteSlug(repository.remote),
-    trusted
+    trusted,
+    pullOriginMenuState(repository.remote, pulling)
   )
 
   function handleMenuCloseAutoFocus(event: Event): void {
@@ -284,9 +294,10 @@ export function RepositoryGroup({
                 ref={menuTriggerRef}
                 size="icon-xs"
                 label={`More actions for ${repository.name}`}
-                className={cn(HEADER_ACTION_BUTTON_CLASS, (creating || active.length === 0) && 'opacity-100')}
+                className={cn(HEADER_ACTION_BUTTON_CLASS, (creating || pulling || active.length === 0) && 'opacity-100')}
+                aria-busy={pulling || undefined}
               >
-                <EllipsisVerticalIcon aria-hidden />
+                {pulling ? <Spinner /> : <EllipsisVerticalIcon aria-hidden />}
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent onCloseAutoFocus={handleMenuCloseAutoFocus}>

@@ -56,3 +56,27 @@ describe('useRepositoriesStore.setTrusted', () => {
     expect(mocks.refresh).not.toHaveBeenCalled()
   })
 })
+
+describe('useRepositoriesStore.setRemotes', () => {
+  const hasRemote = (hasOriginRemote: boolean) => ({ kind: 'has', host: 'github.com', hasOriginRemote }) as const
+  const withRemote = (hasOriginRemote: boolean) => [{ ...repo('a', false), remote: hasRemote(hasOriginRemote) }] as Repository[]
+
+  it('Given the origin remote appears, When remotes refresh, Then the Project gains it', () => {
+    useRepositoriesStore.setState({ repositories: withRemote(false) })
+    useRepositoriesStore.getState().setRemotes({ a: hasRemote(true) })
+    expect(useRepositoriesStore.getState().repositories[0]?.remote).toEqual(hasRemote(true))
+  })
+
+  it('Given the origin remote is removed, When remotes refresh, Then the Project loses it', () => {
+    useRepositoriesStore.setState({ repositories: withRemote(true) })
+    useRepositoriesStore.getState().setRemotes({ a: hasRemote(false) })
+    expect(useRepositoriesStore.getState().repositories[0]?.remote).toEqual(hasRemote(false))
+  })
+
+  it('Given an unchanged remote, When remotes refresh, Then the repositories are left as they were', () => {
+    useRepositoriesStore.setState({ repositories: withRemote(true) })
+    const before = useRepositoriesStore.getState().repositories
+    useRepositoriesStore.getState().setRemotes({ a: hasRemote(true) })
+    expect(useRepositoriesStore.getState().repositories).toBe(before)
+  })
+})

@@ -112,9 +112,9 @@ export function notifyInfo(text: string): void {
   announceAssertive(text)
 }
 
-/** A neutral toast read out by sonner's own polite region and never by the assertive one: news that is welcome but must not interrupt (FR-275). */
-export function notifyQuiet(text: string): void {
-  toast(text, { id: `quiet:${text}`, closeButton: true })
+/** A neutral toast read out by sonner's own polite region and never by the assertive one: news that is welcome but must not interrupt (FR-275). `id` keeps same-worded toasts about different subjects apart. */
+export function notifyQuiet(text: string, id: string = text): void {
+  toast(text, { id: `quiet:${id}`, closeButton: true })
 }
 
 let alarmListOpen = false
