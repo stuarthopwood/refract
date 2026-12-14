@@ -209,15 +209,16 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
       if (override) {
         set({
           searchOverride: {
-            repositories: new Map(repositoryIds.map((id) => [id, false])),
+            repositories: new Map([...override.repositories, ...repositoryIds.map((id): [string, boolean] => [id, false])]),
             parents: override.parents,
             archivedOpen: archivedVisible ? false : override.archivedOpen
           }
         })
         return
       }
+      // Adds only the given ids, so a Project left out (empty, cannot open) keeps its saved choice.
       set((state) => ({
-        collapsedRepositoryIds: new Set(repositoryIds),
+        collapsedRepositoryIds: new Set([...state.collapsedRepositoryIds, ...repositoryIds]),
         archivedOpen: archivedVisible ? false : state.archivedOpen
       }))
       persist()
@@ -227,7 +228,7 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
       if (override) {
         set({
           searchOverride: {
-            repositories: new Map(repositoryIds.map((id) => [id, true])),
+            repositories: new Map([...override.repositories, ...repositoryIds.map((id): [string, boolean] => [id, true])]),
             parents: override.parents,
             archivedOpen: archivedVisible ? true : override.archivedOpen
           }
@@ -235,7 +236,7 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
         return
       }
       set((state) => ({
-        collapsedRepositoryIds: new Set(),
+        collapsedRepositoryIds: new Set([...state.collapsedRepositoryIds].filter((id) => !repositoryIds.includes(id))),
         archivedOpen: archivedVisible ? true : state.archivedOpen
       }))
       persist()

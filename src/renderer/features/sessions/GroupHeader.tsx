@@ -49,7 +49,8 @@ export function GroupHeaderTrigger({
   activeSessions = NO_ACTIVE_SESSIONS,
   containsOpenSession,
   color,
-  status
+  status,
+  disabledReason
 }: {
   label: string
   count?: number
@@ -65,9 +66,10 @@ export function GroupHeaderTrigger({
   containsOpenSession?: boolean
   color?: string
   status?: string
+  disabledReason?: string
 }) {
   const pathId = useId()
-  const hasTooltip = Boolean(tooltip) || activeSessions.length > 0
+  const hasTooltip = Boolean(tooltip) || Boolean(disabledReason) || activeSessions.length > 0
   const describedByPath = hasTooltip && title
   // Marker status and "contains open session" extend the trigger's accessible name, like `tooltip` (no second aria-describedby).
   const extraNameParts = [
@@ -76,7 +78,8 @@ export function GroupHeaderTrigger({
     activeSessionsAccessibleText(activeSessions),
     status,
     marker?.label,
-    containsOpenSession ? 'contains open session' : null
+    containsOpenSession ? 'contains open session' : null,
+    disabledReason
   ].filter((part): part is string => Boolean(part))
   const ariaLabel = extraNameParts.length > 0 ? `${label}, ${extraNameParts.join(', ')}` : undefined
   const trigger = (
@@ -85,11 +88,12 @@ export function GroupHeaderTrigger({
       onDoubleClick={onDoubleClick}
       onKeyDown={onKeyDown}
       aria-label={ariaLabel}
+      aria-disabled={disabledReason ? true : undefined}
       aria-describedby={describedByPath ? pathId : undefined}
       data-choice-item
       data-project-colored={color ? '' : undefined}
       style={color ? { color } : undefined}
-      className="group/trigger relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-1 text-left text-sm font-medium text-muted-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+      className="group/trigger relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-1 text-left text-sm font-medium text-muted-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring aria-disabled:cursor-default"
     >
       {/* #735 decision 22: the visible Session's group, while closed -- the existing
           selected cue (`SessionRow.tsx`'s own left-edge bar), no fill, reserved for hover.
@@ -103,7 +107,10 @@ export function GroupHeaderTrigger({
           matched on any repository header (the arrow stayed closed-looking even when the group
           was open). `aria-expanded` is set only by Collapsible and untouched by Tooltip, so
           keying off it instead is immune to this. */}
-      <ChevronRightIcon aria-hidden className="size-4 shrink-0 transition-transform group-aria-expanded/trigger:rotate-90" />
+      <ChevronRightIcon
+        aria-hidden
+        className="size-4 shrink-0 transition-transform group-aria-expanded/trigger:rotate-90 group-aria-disabled/trigger:opacity-50 group-aria-disabled/trigger:forced-colors:text-[GrayText]"
+      />
       {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
       <span className="truncate" title={hasTooltip ? undefined : title}>{label}</span>
       {status && (
@@ -155,6 +162,7 @@ export function GroupHeaderTrigger({
             from overflowing the tooltip's own width. */}
         <div className="flex flex-col gap-1">
           {tooltip && <span>{tooltip}</span>}
+          {disabledReason && <span>{disabledReason}</span>}
           {activeSessions.map((entry) => (
             <span key={entry.id}>{activeSessionText(entry)}</span>
           ))}
