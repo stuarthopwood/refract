@@ -51,6 +51,10 @@ Six PNG frames plus a manifest JSON that maps each of the 14 emotions to a frame
 A **Session** created by another Session's agent (#1304), linked to that parent and nested under it in the session list. Has its own **Worktree** and branch; otherwise a full Session the developer can open, message, stop and archive. Nesting goes to depth 3 (developer-created Session is depth 1, its child 2, a grandchild 3); a parent has at most 4 live children; a Session at depth 3 cannot create a child. Rust enforces both limits (#1859). Not a **Subagent**, which runs inside its parent's Worktree through OMP's `task` tool and is not a Session.
 _Avoid_: Sub-session, nested session, spawned session
 
+**Lane**:
+A direct live **Child Session** of any parent Session, counted as "N lanes" on the row's line-2 rail (#2787). Distinct from a dev worker lane (a delegated build lane with its own worktree and PR).
+_Avoid_: Worker session
+
 **Own tree**:
 A calling agent's **Session** plus its descendant **Child Sessions** (ADR 0009). An agent's changes to Sessions in its own tree run without the approval card; changes to siblings, parents and other roots raise it.
 _Avoid_: Subtree, family
@@ -140,7 +144,7 @@ The collapsible header above one Project's Sessions in the session list, shared 
 _Avoid_: repository header, section header
 
 **Activity line**:
-The second line of a Session row: what the agent is doing now while working or waiting (#526), otherwise the Session's branch. Derived from the same activity as the composer's current-work banner (one shared derive), for every Session including the open one; the Settings > Appearance **Activity text** choice (Plain or Playful) applies to both. Playful only replaces the generic "Working…" line.
+The second line of a Session row: what the agent is doing now while working or waiting (#526), otherwise a metadata rail (the persona name and title, "N subagents" and "N lanes", each left out when empty, joined by " · ", #2787) followed by the Session's branch. Derived from the same activity as the composer's current-work banner (one shared derive), for every Session including the open one; the Settings > Appearance **Activity text** choice (Plain or Playful) applies to both. Playful only replaces the generic "Working…" line.
 _Avoid_: status line (from PR #877 on, **Status line** is the composer row), sub-line, codename.
 
 **Waiting marker**:
