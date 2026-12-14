@@ -75,6 +75,11 @@ from the former Electron CDP skill (`scripts/verify-tauri-cdp.mjs`).
   branch's changes touch no Rust input; `pnpm ci:local --full` forces them. The trigger list is in
   `docs/development/test-strategy.md`; a `package.json` or `pnpm-lock.yaml` change triggers it only
   when it touches an `@tauri-apps/*` package.
+- `REFRACT_CI_INCREMENTAL=1` sets `CARGO_INCREMENTAL=1` for the `tier: rust` steps of `pnpm ci:local`
+  only (default off, `.cargo/config.toml` unchanged; anything but 0 or 1 is an error). Those steps
+  run in the order voice build, clippy, `cargo test --no-run`, `cargo test`, Tauri build, so lint
+  and tests share one dev-profile target dir. After them the summary prints the shared target size
+  against the 10 GB warning limit (`cache:sweep` itself prunes by age, not by size).
 - `scripts/verify-tauri.mjs` (`pnpm verify:tauri`, issue #795) is the CDP harness: a scratch data
   directory (`REFRACT_DATA_DIR`, debug builds only, since Tauri has no `--user-data-dir`
   equivalent), a scratch git repository, and a recorded-frame fake `omp` on PATH ahead of the

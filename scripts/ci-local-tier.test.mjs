@@ -412,3 +412,24 @@ describe('ci-local.yml tiers', () => {
     });
   });
 });
+
+describe('ci-local.yml Rust step order', () => {
+  const steps = parseSteps(readFileSync(new URL('../.github/ci-local.yml', import.meta.url), 'utf8'));
+  const at = (name) => steps.findIndex((step) => step.name === name);
+  const run = (name) => steps[at(name)]?.run ?? '';
+
+  it('lints, then compiles the tests with --no-run, then runs them, then builds the Tauri app', () => {
+    const order = ['Rust lint', 'Rust tests (compile)', 'Rust tests', steps.find((step) => /\btauri build\b/.test(step.run)).name].map(at);
+
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(run('Rust lint')).toMatch(/\bcargo clippy\b/);
+    expect(run('Rust tests (compile)')).toMatch(/\bcargo test\b.*--no-run/);
+    expect(run('Rust tests')).toMatch(/\bcargo test\b/);
+    expect(run('Rust tests')).not.toMatch(/--no-run/);
+  });
+
+  it('puts the compile step directly before the test step so the second reuses it', () => {
+    expect(at('Rust tests')).toBe(at('Rust tests (compile)') + 1);
+  });
+});

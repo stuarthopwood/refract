@@ -123,6 +123,32 @@ export function stepEnv(env, jobs) {
   return { ...env, CARGO_BUILD_JOBS: String(jobs) };
 }
 
+// REFRACT_CI_INCREMENTAL=1 turns incremental compilation on for Rust-tier steps only (`.cargo/config.toml` keeps it off
+// everywhere else, #1736); unset or 0 leaves cargo's own setting alone.
+export function resolveIncremental(env) {
+  const raw = env.REFRACT_CI_INCREMENTAL?.trim();
+  if (raw === undefined || raw === '' || raw === '0') {
+    return false;
+  }
+  if (raw === '1') {
+    return true;
+  }
+  throw new Error(`REFRACT_CI_INCREMENTAL must be 0 or 1 (got ${JSON.stringify(env.REFRACT_CI_INCREMENTAL)})`);
+}
+
+export function envForStep(env, step, incremental) {
+  return incremental && step.tier === 'rust' ? { ...env, CARGO_INCREMENTAL: '1' } : env;
+}
+
+// The `pnpm cache:sweep` family only prunes by age; the one size threshold in the repo is the 10 GB warning limit.
+// Over the cap, `bytes` is only a lower bound (the walk stops early), so the exact figure is not printed.
+export function formatTargetSize(bytes, capBytes, formatBytes) {
+  const over = bytes > capBytes;
+  const size = over ? `over ${formatBytes(capBytes)}` : formatBytes(bytes);
+  const verdict = over ? `OVER the ${formatBytes(capBytes)} warning limit; run \`pnpm cache:sweep\`` : `within the ${formatBytes(capBytes)} warning limit`;
+  return `shared cargo target after the Rust tier: ${size} (${verdict})`;
+}
+
 export function formatDuration(ms) {
   if (ms < 60_000) {
     return `${(ms / 1000).toFixed(1)}s`;

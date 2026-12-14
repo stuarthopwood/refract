@@ -9,6 +9,9 @@ import {
   printListIfRequested,
   resolveCargoJobs,
   stepEnv,
+  envForStep,
+  formatTargetSize,
+  resolveIncremental,
 } from './ci-local-steps.mjs';
 
 const WORKFLOW = new URL('../.github/ci-local.yml', import.meta.url);
@@ -145,6 +148,54 @@ describe('stepEnv', () => {
 
     expect(stepEnv(base, 3)).toEqual({ PATH: 'x', RUST_TEST_THREADS: '1', CARGO_BUILD_JOBS: '3' });
     expect(base.CARGO_BUILD_JOBS).toBe('9');
+  });
+});
+
+describe('resolveIncremental', () => {
+  it.each([[{}, false], [{ REFRACT_CI_INCREMENTAL: '' }, false], [{ REFRACT_CI_INCREMENTAL: '0' }, false], [{ REFRACT_CI_INCREMENTAL: ' 1 ' }, true]])(
+    'reads %j as %s',
+    (env, expected) => {
+      expect(resolveIncremental(env)).toBe(expected);
+    },
+  );
+
+  it.each(['true', '2', 'yes'])('rejects %j', (value) => {
+    expect(() => resolveIncremental({ REFRACT_CI_INCREMENTAL: value })).toThrow(/REFRACT_CI_INCREMENTAL must be 0 or 1/);
+  });
+});
+
+describe('envForStep', () => {
+  const base = { PATH: 'x' };
+  const rust = { name: 'Rust tests', run: 'cargo test', tier: 'rust' };
+  const core = { name: 'Typecheck', run: 'pnpm typecheck', tier: 'core' };
+
+  it('sets CARGO_INCREMENTAL=1 for rust-tier steps only, without mutating the input', () => {
+    expect(envForStep(base, rust, true)).toEqual({ PATH: 'x', CARGO_INCREMENTAL: '1' });
+    expect(envForStep(base, core, true)).toBe(base);
+    expect(base).toEqual({ PATH: 'x' });
+  });
+
+  it('leaves cargo alone when the knob is off, even keeping an exported CARGO_INCREMENTAL', () => {
+    const exported = { PATH: 'x', CARGO_INCREMENTAL: '1' };
+    expect(envForStep(exported, rust, false)).toBe(exported);
+  });
+});
+
+describe('formatTargetSize', () => {
+  const gib = (bytes) => `${bytes / 2 ** 30} GB`;
+
+  it('reports a size under the cap as within it', () => {
+    expect(formatTargetSize(4 * 2 ** 30, 10 * 2 ** 30, gib)).toBe('shared cargo target after the Rust tier: 4 GB (within the 10 GB warning limit)');
+  });
+
+  it('flags a size over the cap without printing the early-exit lower bound as the size', () => {
+    expect(formatTargetSize(10 * 2 ** 30 + 1, 10 * 2 ** 30, gib)).toBe(
+      'shared cargo target after the Rust tier: over 10 GB (OVER the 10 GB warning limit; run `pnpm cache:sweep`)',
+    );
+  });
+
+  it('treats exactly the cap as within it', () => {
+    expect(formatTargetSize(10 * 2 ** 30, 10 * 2 ** 30, gib)).toMatch(/within the 10 GB/);
   });
 });
 
