@@ -44,7 +44,8 @@ describe('Default mode for new Sessions (FR-936, AC114)', () => {
   it('offers Interactive, Plan, Grill and Director in that order and never Away', () => {
     const html = render()
     expect(radios(html).map(valueOf)).toEqual(['interactive', 'plan', 'grill', 'director'])
-    expect(radios(html).map((tag) => tag.replace(/<[^>]*>/g, ''))).toEqual(['Interactive', 'Plan mode', 'Grill mode', 'Director mode'])
+    const labels = [...html.matchAll(/<button[^>]*role="radio"[^>]*>([^<]*)<\/button>/g)].map((m) => m[1])
+    expect(labels).toEqual(['Interactive', 'Plan mode', 'Grill mode', 'Director mode'])
     expect(html).toContain('Working mode')
     expect(html).toContain('Default mode')
     expect(html).not.toMatch(/Away/i)
