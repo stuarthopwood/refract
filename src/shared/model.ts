@@ -4,6 +4,7 @@ import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } fro
 import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
 import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images'; import type { ProjectTrustFields, SessionTrustFields } from './trust';
 import type { McpPolicy } from './mcpPolicy';
+import type { DefaultWorkingMode } from './workingMode';
 
 /** A local git project the developer has added to Refract. */
 export interface Repository extends ProjectTrustFields {
@@ -114,6 +115,7 @@ export interface Settings {
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
+  defaultWorkingMode?: DefaultWorkingMode; // #2826: the mode a root Session you start begins in; absent reads as Director.
   autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
 }
 export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; }
@@ -377,8 +379,8 @@ export type MessageSource =
   | { kind: 'developer'; managerId: string; managerName: string; developer: string }
   | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete'; trigger?: 'scheduled' | 'runNow' };
 
-/** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
-export type NoticeSource = 'extension' | 'prewalk';
+/** A notice injected by OMP or Refract whose source must survive the history merge: an OMP extension's `notify` request (#2114), OMP's auto-prewalk judge (#2563), or Refract's own one-time Director default notice (`default-mode`), which the renderer shows with a link to Settings. */
+export type NoticeSource = 'extension' | 'prewalk' | 'default-mode';
 
 /** Built in the main process from OMP frames; the renderer only renders items. */
 export type TranscriptItem =

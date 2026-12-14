@@ -90,8 +90,9 @@ async fn going_from_director_to_away_keeps_the_tree_and_tells_nobody() {
 }
 
 #[tokio::test]
-async fn a_switch_that_does_not_leave_director_tells_nobody() {
+async fn a_session_not_in_director_tells_nobody_when_it_switches() {
     let fx = director_tree().await;
+    set_launched_director_for_test(&fx.agent, false).await;
 
     assert!(leave(&fx, "plan").await.is_empty());
 }

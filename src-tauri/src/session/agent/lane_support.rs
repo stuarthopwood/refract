@@ -153,6 +153,15 @@ impl SessionAgent {
         self.append_notice(text, level).await;
     }
 
+    /// The one-time Director default notice, appended with its own source so it is shown and kept
+    /// (see `TranscriptState::apply_default_mode_notice`).
+    pub(in crate::session) async fn lane_default_mode_notice(&self, text: String) {
+        let mut state = self.state.lock().await;
+        self.mutate_transcript_locked(&mut state, |transcript, _| {
+            transcript.apply_default_mode_notice(text)
+        });
+    }
+
     /// Reads status and process presence under the lane's own lock, so a turn cannot start between them.
     pub(in crate::session) async fn with_working_mode_and_status<R>(
         &self,

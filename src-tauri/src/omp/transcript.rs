@@ -220,7 +220,7 @@ impl TranscriptItem {
     }
 }
 
-/// Where a notice came from when Refract did not write it (#2114). Wire-identical to `model.ts`'s `NoticeSource`.
+/// A notice injected by OMP or Refract whose source must survive the history merge (#2114). Wire-identical to `model.ts`'s `NoticeSource`.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum NoticeSource {
@@ -228,6 +228,9 @@ pub enum NoticeSource {
     Extension,
     /// OMP's own auto-prewalk notice (info level, `source: "prewalk"` on the frame, #2563).
     Prewalk,
+    /// Refract's one-time Director default notice; the renderer adds a link to the setting.
+    #[serde(rename = "default-mode")]
+    DefaultMode,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1443,7 +1446,7 @@ fn unused_notice_id(items: &[Arc<TranscriptItem>], prefix: &str) -> String {
 }
 
 /// Appends a notice row, or bumps an identical earlier warning's `×N`. An inbound OMP frame can set
-/// only `NoticeSource::Prewalk`, through `notice_source::from_frame`; `Extension` is Refract's own (#2114, #2563).
+/// only `NoticeSource::Prewalk`, through `notice_source::from_frame`; the other sources are Refract's own (#2114, #2563).
 fn push_notice(
     mut items: Vec<Arc<TranscriptItem>>,
     has_user_acted: bool,
@@ -1712,6 +1715,19 @@ impl TranscriptState {
             level,
             text,
             Some(NoticeSource::Extension),
+        );
+    }
+
+    /// Appends the one-time Director default notice. Unlike a sourceless notice, its source keeps the
+    /// row visible before the first message and through the history merge at launch.
+    pub fn apply_default_mode_notice(&mut self, text: String) {
+        let items = std::mem::take(&mut self.items);
+        self.items = push_notice(
+            items,
+            self.has_user_acted,
+            NoticeLevel::Info,
+            text,
+            Some(NoticeSource::DefaultMode),
         );
     }
 

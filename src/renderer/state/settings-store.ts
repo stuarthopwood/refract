@@ -3,6 +3,7 @@ import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSIO
 import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
 import type { McpPolicy } from '../../shared/mcpPolicy'
 import type { AgentPersonaTone } from '../../shared/agentPersonas'
+import type { DefaultWorkingMode } from '../../shared/workingMode'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
@@ -37,6 +38,8 @@ interface SettingsState {
   setAiCommitMessage(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; applies from the next Director launch. */
   setDirectorStrict(enabled: boolean): Promise<boolean>
+  /** Resolves `true` on success; applies to Sessions started afterwards, never one already running. */
+  setDefaultWorkingMode(mode: DefaultWorkingMode): Promise<boolean>
   /** Resolves `true` on success; ON applies from the next Conversation, OFF at once. */
   setAutoHandoff(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; changes only what a Director may create from then on. */
@@ -277,6 +280,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setDirectorStrict: async (enabled) => {
     const result = await window.refract.settings.setDirectorStrict(enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
+  setDefaultWorkingMode: async (mode) => {
+    const result = await window.refract.settings.setDefaultWorkingMode(mode)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
     return result.ok

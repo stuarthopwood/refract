@@ -79,6 +79,27 @@ fn merging_history_twice_keeps_one_copy_of_each_extension_notice() {
 }
 
 #[test]
+fn the_default_mode_notice_survives_the_history_merge_and_serialises_as_default_mode() {
+    let mut state = TranscriptState::new();
+    state.apply_default_mode_notice("New Sessions start in Director mode.".to_string());
+    let history = [json!({ "role": "user", "content": "hi", "timestamp": 1 })];
+
+    state.merge_from_history(&history, false);
+
+    assert_eq!(
+        texts(state.items()),
+        vec![(
+            "New Sessions start in Director mode.".to_string(),
+            Some(NoticeSource::DefaultMode)
+        )]
+    );
+    assert_eq!(
+        serde_json::to_value(NoticeSource::DefaultMode).unwrap(),
+        json!("default-mode")
+    );
+}
+
+#[test]
 fn a_raw_notice_frame_cannot_claim_an_extension_source_even_across_the_merge() {
     let mut state = TranscriptState::new();
     state.apply_frame(

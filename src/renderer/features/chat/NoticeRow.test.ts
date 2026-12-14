@@ -105,3 +105,13 @@ describe('NoticeRow context style (#2320)', () => {
     expect(renderContext('refract')).toContain('Refract:')
   })
 })
+
+describe('NoticeRow default-mode routing', () => {
+  it('renders_the_settings_link_for_an_info_notice_from_the_default_mode_source', () => {
+    expect(render('info', 'default-mode', 'New Sessions start in Director mode.')).toContain('Open Default mode')
+  })
+
+  it('renders_no_settings_link_for_a_sourceless_info_notice', () => {
+    expect(render('info', undefined, 'New Sessions start in Director mode.')).not.toContain('Open Default mode')
+  })
+})
