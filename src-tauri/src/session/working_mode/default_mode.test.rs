@@ -10,7 +10,7 @@ use crate::session::subagents::test_support::{
 use crate::session::working_mode::{ensure_loaded, keep_modes_in_scratch_for_test, store};
 
 async fn started(fx: &AgentFixture) -> WorkingMode {
-    test_omp::apply_picker();
+    let _picker = test_omp::apply_picker();
     keep_modes_in_scratch_for_test(fx.dir.clone());
     ensure_loaded(&fx.agent).await;
     fx.agent.with_working_mode_state(|s| s.mode).await

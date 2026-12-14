@@ -29,7 +29,7 @@ pub(crate) async fn row_fixture(edit: impl FnOnce(&mut Session)) -> AgentFixture
     fixture_with(false, edit).await
 }
 
-/// Like `agent_fixture`, shaped as the Personal Agent: no Project, branch or worktree (#2826).
+/// Like `agent_fixture`, shaped as the Personal Agent: no Project, branch or worktree.
 pub(crate) async fn personal_fixture() -> AgentFixture {
     row_fixture(|row| {
         row.kind = crate::store::session_kind::SessionKind::Personal;

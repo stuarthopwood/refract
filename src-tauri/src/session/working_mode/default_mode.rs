@@ -20,8 +20,8 @@ pub(super) struct Start {
     pub from_picker: bool,
 }
 
-/// Other suites exercise unrelated behaviour on root Sessions, so a test build starts them
-/// Interactive unless the test opts into the picker.
+/// Tests outside this module do not exercise the picker, so a root Session defaults to Interactive
+/// there to keep the Director prompt out of them.
 #[cfg(test)]
 fn picker_disabled_for_tests() -> bool {
     !test_omp::picker_applies()
@@ -143,7 +143,8 @@ pub(crate) mod test_omp {
     use crate::omp::config::{OmpConfigError, OmpConfigErrorCode, OmpExecutor};
 
     // Per-thread so parallel tests never share an answer: a test must run on the current-thread
-    // runtime (the `#[tokio::test]` default) so every await stays on the thread that set it.
+    // runtime (the `#[tokio::test]` default) so every await stays on the thread that set it. The
+    // picker flag is also reset by its guard, so a reused thread never leaks it into the next test.
     thread_local! {
         static LEGACY_PLAN: Cell<Option<bool>> = const { Cell::new(None) };
         static UNREADABLE: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
@@ -154,9 +155,20 @@ pub(crate) mod test_omp {
         PICKER_APPLIES.with(Cell::get)
     }
 
-    /// Makes root Sessions started on this thread take the Settings picker, as in production.
-    pub(crate) fn apply_picker() {
+    /// Makes root Sessions started on this thread take the Settings picker, as in production,
+    /// until the guard drops.
+    #[must_use]
+    pub(crate) fn apply_picker() -> PickerGuard {
         PICKER_APPLIES.with(|slot| slot.set(true));
+        PickerGuard
+    }
+
+    pub(crate) struct PickerGuard;
+
+    impl Drop for PickerGuard {
+        fn drop(&mut self) {
+            PICKER_APPLIES.with(|slot| slot.set(false));
+        }
     }
 
     pub(super) fn unreadable() -> Arc<AtomicBool> {
