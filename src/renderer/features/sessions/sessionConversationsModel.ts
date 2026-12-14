@@ -27,6 +27,49 @@ export function conversationsBlockedReason(input: { idle: boolean; opening: bool
   return null
 }
 
+/** The menu item's blocked reason: a stopped Session is as idle as an idle one, and a start already in flight blocks another. */
+export function newConversationBlockedReason(input: { status: SessionSummary['status']; opening: boolean; starting: boolean }): string | null {
+  return conversationsBlockedReason({
+    idle: input.status === 'idle' || input.status === 'stopped',
+    opening: input.opening,
+    switching: input.starting
+  })
+}
+
+/**
+ * Runs the menu's start with a re-entry guard held across it (the blocked reason only updates after a render, so a fast
+ * second activation would otherwise start a second Conversation). Resolves null when ignored; a rejected start is reported
+ * and counts as not started, so the caller can still hand focus back.
+ */
+export async function runNewConversation(
+  inFlight: { current: boolean },
+  start: () => Promise<boolean>,
+  hooks: { onBegin(): void; setStarting(starting: boolean): void; notifyError(message: string): void }
+): Promise<{ started: boolean } | null> {
+  if (inFlight.current) return null
+  inFlight.current = true
+  hooks.onBegin()
+  hooks.setStarting(true)
+  let started = false
+  try {
+    started = await start()
+  } catch (err) {
+    hooks.notifyError(err instanceof Error ? err.message : String(err))
+  } finally {
+    inFlight.current = false
+    hooks.setStarting(false)
+  }
+  return { started }
+}
+
+export type NewConversationFinish = 'leave' | 'menu-origin' | 'open-pane'
+
+/** Where focus goes once the start settles: nowhere when the user moved on, the menu's origin after a failure, else the new pane. */
+export function newConversationFinish(input: { started: boolean; focusMovedOn: boolean }): NewConversationFinish {
+  if (input.focusMovedOn) return 'leave'
+  return input.started ? 'open-pane' : 'menu-origin'
+}
+
 /** Newest first, without touching the input. */
 export function sortNewestFirst(conversations: readonly ConversationInfo[]): ConversationInfo[] {
   return [...conversations].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
