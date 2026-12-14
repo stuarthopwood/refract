@@ -190,7 +190,11 @@ async fn an_unreachable_origin_is_an_error_with_the_checkout_untouched() {
 async fn a_branch_named_differently_on_origin_pulls_from_its_counterpart() {
     let rig = rig().await;
     run_git(&rig.work, &["switch", "-q", "-c", "local-name"]).await;
-    run_git(&rig.work, &["push", "-q", "origin", "local-name:remote-name"]).await;
+    run_git(
+        &rig.work,
+        &["push", "-q", "origin", "local-name:remote-name"],
+    )
+    .await;
     run_git(
         &rig.work,
         &["branch", "-q", "--set-upstream-to=origin/remote-name"],
