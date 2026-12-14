@@ -166,8 +166,8 @@ function buildChangelogPreview(nextVersion, tag) {
 }
 
 function runCiLocal() {
-  const result = spawnSync('pnpm ci:local', { cwd: repoRoot, stdio: 'inherit', shell: true });
-  if (result.status !== 0) fail('pnpm ci:local failed');
+  const result = spawnSync('pnpm ci:local --full', { cwd: repoRoot, stdio: 'inherit', shell: true });
+  if (result.status !== 0) fail('pnpm ci:local --full failed');
 }
 
 // `cargo update -p refract-tauri --offline` should touch only that package's version line (`-w` and
