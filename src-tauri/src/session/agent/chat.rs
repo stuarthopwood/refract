@@ -215,8 +215,7 @@ impl SessionAgent {
         if let Err(err) = &sent {
             if err.response_lost {
                 log::warn!(
-                    "SessionAgent {}: prompt response lost to a chunk failure, treating it as sent: {err}",
-                    self.session_id
+                    "SessionAgent: prompt response lost to a chunk failure, treating it as sent: {err}"
                 );
                 return Ok(json!({ "queued": working }));
             }
