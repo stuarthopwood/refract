@@ -220,7 +220,7 @@ impl TranscriptItem {
     }
 }
 
-/// Where a notice came from when Refract did not write it (#2114). Wire-identical to `model.ts`'s `NoticeSource`.
+/// A notice injected by OMP or Refract whose source must survive the history merge (#2114). Wire-identical to `model.ts`'s `NoticeSource`.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum NoticeSource {
@@ -1446,7 +1446,7 @@ fn unused_notice_id(items: &[Arc<TranscriptItem>], prefix: &str) -> String {
 }
 
 /// Appends a notice row, or bumps an identical earlier warning's `×N`. An inbound OMP frame can set
-/// only `NoticeSource::Prewalk`, through `notice_source::from_frame`; `Extension` is Refract's own (#2114, #2563).
+/// only `NoticeSource::Prewalk`, through `notice_source::from_frame`; the other sources are Refract's own (#2114, #2563).
 fn push_notice(
     mut items: Vec<Arc<TranscriptItem>>,
     has_user_acted: bool,

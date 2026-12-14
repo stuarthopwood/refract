@@ -143,6 +143,52 @@ async fn a_loaded_session_does_not_announce_again() {
 }
 
 #[tokio::test]
+async fn the_director_notice_is_still_shown_once_the_launch_history_merge_has_run() {
+    let fx = agent_fixture(false).await;
+    assert_eq!(started(&fx).await, WorkingMode::Director);
+
+    fx.agent
+        .merge_launch_history_for_test(&[serde_json::json!({
+            "role": "user",
+            "content": "hi",
+            "timestamp": 1
+        })])
+        .await;
+
+    assert_eq!(director_notices(&fx).await, 1);
+    assert_eq!(fx.agent.notices_for_test().await.len(), 1);
+    assert!(
+        fx.agent
+            .settings()
+            .lock()
+            .await
+            .get()
+            .default_working_mode
+            .notice_seen
+    );
+}
+
+#[tokio::test]
+async fn a_reopened_session_with_a_stored_director_mode_shows_no_notice_and_leaves_the_flag() {
+    let fx = agent_fixture(false).await;
+    keep_modes_in_scratch_for_test(fx.dir.clone());
+    store::save(fx.agent.session_id(), WorkingMode::Director).await;
+
+    assert_eq!(started(&fx).await, WorkingMode::Director);
+
+    assert_eq!(director_notices(&fx).await, 0);
+    assert!(
+        !fx.agent
+            .settings()
+            .lock()
+            .await
+            .get()
+            .default_working_mode
+            .notice_seen
+    );
+}
+
+#[tokio::test]
 async fn no_notice_is_shown_when_the_default_is_not_director() {
     for mode in [
         WorkingMode::Interactive,

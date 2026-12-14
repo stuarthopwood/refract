@@ -291,6 +291,13 @@ impl SessionAgent {
             .collect()
     }
 
+    /// Runs the merge `launch` does with fetched history, for tests outside this module.
+    #[cfg(test)]
+    pub(crate) async fn merge_launch_history_for_test(&self, messages: &[Value]) {
+        let mut state = self.state.lock().await;
+        checklist_cards::merge_relaunch_history(&mut state, messages, false, &[]);
+    }
+
     /// Needs the registry row to record and clear the termination marker.
     pub(super) fn registry(&self) -> &SharedRegistry {
         &self.registry
