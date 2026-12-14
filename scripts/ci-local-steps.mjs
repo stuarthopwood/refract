@@ -88,3 +88,50 @@ export function printListIfRequested(argv, steps, log) {
   formatStepList(steps).forEach((line) => log(line));
   return true;
 }
+
+const DEFAULT_CARGO_JOBS = 2;
+
+// REFRACT_CI_JOBS wins, else the default, and either overrides a CARGO_BUILD_JOBS the shell happened to export so a stale
+// value from another session cannot set the build slot's parallelism; garbage is rejected so a typo cannot silently
+// fall back to a different parallelism than the one asked for.
+export function resolveCargoJobs(env) {
+  const explicit = env.REFRACT_CI_JOBS;
+  const [raw, source] =
+    explicit !== undefined ? [explicit, 'REFRACT_CI_JOBS'] : [String(DEFAULT_CARGO_JOBS), 'default'];
+  const text = raw.trim();
+  const jobs = Number(text);
+  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(jobs)) {
+    throw new Error(`${source} must be a positive integer (got ${JSON.stringify(raw)})`);
+  }
+  const inherited = env.CARGO_BUILD_JOBS;
+  const overridden = inherited !== undefined && inherited.trim() !== String(jobs) ? inherited : undefined;
+  return { jobs, source, overridden };
+}
+
+export function describeJobs({ jobs, source, overridden }) {
+  const note = overridden === undefined ? '' : ` (overrode inherited CARGO_BUILD_JOBS=${overridden})`;
+  return `CARGO_BUILD_JOBS=${jobs} (${source})${note}`;
+}
+
+export function stepEnv(env, jobs) {
+  return { ...env, CARGO_BUILD_JOBS: String(jobs) };
+}
+
+export function formatDuration(ms) {
+  if (ms < 60_000) {
+    return `${(ms / 1000).toFixed(1)}s`;
+  }
+  const totalSeconds = Math.round(ms / 1000);
+  return `${Math.floor(totalSeconds / 60)}m${String(totalSeconds % 60).padStart(2, '0')}s`;
+}
+
+// rows: { name, status: 'ran' | 'failed' | 'skipped', durationMs? } in step order.
+export function formatSummary(rows, totalMs) {
+  const width = Math.max(4, ...rows.map((row) => row.name.length));
+  const line = (name, status, time) => `  ${name.padEnd(width)}  ${status.padEnd(7)}  ${time.padStart(8)}`;
+  return [
+    line('step', 'status', 'time'),
+    ...rows.map((row) => line(row.name, row.status, row.status === 'skipped' ? '-' : formatDuration(row.durationMs))),
+    line('total', '', formatDuration(totalMs)),
+  ];
+}
