@@ -5,12 +5,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use super::*;
 use crate::omp::config::{OmpConfigError, OmpConfigErrorCode};
 use crate::session::subagents::test_support::{
-    agent_fixture, manager_fixture, row_fixture, AgentFixture,
+    agent_fixture, manager_fixture, personal_fixture, row_fixture, AgentFixture,
 };
 use crate::session::working_mode::{ensure_loaded, keep_modes_in_scratch_for_test, store};
-use crate::store::session_kind::SessionKind;
 
 async fn started(fx: &AgentFixture) -> WorkingMode {
+    test_omp::apply_picker();
     keep_modes_in_scratch_for_test(fx.dir.clone());
     ensure_loaded(&fx.agent).await;
     fx.agent.with_working_mode_state(|s| s.mode).await
@@ -86,7 +86,7 @@ async fn a_child_another_agent_created_starts_interactive() {
 
 #[tokio::test]
 async fn the_personal_agent_starts_interactive() {
-    let fx = row_fixture(|row| row.kind = SessionKind::Personal).await;
+    let fx = personal_fixture().await;
     pick(&fx, WorkingMode::Director).await;
 
     assert_eq!(started(&fx).await, WorkingMode::Interactive);
@@ -167,7 +167,7 @@ async fn no_notice_is_shown_for_sessions_that_never_take_the_picker() {
     for fx in [
         manager_fixture().await,
         row_fixture(|row| row.parent_session_id = Some("session-parent".to_string())).await,
-        row_fixture(|row| row.kind = SessionKind::Personal).await,
+        personal_fixture().await,
     ] {
         pick(&fx, WorkingMode::Director).await;
 

@@ -29,6 +29,18 @@ pub(crate) async fn row_fixture(edit: impl FnOnce(&mut Session)) -> AgentFixture
     fixture_with(false, edit).await
 }
 
+/// Like `agent_fixture`, shaped as the Personal Agent: no Project, branch or worktree (#2826).
+pub(crate) async fn personal_fixture() -> AgentFixture {
+    row_fixture(|row| {
+        row.kind = crate::store::session_kind::SessionKind::Personal;
+        row.repository_id = None;
+        row.branch = None;
+        row.base_branch = None;
+        row.worktree_path = None;
+    })
+    .await
+}
+
 async fn fixture_with(visible: bool, edit: impl FnOnce(&mut Session)) -> AgentFixture {
     let id = format!("session-synth-{}", uuid::Uuid::new_v4());
     let dir = crate::test_scratch::path(format!("refract-synth-hook-{}", uuid::Uuid::new_v4()));

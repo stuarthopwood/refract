@@ -20,9 +20,24 @@ pub(super) struct Start {
     pub from_picker: bool,
 }
 
+/// Other suites exercise unrelated behaviour on root Sessions, so a test build starts them
+/// Interactive unless the test opts into the picker.
+#[cfg(test)]
+fn picker_disabled_for_tests() -> bool {
+    !test_omp::picker_applies()
+}
+
+#[cfg(not(test))]
+fn picker_disabled_for_tests() -> bool {
+    false
+}
+
 /// A Manager, a child another agent created and the Personal Agent never read the picker; a Session
 /// with no registry row is none of the root Sessions the developer creates, so it is Interactive too.
 async fn takes_picker(agent: &SessionAgent) -> bool {
+    if picker_disabled_for_tests() {
+        return false;
+    }
     if manager::is_manager(agent).await {
         return false;
     }
@@ -132,6 +147,16 @@ pub(crate) mod test_omp {
     thread_local! {
         static LEGACY_PLAN: Cell<Option<bool>> = const { Cell::new(None) };
         static UNREADABLE: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
+        static PICKER_APPLIES: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn picker_applies() -> bool {
+        PICKER_APPLIES.with(Cell::get)
+    }
+
+    /// Makes root Sessions started on this thread take the Settings picker, as in production.
+    pub(crate) fn apply_picker() {
+        PICKER_APPLIES.with(|slot| slot.set(true));
     }
 
     pub(super) fn unreadable() -> Arc<AtomicBool> {
