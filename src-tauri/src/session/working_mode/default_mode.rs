@@ -101,7 +101,12 @@ static OMP_UNREADABLE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(not(test))]
 pub(crate) async fn resolve(settings: &Mutex<SettingsStore>) -> Settings {
-    resolve_with(settings, &crate::omp::config::RealOmpExecutor, &OMP_UNREADABLE).await
+    resolve_with(
+        settings,
+        &crate::omp::config::RealOmpExecutor,
+        &OMP_UNREADABLE,
+    )
+    .await
 }
 
 #[cfg(test)]

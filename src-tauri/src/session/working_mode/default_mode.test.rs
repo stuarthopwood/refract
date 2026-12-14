@@ -217,7 +217,10 @@ async fn a_legacy_plan_start_makes_a_new_root_session_start_in_plan() {
     let fx = agent_fixture(false).await;
 
     assert_eq!(started(&fx).await, WorkingMode::Plan);
-    assert_eq!(store::load(fx.agent.session_id()).await, Some(WorkingMode::Plan));
+    assert_eq!(
+        store::load(fx.agent.session_id()).await,
+        Some(WorkingMode::Plan)
+    );
     assert_eq!(director_notices(&fx).await, 0);
 }
 
