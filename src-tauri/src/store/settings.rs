@@ -158,12 +158,12 @@ pub struct Settings {
 // Per-setting modules (#806); parse helpers are in `settings_parse.rs`.
 #[path = "settings_parse.rs"]
 mod settings_parse;
-pub(crate) use settings_parse::{sanitize_collapsed_ids, SessionSort};
 use settings_parse::{
     clamp_pull_requests_list_width_px, default_session_list_collapse, parse_approval_mode,
     parse_chat_width, parse_custom_theme, parse_pull_requests_list_width_px,
     parse_session_list_collapse, parse_session_readout, parse_split_layout,
 };
+pub(crate) use settings_parse::{sanitize_collapsed_ids, SessionSort};
 #[path = "activity_text.rs"]
 mod activity_text;
 #[path = "alarms.rs"]

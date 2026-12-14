@@ -399,7 +399,10 @@ async fn sort_round_trips_through_the_setter_and_a_reopen() {
     value.sort = SessionSort::Status;
     store.set_session_list_collapse(value).await.unwrap();
     let reopened = SettingsStore::open(&dir).await.unwrap();
-    assert_eq!(reopened.get().session_list_collapse.sort, SessionSort::Status);
+    assert_eq!(
+        reopened.get().session_list_collapse.sort,
+        SessionSort::Status
+    );
 }
 
 #[tokio::test]
