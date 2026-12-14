@@ -274,16 +274,18 @@ impl SessionAgent {
         state.status = status;
     }
 
-    /// The transcript's notice texts in order, for tests outside this module.
+    /// The transcript's notices as (text, source), in order, for tests outside this module.
     #[cfg(test)]
-    pub(crate) async fn notice_texts_for_test(&self) -> Vec<String> {
+    pub(crate) async fn notices_for_test(
+        &self,
+    ) -> Vec<(String, Option<crate::omp::transcript::NoticeSource>)> {
         let state = self.state.lock().await;
         state
             .transcript
             .items()
             .iter()
             .filter_map(|item| match &**item {
-                TranscriptItem::Notice { text, .. } => Some(text.clone()),
+                TranscriptItem::Notice { text, source, .. } => Some((text.clone(), *source)),
                 _ => None,
             })
             .collect()

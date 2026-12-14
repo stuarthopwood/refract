@@ -379,8 +379,8 @@ export type MessageSource =
   | { kind: 'developer'; managerId: string; managerName: string; developer: string }
   | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete'; trigger?: 'scheduled' | 'runNow' };
 
-/** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
-export type NoticeSource = 'extension' | 'prewalk';
+/** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). `default-mode` marks Refract's own one-time Director default notice, which the renderer shows with a link to Settings. Absent for other Refract notices. */
+export type NoticeSource = 'extension' | 'prewalk' | 'default-mode';
 
 /** Built in the main process from OMP frames; the renderer only renders items. */
 export type TranscriptItem =

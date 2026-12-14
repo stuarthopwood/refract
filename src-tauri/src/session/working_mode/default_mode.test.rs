@@ -26,12 +26,17 @@ async fn pick(fx: &AgentFixture, mode: WorkingMode) {
         .unwrap();
 }
 
+/// Counts only the notice a renderer shows: one carrying the default-mode source, because a
+/// sourceless startup notice stays hidden and is dropped by the launch-time history merge.
 async fn director_notices(fx: &AgentFixture) -> usize {
     fx.agent
-        .notice_texts_for_test()
+        .notices_for_test()
         .await
         .iter()
-        .filter(|text| text.as_str() == DIRECTOR_NOTICE)
+        .filter(|(text, source)| {
+            text.as_str() == DIRECTOR_NOTICE
+                && *source == Some(crate::omp::transcript::NoticeSource::DefaultMode)
+        })
         .count()
 }
 

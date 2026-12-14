@@ -6,6 +6,7 @@ import { commandOutputSummary, parseUsageOutput } from '../../../shared/usageOut
 import { parsePrewalkNotice } from '../../../shared/prewalkNotice'
 import { CollapsedLine, LABEL_COLUMN_CONTENT_CLASS } from './CollapsedLine'
 import { Markdown } from './Markdown'
+import { DefaultModeNoticeRow } from './DefaultModeNoticeRow'
 import { PrewalkNoticeRow } from './PrewalkNoticeRow'
 import { UsageNoticeCard } from './UsageNoticeCard'
 import { CONTEXT_PRESENTATION } from './contextLinePresentation'
@@ -91,6 +92,9 @@ export function NoticeRow({ level, text: rawText, source, commandOutput = false,
   // A question needs its Session and item to keep the answer; without them (a subagent panel) it stays OMP's plain text.
   if (prewalk && (prewalk.outcome !== 'suggested' || (sessionId && itemId))) {
     return <PrewalkNoticeRow notice={prewalk} text={text} sessionId={sessionId} itemId={itemId} />
+  }
+  if (level === 'info' && source === 'default-mode') {
+    return <DefaultModeNoticeRow icon={icon} text={text} toneClass={toneClass} />
   }
   if (commandOutput) {
     return (

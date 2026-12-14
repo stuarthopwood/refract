@@ -228,6 +228,9 @@ pub enum NoticeSource {
     Extension,
     /// OMP's own auto-prewalk notice (info level, `source: "prewalk"` on the frame, #2563).
     Prewalk,
+    /// Refract's one-time Director default notice; the renderer adds a link to the setting.
+    #[serde(rename = "default-mode")]
+    DefaultMode,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1712,6 +1715,19 @@ impl TranscriptState {
             level,
             text,
             Some(NoticeSource::Extension),
+        );
+    }
+
+    /// Appends the one-time Director default notice. Unlike a sourceless notice, its source keeps the
+    /// row visible before the first message and through the history merge at launch.
+    pub fn apply_default_mode_notice(&mut self, text: String) {
+        let items = std::mem::take(&mut self.items);
+        self.items = push_notice(
+            items,
+            self.has_user_acted,
+            NoticeLevel::Info,
+            text,
+            Some(NoticeSource::DefaultMode),
         );
     }
 
