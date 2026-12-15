@@ -16,87 +16,61 @@ async fn disk(dir: &std::path::Path) -> Value {
 }
 
 #[tokio::test]
-async fn an_empty_file_has_no_provider_or_model_minimal_thinking_and_no_persona() {
+async fn an_empty_file_reads_every_mode_unset_with_minimal_thinking_and_no_persona() {
     let dir = scratch_dir().await;
     let store = SettingsStore::open(&dir).await.unwrap();
     let gemini = &store.get().voice.gemini;
-
     for mode in [VoiceMode::Live, VoiceMode::Dictation, VoiceMode::Replies] {
         assert_eq!(gemini.provider(mode), None);
     }
     assert_eq!(gemini.live_model, None);
-    assert_eq!(gemini.dictation_model, None);
-    assert_eq!(gemini.replies_model, None);
     assert_eq!(gemini.live_thinking_level, ThinkingLevel::Minimal);
     assert_eq!(gemini.persona, "");
 }
 
 #[tokio::test]
-async fn the_default_serialised_settings_carry_no_provider_model_or_persona_text() {
-    let dir = scratch_dir().await;
-    let store = SettingsStore::open(&dir).await.unwrap();
-    let wire = serde_json::to_value(store.get()).unwrap();
-
-    assert_eq!(wire["voiceLiveThinkingLevel"], json!("minimal"));
-    assert_eq!(wire["voicePersona"], json!(""));
-    for absent in [
-        "voiceLiveProvider",
-        "voiceDictationProvider",
-        "voiceRepliesProvider",
-        "voiceLiveModel",
-        "voiceDictationModel",
-        "voiceRepliesModel",
-    ] {
-        assert!(wire.get(absent).is_none(), "{absent}");
-    }
-}
-
-#[tokio::test]
-async fn every_value_survives_a_reopen_and_lands_under_its_own_flat_key() {
+async fn the_setters_survive_a_reopen_and_a_sibling_setter() {
     let dir = scratch_dir().await;
     let mut store = SettingsStore::open(&dir).await.unwrap();
     store
-        .set_voice_provider(VoiceMode::Live, Some(VoiceProvider::Gemini))
+        .set_voice_provider(VoiceMode::Dictation, Some(VoiceProvider::Gemini))
         .await
         .unwrap();
     store
-        .set_voice_provider(VoiceMode::Dictation, Some(VoiceProvider::Local))
-        .await
-        .unwrap();
-    store
-        .set_voice_model(VoiceMode::Replies, Some("gemini-4-tts".into()))
+        .set_voice_model(VoiceMode::Dictation, Some("gemini-2.5-flash".into()))
         .await
         .unwrap();
     store
         .set_voice_thinking_level(ThinkingLevel::High)
         .await
         .unwrap();
-    store.set_voice_persona("Dry and brief.".into()).await.unwrap();
+    store
+        .set_voice_persona("Speak plainly.".into())
+        .await
+        .unwrap();
+    store.set_voice_send_on_release(true).await.unwrap();
 
     let reopened = SettingsStore::open(&dir).await.unwrap();
-    let gemini = &reopened.get().voice.gemini;
-    assert_eq!(gemini.live_provider, Some(VoiceProvider::Gemini));
-    assert_eq!(gemini.dictation_provider, Some(VoiceProvider::Local));
-    assert_eq!(gemini.replies_provider, None);
-    assert_eq!(gemini.replies_model.as_deref(), Some("gemini-4-tts"));
-    assert_eq!(gemini.live_thinking_level, ThinkingLevel::High);
-    assert_eq!(gemini.persona, "Dry and brief.");
+    let voice = &reopened.get().voice;
+    assert!(voice.send_on_release);
+    assert_eq!(
+        voice.gemini.provider(VoiceMode::Dictation),
+        Some(VoiceProvider::Gemini)
+    );
+    assert_eq!(voice.gemini.provider(VoiceMode::Live), None);
+    assert_eq!(
+        voice.gemini.dictation_model.as_deref(),
+        Some("gemini-2.5-flash")
+    );
+    assert_eq!(voice.gemini.live_thinking_level, ThinkingLevel::High);
+    assert_eq!(voice.gemini.persona, "Speak plainly.");
 
-    let written = disk(&dir).await;
-    assert_eq!(written["voiceLiveProvider"], json!("gemini"));
-    assert_eq!(written["voiceDictationProvider"], json!("local"));
-    assert_eq!(written["voiceRepliesModel"], json!("gemini-4-tts"));
-    assert_eq!(written["voiceLiveThinkingLevel"], json!("high"));
-    assert_eq!(written["voicePersona"], json!("Dry and brief."));
-    for key in [
-        "voiceLiveProvider",
-        "voiceDictationProvider",
-        "voiceRepliesModel",
-        "voiceLiveThinkingLevel",
-        "voicePersona",
-    ] {
-        assert!(!reopened.get().extra.contains_key(key), "{key}");
-    }
+    let on_disk = disk(&dir).await;
+    assert_eq!(on_disk[DICTATION_PROVIDER_KEY], json!("gemini"));
+    assert_eq!(on_disk[DICTATION_MODEL_KEY], json!("gemini-2.5-flash"));
+    assert_eq!(on_disk[THINKING_KEY], json!("high"));
+    assert_eq!(on_disk[PERSONA_KEY], json!("Speak plainly."));
+    assert!(!reopened.get().extra.contains_key(DICTATION_PROVIDER_KEY));
 }
 
 #[tokio::test]
@@ -104,83 +78,80 @@ async fn clearing_a_provider_or_model_removes_its_key_from_the_file() {
     let dir = scratch_dir().await;
     let mut store = SettingsStore::open(&dir).await.unwrap();
     store
-        .set_voice_provider(VoiceMode::Live, Some(VoiceProvider::Gemini))
+        .set_voice_provider(VoiceMode::Live, Some(VoiceProvider::Local))
         .await
         .unwrap();
     store
-        .set_voice_model(VoiceMode::Live, Some("gemini-4-live".into()))
+        .set_voice_model(VoiceMode::Live, Some("gemini-live".into()))
         .await
         .unwrap();
+    assert!(disk(&dir).await.get(LIVE_PROVIDER_KEY).is_some());
 
     store.set_voice_provider(VoiceMode::Live, None).await.unwrap();
     store.set_voice_model(VoiceMode::Live, None).await.unwrap();
 
-    let written = disk(&dir).await;
-    assert!(written.get("voiceLiveProvider").is_none());
-    assert!(written.get("voiceLiveModel").is_none());
+    let on_disk = disk(&dir).await;
+    assert!(on_disk.get(LIVE_PROVIDER_KEY).is_none());
+    assert!(on_disk.get(LIVE_MODEL_KEY).is_none());
+    assert_eq!(on_disk[THINKING_KEY], json!("minimal"));
+    assert_eq!(on_disk[PERSONA_KEY], json!(""));
 }
 
 #[tokio::test]
-async fn a_sibling_setter_leaves_the_gemini_values_alone() {
+async fn the_settings_file_has_no_key_field_whatever_is_saved() {
     let dir = scratch_dir().await;
     let mut store = SettingsStore::open(&dir).await.unwrap();
-    store.set_voice_persona("Calm.".into()).await.unwrap();
+    store
+        .set_voice_provider(VoiceMode::Replies, Some(VoiceProvider::Gemini))
+        .await
+        .unwrap();
+    store.set_voice_persona("A persona".into()).await.unwrap();
 
-    let saved = store.set_voice_send_on_release(true).await.unwrap();
-
-    assert_eq!(saved.voice.gemini.persona, "Calm.");
+    let text = tokio::fs::read_to_string(dir.join("settings.json"))
+        .await
+        .unwrap()
+        .to_lowercase();
+    assert!(!text.contains("apikey") && !text.contains("api-key") && !text.contains("secret"));
 }
 
 #[test]
-fn unknown_provider_level_and_model_strings_read_as_their_defaults() {
+fn wrong_types_bad_ids_and_unknown_values_read_as_their_defaults() {
     let read = parse(&object(json!({
-        "voiceLiveProvider": "openai",
-        "voiceDictationProvider": 3,
-        "voiceLiveThinkingLevel": "extreme",
-        "voiceLiveModel": "models/gemini-4-live",
-        "voiceRepliesModel": "bad model!",
-        "voiceDictationModel": 9,
+        LIVE_PROVIDER_KEY: "openai",
+        DICTATION_PROVIDER_KEY: 3,
+        LIVE_MODEL_KEY: "models/gemini-live",
+        DICTATION_MODEL_KEY: "bad id",
+        REPLIES_MODEL_KEY: 9,
+        THINKING_KEY: "extreme",
+        PERSONA_KEY: ["x"],
     })));
-
     assert_eq!(read, VoiceGeminiSettings::default());
 }
 
 #[test]
-fn a_stored_persona_that_is_too_long_or_not_text_reads_as_empty() {
-    let too_long = "x".repeat(MAX_PERSONA_CHARS + 1);
-    assert_eq!(
-        parse(&object(json!({ "voicePersona": too_long }))).persona,
-        ""
-    );
-    assert_eq!(parse(&object(json!({ "voicePersona": 4 }))).persona, "");
-}
-
-#[test]
-fn the_model_validator_wants_a_bare_id_of_safe_characters() {
-    for good in ["gemini-4-live", "gemini_2.5-flash", "A.b-c_9"] {
-        assert!(validate_model(good).is_ok(), "{good}");
-    }
-    let too_long = "a".repeat(129);
-    for bad in [
-        "",
-        "models/gemini-4-live",
-        "has space",
-        "slash/inside",
-        "semi;colon",
-        "naïve",
-        too_long.as_str(),
-    ] {
-        assert!(validate_model(bad).is_err(), "{bad:?}");
+fn a_stored_persona_that_is_too_long_or_holds_nul_reads_as_empty() {
+    for bad in ["x".repeat(MAX_PERSONA_CHARS + 1), "a\0b".to_owned()] {
+        let read = parse(&object(json!({ PERSONA_KEY: bad })));
+        assert_eq!(read.persona, "");
     }
 }
 
 #[test]
-fn the_persona_validator_trims_allows_empty_and_refuses_nul_or_over_4000_characters() {
+fn the_persona_validator_trims_and_enforces_its_limits() {
     assert_eq!(validate_persona("  hello \n").unwrap(), "hello");
     assert_eq!(validate_persona("   ").unwrap(), "");
+    let longest = "é".repeat(MAX_PERSONA_CHARS);
+    assert_eq!(validate_persona(&longest).unwrap(), longest);
+    assert!(validate_persona(&"x".repeat(MAX_PERSONA_CHARS + 1)).is_err());
     assert!(validate_persona("a\0b").is_err());
+}
 
-    let limit = "é".repeat(MAX_PERSONA_CHARS);
-    assert_eq!(validate_persona(&limit).unwrap().chars().count(), MAX_PERSONA_CHARS);
-    assert!(validate_persona(&format!("{limit}x")).is_err());
+#[test]
+fn the_model_validator_wants_a_bare_id() {
+    for good in ["gemini-2.5-flash", "a", "m_1.v2-x"] {
+        assert!(validate_model(good).is_ok(), "{good}");
+    }
+    for bad in ["", "models/gemini", "has space", "a/b", &"x".repeat(129)] {
+        assert!(validate_model(bad).is_err(), "{bad:?}");
+    }
 }

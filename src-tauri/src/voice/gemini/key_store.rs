@@ -1,4 +1,5 @@
 // Where the Gemini API key lives: Windows Credential Manager in production, memory in tests.
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 use keyring_core::Entry;
@@ -26,9 +27,11 @@ pub struct CredentialManagerStore {
 }
 
 impl CredentialManagerStore {
-    /// Needs `keyring_core::set_default_store` to have run at start-up.
+    /// Needs a default `keyring_core` store to have been set at start-up. `Local` persistence keeps
+    /// the key on this machine rather than roaming with the Windows profile.
     pub fn new() -> Result<Self, KeyStoreError> {
-        Entry::new(SERVICE, USER)
+        let modifiers = HashMap::from([("persistence", "Local")]);
+        Entry::new_with_modifiers(SERVICE, USER, &modifiers)
             .map(|entry| Self { entry })
             .map_err(|_| KeyStoreError)
     }
