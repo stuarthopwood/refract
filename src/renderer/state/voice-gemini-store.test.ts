@@ -292,6 +292,18 @@ describe('Saving Gemini settings (#2931, FR-004, FR-010, FR-011)', () => {
       expect(bridge.geminiListModels).not.toHaveBeenCalled()
     })
 
+    it('reloads_a_held_list_when_the_mode_has_a_hidden_error_so_the_stale_error_is_replaced', async () => {
+      useVoiceGeminiStore.setState({
+        models: { dictation: list('dictation', ['gemini-4-flash']) },
+        errors: { dictation: { code: 'gemini_offline', message: 'x' } }
+      })
+      bridge.geminiListModels.mockResolvedValue(ok(list('dictation', ['gemini-5-flash'])))
+      await store().setProvider('dictation', 'gemini')
+      expect(bridge.geminiListModels).toHaveBeenCalledExactlyOnceWith('dictation')
+      expect(store().errors.dictation).toBeUndefined()
+      expect(store().models.dictation?.models.map((model) => model.id)).toEqual(['gemini-5-flash'])
+    })
+
     it('does_not_fetch_for_a_switch_to_Local_or_when_no_key_is_set', async () => {
       bridge.setProvider.mockResolvedValue(ok({ ...DEFAULT_SETTINGS, voiceDictationProvider: 'local' }))
       await store().setProvider('dictation', 'local')
