@@ -4,15 +4,33 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
+import type { ValidatedTextField as ValidatedTextFieldComponent } from '@/components/ValidatedTextField'
 import { PersonalAgentSection } from './PersonalAgentSection'
+import { validatePersonaDraft } from './VoicePersonaGroup'
 
 const mocks = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   setPersonalAgentOrb: vi.fn(),
   setPersonalAgentCharacter: vi.fn(),
-  rows: [] as { id: string; label: string; checked: boolean; onCheckedChange: (checked: boolean) => void }[]
+  rows: [] as { id: string; label: string; checked: boolean; onCheckedChange: (checked: boolean) => void }[],
+  persona: [] as { id: string; value: string; hint?: (draft: string) => string; onCommit: (value: string) => Promise<boolean> }[],
+  setPersona: vi.fn()
 }))
 
+vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ setPersona: mocks.setPersona })
+}))
+vi.mock('@/components/ValidatedTextField', async (importOriginal) => {
+  const actual = await importOriginal<{ ValidatedTextField: typeof ValidatedTextFieldComponent }>()
+  return {
+    ...actual,
+    ValidatedTextField: (props: Parameters<typeof ValidatedTextFieldComponent>[0]) => {
+      mocks.persona.push(props as unknown as (typeof mocks.persona)[number])
+      return createElement(actual.ValidatedTextField, props)
+    }
+  }
+})
 vi.mock('@/state', () => ({
   useSessionsStore: (select: (state: object) => unknown) => select({ sessions: [], rename: vi.fn() }),
   useSettingsStore: (select: (state: object) => unknown) =>
@@ -37,6 +55,7 @@ vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
 function render(settings: Record<string, unknown>): string {
   mocks.settings = settings
   mocks.rows.length = 0
+  mocks.persona.length = 0
   return renderToStaticMarkup(createElement(PersonalAgentSection))
 }
 
@@ -90,5 +109,49 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
     render({})
     row(id).onCheckedChange(false)
     expect(mocks.setPersonalAgentOrb).toHaveBeenCalledExactlyOnceWith(placement, false)
+  })
+})
+
+describe('Voice persona (#2931, FR-011, US5/AC1-2)', () => {
+  const field = () => mocks.persona.find((props) => props.id === 'voice-persona')!
+
+  it('is_labelled_empty_by_default_and_counts_against_the_4000_limit', () => {
+    const html = render({})
+    expect(html).toContain('aria-label="Persona"')
+    expect(html).toContain('0 of 4000 characters')
+    expect(field().value).toBe('')
+  })
+
+  it('shows_the_saved_persona_and_counts_its_trimmed_length', () => {
+    const html = render({ voicePersona: 'Warm and brief.' })
+    expect(field().value).toBe('Warm and brief.')
+    expect(field().hint?.('  Warm and brief.  ')).toBe('15 of 4000 characters')
+    expect(html).toContain('Warm and brief.')
+  })
+
+  it('commits_through_setPersona_and_passes_the_stored_value_on', () => {
+    render({})
+    void field().onCommit('Calm')
+    expect(mocks.setPersona).toHaveBeenCalledExactlyOnceWith('Calm')
+  })
+
+  it.each([
+    ['  calm  ', 'calm'],
+    ['', ''],
+    ['   ', ''],
+    ['a'.repeat(4000), 'a'.repeat(4000)],
+    [`  ${'a'.repeat(4000)}  `, 'a'.repeat(4000)],
+    ['é'.repeat(4000), 'é'.repeat(4000)]
+  ])('validatePersonaDraft_accepts_%j_as_the_trimmed_value', (draft, stored) => {
+    expect(validatePersonaDraft(draft)).toEqual({ ok: true, value: stored })
+  })
+
+  it.each([
+    ['one over the limit', 'a'.repeat(4001), '(now 4001)'],
+    ['a NUL character', 'a\0b', 'null characters']
+  ])('validatePersonaDraft_rejects_%s_with_a_sentence_instead_of_a_value', (_name, draft, fragment) => {
+    const result = validatePersonaDraft(draft)
+    expect(result.ok).toBe(false)
+    expect(result.ok === false && result.message).toContain(fragment)
   })
 })
