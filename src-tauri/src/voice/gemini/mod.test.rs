@@ -19,6 +19,8 @@ fn no_error_prints_the_key() {
             reason: "slow down".to_owned(),
         },
         GeminiError::Other { status: 500 },
+        GeminiError::MalformedResponse,
+        GeminiError::ClientSetup,
         GeminiError::KeyStore,
     ];
     for error in errors {
@@ -49,6 +51,8 @@ fn each_error_has_its_contract_code() {
         "gemini_rate_limited"
     );
     assert_eq!(GeminiError::Other { status: 502 }.code(), "gemini_error");
+    assert_eq!(GeminiError::MalformedResponse.code(), "gemini_error");
+    assert_eq!(GeminiError::ClientSetup.code(), "gemini_error");
     assert_eq!(GeminiError::KeyStore.code(), "keystore_unavailable");
 }
 

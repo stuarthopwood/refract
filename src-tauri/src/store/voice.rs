@@ -40,7 +40,7 @@ pub struct VoiceSettings {
     /// The chosen clip's file name only; the copy itself lives at `voice/reference/voice.wav`.
     #[serde(rename = "voiceReplyClip")]
     pub reply_clip: Option<String>,
-    /// Gemini provider, model, thinking level and persona (#2931).
+    /// Gemini provider, model, thinking level and persona.
     #[serde(flatten)]
     pub gemini: VoiceGeminiSettings,
 }

@@ -19,6 +19,7 @@ fn statuses_map_to_the_contract_errors() {
         (http(400, "bad page token"), GeminiError::Other { status: 400 }),
         (http(500, ""), GeminiError::Other { status: 500 }),
         (TransportFailure::Network, GeminiError::Offline),
+        (TransportFailure::Malformed, GeminiError::MalformedResponse),
     ];
     for (failure, expected) in cases {
         assert_eq!(map_failure(&failure, "k"), expected, "{failure:?}");

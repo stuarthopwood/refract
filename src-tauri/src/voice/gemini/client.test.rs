@@ -92,3 +92,55 @@ fn the_key_is_in_the_header_and_never_in_the_url() {
     assert_eq!(header.to_str().unwrap(), "sk-secret");
     assert!(header.is_sensitive());
 }
+
+/// Serves queued chunks; `Err` stands for the connection dropping mid-body.
+struct Chunks(Vec<Result<&'static str, ()>>);
+
+impl BodyChunks for Chunks {
+    async fn append_next(&mut self, sink: &mut Vec<u8>) -> Result<bool, TransportFailure> {
+        if self.0.is_empty() {
+            return Ok(false);
+        }
+        match self.0.remove(0) {
+            Ok(chunk) => {
+                sink.extend_from_slice(chunk.as_bytes());
+                Ok(true)
+            }
+            Err(()) => Err(TransportFailure::Network),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_connection_cut_mid_body_is_offline_not_a_short_body() {
+    let mut cut = Chunks(vec![Ok(r#"{"models":[{"na"#), Err(())]);
+    let failure = read_capped(&mut cut, 1024).await.unwrap_err();
+    assert_eq!(failure, TransportFailure::Network);
+    assert_eq!(map_failure(&failure, "k"), GeminiError::Offline);
+}
+
+#[tokio::test]
+async fn the_body_is_cut_at_the_cap_and_a_complete_body_is_kept_whole() {
+    let mut long = Chunks(vec![Ok("0123456789"), Ok("abcdef")]);
+    assert_eq!(read_capped(&mut long, 12).await.unwrap(), b"0123456789ab");
+    let mut whole = Chunks(vec![Ok("{\"models\":"), Ok("[]}")]);
+    assert_eq!(read_capped(&mut whole, 1024).await.unwrap(), b"{\"models\":[]}");
+}
+
+#[test]
+fn a_200_body_that_is_not_a_model_list_or_is_truncated_is_malformed() {
+    for body in ["", "<html>oops</html>", r#"{"models":[{"name":"models/a"#, r#"{"models":7}"#] {
+        let failure = parse_page(body.as_bytes()).unwrap_err();
+        assert_eq!(failure, TransportFailure::Malformed, "{body}");
+        assert_eq!(map_failure(&failure, "k"), GeminiError::MalformedResponse);
+    }
+}
+
+#[test]
+fn a_well_formed_page_parses_and_an_empty_object_is_an_empty_page() {
+    let page = parse_page(br#"{"models":[{"name":"models/a","supportedGenerationMethods":[]}],"nextPageToken":"t"}"#)
+        .unwrap();
+    assert_eq!(page.models.len(), 1);
+    assert_eq!(page.next_page_token.as_deref(), Some("t"));
+    assert!(parse_page(b"{}").unwrap().models.is_empty());
+}

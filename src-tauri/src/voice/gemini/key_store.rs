@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use keyring_core::Entry;
+use zeroize::Zeroizing;
 
 use super::ApiKey;
 
@@ -45,7 +46,7 @@ impl CredentialManagerStore {
 impl KeyStore for CredentialManagerStore {
     fn get(&self) -> Result<Option<ApiKey>, KeyStoreError> {
         match self.entry.get_password() {
-            Ok(secret) => Ok(ApiKey::new(&secret).ok()),
+            Ok(secret) => Ok(ApiKey::new(&Zeroizing::new(secret)).ok()),
             Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(_) => Err(KeyStoreError),
         }

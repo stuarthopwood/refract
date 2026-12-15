@@ -1,8 +1,11 @@
-// IPC handlers for the `voice.gemini.*` channels (#2931): key status, set and clear, the model
-// list and provider resolution. No answer, error or log here ever holds the key.
+// IPC handlers for the `voice.gemini.*` channels: key status, set and clear, the model list and
+// provider resolution. No answer, error or log here ever holds the key. Also home to the helpers
+// the Gemini settings handlers share.
 use std::sync::Arc;
 
+use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
+use zeroize::Zeroizing;
 
 use crate::voice::gemini::client::{GeminiClient, ModelsTransport, ReqwestTransport};
 use crate::voice::gemini::key_store::{KeyStore, KeyStoreError};
@@ -19,12 +22,12 @@ pub fn register(d: &mut Dispatcher) {
     d.register("voice.gemini.resolveProvider", resolve_provider_handler);
 }
 
-fn gemini_error(err: GeminiError) -> IpcError {
+pub(super) fn gemini_error(err: GeminiError) -> IpcError {
     IpcError::new(err.code(), err.to_string())
 }
 
 /// Runs a blocking key-store call off the async runtime; any failure is `keystore_unavailable`.
-async fn on_store<T: Send + 'static>(
+pub(super) async fn on_store<T: Send + 'static>(
     store: &Arc<dyn KeyStore>,
     work: impl FnOnce(&dyn KeyStore) -> Result<T, KeyStoreError> + Send + 'static,
 ) -> Result<T, GeminiError> {
@@ -35,17 +38,37 @@ async fn on_store<T: Send + 'static>(
         .map_err(|_| GeminiError::KeyStore)
 }
 
-async fn stored_key(store: &Arc<dyn KeyStore>) -> Result<Option<ApiKey>, GeminiError> {
+pub(super) async fn stored_key(store: &Arc<dyn KeyStore>) -> Result<Option<ApiKey>, GeminiError> {
     on_store(store, |store| store.get()).await
 }
 
-fn mode_arg(channel: &str, args: &[Value]) -> Result<VoiceMode, IpcError> {
-    let raw = args
-        .first()
-        .and_then(|payload| payload.get("mode"))
-        .ok_or_else(|| invalid_argument(format!("{channel} expects a mode field")))?;
-    serde_json::from_value(raw.clone())
-        .map_err(|_| invalid_argument(format!("{channel}: mode is not a recognised value")))
+/// The named field of the request's first (object) argument.
+pub(super) fn field<'a>(
+    channel: &str,
+    args: &'a [Value],
+    name: &str,
+) -> Result<&'a Value, IpcError> {
+    args.first()
+        .and_then(|payload| payload.get(name))
+        .ok_or_else(|| invalid_argument(format!("{channel} expects a {name} field")))
+}
+
+/// A wire enum value, or `invalid-argument` naming the field.
+pub(super) fn parse_wire<T: DeserializeOwned>(
+    channel: &str,
+    args: &[Value],
+    name: &str,
+) -> Result<T, IpcError> {
+    serde_json::from_value(field(channel, args, name)?.clone())
+        .map_err(|_| invalid_argument(format!("{channel}: {name} is not a recognised value")))
+}
+
+/// Moves the key text out of the request so the only copy left is the one that is wiped on drop.
+fn take_key(args: &mut [Value]) -> Option<Zeroizing<String>> {
+    match args.first_mut()?.get_mut("key")? {
+        Value::String(text) => Some(Zeroizing::new(std::mem::take(text))),
+        _ => None,
+    }
 }
 
 /// Lists the account's models for `mode`. `make_transport` runs only once a key is stored, so
@@ -71,14 +94,11 @@ fn key_status(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     })
 }
 
-fn set_key(state: AppState, args: Vec<Value>) -> HandlerFuture {
+fn set_key(state: AppState, mut args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let raw = args
-            .first()
-            .and_then(|payload| payload.get("key"))
-            .and_then(Value::as_str)
+        let raw = take_key(&mut args)
             .ok_or_else(|| invalid_argument("voice.gemini.setKey expects { key: string }"))?;
-        let key = ApiKey::new(raw)
+        let key = ApiKey::new(&raw)
             .map_err(|why| invalid_argument(format!("voice.gemini.setKey: {why}")))?;
         on_store(&state.key_store, move |store| store.set(&key))
             .await
@@ -98,7 +118,7 @@ fn clear_key(state: AppState, _args: Vec<Value>) -> HandlerFuture {
 
 fn list_models(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let mode = mode_arg("voice.gemini.listModels", &args)?;
+        let mode: VoiceMode = parse_wire("voice.gemini.listModels", &args, "mode")?;
         list_models_with(&state.key_store, mode, ReqwestTransport::new)
             .await
             .map_err(gemini_error)
@@ -108,7 +128,7 @@ fn list_models(state: AppState, args: Vec<Value>) -> HandlerFuture {
 fn resolve_provider_handler(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         const CHANNEL: &str = "voice.gemini.resolveProvider";
-        let mode = mode_arg(CHANNEL, &args)?;
+        let mode: VoiceMode = parse_wire(CHANNEL, &args, "mode")?;
         let local_once = match args.first().and_then(|payload| payload.get("localOnce")) {
             None | Some(Value::Null) => false,
             Some(Value::Bool(flag)) => *flag,

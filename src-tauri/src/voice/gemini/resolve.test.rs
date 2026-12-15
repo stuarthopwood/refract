@@ -1,5 +1,3 @@
-use std::cell::Cell;
-
 use super::*;
 use VoiceProvider::{Gemini, Local};
 
@@ -24,20 +22,4 @@ fn every_row_of_the_resolution_table() {
             "{saved:?} key={key_set} once={local_once}"
         );
     }
-}
-
-#[test]
-fn a_client_is_built_only_for_a_gemini_result() {
-    let built = Cell::new(0);
-    let make = || built.set(built.get() + 1);
-    assert!(client_if_gemini(None, false, false, make).unwrap().is_none());
-    assert!(client_if_gemini(Some(Local), true, false, make).unwrap().is_none());
-    assert!(client_if_gemini(Some(Gemini), true, true, make).unwrap().is_none());
-    assert_eq!(
-        client_if_gemini(Some(Gemini), false, false, make).unwrap_err(),
-        GeminiError::MissingKey
-    );
-    assert_eq!(built.get(), 0);
-    assert!(client_if_gemini(Some(Gemini), true, false, make).unwrap().is_some());
-    assert_eq!(built.get(), 1);
 }

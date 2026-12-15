@@ -288,6 +288,7 @@ async fn transport_failures_reach_the_ipc_error_shape_with_their_typed_codes() {
             "gemini_invalid_key",
         ),
         (TransportFailure::Network, "gemini_offline"),
+        (TransportFailure::Malformed, "gemini_error"),
         (
             TransportFailure::Http {
                 status: 429,
@@ -309,6 +310,16 @@ async fn transport_failures_reach_the_ipc_error_shape_with_their_typed_codes() {
         assert_eq!(ipc.code, code);
         assert!(!ipc.message.contains(SECRET), "{code}: {}", ipc.message);
     }
+}
+
+#[tokio::test]
+async fn a_failed_transport_setup_is_the_generic_error_not_offline() {
+    let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
+    store_secret(&keys);
+    let err = list_models_with::<FakeTransport>(&keys, VoiceMode::Live, || Err(GeminiError::ClientSetup))
+        .await
+        .unwrap_err();
+    assert_eq!(gemini_error(err).code, "gemini_error");
 }
 
 #[tokio::test]

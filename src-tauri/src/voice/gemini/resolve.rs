@@ -18,20 +18,6 @@ pub fn resolve_provider(
     }
 }
 
-/// Runs `make` (which builds a client) only when the mode resolves to Gemini, so no client ever
-/// exists for a local or key-less request.
-pub fn client_if_gemini<C>(
-    saved: Option<VoiceProvider>,
-    key_set: bool,
-    local_once: bool,
-    make: impl FnOnce() -> C,
-) -> Result<Option<C>, GeminiError> {
-    Ok(match resolve_provider(saved, key_set, local_once)? {
-        VoiceProvider::Gemini => Some(make()),
-        VoiceProvider::Local => None,
-    })
-}
-
 #[cfg(test)]
 #[path = "resolve.test.rs"]
 mod tests;

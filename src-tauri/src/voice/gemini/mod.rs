@@ -89,6 +89,10 @@ pub enum GeminiError {
     RateLimited { reason: String },
     #[error("Gemini returned an error (status {status}).")]
     Other { status: u16 },
+    #[error("Gemini answered with a model list Refract could not read.")]
+    MalformedResponse,
+    #[error("Refract could not set up the connection to Gemini.")]
+    ClientSetup,
     #[error("Windows Credential Manager is unavailable.")]
     KeyStore,
 }
@@ -101,7 +105,7 @@ impl GeminiError {
             Self::InvalidKey => "gemini_invalid_key",
             Self::Offline => "gemini_offline",
             Self::RateLimited { .. } => "gemini_rate_limited",
-            Self::Other { .. } => "gemini_error",
+            Self::Other { .. } | Self::MalformedResponse | Self::ClientSetup => "gemini_error",
             Self::KeyStore => "keystore_unavailable",
         }
     }

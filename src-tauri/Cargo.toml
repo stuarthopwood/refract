@@ -51,7 +51,7 @@ base64 = "0.23"
 png = "0.18"
 thiserror = "2.0.21"
 log = "0.4.34"
-# Gemini API key (#2931): the store trait and mock live in keyring-core; Windows Credential Manager
+# Gemini API key: the store trait and mock live in keyring-core; Windows Credential Manager
 # is the production back end; `zeroize` wipes the key on drop.
 keyring-core = "1.1.0"
 zeroize = "1.9"

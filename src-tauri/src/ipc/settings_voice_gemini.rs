@@ -1,5 +1,5 @@
 // IPC handlers for the Gemini voice settings: `settings.setVoiceProvider`, `settings.setVoiceModel`,
-// `settings.setVoiceThinkingLevel` and `settings.setVoicePersona` (#2931). Each takes one object
+// `settings.setVoiceThinkingLevel` and `settings.setVoicePersona`. Each takes one object
 // argument and returns the full Settings, like the other voice setters.
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -8,6 +8,7 @@ use crate::store::settings::voice::{validate_model, validate_persona};
 use crate::voice::gemini::{GeminiError, ThinkingLevel, VoiceMode, VoiceProvider};
 
 use super::settings_voice::finish;
+use super::voice_gemini::{field, gemini_error, parse_wire, stored_key};
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
 pub fn register(d: &mut Dispatcher) {
@@ -15,26 +16,6 @@ pub fn register(d: &mut Dispatcher) {
     d.register("settings.setVoiceModel", set_voice_model);
     d.register("settings.setVoiceThinkingLevel", set_voice_thinking_level);
     d.register("settings.setVoicePersona", set_voice_persona);
-}
-
-fn gemini_error(err: GeminiError) -> IpcError {
-    IpcError::new(err.code(), err.to_string())
-}
-
-fn field<'a>(channel: &str, args: &'a [Value], name: &str) -> Result<&'a Value, IpcError> {
-    args.first()
-        .and_then(|payload| payload.get(name))
-        .ok_or_else(|| invalid_argument(format!("{channel} expects a {name} field")))
-}
-
-/// A wire enum value, or `invalid-argument` naming the field.
-fn parse_wire<T: DeserializeOwned>(
-    channel: &str,
-    args: &[Value],
-    name: &str,
-) -> Result<T, IpcError> {
-    serde_json::from_value(field(channel, args, name)?.clone())
-        .map_err(|_| invalid_argument(format!("{channel}: {name} is not a recognised value")))
 }
 
 /// `null` clears; any other value must deserialise to `T`.
@@ -51,21 +32,17 @@ fn parse_optional_wire<T: DeserializeOwned>(
     }
 }
 
-/// Reads the key store off the async runtime; the key itself is dropped at once.
-async fn key_is_stored(state: &AppState) -> Result<bool, IpcError> {
-    let store = state.key_store.clone();
-    tokio::task::spawn_blocking(move || store.get().map(|key| key.is_some()))
-        .await
-        .map_err(|_| gemini_error(GeminiError::KeyStore))?
-        .map_err(|_| gemini_error(GeminiError::KeyStore))
-}
-
 pub fn set_voice_provider(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         const CHANNEL: &str = "settings.setVoiceProvider";
         let mode: VoiceMode = parse_wire(CHANNEL, &args, "mode")?;
         let provider: Option<VoiceProvider> = parse_optional_wire(CHANNEL, &args, "provider")?;
-        if provider == Some(VoiceProvider::Gemini) && !key_is_stored(&state).await? {
+        if provider == Some(VoiceProvider::Gemini)
+            && stored_key(&state.key_store)
+                .await
+                .map_err(gemini_error)?
+                .is_none()
+        {
             return Err(gemini_error(GeminiError::MissingKey));
         }
         let saved = state

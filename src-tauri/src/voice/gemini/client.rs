@@ -80,7 +80,7 @@ impl ReqwestTransport {
             .redirect(reqwest::redirect::Policy::none())
             .timeout(REQUEST_TIMEOUT)
             .build()
-            .map_err(|_| GeminiError::Offline)?;
+            .map_err(|_| GeminiError::ClientSetup)?;
         Ok(Self { http })
     }
 }
@@ -111,16 +111,43 @@ pub fn build_request(
         .map_err(|_| TransportFailure::Network)
 }
 
-async fn read_capped(mut response: reqwest::Response, max: usize) -> Vec<u8> {
-    let mut body = Vec::new();
-    while let Ok(Some(chunk)) = response.chunk().await {
-        body.extend_from_slice(&chunk);
-        if body.len() >= max {
-            body.truncate(max);
+/// A response body delivered in chunks; a trait so tests can cut the stream part-way.
+trait BodyChunks {
+    /// Appends the next chunk to `sink`; `Ok(false)` once the body has ended.
+    async fn append_next(&mut self, sink: &mut Vec<u8>) -> Result<bool, TransportFailure>;
+}
+
+impl BodyChunks for reqwest::Response {
+    async fn append_next(&mut self, sink: &mut Vec<u8>) -> Result<bool, TransportFailure> {
+        match self.chunk().await {
+            Ok(Some(chunk)) => {
+                sink.extend_from_slice(&chunk);
+                Ok(true)
+            }
+            Ok(None) => Ok(false),
+            Err(_) => Err(TransportFailure::Network),
+        }
+    }
+}
+
+/// Reads at most `max` bytes; a connection cut mid-body is a network failure, not a short body.
+async fn read_capped(
+    body: &mut impl BodyChunks,
+    max: usize,
+) -> Result<Vec<u8>, TransportFailure> {
+    let mut bytes = Vec::new();
+    while body.append_next(&mut bytes).await? {
+        if bytes.len() >= max {
+            bytes.truncate(max);
             break;
         }
     }
-    body
+    Ok(bytes)
+}
+
+/// A body that is not a model list (including one cut off at the size cap) is `Malformed`.
+fn parse_page(body: &[u8]) -> Result<RawPage, TransportFailure> {
+    serde_json::from_slice(body).map_err(|_| TransportFailure::Malformed)
 }
 
 impl ModelsTransport for ReqwestTransport {
@@ -130,24 +157,23 @@ impl ModelsTransport for ReqwestTransport {
         page_token: Option<&str>,
     ) -> Result<RawPage, TransportFailure> {
         let request = build_request(&self.http, key, page_token)?;
-        let response = self
+        let mut response = self
             .http
             .execute(request)
             .await
             .map_err(|_| TransportFailure::Network)?;
         let status = response.status().as_u16();
         if !response.status().is_success() {
-            let body = read_capped(response, MAX_ERROR_BYTES).await;
+            // The status alone decides the error, so a cut error body still reports it.
+            let body = read_capped(&mut response, MAX_ERROR_BYTES)
+                .await
+                .unwrap_or_default();
             return Err(TransportFailure::Http {
                 status,
                 body: String::from_utf8_lossy(&body).into_owned(),
             });
         }
-        let body = read_capped(response, MAX_PAGE_BYTES).await;
-        serde_json::from_slice(&body).map_err(|_| TransportFailure::Http {
-            status,
-            body: String::new(),
-        })
+        parse_page(&read_capped(&mut response, MAX_PAGE_BYTES).await?)
     }
 }
 

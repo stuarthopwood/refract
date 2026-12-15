@@ -8,8 +8,10 @@ const MAX_REASON_CHARS: usize = 200;
 pub enum TransportFailure {
     /// Google answered with a non-success status.
     Http { status: u16, body: String },
-    /// Connect, DNS or timeout failure.
+    /// Connect, DNS, timeout or a connection cut mid-body.
     Network,
+    /// A success status whose body was truncated or is not a model list.
+    Malformed,
 }
 
 /// The reason text for a rate limit: the body's `error.message` (or the raw body), cleaned of the
@@ -40,6 +42,7 @@ fn reason_text(body: &str, key: &str) -> String {
 pub fn map_failure(failure: &TransportFailure, key: &str) -> GeminiError {
     match failure {
         TransportFailure::Network => GeminiError::Offline,
+        TransportFailure::Malformed => GeminiError::MalformedResponse,
         TransportFailure::Http { status, body } => match *status {
             401 | 403 => GeminiError::InvalidKey,
             400 if body.contains("API_KEY_INVALID") => GeminiError::InvalidKey,
