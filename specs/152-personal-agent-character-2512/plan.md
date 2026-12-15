@@ -47,7 +47,7 @@ A and B touch disjoint files except the settings model (B owns the Rust field an
 - `CharacterCanvas.tsx`: the component: canvas element, image cache and preload, the rAF loop (cancelled when gated), cross-fade, `role="img"` with the name, DPR-sized buffer.
 - `useCharacterLoopGate.ts`: one boolean `shouldAnimate` from `document.visibilityState`, window focus, an `IntersectionObserver`, reduced motion (OS and app switch) and forced colours (`matchMedia('(forced-colors: active)')`); plus a 30 fps cap helper.
 - `useCharacterState.ts`: the kit's hook, rewritten against `window.refract.avatar`: initial `getState`, subscribe to `avatar:state`, `seq` and agent filtering, validation.
-- `PersonalAgentCharacter.tsx` (the corner): resolves the focused Personal Agent Session, the Show setting and the per-pane hidden flag, renders canvas and Hide button, or the Show button host; `useComposerActivity.ts` reports activity.
+- `PersonalAgentCharacter.tsx` (the corner): resolves the focused Personal Agent Session and the persisted Show setting (`useCharacterAvailable`), renders canvas and Hide button; Hide calls `setPersonalAgentCharacter(false)` and moves focus to the composer (amended 2026-12-10, FR-030); `useComposerActivity.ts` reports activity.
 - `assets/`: the six 512 px PNGs and `frames.ts` (static name to URL table).
 - ChatPane mounts the corner through one import and a single JSX line replacing an existing line (net lines 0); the transcript's right gutter is a class on the scroll container [GAP: T309 finds the container; no line growth allowed].
 - Forced colours: CSS in the character's own stylesheet (`@media (forced-colors: active)`), outline `CanvasText`.
