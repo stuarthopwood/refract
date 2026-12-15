@@ -93,6 +93,12 @@ describe('CharacterSlot', () => {
     expect(sizeOf(render('footer'))).toBe(128)
   })
 
+  it('Given a footer slot whose budget only just holds 128 px, When rendered, Then its 8 px gap is deducted so the footer drops to 64 px while the row keeps 128 px', () => {
+    mocks.settings = { personalAgentCharacterRowSize: 'large', personalAgentCharacterFooterSize: 'large' }
+    mocks.budget = { width: 400, maxHeight: slotHeightBudget(512) }
+    expect([sizeOf(render('row')), sizeOf(render('footer'))]).toEqual([128, 64])
+  })
+
   it('Given the footer character, When rendered, Then its spacing sits on the character so an empty slot adds none', () => {
     const footer = render('footer')
     expect(footer).toContain('class="mb-2"')

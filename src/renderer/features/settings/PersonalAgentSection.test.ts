@@ -137,16 +137,18 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
     const reason = off.match(/<span[^>]*id="character-size-row-note"[^>]*>/)?.[0] ?? ''
     expect(reason).toContain('text-muted-foreground')
     expect(reason).not.toContain('opacity-50')
-    const description = off.match(/<span[^>]*id="character-size-row-description"[^>]*>[^<]*/)?.[0] ?? ''
-    expect(description).toContain('Small 64 px, Medium 128 px, Large 256 px')
-    expect(description).toContain('Shrinks to fit')
-    expect(description).not.toContain('Applies at once')
+    const descriptionOf = (html: string, placement: string) => html.match(new RegExp(`<span[^>]*id="character-size-${placement}-description"[^>]*>[^<]*`))?.[0] ?? ''
+    expect(descriptionOf(off, 'row')).toContain('Small 64 px, Medium 128 px, Large 256 px')
+    expect(descriptionOf(off, 'row')).toContain('Shrinks to fit, and is hidden when there&#x27;s no room.')
+    expect(descriptionOf(off, 'footer')).toContain('Shrinks to fit, and is hidden when there&#x27;s no room.')
+    expect(descriptionOf(off, 'corner')).toContain('Hidden when the chat is too narrow.')
+    expect(descriptionOf(off, 'row')).not.toContain('Applies at once')
     expect(render({ personalAgentCharacterRow: true })).not.toContain('character-size-row-note')
   })
 
   it('indents_each_size_row_as_a_dependent_of_its_switch_and_labels_it_Size', () => {
     const html = render({})
-    expect(html.match(/<div class="pl-6"><div class="@container">/g)).toHaveLength(3)
+    expect(html.match(/<div class="@container border-t-0 pl-6"><div class="flex gap-x-4 gap-y-2 pt-1 pb-4 flex-col/g)).toHaveLength(3)
     expect(html.match(/<span[^>]*id="character-size-row-label"[^>]*>Size<\/span>/)).not.toBeNull()
   })
 

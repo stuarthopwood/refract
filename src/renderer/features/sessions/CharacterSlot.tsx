@@ -11,6 +11,8 @@ interface CharacterSlotProps {
 
 // Spacing sits on the character, not on the slot or its parent, so an empty slot adds no gap.
 const CHARACTER_SPACING: Record<CharacterSlotProps['placement'], string> = { row: '', footer: 'mb-2' }
+// The footer's gap (mb-2 = 8 px) counts against its height budget so character plus gap stays within the share.
+const SPACING_PX: Record<CharacterSlotProps['placement'], number> = { row: 0, footer: 8 }
 
 /**
  * A Session list slot for the Personal Agent's character. It renders nothing unless the Personal Agent Session exists
@@ -24,7 +26,7 @@ export function CharacterSlot({ placement }: CharacterSlotProps) {
   const chosenPx = useSettingsStore((state) => sizeToPx(characterSizeIn(state.settings, placement)))
   const { ref, budget } = useSlotBudget()
   if (!sessionId || !available) return null
-  const sizePx = slotSizePx(chosenPx, budget)
+  const sizePx = slotSizePx(chosenPx, budget && { width: budget.width, maxHeight: budget.maxHeight - SPACING_PX[placement] })
   return (
     <div ref={ref} data-character-slot={placement} className="flex w-full min-w-0 justify-center">
       {sizePx > 0 && <AgentCharacter sessionId={sessionId} placement={placement} sizePx={sizePx} className={CHARACTER_SPACING[placement]} />}

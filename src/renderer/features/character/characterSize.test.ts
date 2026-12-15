@@ -49,6 +49,23 @@ describe('fitSize', () => {
   })
 })
 
+describe('fitSize boundaries', () => {
+  it.each([
+    [32, 32],
+    [63, 32],
+    [64, 64],
+    [127, 64],
+    [128, 128]
+  ])('given_a_height_budget_of_%i_px_draws_%i_px', (height, expected) => {
+    expect(fitSize(256, 400, height)).toBe(expected)
+  })
+
+  it('draws_nothing_when_the_budget_of_a_127_px_tall_list_is_31_px_but_32_when_it_is_128_px_tall', () => {
+    expect(slotSizePx(256, { width: 400, maxHeight: slotHeightBudget(127) })).toBe(0)
+    expect(slotHeightBudget(128)).toBe(32)
+  })
+})
+
 describe('slotHeightBudget', () => {
   it('takes_a_quarter_of_the_list_height_in_whole_pixels', () => {
     expect([480, 700, 800, 1080, 1001].map(slotHeightBudget)).toEqual([120, 175, 200, 270, 250])

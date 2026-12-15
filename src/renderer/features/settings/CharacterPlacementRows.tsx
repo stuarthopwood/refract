@@ -35,7 +35,13 @@ function sizeRowId(placement: CharacterSizePlacement): string {
   return `character-size-${placement}`
 }
 
-const SIZE_DESCRIPTION = `${SIZE_OPTIONS.map((option) => `${option.label} ${sizeToPx(option.size)} px`).join(', ')}. Shrinks to fit the space it has.`
+const SIZE_LIST = SIZE_OPTIONS.map((option) => `${option.label} ${sizeToPx(option.size)} px`).join(', ')
+
+const SIZE_DESCRIPTION: Record<CharacterSizePlacement, string> = {
+  corner: `${SIZE_LIST}. Hidden when the chat is too narrow.`,
+  row: `${SIZE_LIST}. Shrinks to fit, and is hidden when there's no room.`,
+  footer: `${SIZE_LIST}. Shrinks to fit, and is hidden when there's no room.`
+}
 
 /** Corner switches through the older setter; the two list placements share one. */
 function usePlacementWriter(placement: CharacterSizePlacement): (enabled: boolean) => void {
@@ -55,45 +61,44 @@ function CharacterPlacementRow({ placement, label, description }: PlacementDescr
   const rowId = sizeRowId(placement)
   const noteId = `${rowId}-note`
   return (
-    <>
+    <div>
       <SettingSwitchRow id={switchId(placement)} label={label} description={description} checked={on} onCheckedChange={write} />
-      <div className="pl-6">
-        <SettingRow
-          id={rowId}
-          label="Size"
-          labelAsText
-          layout="stacked"
+      <SettingRow
+        nested
+        id={rowId}
+        label="Size"
+        labelAsText
+        layout="stacked"
+        disabled={!on}
+        description={SIZE_DESCRIPTION[placement]}
+        note={
+          on ? undefined : (
+            <span id={noteId} className="text-xs text-muted-foreground">
+              {`Turn on ${label} to choose a size.`}
+            </span>
+          )
+        }
+      >
+        <ToggleGroup
+          type="single"
+          variant="segmented"
+          value={size}
           disabled={!on}
-          description={SIZE_DESCRIPTION}
-          note={
-            on ? undefined : (
-              <span id={noteId} className="text-xs text-muted-foreground">
-                {`Turn on ${label} to choose a size.`}
-              </span>
-            )
-          }
+          onValueChange={(value) => {
+            const next = SIZE_OPTIONS.find((option) => option.size === value)
+            if (next) void setSize(placement, next.size)
+          }}
+          aria-labelledby={`${switchId(placement)}-label ${rowId}-label`}
+          aria-describedby={on ? `${rowId}-description` : `${rowId}-description ${noteId}`}
         >
-          <ToggleGroup
-            type="single"
-            variant="segmented"
-            value={size}
-            disabled={!on}
-            onValueChange={(value) => {
-              const next = SIZE_OPTIONS.find((option) => option.size === value)
-              if (next) void setSize(placement, next.size)
-            }}
-            aria-labelledby={`${switchId(placement)}-label ${rowId}-label`}
-            aria-describedby={on ? `${rowId}-description` : `${rowId}-description ${noteId}`}
-          >
-            {SIZE_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.size} id={`${rowId}-${option.size}`} value={option.size} aria-label={`${option.label}, ${sizeToPx(option.size)} pixels`}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </SettingRow>
-      </div>
-    </>
+          {SIZE_OPTIONS.map((option) => (
+            <ToggleGroupItem key={option.size} id={`${rowId}-${option.size}`} value={option.size} aria-label={`${option.label}, ${sizeToPx(option.size)} pixels`}>
+              {option.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </SettingRow>
+    </div>
   )
 }
 
