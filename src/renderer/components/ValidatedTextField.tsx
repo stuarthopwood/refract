@@ -4,6 +4,7 @@
 // that `NumberUnitField` shares.
 import type { Ref } from 'react'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useValidatedDraft, type Validation } from './validated-draft'
 
@@ -39,11 +40,14 @@ interface ValidatedTextFieldBaseProps {
   /** Returns the value to store (for example trimmed) or the message to show. */
   validate: (draft: string) => Validation<string>
   onCommit: (value: string) => Promise<boolean>
-  hint?: string
+  /** Shown under the field; a function receives the live draft (for a character counter). */
+  hint?: string | ((draft: string) => string)
   /** Extra ids the input is described by, before the hint and error. */
   describedBy?: string
   disabled?: boolean
   className?: string
+  /** A multi-line field: Enter inserts a line break, and blur (not Enter) commits. */
+  multiline?: boolean
   inputRef?: Ref<HTMLInputElement>
 }
 
@@ -51,8 +55,9 @@ interface ValidatedTextFieldBaseProps {
 export type ValidatedTextFieldProps = ValidatedTextFieldBaseProps &
   ({ label: string; ariaLabel?: undefined } | { label?: undefined; ariaLabel: string })
 
-export function ValidatedTextField({ id, value, validate, onCommit, label, hint, ariaLabel, describedBy, disabled, className, inputRef }: ValidatedTextFieldProps) {
+export function ValidatedTextField({ id, value, validate, onCommit, label, hint, ariaLabel, describedBy, disabled, className, multiline, inputRef }: ValidatedTextFieldProps) {
   const field = useValidatedDraft({ id, current: value, validate, onCommit })
+  const hintText = typeof hint === 'function' ? hint(field.draft) : hint
   return (
     <div className="flex flex-col gap-1">
       {label && (
@@ -60,26 +65,44 @@ export function ValidatedTextField({ id, value, validate, onCommit, label, hint,
           {label}
         </label>
       )}
-      <Input
-        id={id}
-        ref={inputRef}
-        type="text"
-        className={className}
-        spellCheck={false}
-        autoComplete="off"
-        disabled={disabled}
-        aria-label={ariaLabel}
-        aria-describedby={field.describedBy(describedBy, Boolean(hint))}
-        aria-invalid={field.invalid}
-        value={field.draft}
-        onChange={(event) => field.onEdit(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') field.commit()
-          else if (event.key === 'Escape') field.revert()
-        }}
-        onBlur={field.commit}
-      />
-      <FieldMessages hint={hint} hintId={field.hintId} error={field.error} errorId={field.errorId} />
+      {multiline ? (
+        <Textarea
+          id={id}
+          className={className}
+          spellCheck={false}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          aria-describedby={field.describedBy(describedBy, Boolean(hintText))}
+          aria-invalid={field.invalid}
+          value={field.draft}
+          onChange={(event) => field.onEdit(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') field.revert()
+          }}
+          onBlur={field.commit}
+        />
+      ) : (
+        <Input
+          id={id}
+          ref={inputRef}
+          type="text"
+          className={className}
+          spellCheck={false}
+          autoComplete="off"
+          disabled={disabled}
+          aria-label={ariaLabel}
+          aria-describedby={field.describedBy(describedBy, Boolean(hintText))}
+          aria-invalid={field.invalid}
+          value={field.draft}
+          onChange={(event) => field.onEdit(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') field.commit()
+            else if (event.key === 'Escape') field.revert()
+          }}
+          onBlur={field.commit}
+        />
+      )}
+      <FieldMessages hint={hintText} hintId={field.hintId} error={field.error} errorId={field.errorId} />
     </div>
   )
 }

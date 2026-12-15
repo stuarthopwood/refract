@@ -118,7 +118,17 @@ export interface Settings {
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
   defaultWorkingMode?: DefaultWorkingMode; // #2826: the mode a root Session you start begins in; absent reads as Director.
   autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
+  voiceLiveProvider?: VoiceProvider; voiceDictationProvider?: VoiceProvider; voiceRepliesProvider?: VoiceProvider; // #2931: absent reads as Local.
+  voiceLiveModel?: string; voiceDictationModel?: string; voiceRepliesModel?: string; // #2931: absent reads as the flagship.
+  voiceLiveThinkingLevel?: GeminiThinkingLevel; voicePersona?: string; // #2931: absent reads as minimal and the built-in persona.
 }
+/** The three voice features that each choose Local or Gemini. */
+export type VoiceMode = 'live' | 'dictation' | 'replies';
+export type VoiceProvider = 'local' | 'gemini';
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
+export interface GeminiModel { id: string; displayName: string }
+export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }
+export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable';
 export const SESSION_SORTS = ['recent', 'name', 'status'] as const;
 export type SessionSort = (typeof SESSION_SORTS)[number];
 export const DEFAULT_SESSION_SORT: SessionSort = 'recent';

@@ -10,6 +10,7 @@ import { CharacterPicker } from './CharacterPicker'
 import { PersonalAgentNameGroup } from './PersonalAgentNameGroup'
 import { ReplyVoiceCredit } from './ReplyVoiceCredit'
 import { SpokenRepliesGroup } from './SpokenRepliesGroup'
+import { VoicePersonaGroup } from './VoicePersonaGroup'
 
 interface OrbToggleDescriptor {
   placement: PersonalAgentOrbPlacement
@@ -52,6 +53,7 @@ export function PersonalAgentSection() {
         ))}
       </SettingsGroup>
       <SpokenRepliesGroup />
+      <VoicePersonaGroup />
       <ReplyVoiceCredit />
     </SettingsPage>
   )
