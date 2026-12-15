@@ -121,10 +121,17 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   },
 
   // A refused switch lands in `settingsErrors`: the provider stays Local, and only that error shows while Local.
+  // The model error is hidden while Local, so a mode that just became Gemini reloads its list (or its error) unless a good one is held.
   setProvider: async (mode, provider) => {
     const result = await voiceApi()?.setProvider(mode, provider)
+    const hadError = get().errors[mode] !== undefined
     if (result?.ok) set((state) => ({ errors: without(state.errors, mode) }))
-    return commitSettings(mode, result, set)
+    const committed = commitSettings(mode, result, set)
+    const { keySet, models } = get()
+    if (committed && keySet === true && effectiveProvider(useSettingsStore.getState().settings, true, mode) === 'gemini' && (hadError || !models[mode])) {
+      await get().loadModels(mode)
+    }
+    return committed
   },
 
   setModel: async (mode, model) => commitSettings(mode, await voiceApi()?.setModel(mode, model), set),

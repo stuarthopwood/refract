@@ -267,6 +267,41 @@ describe('Saving Gemini settings (#2931, FR-004, FR-010, FR-011)', () => {
     expect(store().errors.dictation).toBeUndefined()
   })
 
+  describe('switching a mode to Gemini in place', () => {
+    beforeEach(() => {
+      useVoiceGeminiStore.setState({ keySet: true })
+      bridge.setProvider.mockResolvedValue(ok({ ...DEFAULT_SETTINGS, voiceDictationProvider: 'gemini' }))
+    })
+
+    it('loads_the_modes_list_so_a_failing_listing_shows_its_inline_error_instead_of_a_bare_Default', async () => {
+      bridge.geminiListModels.mockResolvedValue(fail('gemini_invalid_key'))
+      await store().setProvider('dictation', 'gemini')
+      expect(bridge.geminiListModels).toHaveBeenCalledExactlyOnceWith('dictation')
+      expect(store().errors.dictation?.code).toBe('gemini_invalid_key')
+    })
+
+    it('loads_the_modes_list_when_it_succeeds', async () => {
+      bridge.geminiListModels.mockResolvedValue(ok(list('dictation', ['gemini-4-flash'])))
+      await store().setProvider('dictation', 'gemini')
+      expect(store().models.dictation?.models).toHaveLength(1)
+    })
+
+    it('does_not_fetch_again_when_a_good_list_is_already_held', async () => {
+      useVoiceGeminiStore.setState({ models: { dictation: list('dictation', ['gemini-4-flash']) } })
+      await store().setProvider('dictation', 'gemini')
+      expect(bridge.geminiListModels).not.toHaveBeenCalled()
+    })
+
+    it('does_not_fetch_for_a_switch_to_Local_or_when_no_key_is_set', async () => {
+      bridge.setProvider.mockResolvedValue(ok({ ...DEFAULT_SETTINGS, voiceDictationProvider: 'local' }))
+      await store().setProvider('dictation', 'local')
+      useVoiceGeminiStore.setState({ keySet: false })
+      bridge.setProvider.mockResolvedValue(ok({ ...DEFAULT_SETTINGS, voiceDictationProvider: 'gemini' }))
+      await store().setProvider('dictation', 'gemini')
+      expect(bridge.geminiListModels).not.toHaveBeenCalled()
+    })
+  })
+
   it('a_refused_gemini_choice_records_the_typed_error_in_the_modes_settings_error_and_keeps_the_settings', async () => {
     bridge.setProvider.mockResolvedValue(fail('gemini_missing_key'))
     expect(await store().setProvider('dictation', 'gemini')).toBe(false)
