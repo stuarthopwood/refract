@@ -73,6 +73,11 @@ function without<T>(record: Partial<Record<VoiceMode, T>>, mode: VoiceMode): Par
   return rest
 }
 
+/** A key change settles every refused provider switch; thinking and persona save failures are unrelated to it. */
+function withoutModeErrors({ live: _live, dictation: _dictation, replies: _replies, ...rest }: SettingsErrors): SettingsErrors {
+  return rest
+}
+
 export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   keySet: null,
   keyStatusError: null,
@@ -84,7 +89,9 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   localOnce: {},
 
   refreshKeyStatus: async () => {
+    const epoch = get().keyEpoch
     const result = await voiceApi()?.geminiKeyStatus()
+    if (get().keyEpoch !== epoch) return
     if (result?.ok) set({ keySet: result.value.set, keyStatusError: null })
     else if (result) set({ keyStatusError: result.error })
   },
@@ -92,7 +99,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   saveKey: async (key) => {
     const result = await voiceApi()?.geminiSetKey(key)
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: true, keyError: null, keyStatusError: null, errors: {}, keyEpoch: state.keyEpoch + 1 }))
+    if (result.ok) set((state) => ({ keySet: true, keyError: null, keyStatusError: null, errors: {}, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
@@ -100,7 +107,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   clearKey: async () => {
     const result = await voiceApi()?.geminiClearKey()
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: false, keyError: null, keyStatusError: null, models: {}, errors: {}, keyEpoch: state.keyEpoch + 1 }))
+    if (result.ok) set((state) => ({ keySet: false, keyError: null, keyStatusError: null, models: {}, errors: {}, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },

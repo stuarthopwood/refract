@@ -115,6 +115,28 @@ describe('Gemini key state (#2931, FR-001, US1/AC1-3)', () => {
     expect(store().keyError?.code).toBe('keystore_unavailable')
     expect(store().keyStatusError).toBeNull()
   })
+
+  it.each([
+    ['saving', () => bridge.geminiSetKey.mockResolvedValue(ok({ set: true })), () => store().saveKey('AIza-new')],
+    ['clearing', () => bridge.geminiClearKey.mockResolvedValue(ok({ set: false })), () => store().clearKey()]
+  ])('%s_the_key_clears_a_refused_provider_switch_but_keeps_thinking_and_persona_errors', async (_name, arrange, act) => {
+    const error: IpcError = { code: 'gemini_missing_key', message: 'Add a Gemini API key first' }
+    useVoiceGeminiStore.setState({ settingsErrors: { live: error, replies: error, thinking: error, persona: error } })
+    arrange()
+    await act()
+    expect(store().settingsErrors).toEqual({ thinking: error, persona: error })
+  })
+
+  it('a_status_read_that_returns_after_a_save_or_clear_cannot_overwrite_the_key_state', async () => {
+    let resolve!: (value: unknown) => void
+    bridge.geminiKeyStatus.mockReturnValueOnce(new Promise((done) => (resolve = done)))
+    const pending = store().refreshKeyStatus()
+    bridge.geminiSetKey.mockResolvedValue(ok({ set: true }))
+    await store().saveKey('AIza-new')
+    resolve(ok({ set: false }))
+    await pending
+    expect(store().keySet).toBe(true)
+  })
 })
 
 describe('Gemini model lists (#2931, FR-007, FR-008, US3)', () => {
