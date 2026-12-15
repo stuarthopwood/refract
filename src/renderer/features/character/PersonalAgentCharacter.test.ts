@@ -1,7 +1,7 @@
 // No jsdom: the corner is rendered to a string over mocked stores and a stubbed canvas, since the
 // canvas has its own tests. Effects are collected and run after the render, with the DOM edges
-// (document, window.refract, the two buttons' refs) stubbed. Covers the Personal-only gate, hide and
-// restore with focus hand-off, composer activity, and which pane animates.
+// (document, window.refract) stubbed. Covers the Personal-only gate, Hide writing the persisted
+// setting with focus going to the composer, composer activity, and which pane animates.
 import { createElement } from 'react'
 import type * as ReactModule from 'react'
 import type { ReactElement } from 'react'
@@ -12,15 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CharacterCanvasProps } from './CharacterCanvas'
 import type { CharacterState } from './useCharacterState'
 import { PersonalAgentCharacter, CHARACTER_CORNER_CLASS } from './PersonalAgentCharacter'
-import { ShowCharacterButton } from './ShowCharacterButton'
-import { setCharacterHidden } from './characterHidden'
 import { validManifest } from './manifest.fixture.spec'
 
 type Effect = () => void | (() => void)
 interface ButtonProps {
   onClick: () => void
-  ref?: { current: { focus: () => void } | null }
-  'aria-label'?: string
   className?: string
   label?: string
   children?: unknown
@@ -33,7 +29,7 @@ const mocks = vi.hoisted(() => ({
   character: null as unknown,
   effects: [] as Effect[],
   hide: null as unknown,
-  show: null as unknown
+  setCharacterOn: vi.fn()
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -42,7 +38,7 @@ vi.mock('react', async (importOriginal) => ({
 }))
 vi.mock('@/state', () => ({
   useSessionsStore: (select: (state: object) => unknown) => select({ sessions: mocks.sessions }),
-  useSettingsStore: (select: (state: object) => unknown) => select({ settings: mocks.settings }),
+  useSettingsStore: (select: (state: object) => unknown) => select({ settings: mocks.settings, setPersonalAgentCharacter: mocks.setCharacterOn }),
   useSplitStore: (select: (state: object) => unknown) => select(mocks.split),
   useTranscriptStore: (select: (state: object) => unknown) => select({ bySession: {} })
 }))
@@ -51,17 +47,11 @@ vi.mock('./CharacterCanvas', () => ({
   CharacterCanvas: (props: CharacterCanvasProps) =>
     createElement('canvas', { role: 'img', 'aria-label': `character ${props.emotion}`, 'data-pane-focused': String(props.paneFocused) })
 }))
-// The buttons are replaced so a test can press them and see which one a focus request reaches.
+// The button is replaced so a test can press it.
 vi.mock('@/components/IconButton', () => ({
   IconButton: (props: ButtonProps) => {
     mocks.hide = props
     return createElement('button', { 'aria-label': props.label, className: props.className }, props.children as never)
-  }
-}))
-vi.mock('@/components/ui/button', () => ({
-  Button: (props: ButtonProps) => {
-    mocks.show = props
-    return createElement('button', { 'aria-label': props['aria-label'] }, props.children as never)
   }
 }))
 
@@ -70,15 +60,11 @@ const PROJECT = { id: 's1', kind: 'default', status: 'idle' }
 const STATE: CharacterState = { emotion: 'thinking', restEmotion: 'thinking', frameKey: 'thinking', manifest: validManifest() }
 
 const cleanups: (() => void)[] = []
-const dom = { userActive: vi.fn(), composerFocus: vi.fn(), hideFocus: vi.fn(), showFocus: vi.fn(), query: vi.fn() }
+const dom = { userActive: vi.fn(), composerFocus: vi.fn(), query: vi.fn() }
 
-/** Renders, then runs the effects the render queued, with each button's ref pointing at a spy. */
+/** Renders, then runs the effects the render queued. */
 function mount(element: ReactElement): string {
   const html = renderToStaticMarkup(element)
-  const hide = mocks.hide as ButtonProps | null
-  const show = mocks.show as ButtonProps | null
-  if (hide?.ref) hide.ref.current = { focus: dom.hideFocus }
-  if (show?.ref) show.ref.current = { focus: dom.showFocus }
   for (const effect of mocks.effects.splice(0)) {
     const cleanup = effect()
     if (typeof cleanup === 'function') cleanups.push(cleanup)
@@ -87,7 +73,6 @@ function mount(element: ReactElement): string {
 }
 
 const corner = (paneIndex = 0) => mount(createElement(TooltipProvider, null, createElement(PersonalAgentCharacter, { sessionId: 's1', paneIndex })))
-const showButton = () => mount(createElement(ShowCharacterButton, { sessionId: 's1' }))
 
 describe('PersonalAgentCharacter', () => {
   beforeEach(() => {
@@ -97,7 +82,7 @@ describe('PersonalAgentCharacter', () => {
     mocks.split = { paneSessionIds: ['s1'], focusedIndex: 0 }
     mocks.character = STATE
     mocks.hide = null
-    mocks.show = null
+    mocks.setCharacterOn.mockReset()
     for (const spy of Object.values(dom)) spy.mockReset()
     dom.query.mockReturnValue({ focus: dom.composerFocus })
     useDraftStore.setState({ bySession: {} })
@@ -107,16 +92,13 @@ describe('PersonalAgentCharacter', () => {
   })
   afterEach(() => {
     for (const cleanup of cleanups.splice(0)) cleanup()
-    setCharacterHidden('s1', false)
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
-  it('Given a Project Session, When rendered, Then no character and no Show button', () => {
+  it('Given a Project Session, When rendered, Then no character', () => {
     mocks.sessions = [PROJECT]
     expect(corner()).toBe('')
-    setCharacterHidden('s1', true)
-    expect(showButton()).toBe('')
   })
 
   it('Given the Personal Agent Session, When rendered, Then the corner holds the canvas and one named Hide button of at least 36px', () => {
@@ -142,15 +124,13 @@ describe('PersonalAgentCharacter', () => {
     expect(corner()).toBe('')
   })
 
-  it('Given Hide character is pressed, When rendered, Then the corner goes, Show character appears, and pressing it restores', () => {
-    expect(showButton()).toBe('')
-    setCharacterHidden('s1', true)
+  it('Given the Settings switch is turned back on, When rendered, Then the corner returns with no Show button', () => {
+    mocks.settings = { personalAgentCharacter: false }
     expect(corner()).toBe('')
-    const html = showButton()
-    expect(html).toContain('aria-label="Show character, Personal Agent"')
-    setCharacterHidden('s1', false)
-    expect(corner()).toContain(CHARACTER_CORNER_CLASS)
-    expect(showButton()).toBe('')
+    mocks.settings = { personalAgentCharacter: true }
+    const html = corner()
+    expect(html).toContain(CHARACTER_CORNER_CLASS)
+    expect(html).not.toContain('Show character')
   })
 
   it('Given two panes, When the second has focus, Then only it is told it is focused', () => {
@@ -179,39 +159,20 @@ describe('PersonalAgentCharacter', () => {
     })
   })
 
-  describe('focus on hide and show', () => {
+  describe('Hide character', () => {
     const pressHide = () => (mocks.hide as ButtonProps).onClick()
-    const pressShow = () => (mocks.show as ButtonProps).onClick()
 
-    it('Given the corner shows, When Hide is pressed and the Show button mounts, Then Show takes focus and the composer does not', () => {
+    it('Given the corner shows, When Hide is pressed, Then the persisted setting is turned off once', () => {
       corner()
       pressHide()
-      showButton()
-      vi.advanceTimersByTime(5000)
-      expect(dom.showFocus).toHaveBeenCalledTimes(1)
-      expect(dom.composerFocus).not.toHaveBeenCalled()
+      expect(mocks.setCharacterOn).toHaveBeenCalledExactlyOnceWith(false)
     })
 
-    it("Given the corner shows, When Hide is pressed and no Show button mounts, Then focus falls back to this pane's composer", () => {
+    it("Given the corner shows, When Hide is pressed, Then focus goes to this pane's composer", () => {
       corner()
       pressHide()
-      expect(dom.composerFocus).not.toHaveBeenCalled()
-      vi.advanceTimersByTime(300)
       expect(dom.query).toHaveBeenCalledWith('[data-session-pane="s1"] [aria-label="Message"]')
       expect(dom.composerFocus).toHaveBeenCalledTimes(1)
-    })
-
-    it('Given the character is hidden, When Show is pressed and the corner remounts, Then Hide takes focus', () => {
-      setCharacterHidden('s1', true)
-      showButton()
-      pressShow()
-      expect(corner()).toContain(CHARACTER_CORNER_CLASS)
-      expect(dom.hideFocus).toHaveBeenCalledTimes(1)
-    })
-
-    it('Given no focus request is pending, When the corner mounts, Then Hide does not take focus', () => {
-      corner()
-      expect(dom.hideFocus).not.toHaveBeenCalled()
     })
   })
 })
