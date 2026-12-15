@@ -100,33 +100,41 @@ export function checkBuild(outDir, html) {
   return { graphSize: graph.size, leaks, editorChunks, frameLeaks, frameChunks };
 }
 
-function main() {
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const outDir = path.resolve(process.cwd(), process.argv[2] ?? path.join(repoRoot, 'out', 'tauri-web'));
+/** The verdict for the build under `outDir`: the process exit code and the lines to print (so tests need no child process). */
+export function runCheck(outDir) {
   const indexHtml = [...walk(outDir)].find((file) => path.basename(file) === 'index.html');
-  if (!indexHtml) {
-    console.log(`no built index.html under ${outDir} -- did you run the build first?`);
-    process.exit(2);
-  }
+  if (!indexHtml) return { status: 2, lines: [`no built index.html under ${outDir} -- did you run the build first?`] };
   const { graphSize, leaks, editorChunks, frameLeaks, frameChunks } = checkBuild(outDir, readFileSync(indexHtml, 'utf8'));
   const rel = (file) => path.relative(outDir, file);
   if (leaks.length > 0 || frameLeaks.length > 0) {
-    for (const { file, found } of leaks) console.log(`${rel(file)} is in the startup chunk graph and carries editor code (${found.join(', ')})`);
-    for (const { file } of frameLeaks) console.log(`${rel(file)} is in the startup chunk graph and references a character frame`);
-    console.log('CodeMirror and Lezer must load through loadEditor.ts only; character frames through characterAssets.ts only.');
-    process.exit(1);
+    return {
+      status: 1,
+      lines: [
+        ...leaks.map(({ file, found }) => `${rel(file)} is in the startup chunk graph and carries editor code (${found.join(', ')})`),
+        ...frameLeaks.map(({ file }) => `${rel(file)} is in the startup chunk graph and references a character frame`),
+        'CodeMirror and Lezer must load through loadEditor.ts only; character frames through characterAssets.ts only.'
+      ]
+    };
   }
   // Without this, a renamed marker would pass forever: the editor chunk must be found carrying them.
   if (editorChunks.length === 0) {
-    console.log('no chunk carries any editor marker, so the marker list is stale or the editor was bundled away; update MARKERS.');
-    process.exit(1);
+    return { status: 1, lines: ['no chunk carries any editor marker, so the marker list is stale or the editor was bundled away; update MARKERS.'] };
   }
   // The same guard for the frame pattern: lazy frame chunks must exist outside the startup graph.
   if (frameChunks.length === 0) {
-    console.log('no chunk references a character frame, so FRAME_REFERENCE is stale or the frames were bundled away; update it.');
-    process.exit(1);
+    return { status: 1, lines: ['no chunk references a character frame, so FRAME_REFERENCE is stale or the frames were bundled away; update it.'] };
   }
-  console.log(`startup graph of ${graphSize} file(s) is free of editor code and character frames; editor markers found only in ${editorChunks.map(({ file }) => rel(file)).join(', ')}; ${frameChunks.length} lazy frame chunk(s)`);
+  return {
+    status: 0,
+    lines: [`startup graph of ${graphSize} file(s) is free of editor code and character frames; editor markers found only in ${editorChunks.map(({ file }) => rel(file)).join(', ')}; ${frameChunks.length} lazy frame chunk(s)`]
+  };
+}
+
+function main() {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const { status, lines } = runCheck(path.resolve(process.cwd(), process.argv[2] ?? path.join(repoRoot, 'out', 'tauri-web')));
+  for (const line of lines) console.log(line);
+  if (status !== 0) process.exit(status);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

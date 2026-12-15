@@ -24,6 +24,7 @@ export default defineConfig({
       'scripts/check-scratch-folder.test.mjs',
       'scripts/display-profile-allowlist.test.mjs',
       'scripts/check-startup-chunk.test.mjs',
+      'scripts/source-files.test.mjs',
       'scripts/release-changelog.test.mjs',
       'scripts/release-finish.test.mjs',
       'scripts/release-pr.test.mjs',

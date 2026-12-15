@@ -1,10 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkBuild, findMarkers, htmlEntries, MARKERS, referencesFrame, startupGraph, staticImports } from './check-startup-chunk.mjs';
+import { checkBuild, findMarkers, htmlEntries, MARKERS, referencesFrame, runCheck, startupGraph, staticImports } from './check-startup-chunk.mjs';
 
 const at = (name) => path.resolve('/out/assets', name);
 
@@ -126,8 +124,7 @@ describe('a built tree', () => {
     return outDir;
   }
 
-  const runCheck = (outDir) =>
-    spawnSync(process.execPath, [fileURLToPath(new URL('./check-startup-chunk.mjs', import.meta.url)), outDir], { encoding: 'utf8' });
+  const run = (outDir) => runCheck(outDir);
 
   const PNG_URI = 'const icon="data:image/png;base64,iVBORw0KGgo=";';
 
@@ -140,7 +137,7 @@ describe('a built tree', () => {
     const { frameLeaks, frameChunks } = checkBuild(outDir, INDEX_HTML);
     expect(frameLeaks).toEqual([]);
     expect(frameChunks).toHaveLength(1);
-    expect(runCheck(outDir).status).toBe(0);
+    expect(run(outDir).status).toBe(0);
   });
 
   it('fails on a frame URL in the startup graph', () => {
@@ -149,9 +146,9 @@ describe('a built tree', () => {
       'editor-2.js': EDITOR_CHUNK,
       'idle-3.js': 'export default "/assets/idle-D1Qr9Edi.png";'
     });
-    const result = runCheck(outDir);
+    const result = run(outDir);
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain('references a character frame');
+    expect(result.lines.join('\n')).toContain('references a character frame');
   });
 
   it('exits 1 when no lazy chunk references a frame, so a stale FRAME_REFERENCE cannot pass forever', () => {
@@ -161,8 +158,14 @@ describe('a built tree', () => {
       'other-3.js': PNG_URI
     });
     expect(checkBuild(outDir, INDEX_HTML).frameChunks).toEqual([]);
-    const result = runCheck(outDir);
+    const result = run(outDir);
     expect(result.status).toBe(1);
-    expect(result.stdout).toContain('no chunk references a character frame');
+    expect(result.lines.join('\n')).toContain('no chunk references a character frame');
+  });
+
+  it('exits 2 when the directory holds no index.html', () => {
+    const outDir = build({});
+    rmSync(path.join(outDir, 'index.html'));
+    expect(run(outDir).status).toBe(2);
   });
 });
