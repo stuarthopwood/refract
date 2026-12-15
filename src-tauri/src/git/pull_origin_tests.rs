@@ -218,3 +218,125 @@ async fn a_branch_named_differently_on_origin_pulls_from_its_counterpart() {
     );
     assert!(rig.work.join("renamed.txt").exists());
 }
+
+#[tokio::test]
+async fn a_branch_whose_upstream_ref_is_gone_is_refused_as_no_upstream() {
+    let rig = rig().await;
+    run_git(&rig.work, &["switch", "-q", "-c", "feature"]).await;
+    run_git(&rig.work, &["config", "branch.feature.remote", "origin"]).await;
+    run_git(
+        &rig.work,
+        &["config", "branch.feature.merge", "refs/heads/gone"],
+    )
+    .await;
+
+    assert_eq!(rig.pull().await.unwrap(), refused(PullRefusal::NoUpstream));
+}
+
+fn fake(code: i32, stdout: &str, stderr: &str) -> GitRawResult {
+    GitRawResult {
+        stdout: stdout.to_string(),
+        stderr: stderr.to_string(),
+        code,
+    }
+}
+
+fn assert_timeout(err: GitError) {
+    assert_eq!(err.code, GitErrorCode::Timeout);
+    assert!(err.message.contains("timed out"), "{}", err.message);
+}
+
+#[test]
+fn a_timed_out_read_is_a_timeout_error_never_a_refusal() {
+    let deadline = GitRawResult::deadline;
+
+    assert_timeout(origin_present(&deadline()).unwrap_err());
+    assert_timeout(checked_out_branch(&deadline()).unwrap_err());
+    assert_timeout(origin_upstream(&deadline()).unwrap_err());
+}
+
+#[test]
+fn a_failed_spawn_is_a_git_failed_error_naming_the_cause() {
+    // `git_raw*` report a spawn failure (git missing from PATH) as exit 1 with the OS message.
+    let spawn_failure = fake(1, "", "program not found");
+
+    for err in [
+        origin_present(&spawn_failure).unwrap_err(),
+        checked_out_branch(&spawn_failure).unwrap_err(),
+        origin_upstream(&spawn_failure).unwrap_err(),
+    ] {
+        assert_eq!(err.code, GitErrorCode::GitFailed);
+        assert!(err.message.contains("program not found"), "{}", err.message);
+    }
+}
+
+#[test]
+fn only_gits_no_such_remote_exit_means_no_origin() {
+    assert!(origin_present(&fake(0, "../o.git\n", "")).unwrap());
+    assert!(!origin_present(&fake(2, "", "error: No such remote 'origin'")).unwrap());
+
+    let not_a_repo = fake(128, "", "fatal: not a git repository");
+    assert_eq!(
+        origin_present(&not_a_repo).unwrap_err().code,
+        GitErrorCode::GitFailed
+    );
+}
+
+#[test]
+fn only_the_no_upstream_outputs_mean_no_upstream() {
+    let none_configured = fake(
+        128,
+        "",
+        "fatal: no upstream configured for branch 'feature'",
+    );
+    let not_tracking_ref = fake(
+        128,
+        "",
+        "fatal: upstream branch 'refs/odd/x' not stored as a remote-tracking branch",
+    );
+    let ref_gone = fake(
+        128,
+        "",
+        "fatal: ambiguous argument '@{upstream}': unknown revision",
+    );
+    for result in [none_configured, not_tracking_ref, ref_gone] {
+        assert_eq!(origin_upstream(&result).unwrap(), None);
+    }
+
+    assert_eq!(
+        origin_upstream(&fake(0, "origin/main\n", ""))
+            .unwrap()
+            .as_deref(),
+        Some("main")
+    );
+    assert_eq!(
+        origin_upstream(&fake(0, "backup/main\n", "")).unwrap(),
+        None
+    );
+
+    let corrupt = fake(128, "", "fatal: bad object HEAD");
+    assert_eq!(
+        origin_upstream(&corrupt).unwrap_err().code,
+        GitErrorCode::GitFailed
+    );
+}
+
+#[test]
+fn only_a_not_a_symbolic_ref_exit_means_a_detached_head() {
+    assert_eq!(
+        checked_out_branch(&fake(0, "main\n", ""))
+            .unwrap()
+            .as_deref(),
+        Some("main")
+    );
+    assert_eq!(
+        checked_out_branch(&fake(128, "", "fatal: ref HEAD is not a symbolic ref")).unwrap(),
+        None
+    );
+    assert_eq!(
+        checked_out_branch(&fake(128, "", "fatal: not a git repository"))
+            .unwrap_err()
+            .code,
+        GitErrorCode::GitFailed
+    );
+}
