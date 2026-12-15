@@ -293,8 +293,14 @@ impl SessionAgent {
 
     /// True only when OMP reports `isSettled`; any error, timeout or other answer is "not settled".
     pub(in crate::session) async fn settle_probe(&self) -> bool {
+        self.settle_probe_within(SETTLE_PROBE_TIMEOUT_MS).await
+    }
+
+    // The budget is a parameter so a test waits on the stub's reply, not on a clock a loaded machine
+    // can exhaust while the stub is still starting.
+    async fn settle_probe_within(&self, timeout_ms: u64) -> bool {
         let Ok(res) = self
-            .request_rpc(json!({ "type": "get_state" }), SETTLE_PROBE_TIMEOUT_MS)
+            .request_rpc(json!({ "type": "get_state" }), timeout_ms)
             .await
         else {
             return false;
