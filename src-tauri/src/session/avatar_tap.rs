@@ -36,6 +36,7 @@ pub(super) fn start(agent: &SessionAgent) {
         .map(|store| is_personal_in(&store, &session_id));
     match known {
         Some(false) => return,
+        // Runs under get_or_create_agent's agents lock, which orders it against remove_agent.
         Some(true) => driver.track(&session_id, Instant::now()),
         None => {}
     }
@@ -53,8 +54,8 @@ fn is_personal_in(store: &RegistryStore, session_id: &str) -> bool {
         .is_some_and(Session::is_personal)
 }
 
-/// The contended-registry path: tracks the Session only if it is Personal and its agent is still
-/// registered, so a removal that ran while the registry was held is not undone.
+/// Contended-registry path: tracks only a Personal Session whose agent is still registered, so a
+/// concurrent removal is not undone.
 async fn settle_deferred(
     manager: &Weak<SessionManager>,
     registry: &tokio::sync::Mutex<RegistryStore>,
