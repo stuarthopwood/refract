@@ -77,7 +77,7 @@ async fn a_probe_that_gets_no_answer_in_time_counts_as_not_settled() {
     })
     .await;
     fx.agent
-        .request_rpc(serde_json::json!({ "type": "warm_up" }), PROBE_BUDGET_MS)
+        .request_rpc(serde_json::json!({ "type": "get_messages" }), PROBE_BUDGET_MS)
         .await
         .unwrap();
 
