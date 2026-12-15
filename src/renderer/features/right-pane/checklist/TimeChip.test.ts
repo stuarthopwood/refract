@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ChecklistItem } from '../../../../shared/checklist'
-import { TimeChipView } from './TimeChip'
+import { ScheduleButton, TimeChipView } from './TimeChip'
 import type { DrawerTrigger } from './row-drawers'
 import { markupText } from '../../settings/markupText'
 import { makeItem } from './checklist-fixtures'
@@ -86,5 +86,16 @@ describe('TimeChipView', () => {
   it('untimed_and_complete_steps_have_no_chip', () => {
     expect(render(makeItem({ id: 'b' }), start)).toBe('')
     expect(render({ ...running, status: 'complete' }, start)).toBe('')
+  })
+})
+
+describe('ScheduleButton', () => {
+  it('is_muted_and_keeps_its_name_and_drawer_state', () => {
+    // Mutation: restore the full-strength ghost variant, or drop the drawer wiring.
+    const html = renderToStaticMarkup(createElement(ScheduleButton, { item: makeItem({ id: 'a', text: 'Write' }), trigger }))
+    expect(html).toContain('data-variant="ghost-muted"')
+    expect(html).toContain('aria-label="Schedule for Write"')
+    expect(html).toContain('id="chip-a"')
+    expect(html).toContain('aria-expanded="false"')
   })
 })

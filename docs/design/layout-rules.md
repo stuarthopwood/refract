@@ -112,8 +112,8 @@ Panel and row layout: #2755. Drawers: #2756. Row action: #2757.
 
 - **Header.** The title, one summary line (`26/29 · 90%`), a thin progress bar and the filter control.
 - **Collapsed row (R1, R3, R10).**
-  - Line 1: checkbox, `#id` and the full title, and the owner word.
-  - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps ready` or "Waiting on #i23", a supplied value).
+  - Line 1: the tick, `#id` and the full title, and the owner word. The computed Next row has a resting `--checklist-next-bg` fill and an accent-coloured **Next** chip (a fill, never a stripe: R6). A waiting `upcoming` row has a muted title; In progress, Blocked and Next stay bright, and Next wins when both apply. A done row's tick is a green circle-check that swaps to the empty box on hover and focus (Space reopens it).
+  - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps` or "Waiting on #17" with `+N` for more while a dependency is open, a supplied value). The Schedule, note and dependencies triggers use the quiet `ghost-muted` variant and brighten on hover, focus and open; **Run with agent** stays bright.
   - Line 2, right: Ask or Value and **Run with agent**. **Run with agent** is shown on an open Shared or Agent item; disabled with its reason when waiting, the agent is stopped or a value is missing; hidden on Human and done items. In the working state the button stays as the in-flight indicator (busy, disabled). Disabled and its reason work as in the Ownership rule above.
 - **Drawers (R3, R5).** Schedule, Dependencies and Ask or Value open one at a time.
   - Ask or Value: a two-way segmented control, a compact text field, and the byte counter (`0/4096 B`, `tabular-nums`) beside Send on one footer line.

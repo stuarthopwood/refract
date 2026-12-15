@@ -62,6 +62,9 @@ export function highlightFor(items: readonly DependencyNode[], itemId: string): 
 /** "Waiting on #2, #3": the item ids shown with a leading hash, as the row's link line reads. */
 export const waitingLabel = (ids: readonly string[]): string => `Waiting on ${ids.map((id) => `#${id}`).join(', ')}`
 
+/** The trigger's visible text: the first open dependency, then `+N` for the rest ("Waiting on #17 +1"); the full list stays in the name and tooltip. */
+export const waitingChipText = (ids: readonly string[]): string => (ids.length > 1 ? `Waiting on #${ids[0]} +${ids.length - 1}` : `Waiting on #${ids[0]}`)
+
 /** One choice in an item's "Depends on" list. */
 export interface DependencyOption {
   id: string

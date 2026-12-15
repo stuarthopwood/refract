@@ -14,9 +14,9 @@ describe('NodeStatusIcon', () => {
     expect(new Set(shapes).size).toBe(STATES.length)
   })
 
-  it('draws_a_complete_step_muted_like_the_list_and_never_in_the_success_token', () => {
-    expect(render('complete')).toContain('text-muted-foreground')
-    for (const state of STATES) expect(render(state)).not.toContain('text-severity-success')
+  it('draws_a_complete_step_green_with_the_circle_check_the_list_tick_shares', () => {
+    expect(render('complete')).toContain('text-severity-success')
+    for (const state of STATES.filter((state) => state !== 'complete')) expect(render(state)).not.toContain('text-severity-success')
   })
 
   it('says_the_word_for_assistive_tech_and_hides_the_icon', () => {
