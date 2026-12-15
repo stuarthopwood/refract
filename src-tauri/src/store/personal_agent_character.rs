@@ -4,6 +4,10 @@ use serde_json::{json, Map, Value};
 use super::{Settings, SettingsStore};
 use crate::avatar::manifest::{is_known_character_id, DEFAULT_CHARACTER_ID};
 
+// Nested here so `settings.rs` stays under the size cap.
+#[path = "personal_agent_character_placements.rs"]
+pub mod placements;
+
 pub(super) const KEY: &str = "personalAgentCharacter";
 pub(super) const ID_KEY: &str = "personalAgentCharacterId";
 
@@ -29,6 +33,7 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &Settings) {
         ID_KEY.to_string(),
         json!(settings.personal_agent_character_id),
     );
+    placements::write(map, &settings.character_placements);
 }
 
 impl SettingsStore {
