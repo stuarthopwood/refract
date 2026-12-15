@@ -53,10 +53,11 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 
 **Acceptance Scenarios**:
 
-1. **Given** the character, **When** the developer presses Hide character, **Then** it is removed from the corner (the gutter goes too) and a Show character button appears in the composer status line beside the orb; the choice is per pane and not persisted.
-2. **Given** Settings > Personal Agent, **Then** a "Show character" switch (default on, a missing key reads as on) hides the character everywhere when off.
+1. **Given** the character, **When** the developer presses Hide character, **Then** it is removed from the corner (the gutter goes too), "Show character" in Settings > Personal Agent reads off, and focus moves to the composer. *(Amended 2026-12-10, see FR-030: Hide writes the persisted setting; there is no composer Show button and no per-pane choice.)*
+2. **Given** Settings > Personal Agent, **Then** a "Show character" switch (default on, a missing key reads as on) hides the character everywhere when off, and turning it on again brings the character back in every Personal Agent pane, including one the developer hid with Hide character.
 3. **Given** an older settings file with `personalAgentOrbChat`, **Then** it loads without error, the key is dropped at the next write, and no per-reply orb renders (it is retired).
 4. **Given** the character is hidden, minimised or off, **Then** the composer orb and the Session-row orb behave as today.
+5. **Given** the character was hidden with Hide character, **When** the developer turns Show character off and on in Settings, or only turns it on, **Then** the character is back in the corner and the gutter returns; there is no other control that restores it.
 
 ### Edge Cases
 
@@ -65,6 +66,7 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 - **Unknown emotion or frame key** in an event is dropped by the renderer's validation and logged without the event body.
 - **Webview reload** asks Rust for the current state (`avatar.getState`) before the first draw, so the character never starts on a stale `idle`.
 - **Manifest invalid** (cannot happen for the bundled one, which a test loads): the character does not render and the orb shows as today.
+- **Hide then reload**: the character stays hidden after a reload and a restart, because Hide wrote the persisted setting; a settings file written before this change loads as before (a missing key still reads on).
 
 ## Requirements *(mandatory)*
 
@@ -99,6 +101,7 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 - **FR-027**: Character frames are loaded lazily, one character's six frames at a time, and are not part of the startup chunk. Total frame bytes across the six characters are at most 6 MB (actual 5,320,910 bytes), so the frames stay PNG and no WebP conversion is made.
 - **FR-028**: The About window credits the art: "Character art by Stuart Hopwood".
 - **FR-029**: The Skippy-likeness frames, their manifest entry and any preset or identifier naming them are removed from the bundle. The source survives only as the kit zip attached to [#2515 comment 7466304050](https://github.com/stuarthopwood/refract/issues/2515#issuecomment-7466304050), the source for Stuart's personal pack (#2514).
+- **FR-030**: *(Added 2026-12-10, issue #2873.)* Hide character and the Settings "Show character" switch are one setting. Hide calls `settings.setPersonalAgentCharacter(false)` through the settings store, the switch is the only way back on, and focus after Hide moves to the composer. The per-Session in-memory hidden flag, the composer status line "Show character" button, its CSS rule and the control focus hand-off between Hide and Show are removed. FR-015 and US4 scenario 1 are amended in place. No Rust, IPC or contract change.
 
 ### Key Entities
 
@@ -115,12 +118,13 @@ A developer opens the Personal Agent Session. A character sits in the bottom-rig
 - **SC-004**: A hidden document, a blurred window, an off-screen canvas and a hidden character each leave no `requestAnimationFrame` pending, and drawing resumes on return.
 - **SC-005**: *(Amended 2026-12-09, see SC-009.)* Each character's six frames are 512 x 512 RGBA with a non-opaque corner pixel (a test reads the files).
 - **SC-006**: `tauri.conf.json`, `capabilities/` and `package.json` dependencies are unchanged by the story (diff proof in the join task).
-- **SC-007**: Live check on a debug build: all seven rest poses are seen in the corner, minimise and Show character work, forced colours and reduced motion behave, and the idle main-thread cost in a focused pane is recorded (target at most 2% of one core, **[INFERENCE]** target, measured by T330).
+- **SC-007**: *(Amended 2026-12-10, see FR-030.)* Live check on a debug build: all seven rest poses are seen in the corner, Hide character removes it and turns the Settings switch off, turning the switch on brings it back, forced colours and reduced motion behave, and the idle main-thread cost in a focused pane is recorded (target at most 2% of one core, **[INFERENCE]** target, measured by T330).
 - **SC-008**: `pnpm ci:local` is green with no skipped step.
 - **SC-009**: The six characters' 36 frames total at most 6 MB (actual 5,320,910 bytes), asserted by a test that reads the files.
 - **SC-010**: An unknown stored id resolves to `bot-1` and a settings file carrying one loads without error (Rust unit test); `settings.setPersonalAgentCharacterId` rejects it.
 - **SC-011**: The Character picker has one named option per character, a visible focus ring, a selected state that is not colour alone and holds in forced colours, and is disabled while Show character is off (renderer tests; live check).
 - **SC-012**: The startup chunk contains no character frame (build-output check); frames load on demand.
+- **SC-013**: *(Added 2026-12-10.)* A renderer test proves that pressing Hide character calls the settings store's `setPersonalAgentCharacter(false)` and moves focus to the composer, that the corner renders only while that setting is on, and that no hidden-flag module, Show button or `.show-character-button` rule remains in the source (grep in the gate task).
 
 ## Assumptions
 
@@ -136,7 +140,7 @@ Decided (Skippy, delegated by Stuart 2026-12-06), unattended; the grill outcomes
 2. **Spec folder.** `specs/152-personal-agent-character-2512/` (next free number on `origin/main`); ADR 0027 (next free). Task ids start at T301.
 3. **Rest poses only in v1.** The full machine, enums and `avatar:state` payload (including reactions and `ttlMs`) are ported because #2513 consumes them unchanged; v1 sends no reaction. If clippy flags an unused item, the task removes that item (no `allow(dead_code)`) and notes it for #2513.
 4. **Where `listening` comes from.** The kit has `UserTypingOrSpeaking`; the issue says "the user is typing". The renderer sends a boolean on transitions (FR-008) so Rust stays the one source of the rest emotion. Voice-driven `listening` arrives with spec 150.
-5. **Hide and restore.** The issue gives a minimise button and a composer orb but no way back. A per-pane, non-persisted Hide character button and a Show character button in the composer status line cover it; "Show character" in Settings is the persistent switch.
+5. **Hide and restore.** *(Superseded 2026-12-10 by clarification 14: Hide writes the persisted switch and the composer Show button is gone.)* The issue gives a minimise button and a composer orb but no way back. A per-pane, non-persisted Hide character button and a Show character button in the composer status line cover it; "Show character" in Settings is the persistent switch.
 6. **Names and the licence.** Stuart's own note says Refract carries no Skippy-specific code or persona references, while the `Decided` comment ships the kit's "Skippy Hybrid" art as the bundled default. The art ships as the comment says; code identifiers, the manifest `id` (`default`), `name` ("Default character"), component names and the accessible name are neutral. **Open for Stuart**: confirm the art may ship in a public build and the About credit wording (the issue asks for a licence credit); not blocking the spec.
 7. **Frame rate.** The kit loop runs at display rate all day; the loop is capped at 30 fps and paused whenever nobody sees it, because the animator's damping is `dt`-based and loses nothing.
 8. **`reason` is unused.** The kit's `reason` carries prompts, summaries and tool names; v1 omits it to keep transcript content out of events (FR-020).
@@ -145,3 +149,4 @@ Decided (Skippy, delegated by Stuart 2026-12-06), unattended; the grill outcomes
 11. **Lane split.** Renderer lane A (no cargo), Rust lane B (cargo, one cargo job at a time on the shared cache), join C. Settings is the only file family both touch: lane B owns the Rust field and wire, lane A owns the renderer model, both against the contract.
 12. **Tooling for the downscale.** Windows PowerShell with `System.Drawing` (bicubic, 32-bit ARGB): present on the dev machine, adds no dependency, and the script is committed with the source hashes so the step is repeatable.
 13. **Six-character catalog (converge, 2026-12-09).** Decided (Skippy, delegated by Stuart 2026-12-09) on #2512: the bundled Skippy-likeness frames are replaced by Stuart's six characters (FR-021); the picker is disabled while Show character is off (FR-023); frames stay PNG at 512 px because 5,320,910 bytes is under 6 MB (FR-027); an unknown id falls back to `bot-1` (FR-025). This supersedes clarification 6: the art-licence question closes with the About credit (FR-028) and the Skippy source moves to the personal pack (#2514, FR-029). Clarification 2's task ids continue at T332; FR-003, FR-016, SC-005 and the plan's "Changes from the kit" rows 1 and 2 are amended in place.
+14. **Hide and the switch are one key (converge, 2026-12-10, Stuart, grill).** Decided (Stuart, grill-with-docs 2026-12-10) on #2873: the chat-corner Hide button turns off the persisted `personalAgentCharacter` the Settings switch writes, so there is one key and no second state; Settings is the only way back, so the composer Show character button goes with the in-memory hidden set (`characterHidden.ts`); focus after Hide goes to the composer; milestone v1, priority p2. This supersedes clarification 5 and amends FR-015, US4 scenarios 1 and 2, SC-007 (minimise and Show character: Hide and the switch) and the plan's `PersonalAgentCharacter.tsx` entry. Task ids continue at T344.

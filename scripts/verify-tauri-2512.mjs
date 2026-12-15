@@ -217,23 +217,6 @@ async function main() {
       check(timings.animatedWithCharacter.fraction <= MAX_IDLE_CORE_FRACTION, `total main-thread load ${(timings.animatedWithCharacter.fraction * 100).toFixed(2)}% of one core (target at most 2%; the character adds ${(delta * 100).toFixed(2)} points over the same pane without it)`);
     });
 
-    await scenario('hide-show', 'Hide character and Show character in the corner', async () => {
-      const hide = `document.querySelector('${PANE} button[aria-label="Hide character"]')`;
-      const show = `document.querySelector('${PANE} button[aria-label^="Show character"]')`;
-      check(await q(`!!${hide}`), 'Hide character is in the corner');
-      check(await q(`!${show}`), 'Show character is not offered while the character shows');
-      await cdp.click(hide);
-      await cdp.waitFor(`!document.querySelector('${CHARACTER}') && !!${show}`, { timeoutMs: 10_000, label: 'hidden with Show offered' });
-      const hiddenDraws = await count(2000);
-      check(hiddenDraws.draws === 0, `a hidden character draws nothing: ${JSON.stringify(hiddenDraws)}`);
-      await cdp.waitFor(`document.activeElement === ${show}`, { timeoutMs: 5000, label: 'focus on Show' }).catch(() => check(false, 'Show character took keyboard focus after Hide'));
-      await shot('hidden-show-button.png');
-      await cdp.click(show);
-      await cdp.waitFor(`!!document.querySelector('${CHARACTER}') && !${show}`, { timeoutMs: 10_000, label: 'character back' });
-      await cdp.waitFor(`document.activeElement === ${hide}`, { timeoutMs: 5000, label: 'focus on Hide' }).catch(() => check(false, 'Hide character took keyboard focus after Show'));
-      await shot('shown-again.png');
-    });
-
     // Settings always opens on Appearance, so every visit picks its section again.
     const openSettingsSection = async (sectionLabel) => {
       await cdp.click(`document.querySelector('button[aria-label="Settings"]')`);
@@ -242,6 +225,28 @@ async function main() {
       await cdp.click(item);
       await cdp.waitFor(`${item}?.getAttribute('aria-current') === 'page'`, { timeoutMs: 10_000, label: `${sectionLabel} selected` });
     };
+
+    await scenario('hide-show', 'Hide character turns the Settings switch off and the switch brings it back', async () => {
+      const hide = `document.querySelector('${PANE} button[aria-label="Hide character"]')`;
+      check(await q(`!!${hide}`), 'Hide character is in the corner');
+      await cdp.click(hide);
+      await cdp.waitFor(`!document.querySelector('${CHARACTER}')`, { timeoutMs: 10_000, label: 'hidden' });
+      check(await q(`window.refract.settings.get().then((r) => r.ok && r.value.personalAgentCharacter === false)`), 'Hide wrote the persisted Show character setting');
+      check(await q(`!document.querySelector('${PANE} button[aria-label^="Show character"]')`), 'no Show character button is offered after Hide');
+      await cdp.waitFor(`document.activeElement === document.querySelector('${PANE} [aria-label="Message"]')`, { timeoutMs: 5000, label: 'focus in the composer' }).catch(() => check(false, 'the composer took keyboard focus after Hide'));
+      const hiddenDraws = await count(2000);
+      check(hiddenDraws.draws === 0, `a hidden character draws nothing: ${JSON.stringify(hiddenDraws)}`);
+      await shot('hidden.png');
+      await openSettingsSection('Personal Agent');
+      await cdp.waitFor(`!!document.getElementById('character-toggle')`, { timeoutMs: 15_000, label: 'Personal Agent settings' });
+      check((await q(`document.getElementById('character-toggle').getAttribute('aria-checked')`)) === 'false', 'the Settings switch reads off after Hide');
+      await cdp.click(`document.getElementById('character-toggle')`);
+      await cdp.waitFor(`document.getElementById('character-toggle').getAttribute('aria-checked') === 'true'`, { timeoutMs: 5000, label: 'switch on' });
+      await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
+      await showPane();
+      await cdp.waitFor(`!!document.querySelector('${CHARACTER}')`, { timeoutMs: 10_000, label: 'character back' });
+      await shot('shown-again.png');
+    });
     // The scratch settings.json is seeded with a retired id ("skippy"), so everything before the `characters` scenario also runs on the fallback.
     await scenario('unknown-stored-id', 'a stored id outside the catalogue resolves to Bolt in the picker and on the canvas', async () => {
       const stored = await q(`window.refract.settings.get().then((r) => r.ok && r.value.personalAgentCharacterId)`);
@@ -272,7 +277,7 @@ async function main() {
       await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
       await showPane();
       await sleep(500);
-      check(await q(`!document.querySelector('${CHARACTER}') && !document.querySelector('${PANE} button[aria-label^="Show character"]')`), 'switched off: no character and no Show button');
+      check(await q(`!document.querySelector('${CHARACTER}')`), 'switched off: no character');
       await shot('chat-switched-off.png');
       await openSettingsSection('Personal Agent');
       await cdp.waitFor(`!!document.getElementById('character-toggle')`, { timeoutMs: 15_000, label: 'Personal Agent settings reopened' });

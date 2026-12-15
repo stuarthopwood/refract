@@ -102,3 +102,13 @@ Parallel inside a lane: T301, T302, T304 and T306 start together; T303 follows T
 | SC-006 no CSP, capability or dependency change | T331 |
 | SC-007 live check and cost | T330 |
 | SC-008 `ci:local` green | T331 |
+
+## Convergence (2026-12-10): Hide and the Show character switch are one key
+
+Spec FR-030, SC-013, US4 scenarios 1, 2 and 5, clarification 14 (issue #2873). Renderer only; no Rust, IPC or contract change. T342 and T343 above stay open for the six-character live check; this phase has its own gate.
+
+- [ ] **T344** [US4] `PersonalAgentCharacter.tsx`: Hide calls `useSettingsStore().setPersonalAgentCharacter(false)` then focuses the composer (`focusComposer` from `features/chat/useConversationActions.ts`); drop `useCharacterHidden`, the `claimControlFocus` effect, `hideRef` and `SHOW_BUTTON_WAIT_MS`; the corner renders on `useCharacterAvailable` alone. Per FR-030, US4/AC1 (partial). Depends on: none.
+- [ ] **T345** [US4] Delete `characterHidden.ts` and its test, `ShowCharacterButton.tsx`, its mount in `ComposerStatusLine.tsx`, the `.show-character-button` rule in `character.css`, and `characterFocus.ts` with its test (no caller remains once `focusComposer` is reused from chat). Per FR-030, US4/AC1 and AC5 (partial). Depends on: T344.
+- [ ] **T346** [US4] Rewrite `PersonalAgentCharacter.test.ts`: pressing Hide calls `setPersonalAgentCharacter(false)` once and focuses this pane's composer; the corner renders only while the setting reads on (missing key reads on); turning it back on restores the corner; no Show button anywhere. Per SC-013, US4/AC1, AC2, AC5 (missing). Depends on: T344, T345.
+- [ ] **T347** [US4] `scripts/verify-tauri-2512.mjs`: the `hide-show` scenario presses Hide, sees the Settings switch read off and focus in the composer, turns the switch on and sees the character back; no Show character button lookup. Per SC-007, US4/AC1, AC5 (partial). Depends on: T345.
+- [ ] **T348** Docs and verify. `docs/PLAN.md` #2873 row updated; `pnpm typecheck`, Vitest for the touched character, composer status line and settings tests, `pnpm check:file-size`, `pnpm check:comment-density`; grep finds no `characterHidden`, `ShowCharacterButton`, `show-character-button` or `characterFocus` in `src/` or `scripts/`. Full `pnpm ci:local` and the live check run in the merge lane, which holds the build slot. Depends on: T346, T347. SC-013.

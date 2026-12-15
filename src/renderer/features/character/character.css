@@ -27,8 +27,7 @@
 }
 
 @container (width < 32rem) {
-  .character-corner,
-  .show-character-button {
+  .character-corner {
     display: none;
   }
 }
