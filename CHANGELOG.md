@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.81.0 (2026-12-15)
+
+### Features
+
+- feat(rules): name Sessions and tasks for their work (https://github.com/stuarthopwood/refract/pull/2877)
+- feat(sessions): add Default working mode for new Sessions (#2826) (https://github.com/stuarthopwood/refract/pull/2906)
+- feat(session-list): replace New session from branch with New conversation in the Session menu (https://github.com/stuarthopwood/refract/pull/2910)
+- feat(session-list): group the Session row menu into four groups (https://github.com/stuarthopwood/refract/pull/2911)
+- feat(session-list): add Pull from origin to the Project menu (https://github.com/stuarthopwood/refract/pull/2912)
+- feat(session-list): put the Projects header on one row with counts (https://github.com/stuarthopwood/refract/pull/2913)
+- feat(session-list): empty project shows 0 and stays collapsed (https://github.com/stuarthopwood/refract/pull/2914)
+- feat(session-list): sort sessions by recent activity, name or status (https://github.com/stuarthopwood/refract/pull/2915)
+- feat(session-list): collapsed parent shows working and needs-you children (https://github.com/stuarthopwood/refract/pull/2916)
+- feat(session-list): line-2 metadata rail with persona, role and counts (https://github.com/stuarthopwood/refract/pull/2917)
+
+### Fixes
+
+- fix(away): answer Refract host-tool approval cards in Away mode (https://github.com/stuarthopwood/refract/pull/2870)
+- fix(chat): keep an accepted prompt sent when an overlapping request fails (https://github.com/stuarthopwood/refract/pull/2900)
+- fix(test): share one cached narrow source walk for tree-walking tests (https://github.com/stuarthopwood/refract/pull/2921)
+- fix(test): finish the findLocked parse and allow a cold PowerShell start (https://github.com/stuarthopwood/refract/pull/2922)
+
+### Other
+
+- docs(plan): record v0.80.0 release and #2858 (https://github.com/stuarthopwood/refract/pull/2869)
+- docs(plan): mark #2823 done and add #2852, #2853, #2857, #2858 rows (https://github.com/stuarthopwood/refract/pull/2872)
+- docs(plan): add rows for #2873, #2874 and #2875 (https://github.com/stuarthopwood/refract/pull/2876)
+- docs/plan 2857 done (https://github.com/stuarthopwood/refract/pull/2879)
+- docs(plan): add hidden launch script issue (https://github.com/stuarthopwood/refract/pull/2881)
+- docs(plan): regenerate plan.html (2026-12-11) (https://github.com/stuarthopwood/refract/pull/2882)
+- docs(sessions): amend spec 001 for default working mode (#2826) (https://github.com/stuarthopwood/refract/pull/2883)
+- docs(plan): OMP 19.4.11 review row and issues #2884, #2885 (https://github.com/stuarthopwood/refract/pull/2886)
+- docs(plan): add #2898 checklist colour polish (https://github.com/stuarthopwood/refract/pull/2899)
+- docs(plan): OMP 19.6.1 review row and issue #2901 (https://github.com/stuarthopwood/refract/pull/2902)
+- ci(local): add REFRACT_CI_JOBS and a per-step timing summary (https://github.com/stuarthopwood/refract/pull/2892)
+- ci(local): skip the Rust steps when no Rust input changed (https://github.com/stuarthopwood/refract/pull/2893)
+- ci(local): run clippy before tests and report cargo target size (https://github.com/stuarthopwood/refract/pull/2894)
+- docs(plan): mark #2889, #2890 and #2891 done (https://github.com/stuarthopwood/refract/pull/2904)
+- docs(plan): mark #2824 done, add #2887 and #2888 rows (https://github.com/stuarthopwood/refract/pull/2905)
+- docs(plan): mark #2826 done (PR #2906) (https://github.com/stuarthopwood/refract/pull/2907)
+- docs(plan): close #2225 session list stack and add #2896, #2897, #2908, #2909 (https://github.com/stuarthopwood/refract/pull/2919)
+
 ## v0.80.0 (2026-12-10)
 
 ### Features
