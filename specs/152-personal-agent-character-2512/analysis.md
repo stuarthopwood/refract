@@ -44,7 +44,7 @@ Success criteria SC-001 to SC-008 are mapped in the test map at the end of `task
 | 5 | Medium | **GAP**: where Rust sees a settled `Thinking`, `Tool` and `TurnError` signal is not decided from reading alone (`omp/transcript.rs` builds items; `session/agent/mod.rs` owns status). | T325 reads the apply path first and writes the choice into its PR; fallback is status-only plus the turn-error row, and spec scenario 4 (`concerned`) is the scenario at risk. T325 must report before lane B closes. |
 | 6 | Medium | **GAP**: `ChatPane.tsx` (1264, baselined) must not grow, and `session/agent/mod.rs` (600) and `events.rs` (597) have no headroom. | T309 requires a net-zero edit and reports if impossible; T325 and T326 put new code in new files with one registration line; the plan lists this as risks 2 and 3. |
 | 7 | Low | `check:comment-density` fails with a module-not-found error on `main` in some environments (seen by a sibling lane on this checkout). | Gate tasks report it, never hide it; not caused by this story. |
-| 8 | Info | The kit's art is "Skippy Hybrid" while Refract carries no persona-specific code; the issue asks for a licence credit. | Art ships as the `Decided` comment says; identifiers are neutral (clarification 6). Open for Stuart: confirm the art may ship publicly and the About credit wording. |
+| 8 | Info | The kit's art is "Skippy Hybrid" while Refract carries no persona-specific code; the issue asks for a licence credit. | Art ships as the `Decided` comment says; identifiers are neutral (clarification 6). Closed by clarification 13 (About credit, FR-028, FR-029). |
 
 ## Constitution and rule checks
 
