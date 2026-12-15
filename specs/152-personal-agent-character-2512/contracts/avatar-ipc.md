@@ -58,7 +58,9 @@ The renderer maps `frames[key]` to its bundled asset URL (a static table of the 
 
 ## Settings
 
-- `settings.setPersonalAgentCharacter(enabled: boolean)` returns `Result<Settings>`; `Settings.personalAgentCharacter?: boolean` (absent reads as `true`).
+- `settings.setPersonalAgentCharacter(enabled: boolean)` returns `Result<Settings>`; `Settings.personalAgentCharacter?: boolean` (absent reads as `true`). It is the **Chat corner** switch.
+- `settings.setPersonalAgentCharacterPlacement(placement: 'row' | 'footer', enabled: boolean)` returns `Result<Settings>`; any other placement or a non-boolean `enabled` returns `invalid-argument`. `Settings.personalAgentCharacterRow?: boolean` and `Settings.personalAgentCharacterFooter?: boolean` (absent reads as `false`).
+- `settings.setPersonalAgentCharacterSize(placement: 'corner' | 'row' | 'footer', size: 'small' | 'medium' | 'large')` returns `Result<Settings>`; any other argument returns `invalid-argument`. `Settings.personalAgentCharacterCornerSize?`, `personalAgentCharacterRowSize?` and `personalAgentCharacterFooterSize?` are `'small' | 'medium' | 'large'` meaning 64, 128 and 256 CSS px; absent, a wrong type or an unknown string reads as `'medium'`, without an error and without rewriting the file on open.
 - `settings.setPersonalAgentOrb(placement, enabled)` accepts `'composer' | 'row'` only; `'chat'` returns `invalid-argument`. `Settings.personalAgentOrbChat` is removed.
 
 ## Composer activity (`avatar.userActive`)

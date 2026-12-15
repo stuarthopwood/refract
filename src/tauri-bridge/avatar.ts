@@ -19,6 +19,10 @@ export function avatarBridge(
 export function avatarSettingsBridge(request: <T>(channel: string, ...args: unknown[]) => Promise<Result<T>>): AvatarSettingsApi {
   return {
     setPersonalAgentCharacter: (enabled) => request<Settings>(IPC_AVATAR_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_CHARACTER, enabled),
-    setPersonalAgentCharacterId: (id) => request<Settings>(IPC_AVATAR_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_CHARACTER_ID, id)
+    setPersonalAgentCharacterId: (id) => request<Settings>(IPC_AVATAR_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_CHARACTER_ID, id),
+    setPersonalAgentCharacterPlacement: (placement, enabled) =>
+      request<Settings>(IPC_AVATAR_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_CHARACTER_PLACEMENT, placement, enabled),
+    setPersonalAgentCharacterSize: (placement, size) =>
+      request<Settings>(IPC_AVATAR_REQUESTS.SETTINGS_SET_PERSONAL_AGENT_CHARACTER_SIZE, placement, size)
   }
 }

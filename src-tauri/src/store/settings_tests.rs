@@ -210,6 +210,34 @@ async fn unknown_keys_round_trip_untouched_across_an_unrelated_setter_and_a_reop
     assert!(reopened.get().show_sample_data);
 }
 
+/// Gemini voice keys and character placements are each owned by a flattened struct, so neither may
+/// leak into `extra` (written twice) or be dropped by an unrelated write.
+#[tokio::test]
+async fn flattened_voice_and_character_placement_keys_survive_a_write_once_each() {
+    let dir = crate::test_scratch::path(format!("refract-settings-test-{}", uuid::Uuid::new_v4()));
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+    let owned = json!({
+        "voiceLiveProvider": "local", "voicePersona": "Calm",
+        "personalAgentCharacterRow": true, "personalAgentCharacterRowSize": "large"
+    });
+    let mut file = json!({ "version": 1, "aFutureFeature": 1 });
+    file.as_object_mut().unwrap().extend(owned.as_object().unwrap().clone());
+    tokio::fs::write(dir.join("settings.json"), serde_json::to_vec(&file).unwrap())
+        .await
+        .unwrap();
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store.set_show_sample_data(true).await.unwrap();
+
+    assert_eq!(store.get().extra.keys().collect::<Vec<_>>(), ["aFutureFeature"]);
+    let wire = serde_json::to_value(store.get()).unwrap();
+    let on_disk: Value =
+        serde_json::from_slice(&tokio::fs::read(dir.join("settings.json")).await.unwrap()).unwrap();
+    for (key, value) in owned.as_object().unwrap() {
+        assert_eq!(wire.get(key), Some(value), "wire {key}");
+        assert_eq!(on_disk.get(key), Some(value), "disk {key}");
+    }
+}
+
 #[tokio::test]
 async fn set_approval_mode_persists_across_a_reopen() {
     let dir = crate::test_scratch::path(format!("refract-settings-test-{}", uuid::Uuid::new_v4()));

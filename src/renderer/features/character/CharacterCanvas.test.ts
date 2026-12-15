@@ -8,7 +8,7 @@ import type { AvatarEmotion } from '../../../shared/ipc-avatar'
 
 const render = (emotion: AvatarEmotion): string =>
   renderToStaticMarkup(
-    createElement(CharacterCanvas, { characterId: 'bot-1', emotion, frameKey: 'idle', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', paneFocused: true })
+    createElement(CharacterCanvas, { characterId: 'bot-1', emotion, frameKey: 'idle', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', paneFocused: true, sizePx: 128 })
   )
 
 describe('CharacterCanvas', () => {
@@ -28,5 +28,12 @@ describe('CharacterCanvas', () => {
 
   it('Given an emotion, When named, Then the label carries it', () => {
     expect(characterLabel('concerned')).toBe('Personal Agent character, concerned')
+  })
+
+  it.each([64, 128, 256])('Given a %i px placement, When rendered, Then the canvas takes that CSS size', (sizePx) => {
+    const html = renderToStaticMarkup(
+      createElement(CharacterCanvas, { characterId: 'bot-1', emotion: 'idle', frameKey: 'idle', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', paneFocused: true, sizePx })
+    )
+    expect(html).toContain(`width:${sizePx}px;height:${sizePx}px`)
   })
 })

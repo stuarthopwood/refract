@@ -136,7 +136,7 @@ jobs:
       # -- Cargo auto-discovers everything under tests/, so no separate step is needed for them.
       - name: Rust tests
         tier: rust
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
 
       # Debug profile: reuses the dev-profile artefacts from the lint and test steps. The
       # release build (pnpm build) is the same code with optimisation. `--config` empties
