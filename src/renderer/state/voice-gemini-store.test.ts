@@ -48,13 +48,22 @@ describe('Gemini key state (#2931, FR-001, US1/AC1-3)', () => {
     expect(store().keySet).toBeNull()
   })
 
-  it('keeps_the_last_known_status_and_records_the_error_when_the_status_read_fails', async () => {
+  it('keeps_the_last_known_status_and_records_a_status_error_apart_from_the_save_error_when_the_status_read_fails', async () => {
     bridge.geminiKeyStatus.mockResolvedValueOnce(ok({ set: true }))
     await store().refreshKeyStatus()
     bridge.geminiKeyStatus.mockResolvedValueOnce(fail('keystore_unavailable'))
     await store().refreshKeyStatus()
     expect(store().keySet).toBe(true)
-    expect(store().keyError?.code).toBe('keystore_unavailable')
+    expect(store().keyStatusError?.code).toBe('keystore_unavailable')
+    expect(store().keyError).toBeNull()
+  })
+
+  it('a_later_good_status_read_clears_the_status_error', async () => {
+    bridge.geminiKeyStatus.mockResolvedValueOnce(fail('keystore_unavailable'))
+    await store().refreshKeyStatus()
+    bridge.geminiKeyStatus.mockResolvedValueOnce(ok({ set: false }))
+    await store().refreshKeyStatus()
+    expect(store().keyStatusError).toBeNull()
   })
 
   it('sends_the_typed_key_once_and_never_holds_it_afterwards', async () => {
@@ -79,6 +88,7 @@ describe('Gemini key state (#2931, FR-001, US1/AC1-3)', () => {
     expect(await store().saveKey('AIza-bad')).toBe(false)
     expect(store().keySet).toBeNull()
     expect(store().keyError?.code).toBe('gemini_invalid_key')
+    expect(store().keyStatusError).toBeNull()
     expect(JSON.stringify(store())).not.toContain('AIza-bad')
   })
 
@@ -103,6 +113,7 @@ describe('Gemini key state (#2931, FR-001, US1/AC1-3)', () => {
     expect(await store().clearKey()).toBe(false)
     expect(store().keySet).toBe(true)
     expect(store().keyError?.code).toBe('keystore_unavailable')
+    expect(store().keyStatusError).toBeNull()
   })
 })
 
@@ -234,10 +245,11 @@ describe('Saving Gemini settings (#2931, FR-004, FR-010, FR-011)', () => {
     expect(store().errors.dictation).toBeUndefined()
   })
 
-  it('a_refused_gemini_choice_records_the_typed_error_for_that_mode_and_keeps_the_settings', async () => {
+  it('a_refused_gemini_choice_records_the_typed_error_in_the_modes_settings_error_and_keeps_the_settings', async () => {
     bridge.setProvider.mockResolvedValue(fail('gemini_missing_key'))
     expect(await store().setProvider('dictation', 'gemini')).toBe(false)
-    expect(store().errors.dictation?.code).toBe('gemini_missing_key')
+    expect(store().settingsErrors.dictation?.code).toBe('gemini_missing_key')
+    expect(store().errors.dictation).toBeUndefined()
     expect(useSettingsStore.getState().settings).toBe(DEFAULT_SETTINGS)
   })
 

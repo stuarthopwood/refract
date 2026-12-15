@@ -12,9 +12,17 @@ const mocks = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   buttons: [] as Parameters<typeof ButtonComponent>[0][],
   openSettings: vi.fn(),
-  keySet: false
+  keySet: false as boolean | null,
+  refreshKeyStatus: vi.fn(),
+  effects: [] as (() => void)[]
 }))
 
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useEffect: (effect: () => void) => {
+    mocks.effects.push(effect)
+  }
+}))
 vi.mock('@/state/voice-store', () => ({ useVoiceStore: (select: (state: object) => unknown) => select(mocks.voice) }))
 vi.mock('@/state', () => ({ useSettingsStore: (select: (state: object) => unknown) => select(mocks.settings) }))
 vi.mock('./VoiceModelPanel', () => ({ VoiceModelPanel: () => null }))
@@ -22,7 +30,7 @@ vi.mock('./ReplyClipPicker', () => ({ ReplyClipPicker: () => null }))
 vi.mock('@/state/view-store', () => ({ useViewStore: { getState: () => ({ openSettings: mocks.openSettings }) } }))
 vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ keySet: mocks.keySet })
+  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ keySet: mocks.keySet, refreshKeyStatus: mocks.refreshKeyStatus })
 }))
 vi.mock('@/components/ui/button', async (importOriginal) => {
   const actual = await importOriginal<{ Button: typeof ButtonComponent }>()
@@ -87,7 +95,8 @@ describe('Settings > Personal Agent > Spoken replies (#2502, FR-002)', () => {
 describe('Spoken replies provider pointer (#2931)', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  function renderProvider(keySet: boolean, settings: Record<string, unknown>): string {
+  function renderProvider(keySet: boolean | null, settings: Record<string, unknown>): string {
+    mocks.effects.length = 0
     mocks.keySet = keySet
     mocks.voice = { available: true, status: { tts: { model: 'ready', clip: null } } }
     mocks.settings = { settings, setVoiceRepliesEnabled: vi.fn() }
@@ -104,6 +113,24 @@ describe('Spoken replies provider pointer (#2931)', () => {
     const html = renderProvider(keySet, settings)
     expect(html).toContain(`Spoken replies use ${expected}.`)
     expect(html).not.toContain(`Spoken replies use ${expected === 'Gemini' ? 'Local' : 'Gemini'}.`)
+  })
+
+  it('names_no_provider_until_the_key_status_is_known', () => {
+    const html = renderProvider(null, {})
+    expect(html).not.toContain('Spoken replies use')
+    expect(html).toContain('Checking which provider spoken replies use')
+  })
+
+  it('reads_the_key_status_on_mount_only_while_it_is_unknown', () => {
+    renderProvider(null, {})
+    for (const effect of mocks.effects) effect()
+    expect(mocks.refreshKeyStatus).toHaveBeenCalledOnce()
+    vi.clearAllMocks()
+    for (const keySet of [true, false]) {
+      renderProvider(keySet, {})
+      for (const effect of mocks.effects) effect()
+    }
+    expect(mocks.refreshKeyStatus).not.toHaveBeenCalled()
   })
 
   it('the_link_button_opens_the_Voice_settings_page', () => {

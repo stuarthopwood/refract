@@ -15,7 +15,9 @@ function keyStatusText(keySet: boolean | null, failed: boolean): string {
 
 export function GeminiKeyRow() {
   const keySet = useVoiceGeminiStore((state) => state.keySet)
+  const keyStatusError = useVoiceGeminiStore((state) => state.keyStatusError)
   const keyError = useVoiceGeminiStore((state) => state.keyError)
+  const shownError = keyError ?? keyStatusError
   const saveKey = useVoiceGeminiStore((state) => state.saveKey)
   const clearKey = useVoiceGeminiStore((state) => state.clearKey)
   const [draft, setDraft] = useState('')
@@ -52,11 +54,11 @@ export function GeminiKeyRow() {
       note={
         <div className="flex flex-col gap-1">
           <InlineStatus tone="notice" density="compact" className="px-0">
-            {keyStatusText(keySet, keyError !== null)}
+            {keyStatusText(keySet, keyStatusError !== null)}
           </InlineStatus>
-          {keyError && (
+          {shownError && (
             <InlineStatus tone="error" density="compact" className="px-0">
-              {geminiErrorText(keyError)}
+              {geminiErrorText(shownError)}
             </InlineStatus>
           )}
         </div>

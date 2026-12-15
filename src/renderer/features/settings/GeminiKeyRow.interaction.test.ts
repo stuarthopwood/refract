@@ -70,8 +70,20 @@ async function flush(): Promise<void> {
   for (let turn = 0; turn < 10; turn++) await Promise.resolve()
 }
 
-function mount({ keySet = true, saveKey = () => Promise.resolve(true), clearKey = () => Promise.resolve(true) } = {}) {
-  const store = { keySet, keyError: null, saveKey: vi.fn(saveKey), clearKey: vi.fn(clearKey) }
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string') return node
+  if (!isValidElement<{ children?: ReactNode }>(node)) return ''
+  return Children.toArray(node.props.children).map(textOf).join('|')
+}
+
+function mount({
+  keySet = true as boolean | null,
+  keyError = null as { code: string; message: string } | null,
+  keyStatusError = null as { code: string; message: string } | null,
+  saveKey = () => Promise.resolve(true),
+  clearKey = () => Promise.resolve(true)
+} = {}) {
+  const store = { keySet, keyError, keyStatusError, saveKey: vi.fn(saveKey), clearKey: vi.fn(clearKey) }
   mocks.gemini = store
   const focus = vi.fn()
   read().input.ref.current = { focus }
@@ -175,5 +187,31 @@ describe('Gemini key form buttons', () => {
   it('offers Replace and Clear only while a key is set', () => {
     expect(mount({ keySet: false }).view.labels).toEqual([])
     expect(mount({ keySet: true }).view.labels).toEqual(['Replace key', 'Clear key'])
+  })
+})
+
+describe('Gemini key row status', () => {
+  function noteText(overrides: Parameters<typeof mount>[0]): string {
+    mount(overrides)
+    stand.state.cursor = 0
+    const row = GeminiKeyRow() as ReactElement<{ note: ReactNode }>
+    return textOf(row.props.note)
+  }
+
+  it('a rejected save shows only the rejection, not also an unknown status', () => {
+    const text = noteText({ keySet: false, keyError: { code: 'gemini_invalid_key', message: 'x' } })
+    expect(text).toContain('Google rejected the Gemini API key.')
+    expect(text).toContain('Key not set')
+    expect(text).not.toContain('Key status unknown')
+  })
+
+  it('a failed status read says the status is unknown and shows that error', () => {
+    const text = noteText({ keySet: null, keyStatusError: { code: 'keystore_unavailable', message: 'x' } })
+    expect(text).toContain('Key status unknown')
+    expect(text).toContain('Windows Credential Manager')
+  })
+
+  it('no error shows just the status', () => {
+    expect(noteText({ keySet: true })).toBe('Key set')
   })
 })

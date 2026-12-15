@@ -75,6 +75,7 @@ vi.mock('@/components/ui/button', async (importOriginal) => {
 interface Scene {
   settings?: Record<string, unknown>
   keySet?: boolean | null
+  keyStatusError?: IpcError | null
   keyError?: IpcError | null
   keyEpoch?: number
   models?: Record<string, GeminiModelList>
@@ -83,9 +84,9 @@ interface Scene {
   localOnce?: Record<string, true>
 }
 
-function render({ settings = {}, keySet = true, keyError = null, keyEpoch = 0, models = {}, errors = {}, settingsErrors = {}, localOnce = {} }: Scene = {}): string {
+function render({ settings = {}, keySet = true, keyStatusError = null, keyError = null, keyEpoch = 0, models = {}, errors = {}, settingsErrors = {}, localOnce = {} }: Scene = {}): string {
   mocks.settings = settings
-  mocks.gemini = { keySet, keyError, keyEpoch, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel, useLocalThisTime: mocks.useLocalThisTime }
+  mocks.gemini = { keySet, keyStatusError, keyError, keyEpoch, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel, useLocalThisTime: mocks.useLocalThisTime }
   mocks.selects.length = 0
   mocks.groups.length = 0
   mocks.buttons.length = 0
@@ -150,18 +151,25 @@ describe('Gemini key field (#2931, FR-003, US1/AC1-4)', () => {
     expect(html).not.toContain('Clear key')
   })
 
-  it('a_key_error_reads_as_an_alert_with_an_Error_prefix_and_the_status_says_it_is_unknown', () => {
-    const html = render({ keyError: { code: 'keystore_unavailable', message: 'raw backend text' } })
+  it('a_failed_status_read_reads_as_an_alert_with_an_Error_prefix_and_the_status_says_it_is_unknown', () => {
+    const html = render({ keyStatusError: { code: 'keystore_unavailable', message: 'raw backend text' } })
     const alert = alerts(html).find((inner) => inner.includes('Windows Credential Manager is unavailable.'))
     expect(alert).toContain('Error: ')
     expect(html).toContain('Key status unknown')
     expect(html).not.toContain('raw backend text')
   })
 
-  it('a_key_error_beside_a_known_key_reads_unknown_not_set', () => {
-    const html = render({ keySet: true, keyError: { code: 'keystore_unavailable', message: 'x' } })
+  it('a_failed_status_read_beside_a_known_key_reads_unknown_not_set', () => {
+    const html = render({ keySet: true, keyStatusError: { code: 'keystore_unavailable', message: 'x' } })
     expect(html).toContain('Key status unknown')
     expect(html).not.toContain('Key set')
+  })
+
+  it('a_rejected_key_shows_only_the_rejection_and_keeps_the_known_status', () => {
+    const html = render({ keySet: false, keyError: { code: 'gemini_invalid_key', message: 'x' } })
+    expect(alerts(html).filter((inner) => inner.includes('Google rejected the Gemini API key.'))).toHaveLength(1)
+    expect(html).not.toContain('Key status unknown')
+    expect(html).toContain('Key not set')
   })
 
   it('asks_for_the_status_on_mount_and_lists_models_only_once_a_key_is_known_to_be_set', () => {
@@ -309,6 +317,12 @@ describe('Model picker (#2931, FR-007, FR-008, SC-004, US3)', () => {
   it('shows_a_failed_settings_save_inline_in_its_own_mode_row', () => {
     const html = render({ settingsErrors: { replies: { code: 'invalid-argument' as IpcErrorCode, message: 'Could not save that.' } } })
     expect(alerts(html)).toEqual(expect.arrayContaining([expect.stringContaining('Could not save that.')]))
+  })
+
+  it('shows_a_refused_switch_to_Gemini_in_the_mode_row_although_the_provider_stays_Local', () => {
+    const html = render({ settings: { voiceDictationProvider: 'local' }, settingsErrors: { dictation: { code: 'gemini_missing_key', message: 'x' } } })
+    expect(alerts(html).filter((inner) => inner.includes('Add a Gemini API key in Settings.'))).toHaveLength(1)
+    expect(html).not.toContain('Use local this time')
   })
 
   it('shows_a_picker_only_for_modes_on_Gemini', () => {

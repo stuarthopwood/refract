@@ -1,5 +1,6 @@
 // Settings > Personal Agent > Spoken replies: the switch stays off until the reply voice model is verified. A reference
 // clip is optional because a default British voice downloads with the model; the picker follows so a user can swap it.
+import { useEffect } from 'react'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { Button } from '@/components/ui/button'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
@@ -29,8 +30,13 @@ export function SpokenRepliesGroup() {
   const model = useVoiceStore((state) => state.status?.tts.model ?? null)
   const enabled = useSettingsStore((state) => state.settings.voiceRepliesEnabled === true)
   const setEnabled = useSettingsStore((state) => state.setVoiceRepliesEnabled)
-  const keySet = useVoiceGeminiStore((state) => state.keySet === true)
-  const provider = useSettingsStore((state) => effectiveProvider(state.settings, keySet, 'replies'))
+  const keySet = useVoiceGeminiStore((state) => state.keySet)
+  const refreshKeyStatus = useVoiceGeminiStore((state) => state.refreshKeyStatus)
+  const provider = useSettingsStore((state) => effectiveProvider(state.settings, keySet === true, 'replies'))
+  // This page may open before the Voice page has read the key status, and the key decides an unset provider.
+  useEffect(() => {
+    if (keySet === null) void refreshKeyStatus()
+  }, [keySet, refreshKeyStatus])
   const blocker = spokenRepliesBlocker({ available, model })
 
   return (
@@ -49,7 +55,7 @@ export function SpokenRepliesGroup() {
           id="voice-replies-provider"
           label="Provider"
           labelAsText
-          description={`Spoken replies use ${provider === 'gemini' ? 'Gemini' : 'Local'}.`}
+          description={keySet === null ? 'Checking which provider spoken replies use…' : `Spoken replies use ${provider === 'gemini' ? 'Gemini' : 'Local'}.`}
         >
           <Button type="button" variant="link" size="xs" onClick={() => useViewStore.getState().openSettings('voice')}>
             Change in Settings &gt; Voice

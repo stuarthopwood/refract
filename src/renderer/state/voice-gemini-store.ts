@@ -15,6 +15,9 @@ export function effectiveProvider(settings: Settings, keySet: boolean, mode: Voi
 interface VoiceGeminiState {
   /** `null` until the first status read. */
   keySet: boolean | null
+  /** The last failed status read; kept apart from `keyError` so a rejected save never reads as an unknown status. */
+  keyStatusError: IpcError | null
+  /** The last failed save or clear of the key. */
   keyError: IpcError | null
   /** Bumped by every key save or clear: a model list requested before one is dropped, and a view reloads lists after it. */
   keyEpoch: number
@@ -72,6 +75,7 @@ function without<T>(record: Partial<Record<VoiceMode, T>>, mode: VoiceMode): Par
 
 export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   keySet: null,
+  keyStatusError: null,
   keyError: null,
   keyEpoch: 0,
   models: {},
@@ -81,14 +85,14 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
 
   refreshKeyStatus: async () => {
     const result = await voiceApi()?.geminiKeyStatus()
-    if (result?.ok) set({ keySet: result.value.set, keyError: null })
-    else if (result) set({ keyError: result.error })
+    if (result?.ok) set({ keySet: result.value.set, keyStatusError: null })
+    else if (result) set({ keyStatusError: result.error })
   },
 
   saveKey: async (key) => {
     const result = await voiceApi()?.geminiSetKey(key)
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: true, keyError: null, errors: {}, keyEpoch: state.keyEpoch + 1 }))
+    if (result.ok) set((state) => ({ keySet: true, keyError: null, keyStatusError: null, errors: {}, keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
@@ -96,7 +100,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   clearKey: async () => {
     const result = await voiceApi()?.geminiClearKey()
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: false, keyError: null, models: {}, errors: {}, keyEpoch: state.keyEpoch + 1 }))
+    if (result.ok) set((state) => ({ keySet: false, keyError: null, keyStatusError: null, models: {}, errors: {}, keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
@@ -109,12 +113,9 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
     else set((state) => ({ errors: { ...state.errors, [mode]: result.error } }))
   },
 
+  // A refused switch lands in `settingsErrors`: the provider stays Local, and only that error shows while Local.
   setProvider: async (mode, provider) => {
     const result = await voiceApi()?.setProvider(mode, provider)
-    if (result && !result.ok && result.error.code.startsWith('gemini_')) {
-      set((state) => ({ errors: { ...state.errors, [mode]: result.error } }))
-      return false
-    }
     if (result?.ok) set((state) => ({ errors: without(state.errors, mode) }))
     return commitSettings(mode, result, set)
   },
