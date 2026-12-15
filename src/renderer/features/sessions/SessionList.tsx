@@ -135,7 +135,7 @@ export function SessionList() {
     <nav
       aria-label="Sessions"
       tabIndex={-1}
-      className="flex h-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+      className="flex h-full flex-col overflow-y-auto overflow-x-hidden bg-sidebar text-sidebar-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
     >
       <ViewsNavGroup />
       {restored && (
@@ -245,7 +245,8 @@ export function SessionList() {
               />
             </div>
           )}
-          <ScrollArea className="min-h-0 flex-1">
+          {/* The minimum height keeps the list usable on a short window; the nav scrolls the pinned rows and footer instead of clipping them. */}
+          <ScrollArea className="min-h-32 flex-1">
             <div className="flex flex-col gap-2 p-2">
               {noMatches ? (
                 <Empty>
