@@ -77,7 +77,7 @@ function CheckboxDoneIndicator({ className, ...props }: React.ComponentProps<typ
   return (
     <CheckboxPrimitive.Indicator
       data-slot="checkbox-done-indicator"
-      className={cn("flex items-center justify-center group-hover/checkbox-item:opacity-0 group-focus-visible/checkbox-item:opacity-0", className)}
+      className={cn("grid place-content-center place-items-center group-hover/checkbox-item:opacity-0 group-focus-visible/checkbox-item:opacity-0", className)}
       {...props}
     />
   )

@@ -37,10 +37,24 @@ describe('DependenciesTrigger', () => {
   it('a_waiting_item_shows_waiting_on_the_first_open_dependency_with_plus_n_for_the_rest', () => {
     const one = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2'], waitingOn: ['i2'] }), closed)
     expect(one).toContain('>Waiting on #i2</button>')
-    expect(one).toMatch(/aria-label="1 dep for Write\. Waiting on #i2"/)
+    expect(one).toContain('aria-label="Waiting on #i2. 1 dep for Write"')
+    const two = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2', 'i3'], waitingOn: ['i2', 'i3'] }), closed)
+    expect(two).toContain('>Waiting on #i2 +1</button>')
+    expect(two).toContain('aria-label="Waiting on #i2 +1. 2 deps for Write; Waiting on #i2, #i3"')
     const many = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2', 'i3', 'i4'], waitingOn: ['i2', 'i3', 'i4'] }), closed)
     expect(many).toContain('>Waiting on #i2 +2</button>')
-    expect(many).toMatch(/aria-label="3 deps for Write\. Waiting on #i2, #i3, #i4"/)
+    expect(many).toContain('aria-label="Waiting on #i2 +2. 3 deps for Write; Waiting on #i2, #i3, #i4"')
+  })
+
+  it('the_accessible_name_starts_with_the_exact_visible_text_for_one_and_several_waits', () => {
+    // Mutation: lead the name with the count again, so a voice user saying the chip's words misses the control (WCAG 2.5.3).
+    for (const waitingOn of [['i2'], ['i2', 'i3'], ['i2', 'i3', 'i4']]) {
+      const html = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: waitingOn, waitingOn }), closed)
+      const visible = />(Waiting on [^<]*)<\/button>/.exec(html)?.[1]
+      const name = /aria-label="([^"]*)"/.exec(html)?.[1]
+      expect(visible).toBeDefined()
+      expect(name?.startsWith(visible ?? 'missing')).toBe(true)
+    }
   })
 
   it('every_dependencies_trigger_uses_the_muted_ghost_variant', () => {

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecklistRow } from './ChecklistRow'
 import { dependsOnLabel } from './DependsOnDisclosure'
-import { waitingChipText } from './checklist-dependencies'
+import { waitingChipText, waitingLabel } from './checklist-dependencies'
 import { makeItem } from './checklist-fixtures'
 import { canRunWithAgent, runWithAgentReason } from './item-controls'
 import type { ChecklistItem } from '../../../../shared/checklist'
@@ -41,7 +41,9 @@ describe('ChecklistRow dependencies', () => {
     for (const [item, line] of [[chain, 'Waiting on #i1'], [join, 'Waiting on #i2, #i3']] as const) {
       const html = render(item)
       expect(html).not.toContain('data-waiting-line')
-      expect(html).toContain(`aria-label="${dependsOnLabel(item.dependsOn?.length ?? 0)} for ${item.text}. ${line}"`)
+      const ids = item.waitingOn ?? []
+      const count = dependsOnLabel(item.dependsOn?.length ?? 0)
+      expect(html).toContain(`aria-label="${waitingChipText(ids)}. ${count} for ${item.text}${ids.length > 1 ? `; ${waitingLabel(ids)}` : ''}"`)
       expect(canRunWithAgent(item)).toBe(false)
       expect(runWithAgentReason(item, true)).toBe(line)
     }

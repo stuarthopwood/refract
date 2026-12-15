@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeItem } from './checklist-fixtures'
-import { computeNextId, displayStatus } from './checklist-next'
+import { computeNextId, displayStatus, isWaitingRow } from './checklist-next'
 
 describe('computeNextId', () => {
   it('a_dependency_chain_moves_next_on_when_a_step_completes', () => {
@@ -80,5 +80,32 @@ describe('displayStatus', () => {
 
   it('other_statuses_are_shown_as_stored_and_an_upcoming_holder_is_not_changed', () => {
     for (const status of ['upcoming', 'in_progress', 'blocked', 'complete'] as const) expect(displayStatus(makeItem({ id: 'a', status }), 'a')).toBe(status)
+  })
+})
+
+describe('isWaitingRow', () => {
+  const waiting = (status: 'upcoming' | 'next' | 'in_progress' | 'blocked') => makeItem({ id: 'a', status, dependsOn: ['b'], waitingOn: ['b'] })
+
+  it('an_upcoming_row_with_an_open_dependency_that_is_not_next_is_waiting', () => {
+    expect(isWaitingRow(waiting('upcoming'), null)).toBe(true)
+    expect(isWaitingRow(waiting('upcoming'), 'z')).toBe(true)
+  })
+
+  it('a_stored_next_that_lost_the_badge_reads_as_upcoming_so_it_is_waiting', () => {
+    expect(isWaitingRow(waiting('next'), 'z')).toBe(true)
+  })
+
+  it('the_computed_next_is_never_waiting_even_when_waitingOn_still_lists_a_step', () => {
+    // Mutation: drop the Next check; the stored status stays upcoming for a computed Next.
+    expect(isWaitingRow(waiting('upcoming'), 'a')).toBe(false)
+  })
+
+  it.each(['in_progress', 'blocked'] as const)('a_%s_row_is_never_waiting', (status) => {
+    expect(isWaitingRow(waiting(status), null)).toBe(false)
+  })
+
+  it('an_upcoming_row_with_nothing_open_is_not_waiting', () => {
+    expect(isWaitingRow(makeItem({ id: 'a', dependsOn: ['b'], waitingOn: [] }), null)).toBe(false)
+    expect(isWaitingRow(makeItem({ id: 'a' }), null)).toBe(false)
   })
 })

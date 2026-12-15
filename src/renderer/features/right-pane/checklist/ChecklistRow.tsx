@@ -20,8 +20,7 @@ import { DependenciesTrigger } from './DependsOnDisclosure'
 import { useRowDrawerTriggers } from './row-drawers'
 import { timeLabel } from './time-box'
 import { needsValueToTick } from './checklist-tick'
-import { displayStatus } from './checklist-next'
-import { isWaiting } from './checklist-dependencies'
+import { displayStatus, isWaitingRow } from './checklist-next'
 import { OwnerAvatar } from './OwnerAvatar'
 
 interface ChecklistRowProps {
@@ -60,7 +59,8 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const reasonId = `${id}-reason`
   const complete = item.status === 'complete'
   const needsValue = needsValueToTick(item)
-  const status = displayStatus(item, isNext ? item.id : null)
+  const nextId = isNext ? item.id : null
+  const status = displayStatus(item, nextId)
   const { Icon, className, word, showWord: glyphShowsWord } = CHECKLIST_STATUS_GLYPH[status]
   const timed = showsBell(item)
   // Only the chip's own state: a timed row whose chip renders nothing keeps its visible status word.
@@ -85,8 +85,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const depCount = item.dependsOn?.length ?? 0
   const showDeps = !complete
   const tookShown = complete && timeLabel(item, 0) !== null
-  // Next wins: the client's own open-dependency check can name a row Next while Rust's `waitingOn` still lists a just-completed dependency.
-  const waitingMuted = status === 'upcoming' && !isNext && isWaiting(item)
+  const waitingMuted = isWaitingRow(item, nextId)
 
   return (
     <li

@@ -1,7 +1,7 @@
-// The repo has no jsdom, so rows render to a string.
+// The repo has no jsdom, so rows render to a string; CheckboxItem is wrapped to record the props a row gives it, so the tick's wired handler can be called.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { draftKey, selectItemDraft, useChecklistDraftsStore } from '@/state/checklist-drafts'
 import type { ItemRefusal } from '@/state/checklist-store'
 import type { ChecklistItem } from '../../../../shared/checklist'
@@ -9,6 +9,20 @@ import { ChecklistRow } from './ChecklistRow'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { markupText } from '@/features/settings/markupText'
 import { makeItem } from './checklist-fixtures'
+import type * as CheckboxModule from '@/components/ui/checkbox'
+
+const { ticks } = vi.hoisted(() => ({ ticks: [] as { onCheckedChange?: (checked: boolean) => void }[] }))
+
+vi.mock('@/components/ui/checkbox', async (importOriginal) => {
+  const actual = await importOriginal<typeof CheckboxModule>()
+  return {
+    ...actual,
+    CheckboxItem: (props: Parameters<typeof actual.CheckboxItem>[0]) => {
+      ticks.push(props)
+      return actual.CheckboxItem(props)
+    }
+  }
+})
 
 const ROW_DEFAULTS = { sessionId: 's1', checklistId: 'p1', agentRunning: true, isNext: false, agentName: 'Refract' }
 
@@ -240,7 +254,7 @@ describe('ChecklistRow', () => {
     expect(at('Overdue')).toBeGreaterThan(-1)
     expect(at('Overdue')).toBeLessThan(at('>Waiting on #b<'))
     expect(at('>Waiting on #b<')).toBeLessThan(at('aria-label="Value set for'))
-    expect(full).toContain('aria-label="2 deps for Item a. Waiting on #b"')
+    expect(full).toContain('aria-label="Waiting on #b. 2 deps for Item a"')
     const plain = render(makeItem({ id: 'a' }))
     expect(plain).not.toContain('checklist-rail-metadata')
     expect(plain).not.toContain('checklist-rail-separator')
@@ -384,7 +398,9 @@ describe('ChecklistRow memo comparator', () => {
     ['sessionId', { sessionId: 's2' }],
     ['checklistId', { checklistId: 'p2' }],
     ['agentRunning', { agentRunning: false }],
-    ['assigneeName', { assigneeName: 'Priya Shah' }]
+    ['assigneeName', { assigneeName: 'Priya Shah' }],
+    ['isNext', { isNext: true }],
+    ['waitingOn', { item: makeItem({ id: 'a', rev: 1, dependsOn: ['b'], waitingOn: ['b'] }) }]
   ])('a_changed_%s_re_renders', (_name, change) => {
     expect(compare(base, { ...base, ...change })).toBe(false)
   })
@@ -399,7 +415,11 @@ describe('ChecklistRow focus fallback', () => {
 })
 
 describe('ChecklistRow polish', () => {
-  const titleClasses = (html: string): string[] => (/id="[^"]*-text"[^>]*class="([^"]*)"/.exec(html)?.[1] ?? '').split(/\s+/)
+  const titleClasses = (html: string): string[] => {
+    const classes = /id="[^"]*-text"[^>]*class="([^"]*)"/.exec(html)?.[1]
+    expect(classes, 'the row title element was not found').toBeDefined()
+    return (classes ?? '').split(/\s+/)
+  }
   const waitingRow = (status: ChecklistItem['status']): ChecklistItem => makeItem({ id: 'a', status, dependsOn: ['b'], waitingOn: ['b'] })
 
   it('the_computed_next_row_has_the_resting_fill_and_an_accent_chip_that_still_says_Next', () => {
@@ -419,6 +439,7 @@ describe('ChecklistRow polish', () => {
     expect(visibleTextOf(html)).toContain('Waiting on #b')
     expect(html).not.toContain('line-through')
     expect(titleClasses(html).some((token) => token.includes('opacity'))).toBe(false)
+    expect(/<li[^>]*>/.exec(html)?.[0]).not.toContain('opacity')
     expect(tickTag(html)).toContain('aria-disabled="false"')
   })
 
@@ -438,6 +459,8 @@ describe('ChecklistRow polish', () => {
     const tick = tickTag(html)
     expect(tick).toContain('aria-checked="true"')
     expect(tick).toContain('aria-disabled="false"')
+    // The done indicator's hover and focus swap reads this named group on the tick.
+    expect(tick).toContain('group/checkbox-item')
     expect(tick).toContain('data-[state=checked]:border-transparent')
     expect(tick).toContain('data-[state=checked]:hover:border-muted-foreground')
     expect(tick).toContain('data-[state=checked]:focus-visible:border-muted-foreground')
@@ -455,11 +478,20 @@ describe('ChecklistRow polish', () => {
     expect(status).not.toContain('<svg')
   })
 
-  it('a_complete_tick_is_a_native_enabled_button_so_Space_reopens_it_through_onTick', () => {
-    // Radix turns Space on a role=checkbox button into onCheckedChange, which the row wires to onTick; an aria-disabled tick would still reach the store, which then refuses.
-    const tick = tickTag(render(makeItem({ id: 'a', status: 'complete', completedBy: 'developer' })))
+  it('a_complete_tick_is_a_native_enabled_button_that_reopens_the_item_through_onTick', () => {
+    // Radix turns Space or a click on a role=checkbox button into onCheckedChange, which the row wires to onTick; an aria-disabled tick would still reach the store, which then refuses.
+    ticks.length = 0
+    const onTick = vi.fn()
+    const complete = makeItem({ id: 'a', status: 'complete', completedBy: 'developer' })
+    const markup = renderToStaticMarkup(
+      createElement(TooltipProvider, null, createElement('ol', null, createElement(ChecklistRow, { ...ROW_DEFAULTS, item: complete, pending: false, onTick })))
+    )
+    const tick = tickTag(markup)
     expect(tick).toMatch(/^<button type="button"/)
     expect(tick).not.toContain(' disabled')
     expect(tick).toContain('aria-disabled="false"')
+    expect(ticks).toHaveLength(1)
+    ticks[0]?.onCheckedChange?.(false)
+    expect(onTick).toHaveBeenCalledExactlyOnceWith('a')
   })
 })
