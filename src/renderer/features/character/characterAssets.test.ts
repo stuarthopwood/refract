@@ -23,10 +23,7 @@ describe('loadCharacterFrameUrl', () => {
   })
 
   it('Given every catalog character, When each frame is loaded, Then it resolves to its own file and none falls back', async () => {
-    for (const { id } of catalog.characters) {
-      for (const frame of AVATAR_FRAME_KEYS) {
-        expect(await loadCharacterFrameUrl(id, frame)).toMatch(new RegExp(`/${id}/${frame}\\.png`))
-      }
-    }
+    const loads = catalog.characters.flatMap(({ id }) => AVATAR_FRAME_KEYS.map(async (frame) => [id, frame, await loadCharacterFrameUrl(id, frame)] as const))
+    for (const [id, frame, url] of await Promise.all(loads)) expect(url).toMatch(new RegExp(`/${id}/${frame}\\.png`))
   })
 })
