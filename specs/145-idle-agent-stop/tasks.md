@@ -51,3 +51,7 @@ Each task is for a fresh, narrow worker. Constraints for all: no new tests while
 ## File map by build slice
 
 - Slice A (Rust): T001 to T007. Slice B (renderer): T008 to T011, can start in parallel after T001/T002 field shape is agreed. Slice C: T012, T013.
+
+## Phase 5: Convergence
+
+- [x] T014 FR-003, SC-006. `settle_probe` keeps its 3 s budget but takes it from `settle_probe_within(timeout_ms)`, so `idle_stop_rpc.test.rs` waits on the stub's reply (5 min bound) instead of racing node's start-up; the no-answer test warms the stub and probes a gated `get_state` with 200 ms (partial)

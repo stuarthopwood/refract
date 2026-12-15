@@ -6,9 +6,9 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
-use super::git::{git_raw, GitError, GitErrorCode};
+use super::git::{git_raw, git_raw_env, GitError, GitErrorCode, GitRawResult};
 use super::repo_trust::RepoTrust;
-use super::sync_default::{current_branch, fetch_default, is_dirty, merge_default, MergeOutcome};
+use super::sync_default::{fetch_default, is_dirty, merge_default, MergeOutcome};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -43,32 +43,65 @@ fn lock_for(repo_key: &str) -> Arc<tokio::sync::Mutex<()>> {
         .clone()
 }
 
-async fn has_origin(repo: &Path) -> bool {
-    git_raw(repo, &["remote", "get-url", "origin"], Some(READ_TIMEOUT))
-        .await
-        .code
-        == 0
+/// A bounded read-only git call; `LC_ALL=C` keeps the stderr texts the classifiers match stable.
+async fn git_read(repo: &Path, args: &[&str]) -> GitRawResult {
+    git_raw_env(repo, args, &[("LC_ALL", "C")], Some(READ_TIMEOUT)).await
 }
 
-/// The branch name on `origin` that the checked-out branch tracks; `None` when it tracks nothing
-/// or tracks another remote.
-async fn origin_upstream(repo: &Path) -> Option<String> {
-    let args = [
-        "rev-parse",
-        "--abbrev-ref",
-        "--symbolic-full-name",
-        "@{upstream}",
-    ];
-    let result = git_raw(repo, &args, Some(READ_TIMEOUT)).await;
-    if result.code != 0 {
-        return None;
+/// A read that neither succeeded nor failed the one way its caller turns into a refusal. A
+/// deadline or a spawn failure must never read as "nothing there".
+fn unexpected(what: &str, result: &GitRawResult) -> GitError {
+    if result.timed_out() {
+        return GitError::new(GitErrorCode::Timeout, format!("git {what} timed out"));
     }
-    result
-        .stdout
-        .trim()
-        .strip_prefix("origin/")
-        .filter(|name| !name.is_empty())
-        .map(str::to_string)
+    let detail = match result.stderr.trim() {
+        "" => result.stdout.trim(),
+        stderr => stderr,
+    };
+    failed(format!("git {what} failed: {detail}"))
+}
+
+/// `git remote get-url origin`: exit 2 is git's "No such remote".
+fn origin_present(result: &GitRawResult) -> Result<bool, GitError> {
+    match result.code {
+        0 => Ok(true),
+        2 => Ok(false),
+        _ => Err(unexpected("remote get-url origin", result)),
+    }
+}
+
+/// `git symbolic-ref --short HEAD`: `None` only for git's "not a symbolic ref" (detached HEAD).
+fn checked_out_branch(result: &GitRawResult) -> Result<Option<String>, GitError> {
+    if result.code == 0 {
+        let name = result.stdout.trim();
+        return Ok((!name.is_empty()).then(|| name.to_string()));
+    }
+    if result.code == 128 && result.stderr.contains("not a symbolic ref") {
+        return Ok(None);
+    }
+    Err(unexpected("symbolic-ref --short HEAD", result))
+}
+
+/// The branch name on `origin` that the checked-out branch tracks; `None` when it tracks nothing,
+/// tracks a ref git cannot resolve, or tracks another remote.
+fn origin_upstream(result: &GitRawResult) -> Result<Option<String>, GitError> {
+    if result.code == 0 {
+        return Ok(result
+            .stdout
+            .trim()
+            .strip_prefix("origin/")
+            .filter(|name| !name.is_empty())
+            .map(str::to_string));
+    }
+    let no_upstream = [
+        "no upstream configured",
+        "not stored as a remote-tracking branch",
+        "ambiguous argument '@{upstream}'",
+    ];
+    if result.code == 128 && no_upstream.iter().any(|text| result.stderr.contains(text)) {
+        return Ok(None);
+    }
+    Err(unexpected("rev-parse @{upstream}", result))
 }
 
 /// `(ahead, behind)` of HEAD against `origin/<upstream>`; `None` when it cannot be counted.
@@ -97,8 +130,8 @@ fn failed(message: String) -> GitError {
 }
 
 /// Fast-forwards the checked-out branch of `repo` from its `origin` counterpart. `repo_key`
-/// (the Project's id) names the Project for single-flight; a failed fetch or merge is an error,
-/// every other way of not pulling is a `Refused` outcome.
+/// (the Project's id) names the Project for single-flight; a failed or timed-out git call is an
+/// error, and only git's own "nothing there" answers are a `Refused` outcome.
 pub async fn pull_origin(
     repo_key: &str,
     repo: &Path,
@@ -107,16 +140,28 @@ pub async fn pull_origin(
     let lock = lock_for(repo_key);
     let _turn = lock.lock().await;
 
-    if !has_origin(repo).await {
+    let origin = git_read(repo, &["remote", "get-url", "origin"]).await;
+    if !origin_present(&origin)? {
         return Ok(PullOutcome::Refused(PullRefusal::NoOrigin));
     }
-    let Some(branch) = current_branch(repo).await else {
+    let head = git_read(repo, &["symbolic-ref", "--short", "HEAD"]).await;
+    let Some(branch) = checked_out_branch(&head)? else {
         return Ok(PullOutcome::Refused(PullRefusal::Detached));
     };
     if is_dirty(repo).await {
         return Ok(PullOutcome::Refused(PullRefusal::Dirty));
     }
-    let Some(upstream) = origin_upstream(repo).await else {
+    let tracked = git_read(
+        repo,
+        &[
+            "rev-parse",
+            "--abbrev-ref",
+            "--symbolic-full-name",
+            "@{upstream}",
+        ],
+    )
+    .await;
+    let Some(upstream) = origin_upstream(&tracked)? else {
         return Ok(PullOutcome::Refused(PullRefusal::NoUpstream));
     };
 

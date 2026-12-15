@@ -96,6 +96,15 @@ pub struct GitRawResult {
 }
 
 impl GitRawResult {
+    /// What a bounded call reports when it is killed at its deadline.
+    pub(super) fn deadline() -> Self {
+        Self {
+            stdout: String::new(),
+            stderr: TIMED_OUT_STDERR.to_string(),
+            code: 1,
+        }
+    }
+
     /// True when the call was killed for running past its deadline rather than exiting by itself.
     pub fn timed_out(&self) -> bool {
         self.code == 1 && self.stderr == TIMED_OUT_STDERR
@@ -206,11 +215,7 @@ pub(super) async fn run_git(
         Some(duration) => match tokio::time::timeout(duration, output_future).await {
             Ok(result) => result,
             Err(_) => {
-                return GitRawResult {
-                    stdout: String::new(),
-                    stderr: TIMED_OUT_STDERR.to_string(),
-                    code: 1,
-                }
+                return GitRawResult::deadline();
             }
         },
         None => output_future.await,
@@ -286,11 +291,7 @@ pub(super) async fn run_git_with_stdin(
         Some(duration) => match tokio::time::timeout(duration, output_future).await {
             Ok(result) => result,
             Err(_) => {
-                return GitRawResult {
-                    stdout: String::new(),
-                    stderr: TIMED_OUT_STDERR.to_string(),
-                    code: 1,
-                }
+                return GitRawResult::deadline();
             }
         },
         None => output_future.await,
