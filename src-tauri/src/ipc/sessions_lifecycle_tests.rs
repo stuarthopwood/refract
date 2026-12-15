@@ -32,6 +32,7 @@ pub(super) async fn make_state(dir: &std::path::Path) -> AppState {
     AppState {
         data_dir: dir.to_path_buf(),
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle: app_handle_slot,

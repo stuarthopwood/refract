@@ -251,6 +251,11 @@ pub(crate) fn inert() -> Arc<VoiceService> {
     Fakes::default().service(crate::test_scratch::path("voice-inert"))
 }
 
+/// A fresh, empty in-memory Gemini key store for tests that build an `AppState`.
+pub(crate) fn memory_keys() -> Arc<dyn super::gemini::key_store::KeyStore> {
+    Arc::new(super::gemini::key_store::MemoryKeyStore::default())
+}
+
 /// Lets the spawned fake sidecar and manager tasks run to quiescence without moving the clock.
 pub(crate) async fn settle() {
     for _ in 0..50 {

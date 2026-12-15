@@ -226,6 +226,8 @@ pub fn run() {
     let data_dir_for_setup = data_dir.clone();
     let data_dir_for_exit = data_dir.clone();
 
+    // Before the first key-store use, so the Credential Manager is the default `keyring_core` store.
+    voice::gemini::key_store::install_default_store();
     let voice =
         ipc::voice::app_service(data_dir.clone(), app_handle_slot.clone(), registry.clone());
     let voice_for_exit = voice.clone();
@@ -236,6 +238,7 @@ pub fn run() {
         app_handle: app_handle_slot,
         session_manager,
         voice,
+        key_store: voice::gemini::key_store::production(),
     };
     let mut dispatcher = Dispatcher::new();
     ipc::register_handlers(&mut dispatcher);

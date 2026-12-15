@@ -142,6 +142,7 @@ async fn make_state(dir: &Path) -> AppState {
         app_handle: app_handle_slot,
         session_manager,
         voice,
+        key_store: Arc::new(refract_tauri_lib::voice::gemini::key_store::MemoryKeyStore::default()),
     }
 }
 

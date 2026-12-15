@@ -357,6 +357,7 @@ async fn state_for(data_dir: &Path, stores_dir: &Path, repo: Option<&Path>) -> A
     AppState {
         data_dir: data_dir.to_path_buf(),
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle,

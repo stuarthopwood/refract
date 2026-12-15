@@ -1,0 +1,56 @@
+// Turns a failed `models.list` call into a typed, safe-to-show `GeminiError`.
+use super::GeminiError;
+
+const MAX_REASON_CHARS: usize = 200;
+
+/// What a transport reports when a request did not produce a page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TransportFailure {
+    /// Google answered with a non-success status.
+    Http { status: u16, body: String },
+    /// Connect, DNS or timeout failure.
+    Network,
+}
+
+/// The reason text for a rate limit: the body's `error.message` (or the raw body), cleaned of the
+/// key and of anything URL-shaped, cut to 200 characters.
+fn reason_text(body: &str, key: &str) -> String {
+    let message = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|json| {
+            json.pointer("/error/message")
+                .and_then(|m| m.as_str())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| body.to_owned());
+    let cleaned = if key.is_empty() {
+        message
+    } else {
+        message.replace(key, "<redacted>")
+    };
+    let without_urls = cleaned
+        .split_whitespace()
+        .filter(|word| !word.contains("://"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    without_urls.chars().take(MAX_REASON_CHARS).collect()
+}
+
+/// Maps a failure to its error; `key` is only used to scrub the reason text.
+pub fn map_failure(failure: &TransportFailure, key: &str) -> GeminiError {
+    match failure {
+        TransportFailure::Network => GeminiError::Offline,
+        TransportFailure::Http { status, body } => match *status {
+            401 | 403 => GeminiError::InvalidKey,
+            400 if body.contains("API_KEY_INVALID") => GeminiError::InvalidKey,
+            429 => GeminiError::RateLimited {
+                reason: reason_text(body, key),
+            },
+            other => GeminiError::Other { status: other },
+        },
+    }
+}
+
+#[cfg(test)]
+#[path = "errors.test.rs"]
+mod tests;

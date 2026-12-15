@@ -42,6 +42,7 @@ async fn make_state(label: &str) -> crate::ipc::AppState {
     crate::ipc::AppState {
         data_dir: dir,
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle,

@@ -339,7 +339,7 @@ impl SettingsStore {
 
         let custom_theme = parse_custom_theme(&object);
 
-        const KNOWN_FIELDS: [&str; 56] = [
+        const KNOWN_FIELDS: [&str; 51] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -388,18 +388,17 @@ impl SettingsStore {
             mcp_policy::KEY,
             agent_personas::KEY,
             agent_personas::TONE_KEY,
-            voice::ENABLED_KEY,
-            voice::CHORD_KEY,
-            voice::SEND_KEY,
-            voice::REPLIES_KEY,
-            voice::CLIP_KEY,
             auto_handoff::KEY,
             default_working_mode::KEY,
             default_working_mode::NOTICE_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
-            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !director_strict::owns(key))
+            .filter(|(key, _)| {
+                !KNOWN_FIELDS.contains(&key.as_str())
+                    && !director_strict::owns(key)
+                    && !voice::owns(key)
+            })
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
 

@@ -6,33 +6,33 @@
 
 ## Phase 0: Setup
 
-- [ ] T200 Add `keyring-core` and `windows-native-keyring-store` (`cfg(windows)`) to `src-tauri/Cargo.toml`, pinned to the latest versions found at the time, per research.md D1 (Slice R)
+- [x] T200 Add `keyring-core` and `windows-native-keyring-store` (`cfg(windows)`) to `src-tauri/Cargo.toml`, pinned to the latest versions found at the time, per research.md D1 (Slice R)
 
 ## Phase 1: Slice R, Rust (files under `src-tauri/` only)
 
 ### Tests first
 
-- [ ] T201 [P] [US1] `src-tauri/src/voice/gemini/key_store.test.rs`: `MemoryKeyStore` set, replace, clear, clear-twice; `CredentialManagerStore` against `keyring_core::mock::Store` (set, get, delete; `set_error` maps to `keystore_unavailable`) per FR-001, US1/AC1-3
-- [ ] T202 [P] [US1] `src-tauri/src/voice/gemini/mod.test.rs`: `format!("{:?}", ApiKey)` and every `GeminiError` `Display` and `Debug` never contain the key per FR-002, US1/AC5
-- [ ] T203 [P] [US6] `src-tauri/src/voice/gemini/errors.test.rs`: table-driven `map_failure` for 401, 403, 400 with `API_KEY_INVALID`, 429, 500, transport failures; reason text truncated to 200 characters and free of the key and URL per FR-009, US6/AC2
-- [ ] T204 [P] [US3] `src-tauri/src/voice/gemini/models.test.rs`: Live keeps only `bidiGenerateContent` models; replies keep `tts`; dictation filter table; unsafe IDs dropped; `models/` prefix stripped; flagship is `gemini-4-live` when listed else the first model; a fake list containing a newer model includes it in the result with no code change per FR-007, FR-008, US3/AC1-2, SC-004
-- [ ] T205 [P] [US3] `src-tauri/src/voice/gemini/client.test.rs`: a fake `ModelsTransport` proves pagination (two pages, then the 10-page cap), the key goes in the `x-goog-api-key` header and never in the URL, and a failing transport maps to the typed error per FR-007, US3/AC3
-- [ ] T206 [P] [US2] `src-tauri/src/voice/gemini/resolve.test.rs`: all rows of research.md D5, including `gemini` with no key returns `MissingKey` and `local_once` consumes the flag; a counting fake proves no `GeminiClient` is constructed when the key is absent per FR-004, FR-006, SC-001, US2/AC1-4
-- [ ] T207 [P] [US2] `src-tauri/src/store/voice_gemini.test.rs`: defaults (providers and models absent, thinking `minimal`, persona empty); unknown provider, level and model strings rejected; persona over 4000 characters rejected; settings round-trip; serialised `Settings` contains none of the key text and the default has no persona text per FR-004, FR-010, FR-011, US4/AC1, US5/AC1-2
-- [ ] T208 [P] [US1] `src-tauri/src/ipc/voice_gemini.test.rs`: `keyStatus` returns only `{ "set": bool }`; after `setKey("sk-secret")` the serialised responses, the emitted settings and a scan of the written `settings.json` contain no `sk-secret`; `setKey` with an empty or oversize key returns `invalid-argument`; `clearKey` twice succeeds; `listModels` with no key returns `gemini_missing_key` before the transport is called per FR-001, FR-002, SC-003
+- [x] T201 [P] [US1] `src-tauri/src/voice/gemini/key_store.test.rs`: `MemoryKeyStore` set, replace, clear, clear-twice; `CredentialManagerStore` against `keyring_core::mock::Store` (set, get, delete; `set_error` maps to `keystore_unavailable`) per FR-001, US1/AC1-3
+- [x] T202 [P] [US1] `src-tauri/src/voice/gemini/mod.test.rs`: `format!("{:?}", ApiKey)` and every `GeminiError` `Display` and `Debug` never contain the key per FR-002, US1/AC5
+- [x] T203 [P] [US6] `src-tauri/src/voice/gemini/errors.test.rs`: table-driven `map_failure` for 401, 403, 400 with `API_KEY_INVALID`, 429, 500, transport failures; reason text truncated to 200 characters and free of the key and URL per FR-009, US6/AC2
+- [x] T204 [P] [US3] `src-tauri/src/voice/gemini/models.test.rs`: Live keeps only `bidiGenerateContent` models; replies keep `tts`; dictation filter table; unsafe IDs dropped; `models/` prefix stripped; flagship is `gemini-4-live` when listed else the first model; a fake list containing a newer model includes it in the result with no code change per FR-007, FR-008, US3/AC1-2, SC-004
+- [x] T205 [P] [US3] `src-tauri/src/voice/gemini/client.test.rs`: a fake `ModelsTransport` proves pagination (two pages, then the 10-page cap), the key goes in the `x-goog-api-key` header and never in the URL, and a failing transport maps to the typed error per FR-007, US3/AC3
+- [x] T206 [P] [US2] `src-tauri/src/voice/gemini/resolve.test.rs`: all rows of research.md D5, including `gemini` with no key returns `MissingKey` and `local_once` consumes the flag; a counting fake proves no `GeminiClient` is constructed when the key is absent per FR-004, FR-006, SC-001, US2/AC1-4
+- [x] T207 [P] [US2] `src-tauri/src/store/voice_gemini.test.rs`: defaults (providers and models absent, thinking `minimal`, persona empty); unknown provider, level and model strings rejected; persona over 4000 characters rejected; settings round-trip; serialised `Settings` contains none of the key text and the default has no persona text per FR-004, FR-010, FR-011, US4/AC1, US5/AC1-2
+- [x] T208 [P] [US1] `src-tauri/src/ipc/voice_gemini.test.rs`: `keyStatus` returns only `{ "set": bool }`; after `setKey("sk-secret")` the serialised responses, the emitted settings and a scan of the written `settings.json` contain no `sk-secret`; `setKey` with an empty or oversize key returns `invalid-argument`; `clearKey` twice succeeds; `listModels` with no key returns `gemini_missing_key` before the transport is called per FR-001, FR-002, SC-003
 - [ ] T209 [P] [US2] `src-tauri/src/ipc/settings_voice_gemini.test.rs`: `setVoiceProvider(gemini)` with no key returns `gemini_missing_key`; setting `null` clears to unset; adding a key does not change a saved `local`; clearing the key leaves a saved `gemini`; model, level and persona validation errors carry `invalid-argument` per FR-004, FR-005, FR-010, FR-011
 - [ ] T210 [P] [US1] `src-tauri/src/tauri_conf.test.rs` (or the existing config-check test file, located first): `src-tauri/tauri.conf.json` `connect-src` equals `'self' ipc: http://ipc.localhost` and the capability files gain no Gemini or Google host per FR-014
 
 ### Implementation
 
-- [ ] T211 [US1] `src-tauri/src/voice/gemini/mod.rs`: `ApiKey` (redacted `Debug`, no `Serialize`, zero on drop) and `GeminiError` per data-model.md (makes T202 pass)
-- [ ] T212 [P] [US1] `src-tauri/src/voice/gemini/key_store.rs`: `KeyStore`, `CredentialManagerStore` (service `refract`, user `gemini-api-key`, Local persistence), `MemoryKeyStore` per research.md D1 (T201)
-- [ ] T213 [P] [US6] `src-tauri/src/voice/gemini/errors.rs`: `map_failure` and `GeminiError::code` per research.md D3 (T203)
-- [ ] T214 [P] [US3] `src-tauri/src/voice/gemini/models.rs`: filters, flagship table, id validation per research.md D4 (T204)
-- [ ] T215 [US3] `src-tauri/src/voice/gemini/client.rs`: `GeminiClient`, `ModelsTransport`, the reqwest transport, pagination (T205; depends on T211-T214)
-- [ ] T216 [P] [US2] `src-tauri/src/voice/gemini/resolve.rs`: `resolve_provider` per research.md D5 (T206)
-- [ ] T217 [US2] `src-tauri/src/store/voice_gemini.rs` plus the one flattened field and module declaration in `src-tauri/src/store/settings.rs` (stay at or under 600 lines), the validators, and persistence per data-model.md (T207)
-- [ ] T218 [US1] `src-tauri/src/ipc/voice_gemini.rs`, `src-tauri/src/ipc/settings_voice_gemini.rs`, registrations in `src-tauri/src/ipc/mod.rs`, `AppState` key store wiring, and the `keyring_core::set_default_store` call at start-up per the contract (T208, T209, T210; depends on T211-T217)
+- [x] T211 [US1] `src-tauri/src/voice/gemini/mod.rs`: `ApiKey` (redacted `Debug`, no `Serialize`, zero on drop) and `GeminiError` per data-model.md (makes T202 pass)
+- [x] T212 [P] [US1] `src-tauri/src/voice/gemini/key_store.rs`: `KeyStore`, `CredentialManagerStore` (service `refract`, user `gemini-api-key`, Local persistence), `MemoryKeyStore` per research.md D1 (T201)
+- [x] T213 [P] [US6] `src-tauri/src/voice/gemini/errors.rs`: `map_failure` and `GeminiError::code` per research.md D3 (T203)
+- [x] T214 [P] [US3] `src-tauri/src/voice/gemini/models.rs`: filters, flagship table, id validation per research.md D4 (T204)
+- [x] T215 [US3] `src-tauri/src/voice/gemini/client.rs`: `GeminiClient`, `ModelsTransport`, the reqwest transport, pagination (T205; depends on T211-T214)
+- [x] T216 [P] [US2] `src-tauri/src/voice/gemini/resolve.rs`: `resolve_provider` per research.md D5 (T206)
+- [x] T217 [US2] `src-tauri/src/store/voice_gemini.rs` plus the one flattened field and module declaration in `src-tauri/src/store/settings.rs` (stay at or under 600 lines), the validators, and persistence per data-model.md (T207)
+- [x] T218 [US1] `src-tauri/src/ipc/voice_gemini.rs`, `src-tauri/src/ipc/settings_voice_gemini.rs`, registrations in `src-tauri/src/ipc/mod.rs`, `AppState` key store wiring, and the `keyring_core::set_default_store` call at start-up per the contract (T208, T209, T210; depends on T211-T217)
 
 **Checkpoint R**: run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` for the new modules only, under the build-slot rules.
 
