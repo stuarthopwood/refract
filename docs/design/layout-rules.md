@@ -98,7 +98,7 @@ Each blueprint applies the rules to one surface. A bullet that names an issue is
 
 ### A. Session list (280px to 360px)
 
-- **Personal Agent row.** Stays on the 44px row. It does not shrink to a shorter special row.
+- **Personal Agent row.** Stays on the 44px row. It does not shrink to a shorter special row. The character may grow the Personal Agent entry beneath the 44px row; the slot is bounded by the height budget (25% of the list's height, nothing below 32px), so the list keeps room for Projects.
 - **Projects header (R8).** One row: the Projects label and the count of Projects shown on the left, the icon controls on the right.
 - **Project group row.** Chevron, project icon, name and the group's own count, including `0`, on the left. Hover or focus reveals `+` and `⋮` in their fixed slot. An empty group stays collapsed and shows `0` (R10).
 - **Session row (R1, R2, R4, R7).** Line 1 is the status icon, the title (`min-w-0 truncate`) and a relative time that the `⋮` button replaces on hover. Line 2 is one slot, first match wins, as [Product layout](product-layout.md) defines it. Persona and role, subagent count and lane count join by ` · ` on line 2; they never appear on line 1. A task ratio waits for a data source.

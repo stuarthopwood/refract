@@ -20,6 +20,8 @@ export interface CharacterCanvasProps {
   accentHex: string
   /** False while another pane has focus; the loop then stops. */
   paneFocused: boolean
+  /** The placement's size in CSS pixels; the backing store is a whole divisor of the 512 px art at the display's ratio. */
+  sizePx: number
 }
 
 /** The accessible name; it carries the emotion so a screen reader user gets the state the picture shows. */
@@ -28,7 +30,7 @@ export function characterLabel(emotion: AvatarEmotion): string {
 }
 
 /** The Personal Agent character, drawn on a canvas and animated only while the loop gate allows. */
-export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, paneFocused }: CharacterCanvasProps) {
+export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, paneFocused, sizePx }: CharacterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<CharacterRenderer | null>(null)
   // The images carry their character id so the view is never drawn with another character's frames or landmarks.
@@ -81,8 +83,8 @@ export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, 
 
   useEffect(() => {
     if (loaded?.characterId !== characterId) return
-    rendererRef.current?.update({ images: loaded.images, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
-  }, [loaded, characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
+    rendererRef.current?.update({ images: loaded.images, cssSize: sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
+  }, [loaded, characterId, sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
 
-  return <canvas ref={canvasRef} className="character-canvas" role="img" aria-label={characterLabel(emotion)} />
+  return <canvas ref={canvasRef} className="character-canvas" style={{ width: sizePx, height: sizePx }} role="img" aria-label={characterLabel(emotion)} />
 }

@@ -45,7 +45,7 @@ vi.mock('@/state', () => ({
 vi.mock('./useCharacterState', () => ({ useCharacterState: (sessionId: string | null) => (sessionId === null ? null : mocks.character) }))
 vi.mock('./CharacterCanvas', () => ({
   CharacterCanvas: (props: CharacterCanvasProps) =>
-    createElement('canvas', { role: 'img', 'aria-label': `character ${props.emotion}`, 'data-pane-focused': String(props.paneFocused) })
+    createElement('canvas', { role: 'img', 'aria-label': `character ${props.emotion}`, 'data-pane-focused': String(props.paneFocused), 'data-size-px': String(props.sizePx) })
 }))
 // The button is replaced so a test can press it.
 vi.mock('@/components/IconButton', () => ({
@@ -101,15 +101,62 @@ describe('PersonalAgentCharacter', () => {
     expect(corner()).toBe('')
   })
 
-  it('Given the Personal Agent Session, When rendered, Then the corner holds the canvas and one named Hide button of at least 36px', () => {
+  it('Given the Personal Agent Session, When rendered, Then the corner holds the canvas and one named 24px Hide button revealed only by opacity', () => {
     const html = corner()
     expect(html).toContain(CHARACTER_CORNER_CLASS)
     expect(html).toContain('aria-label="character thinking"')
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(html).toContain('aria-label="Hide character"')
-    expect(html).toContain('size-9')
+    expect((mocks.hide as ButtonProps & { size: string }).size).toBe('icon-xs')
+    expect(html).not.toContain('size-9')
     expect(html).toContain('bg-surface-1')
+    expect(html).toContain('opacity-0')
+    expect(html).toContain('group-hover/character:opacity-100')
+    expect(html).toContain('group-focus-within/character:opacity-100')
+    expect(html).not.toMatch(/class="[^"]*(?<![\w-])(hidden|invisible)(?![\w-])/)
     expect(html).not.toContain('tabindex')
+  })
+
+  it('Given the corner shows, When rendered, Then the wrapper lets clicks through and only a revealed Hide takes the pointer', () => {
+    const html = corner()
+    const wrapper = html.match(/<div[^>]*character-corner[^>]*>/)?.[0] ?? ''
+    const hide = html.match(/<button[^>]*>/)?.[0] ?? ''
+    expect(wrapper).toContain('pointer-events-none')
+    expect(wrapper).not.toContain('pointer-events-auto')
+    expect(hide).toContain('pointer-events-none')
+    for (const reveal of ['group-hover/character', 'group-focus-within/character']) expect(hide).toContain(`${reveal}:pointer-events-auto`)
+  })
+
+  it('Given a device without hover or forced colours, When rendered, Then Hide is always revealed and offset off the character', () => {
+    const hide = corner().match(/<button[^>]*>/)?.[0] ?? ''
+    expect(hide).toContain('[@media(hover:none)]:opacity-100')
+    expect(hide).toContain('[@media(hover:none)]:pointer-events-auto')
+    expect(hide).toContain('forced-colors:opacity-100')
+    expect(hide).toContain('forced-colors:pointer-events-auto')
+    expect(hide).toContain('-top-2')
+    expect(hide).toContain('-right-2')
+  })
+
+  it.each([
+    ['small', 64],
+    ['medium', 128],
+    ['large', 256]
+  ])('Given the corner size is %s, When rendered, Then the canvas is %i px and the gutter keys on the size', (size, px) => {
+    mocks.settings = { personalAgentCharacterCornerSize: size }
+    const html = corner()
+    expect(html).toContain(`data-size-px="${px}"`)
+    expect(html).toContain(`data-character-size="${size}"`)
+  })
+
+  it('Given no corner size is stored, When rendered, Then the corner is medium', () => {
+    expect(corner()).toContain('data-character-size="medium"')
+  })
+
+  it('Given only a Session list placement is on, When rendered, Then no corner shows but composer activity is still reported', () => {
+    mocks.settings = { personalAgentCharacter: false, personalAgentCharacterRow: true }
+    expect(corner()).toBe('')
+    useDraftStore.getState().setText('s1', 'hello')
+    expect(dom.userActive.mock.calls).toEqual([['s1', true]])
   })
 
   it('Given Show character is off, When rendered, Then nothing shows; a missing key reads as on', () => {

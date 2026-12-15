@@ -270,8 +270,8 @@ async function main() {
       check((await on()) === 'true', `the switch starts on: ${await on()}`);
       await cdp.click(`document.getElementById('character-toggle')`);
       await cdp.waitFor(`document.getElementById('character-toggle').getAttribute('aria-checked') === 'false'`, { timeoutMs: 5000, label: 'switch off' });
-      const pickerOff = await q(`(() => { const tiles = Array.from(document.querySelectorAll('button[role="radio"]')); return { count: tiles.length, enabled: tiles.filter((t) => !t.disabled && t.getAttribute('aria-disabled') !== 'true').length, note: /Turn on Show character/.test(document.body.textContent) }; })()`);
-      check(pickerOff.count === 6 && pickerOff.enabled === 0 && pickerOff.note, `Show character off: the picker is disabled with its note: ${JSON.stringify(pickerOff)}`);
+      const pickerOff = await q(`(() => { const tiles = Array.from(document.querySelectorAll('button[role="radio"]')); return { count: tiles.length, enabled: tiles.filter((t) => !t.disabled && t.getAttribute('aria-disabled') !== 'true').length, note: /Turn on a character placement/.test(document.body.textContent) }; })()`);
+      check(pickerOff.count === 6 && pickerOff.enabled === 0 && pickerOff.note, `every character placement off: the picker is disabled with its note: ${JSON.stringify(pickerOff)}`);
       await shot('picker-disabled.png');
       await shot('settings-off.png');
       await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
@@ -385,6 +385,83 @@ async function main() {
         await cdp.send('Emulation.clearDeviceMetricsOverride');
       }
       await cdp.click(`document.querySelector('[aria-label="Back to chat"]')`);
+    });
+
+    // Backing-store steps and fit steps mirror characterSize.ts; the page is asserted against them, not against the app's own helper.
+    const BACKING = [64, 128, 256, 512];
+    const FIT = [256, 128, 64, 32, 16, 8];
+    const CHOSEN = { small: 64, medium: 128, large: 256 };
+    const placementInfo = (placement) => q(`(() => {
+      const root = document.querySelector('[data-character-placement="${placement}"]');
+      if (!root) return null;
+      const canvas = root.querySelector('canvas');
+      const slot = root.closest('[data-character-slot]');
+      const ctx = canvas.getContext('2d');
+      return { size: root.getAttribute('data-character-size'), css: parseFloat(canvas.style.width), cssH: parseFloat(canvas.style.height), w: canvas.width, h: canvas.height, dpr: window.devicePixelRatio, slotWidth: slot ? slot.clientWidth : null, slotHeight: slot ? slot.getBoundingClientRect().height : null, smoothing: ctx.imageSmoothingEnabled };
+    })()`);
+    const assertPlacementGeometry = (placement, size, info) => {
+      check(info !== null, `${placement}: the character is on the page`);
+      if (info === null) return;
+      check(info.size === size, `${placement}: data-character-size is ${size}: ${JSON.stringify(info)}`);
+      const expectedCss = info.slotWidth === null ? CHOSEN[size] : (FIT.find((s) => s <= Math.min(CHOSEN[size], info.slotWidth)) ?? 8);
+      check(info.css === expectedCss && info.cssH === expectedCss, `${placement}/${size}: CSS size is ${expectedCss} (slot ${info.slotWidth}px wide): ${JSON.stringify(info)}`);
+      const expectedBacking = BACKING.find((s) => s >= expectedCss * Math.min(Math.max(info.dpr, 1), 2)) ?? 512;
+      check(info.w === info.h && info.w === expectedBacking && 512 % info.w === 0, `${placement}/${size}: backing store ${info.w}x${info.h} is ${expectedBacking}, a whole divisor of 512, at DPR ${info.dpr}`);
+      check(info.smoothing === false, `${placement}/${size}: image smoothing is off`);
+      if (info.slotHeight !== null) check(info.slotHeight >= expectedCss, `${placement}/${size}: the slot (${info.slotHeight}px) grows to hold the ${expectedCss}px character`);
+    };
+    const setPlacement = async (placement, enabled) => check(await q(`window.refract.settings.setPersonalAgentCharacterPlacement(${JSON.stringify(placement)}, ${enabled}).then((r) => r.ok)`), `${placement} switch written ${enabled ? 'on' : 'off'}`);
+    const setSize = async (placement, size) => check(await q(`window.refract.settings.setPersonalAgentCharacterSize(${JSON.stringify(placement)}, ${JSON.stringify(size)}).then((r) => r.ok)`), `${placement} size written ${size}`);
+    const waitSize = (placement, size) => cdp.waitFor(`document.querySelector('[data-character-placement="${placement}"]')?.getAttribute('data-character-size') === '${size}'`, { timeoutMs: 10_000, label: `${placement} ${size}` });
+
+    await scenario('placements', 'Session list row and Above Add project: switches, sizes, crisp backing stores, Hide, no Session', async () => {
+      await showPane();
+      check(await q(`!document.querySelector('[data-character-placement="row"]') && !document.querySelector('[data-character-placement="footer"]')`), 'the row and footer characters are off by default');
+      assertPlacementGeometry('corner', 'medium', await placementInfo('corner'));
+
+      await setPlacement('row', true);
+      await setPlacement('footer', true);
+      for (const placement of ['row', 'footer']) await cdp.waitFor(`!!document.querySelector('[data-character-placement="${placement}"] canvas')`, { timeoutMs: 10_000, label: `${placement} character mounted` });
+      check(await q(`(() => { const slot = document.querySelector('[data-character-slot="footer"]'); const next = slot?.nextElementSibling; return !!next && /Add project/i.test(next.textContent + (next.getAttribute('aria-label') ?? '')); })()`), 'the footer character sits directly above the Add project control');
+
+      const originalViewport = await q(`({ w: window.innerWidth, h: window.innerHeight })`);
+      try {
+        for (const dpr of [1, 2]) {
+          await cdp.send('Emulation.setDeviceMetricsOverride', { width: originalViewport.w, height: originalViewport.h, deviceScaleFactor: dpr, mobile: false });
+          await sleep(600);
+          for (const size of ['small', 'medium', 'large']) {
+            for (const placement of ['row', 'footer']) await setSize(placement, size);
+            for (const placement of ['row', 'footer']) await waitSize(placement, size);
+            await sleep(500);
+            for (const placement of ['row', 'footer']) assertPlacementGeometry(placement, size, await placementInfo(placement));
+            await shot(`placements-${size}-dpr${dpr}.png`);
+          }
+        }
+      } finally {
+        await cdp.send('Emulation.clearDeviceMetricsOverride');
+      }
+      for (const placement of ['row', 'footer']) await setSize(placement, 'medium');
+
+      // The hover Hide control is 24 px and is revealed by keyboard focus, not only by hover.
+      const hideBox = await q(`(() => { const b = document.querySelector('${PANE} [data-character-placement="corner"] button[aria-label="Hide character"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { w: r.width, h: r.height }; })()`);
+      check(hideBox !== null && hideBox.w === 24 && hideBox.h === 24, `Hide character is 24x24: ${JSON.stringify(hideBox)}`);
+      const opacity = () => q(`parseFloat(getComputedStyle(document.querySelector('${PANE} [data-character-placement="corner"] button[aria-label="Hide character"]')).opacity)`);
+      await q(`(document.activeElement?.blur?.(), true)`);
+      await cdp.waitFor(`parseFloat(getComputedStyle(document.querySelector('${PANE} [data-character-placement="corner"] button[aria-label="Hide character"]')).opacity) === 0`, { timeoutMs: 5000, label: 'Hide not shown at rest' }).catch(() => check(false, 'Hide character is invisible while neither hovered nor focused'));
+      await q(`(document.querySelector('${PANE} [data-character-placement="corner"] button[aria-label="Hide character"]').focus(), true)`);
+      await cdp.waitFor(`parseFloat(getComputedStyle(document.querySelector('${PANE} [data-character-placement="corner"] button[aria-label="Hide character"]')).opacity) === 1`, { timeoutMs: 5000, label: 'Hide revealed on focus' }).catch(() => check(false, 'Hide character is revealed by keyboard focus'));
+      check((await opacity()) === 1, 'Hide character reads opacity 1 while focused');
+      await shot('placements-hide-focused.png');
+      await q(`(document.activeElement?.blur?.(), true)`);
+
+      // Neither list character may remain once the Personal Agent Session is gone, and no height is reserved for it.
+      const deleted = await q(`window.refract.sessions.delete(${JSON.stringify(pa)}, { confirmed: true }).then((r) => ({ ok: r.ok, error: r.ok ? null : r.error }))`);
+      check(deleted?.ok === true, `the Personal Agent Session was deleted: ${JSON.stringify(deleted)}`);
+      await cdp.waitFor(`window.refract.sessions.list().then((r) => r.ok && !r.value.some((s) => s.id === ${JSON.stringify(pa)}))`, { timeoutMs: 30_000, label: 'Personal Agent Session gone' });
+      await sleep(500);
+      const leftovers = await q(`document.querySelectorAll('[data-character-placement], [data-character-slot]').length`);
+      check(leftovers === 0, `no character or slot remains with no Personal Agent Session: ${leftovers}`);
+      await shot('placements-no-session.png');
     });
 
     if (!ONLY) for (const p of REST_POSES) if (!poses[p]) failures.push(`rest pose ${p} was never seen`);

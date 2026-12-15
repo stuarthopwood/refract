@@ -6,6 +6,7 @@ import { startingPersonalAgentAnnouncement } from '@/features/personal-agent/per
 import { usePersonalAgentName } from '@/features/personal-agent/usePersonalAgentName'
 import { focusSessionPane, focusSessionsNav } from '@/lib/focus'
 import { SessionRow } from './SessionRow'
+import { CharacterSlot } from './CharacterSlot'
 
 // Matches the Session row's footprint so the placeholder and the real row line up.
 const PLACEHOLDER_BUTTON_CLASS =
@@ -34,9 +35,12 @@ export function PersonalAgentRow() {
   const name = usePersonalAgentName()
   if (session) {
     return (
-      <ul aria-label="Personal Agent" className="flex flex-col gap-0">
-        <SessionRow session={session} />
-      </ul>
+      <div className="flex flex-col">
+        <ul aria-label="Personal Agent" className="flex flex-col gap-0">
+          <SessionRow session={session} />
+        </ul>
+        <CharacterSlot placement="row" />
+      </div>
     )
   }
   return (

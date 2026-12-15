@@ -42,4 +42,15 @@ describe('avatarSettingsBridge', () => {
     await bridge.setPersonalAgentCharacterId('holo-1')
     expect(request.mock.calls).toEqual([['settings.setPersonalAgentCharacter', false], ['settings.setPersonalAgentCharacterId', 'holo-1']])
   })
+
+  it('sends_the_placement_switch_and_the_size_on_their_own_channels', async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true, value: {} })
+    const bridge = avatarSettingsBridge(request as never)
+    await bridge.setPersonalAgentCharacterPlacement('footer', true)
+    await bridge.setPersonalAgentCharacterSize('row', 'large')
+    expect(request.mock.calls).toEqual([
+      ['settings.setPersonalAgentCharacterPlacement', 'footer', true],
+      ['settings.setPersonalAgentCharacterSize', 'row', 'large']
+    ])
+  })
 })

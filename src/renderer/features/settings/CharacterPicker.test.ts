@@ -107,9 +107,9 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
 
   it('explains_why_the_picker_is_disabled_and_points_the_group_at_the_note', () => {
     const markup = html({ disabled: true })
-    expect(markup).toContain('<span id="personal-agent-character-note" class="text-xs text-muted-foreground">Turn on Show character to choose a figure.</span>')
+    expect(markup).toContain('<span id="personal-agent-character-note" class="text-xs text-muted-foreground">Turn on a character placement to choose a figure.</span>')
     expect(findGroup(CharacterPickerRow(props({ disabled: true })))!.props['aria-describedby']).toBe('personal-agent-character-description personal-agent-character-note')
-    expect(html()).not.toContain('Turn on Show character')
+    expect(html()).not.toContain('Turn on a character placement')
     expect(findGroup(CharacterPickerRow(props()))!.props['aria-describedby']).toBe('personal-agent-character-description')
   })
 
@@ -127,7 +127,7 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     const group = findGroup(CharacterPickerRow(props()))!
     expect(group.props['aria-labelledby']).toBe('personal-agent-character-label')
     expect(group.props['aria-describedby']).toBe('personal-agent-character-description')
-    expect(html()).toContain('The figure shown in the corner of the chat. Applies at once.')
+    expect(html()).toContain('The figure every placement shows. Applies at once.')
   })
 })
 

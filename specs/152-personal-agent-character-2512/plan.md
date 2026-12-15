@@ -62,6 +62,7 @@ A and B touch disjoint files except the settings model (B owns the Rust field an
 - `avatar_tap.rs` in `session/agent/`: subscribes to `status_tx`, forwards status and item signals to the driver for Personal Sessions only; spawned once per Session where `status_tx` is created; mod.rs net lines 0 or less (T325 moves code out if needed).
 - `ipc/avatar.rs`: `avatar.getManifest`, `avatar.getState`, `avatar.userActive`.
 - `store/personal_agent_orb.rs`: `Placement::Chat` and `CHAT_KEY` removed; `personalAgentCharacter` added in `store/personal_agent_character.rs` (same parse and write pattern; missing key reads on).
+- `store/personal_agent_character_placements.rs` (#2874, FR-039): the five new keys (`personalAgentCharacterRow`, `personalAgentCharacterFooter`, `personalAgentCharacter{Corner,Row,Footer}Size`), their parse and write, and the setters behind `settings.setPersonalAgentCharacterPlacement` and `settings.setPersonalAgentCharacterSize`. `settings.rs` is 598 lines and may not grow net: its new fields, parse call, write call and `KNOWN_FIELDS` entries are offset by moving existing lines out. Settings key note: `personalAgentCharacter` is the **Chat corner** switch (label renamed from "Show character"; same key, so existing choices survive); the two Session list switches default off, every size defaults `medium`.
 
 ### State mapping
 
@@ -87,7 +88,7 @@ A and B touch disjoint files except the settings model (B owns the Rust field an
 - Rust: `resources/character/manifest.json` is a catalog: `defaultCharacterId: "bot-1"` plus six characters, each carrying the FR-009 manifest fields. `avatar/manifest.rs` adds `AvatarCatalog`, `bundled_catalog()` and `resolve(id)`, which maps an unknown id to `bot-1`.
 - Setting: `personalAgentCharacterId` (`store/personal_agent_character_id.rs`: `parse_id`, `set_personal_agent_character_id`; missing key reads `bot-1`).
 - IPC: `settings.setPersonalAgentCharacterId(id)` (`invalid-argument` on an unknown id); `avatar.getCharacters` returns `{ defaultCharacterId, characters[] }`; `avatar.getManifest` returns the selected character's manifest.
-- UI: `CharacterPicker` in `PersonalAgentSection` over the shared `RadioGroup` `tile` variant, disabled while Show character is off; the About credit "Character art by Stuart Hopwood".
+- UI: `CharacterPicker` in `PersonalAgentSection` over the shared `RadioGroup` `tile` variant, disabled while no character placement is on (FR-040, amended 2026-12-10, #2874); the About credit "Character art by Stuart Hopwood".
 
 ## Changes from the kit
 
@@ -100,7 +101,7 @@ A and B touch disjoint files except the settings model (B owns the Rust field an
 | 5 | `reason` filled with tool names, prompts, summaries, errors | never set | Transcript, prompt and tool text must not enter events (FR-020). |
 | 6 | `BuildOrTestsFailed` gives rest `concerned` plus a `sad` reaction | `concerned` only (v1 sends no reaction) | Reactions are #2513. |
 | 7 | rAF loop at display rate; own `matchMedia` reduced-motion check; pauses only on a `paused` prop | 30 fps cap; gated by visibility, focus, intersection, reduced motion (OS and app switch) and forced colours; static frame when gated | WCAG 2.2.2 and the issue's pause-when-hidden rules; Refract has an app-level Reduce motion switch. |
-| 8 | Canvas sized to `size` in CSS px | `size x min(DPR, 2)` buffer, CSS size 96 | Crisp on high-DPI at bounded cost. |
+| 8 | Canvas sized to `size` in CSS px | Placement size Small 64, Medium 128 (default), Large 256 CSS px; backing store a whole divisor of 512 (never `size x DPR`), smoothing off | Crisp, no fractional resample, bounded cost (amended 2026-12-10, #2874, FR-014, FR-032, FR-033). |
 | 9 | `aria-label` prop, optional | always "Personal Agent character, <emotion>", `role="img"`, not live | Decided comment on #2512 (accessible name); emotions are not announced. |
 | 10 | Image cache is a module-level `Map` of `Image` | same, plus decode check; a frame that has not loaded keeps the previous frame | Avoid an empty flash on first draw. |
 | 11 | `useAvatarAgentState` takes a generic transport and offers `setRestEmotion` and `triggerReaction` | takes `window.refract.avatar`; no local setters | Rust is the single source of the state; reactions arrive from #2513 over the same event. |

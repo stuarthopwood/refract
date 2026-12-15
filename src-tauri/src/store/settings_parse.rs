@@ -214,3 +214,8 @@ pub(super) fn parse_custom_theme(object: &serde_json::Map<String, Value>) -> Opt
         .filter(|id| !id.is_empty() && id.len() <= 48)
         .map(str::to_string)
 }
+
+/// Whether a flattened sub-struct owns `key`, so `Settings` does not also keep it as an unknown key.
+pub(super) fn is_flattened_key(key: &str) -> bool {
+    super::director_strict::owns(key) || super::personal_agent_character::placements::owns(key)
+}

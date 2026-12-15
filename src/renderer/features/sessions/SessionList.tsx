@@ -11,7 +11,6 @@ import { useClearedAnnouncement } from '@/lib/use-cleared-announcement'
 import { FilterToggleButton } from '@/components/FilterToggleButton'
 import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { SearchField } from '@/components/SearchField'
-import { AddProjectMenu } from '@/features/sessions/AddProjectMenu'
 import { ViewsNavGroup } from './ViewsNavGroup'
 import { TOOLBAR_BUTTON_CLASS } from '@/components/toolbarButtonClass'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
@@ -19,6 +18,7 @@ import { useRepositoriesStore, useSessionListStore, useSessionsStore } from '@/s
 import { useFilterBarOpen } from '@/state/filter-bar-store'
 import { isProjectSession } from '../../../shared/model'
 import { PersonalAgentRow } from './PersonalAgentRow'
+import { SessionListFooter } from './SessionListFooter'
 import { ArchivedGroup } from './ArchivedGroup'
 import { RepositoryGroup } from './RepositoryGroup'
 import { ShowHiddenToggle } from './ShowHiddenToggle'
@@ -285,13 +285,7 @@ export function SessionList() {
           <ListRowsSkeleton rows={4} className="divide-y-0" />
         </div>
       )}
-      {/* The one persistent footer for adding a repository; its divider is inset like the Views separator (#1385). */}
-      <div className="shrink-0">
-        <div aria-hidden className="mx-2 border-t border-divider" />
-        <div className="p-2">
-          <AddProjectMenu variant="footer" />
-        </div>
-      </div>
+      <SessionListFooter />
     </nav>
   )
 }
