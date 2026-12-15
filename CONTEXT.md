@@ -47,6 +47,14 @@ _Avoid_: mascot, avatar
 **Character pack**:
 Six PNG frames plus a manifest JSON that maps each of the 14 emotions to a frame and names the face landmarks; Rust validates the manifest (unknown fields rejected) before the renderer sees it. One default pack ships with the app (#2512); the developer's own packs, in `<data dir>/characters/`, arrive with #2514. A pack's name is independent of the **Personal Agent**'s name.
 
+**Voice provider**:
+Where one voice mode gets its speech: **Local** (the `refract-voice` sidecar, no audio leaves the machine) or **Gemini** (Google's cloud API, audio is sent to Google). Live, Dictation and Spoken replies each choose a provider on their own; Gemini is the default for a mode when a Gemini API key is set, and Local when it is not (ADR 0028). The API key lives in Windows Credential Manager and the connection is opened by Rust, never the renderer. A failure shows an inline error with "Use local this time"; there is no silent fallback.
+_Avoid_: engine, backend (for the choice between Local and Gemini)
+
+**Voice persona**:
+The optional text in Settings > Personal Agent that Gemini Live receives as its system instruction, ahead of the `ask_personal_agent` tool description. It is stored only in the developer's local settings, never in the repository or shipped defaults; empty means the built-in default (a warm, helpful, gender-neutral AI assistant). It is separate from the **Agent name** and the **Character** (#2931).
+_Avoid_: personality, character (a **Character** is the animated figure)
+
 **Child Session**:
 A **Session** created by another Session's agent (#1304), linked to that parent and nested under it in the session list. Has its own **Worktree** and branch; otherwise a full Session the developer can open, message, stop and archive. Nesting goes to depth 3 (developer-created Session is depth 1, its child 2, a grandchild 3); a parent has at most 4 live children; a Session at depth 3 cannot create a child. Rust enforces both limits (#1859). Not a **Subagent**, which runs inside its parent's Worktree through OMP's `task` tool and is not a Session.
 _Avoid_: Sub-session, nested session, spawned session
