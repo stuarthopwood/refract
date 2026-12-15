@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import type { IpcError, Result } from '../../shared/ipc'
 import type { GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
-import { notify } from './notify'
 import { useSettingsStore } from './settings-store'
 import { voiceApi } from './voice-store'
 
@@ -17,9 +16,13 @@ interface VoiceGeminiState {
   /** `null` until the first status read. */
   keySet: boolean | null
   keyError: IpcError | null
+  /** Bumped by every key save or clear: a model list requested before one is dropped, and a view reloads lists after it. */
+  keyEpoch: number
   /** Last known good list per mode; a failed refresh keeps it. */
   models: Partial<Record<VoiceMode, GeminiModelList>>
   errors: Partial<Record<VoiceMode, IpcError>>
+  /** The last failed settings save per field; a later successful save of that field clears it. */
+  settingsErrors: Partial<Record<GeminiSettingsErrorKey, IpcError>>
   /** The "Use local this time" flag; the next request for that mode consumes it. */
   localOnce: Partial<Record<VoiceMode, true>>
   refreshKeyStatus(): Promise<void>
@@ -38,10 +41,27 @@ interface VoiceGeminiState {
   resolveProvider(mode: VoiceMode): Promise<VoiceProvider | null>
 }
 
-function commitSettings(result: Result<Settings> | undefined): boolean {
+/** Where a failed settings save shows inline: a mode row (provider or model), the thinking level or the persona. */
+export type GeminiSettingsErrorKey = VoiceMode | 'thinking' | 'persona'
+
+type SettingsErrors = Partial<Record<GeminiSettingsErrorKey, IpcError>>
+
+/** Stores a saved settings object, or records the failure under `key` so the field shows it inline. */
+function commitSettings(
+  key: GeminiSettingsErrorKey,
+  result: Result<Settings> | undefined,
+  set: (patch: (state: VoiceGeminiState) => Partial<VoiceGeminiState>) => void
+): boolean {
   if (!result) return false
-  if (result.ok) useSettingsStore.setState({ settings: result.value })
-  else notify(result.error)
+  if (result.ok) {
+    useSettingsStore.setState({ settings: result.value })
+    set((state) => {
+      const { [key]: _removed, ...rest } = state.settingsErrors
+      return { settingsErrors: rest }
+    })
+  } else {
+    set((state): { settingsErrors: SettingsErrors } => ({ settingsErrors: { ...state.settingsErrors, [key]: result.error } }))
+  }
   return result.ok
 }
 
@@ -53,8 +73,10 @@ function without<T>(record: Partial<Record<VoiceMode, T>>, mode: VoiceMode): Par
 export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   keySet: null,
   keyError: null,
+  keyEpoch: 0,
   models: {},
   errors: {},
+  settingsErrors: {},
   localOnce: {},
 
   refreshKeyStatus: async () => {
@@ -66,7 +88,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   saveKey: async (key) => {
     const result = await voiceApi()?.geminiSetKey(key)
     if (!result) return false
-    if (result.ok) set({ keySet: true, keyError: null, errors: {} })
+    if (result.ok) set((state) => ({ keySet: true, keyError: null, errors: {}, keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
@@ -74,28 +96,32 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   clearKey: async () => {
     const result = await voiceApi()?.geminiClearKey()
     if (!result) return false
-    if (result.ok) set({ keySet: false, keyError: null, models: {}, errors: {} })
+    if (result.ok) set((state) => ({ keySet: false, keyError: null, models: {}, errors: {}, keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
 
   loadModels: async (mode) => {
+    const epoch = get().keyEpoch
     const result = await voiceApi()?.geminiListModels(mode)
-    if (!result) return
+    if (!result || get().keyEpoch !== epoch) return
     if (result.ok) set((state) => ({ models: { ...state.models, [mode]: result.value }, errors: without(state.errors, mode) }))
     else set((state) => ({ errors: { ...state.errors, [mode]: result.error } }))
   },
 
   setProvider: async (mode, provider) => {
     const result = await voiceApi()?.setProvider(mode, provider)
-    if (result && !result.ok && result.error.code.startsWith('gemini_')) set((state) => ({ errors: { ...state.errors, [mode]: result.error } }))
-    else if (result?.ok) set((state) => ({ errors: without(state.errors, mode) }))
-    return commitSettings(result)
+    if (result && !result.ok && result.error.code.startsWith('gemini_')) {
+      set((state) => ({ errors: { ...state.errors, [mode]: result.error } }))
+      return false
+    }
+    if (result?.ok) set((state) => ({ errors: without(state.errors, mode) }))
+    return commitSettings(mode, result, set)
   },
 
-  setModel: async (mode, model) => commitSettings(await voiceApi()?.setModel(mode, model)),
-  setThinkingLevel: async (level) => commitSettings(await voiceApi()?.setThinkingLevel(level)),
-  setPersona: async (persona) => commitSettings(await voiceApi()?.setPersona(persona)),
+  setModel: async (mode, model) => commitSettings(mode, await voiceApi()?.setModel(mode, model), set),
+  setThinkingLevel: async (level) => commitSettings('thinking', await voiceApi()?.setThinkingLevel(level), set),
+  setPersona: async (persona) => commitSettings('persona', await voiceApi()?.setPersona(persona), set),
 
   useLocalThisTime: (mode) => set((state) => ({ localOnce: { ...state.localOnce, [mode]: true }, errors: without(state.errors, mode) })),
 

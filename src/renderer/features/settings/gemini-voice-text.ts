@@ -5,11 +5,11 @@ import { effectiveProvider } from '@/state/voice-gemini-store'
 /** Google's Gemini API terms, opened through ExternalLink. */
 export const GEMINI_TERMS_URL = 'https://aistudio.google.com/docs/terms'
 
+/** The label of the link to Google's explanation of how it uses the data. */
 export const GEMINI_DATA_LINK_LABEL = 'How Google uses this data'
 
+/** Why the Gemini option is disabled while no key is saved. */
 export const GEMINI_NO_KEY_REASON = 'Add a Gemini API key first.'
-
-export const PERSONA_MAX_LENGTH = 4000
 
 const ERROR_TEXT: Record<GeminiErrorCode, string> = {
   gemini_missing_key: 'Add a Gemini API key in Settings.',
@@ -27,6 +27,7 @@ export function geminiErrorText(error: IpcError): string {
 
 type ModelKey = 'voiceLiveModel' | 'voiceDictationModel' | 'voiceRepliesModel'
 
+/** One voice mode: its id, its label and blurb, and the setting that stores its model. */
 export interface VoiceModeDescriptor {
   mode: VoiceMode
   label: string
@@ -34,12 +35,14 @@ export interface VoiceModeDescriptor {
   modelKey: ModelKey
 }
 
+/** The three voice modes in the order they show. */
 export const VOICE_MODES: VoiceModeDescriptor[] = [
   { mode: 'live', label: 'Live conversation', description: 'Talk with the Personal Agent and hear it answer.', modelKey: 'voiceLiveModel' },
   { mode: 'dictation', label: 'Dictation', description: 'Turn push-to-talk speech into message text.', modelKey: 'voiceDictationModel' },
   { mode: 'replies', label: 'Spoken replies', description: 'Read the Personal Agent replies aloud.', modelKey: 'voiceRepliesModel' }
 ]
 
+/** The Live thinking levels in the order they show. */
 export const THINKING_LEVELS: { value: GeminiThinkingLevel; label: string }[] = [
   { value: 'minimal', label: 'Minimal' },
   { value: 'low', label: 'Low' },

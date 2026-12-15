@@ -60,12 +60,13 @@ interface Scene {
   keyError?: IpcError | null
   models?: Record<string, GeminiModelList>
   errors?: Record<string, IpcError>
+  settingsErrors?: Record<string, IpcError>
   localOnce?: Record<string, true>
 }
 
-function render({ settings = {}, keySet = true, keyError = null, models = {}, errors = {}, localOnce = {} }: Scene = {}): string {
+function render({ settings = {}, keySet = true, keyError = null, models = {}, errors = {}, settingsErrors = {}, localOnce = {} }: Scene = {}): string {
   mocks.settings = settings
-  mocks.gemini = { keySet, keyError, models, errors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel }
+  mocks.gemini = { keySet, keyError, keyEpoch: 0, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel }
   mocks.selects.length = 0
   mocks.groups.length = 0
   mocks.effects.length = 0
@@ -75,7 +76,7 @@ function render({ settings = {}, keySet = true, keyError = null, models = {}, er
 const openingTag = (html: string, id: string) => new RegExp(`<[a-z]+[^>]*\\bid="${id}"[^>]*>`).exec(html)?.[0] ?? ''
 const isDisabled = (tag: string) => /\sdisabled(=|\s|>)/.test(tag)
 const isChecked = (html: string, id: string) => openingTag(html, id).includes('aria-checked="true"')
-const politeRegions = (html: string) => [...html.matchAll(/<div[^>]*aria-live="polite"[^>]*>(.*?)<\/div>/gs)].map((match) => match[1] ?? '')
+const alerts = (html: string) => [...html.matchAll(/<p[^>]*role="alert"[^>]*>(.*?)<\/p>/gs)].map((match) => match[1] ?? '')
 const chooseLevel = (group: GroupProps | undefined, value: string) => (group?.onValueChange as ((next: string) => void) | undefined)?.(value)
 const notice = (html: string) => /<p[^>]*data-testid="gemini-privacy-notice"[^>]*>(.*?)<\/p>/s.exec(html)?.[1]
 const modelList = (mode: GeminiModelList['mode'], ids: string[], defaultModelId: string | null): GeminiModelList => ({
@@ -119,10 +120,11 @@ describe('Gemini key field (#2931, FR-003, US1/AC1-4)', () => {
     expect(html).not.toContain('Clear key')
   })
 
-  it('a_key_error_reads_as_plain_text_in_the_polite_region', () => {
+  it('a_key_error_reads_as_an_alert_with_an_Error_prefix_and_the_status_says_it_is_unknown', () => {
     const html = render({ keyError: { code: 'keystore_unavailable', message: 'raw backend text' } })
-    const region = politeRegions(html).find((inner) => inner.includes('Windows Credential Manager is unavailable.'))
-    expect(region).toContain('Error: ')
+    const alert = alerts(html).find((inner) => inner.includes('Windows Credential Manager is unavailable.'))
+    expect(alert).toContain('Error: ')
+    expect(html).toContain('Key status unknown')
     expect(html).not.toContain('raw backend text')
   })
 
@@ -218,7 +220,18 @@ describe('Model picker (#2931, FR-007, FR-008, SC-004, US3)', () => {
   it('a_failed_refresh_keeps_the_last_known_list_and_shows_the_error_inline', () => {
     const html = render({ models: live(['gemini-4-live'], 'gemini-4-live'), errors: { live: { code: 'gemini_offline', message: 'x' } } })
     expect(pickerFor('Live conversation Gemini model').options).toEqual(['gemini-4-live'])
-    expect(politeRegions(html).some((inner) => inner.includes('Could not reach Google. Check your connection.'))).toBe(true)
+    expect(alerts(html).some((inner) => inner.includes('Could not reach Google. Check your connection.'))).toBe(true)
+  })
+
+  it('hides_the_model_error_when_that_mode_is_on_Local', () => {
+    const html = render({ settings: { voiceLiveProvider: 'local' }, errors: { live: { code: 'gemini_offline', message: 'x' } } })
+    expect(html).not.toContain('Could not reach Google.')
+    expect(html).not.toContain('Use local this time')
+  })
+
+  it('shows_a_failed_settings_save_inline_in_its_own_mode_row', () => {
+    const html = render({ settingsErrors: { replies: { code: 'invalid-argument' as IpcErrorCode, message: 'Could not save that.' } } })
+    expect(alerts(html)).toEqual(expect.arrayContaining([expect.stringContaining('Could not save that.')]))
   })
 
   it('shows_a_picker_only_for_modes_on_Gemini', () => {
@@ -248,10 +261,17 @@ describe('Live thinking level (#2931, FR-010, US4/AC1)', () => {
     ['Live is Local', { voiceLiveProvider: 'local' }, true],
     ['only Dictation uses Gemini', { voiceLiveProvider: 'local', voiceDictationProvider: 'gemini' }, true],
     ['there is no key', {}, false]
-  ] as const)('is_hidden_when_%s', (_name, settings, keySet) => {
+  ] as const)('is_disabled_with_its_reason_when_%s', (_name, settings, keySet) => {
     const html = render({ settings, keySet })
-    expect(html).not.toContain('gemini-thinking')
-    expect(thinkingGroup()).toBeUndefined()
+    expect(html).toContain('Available when Live conversation uses Gemini')
+    expect(isDisabled(openingTag(html, 'gemini-thinking-high'))).toBe(true)
+    expect(thinkingGroup()?.['aria-describedby']).toContain('gemini-thinking-note')
+  })
+
+  it('is_enabled_and_unexplained_when_Live_uses_Gemini', () => {
+    const html = render({ keySet: true })
+    expect(html).not.toContain('Available when Live conversation uses Gemini')
+    expect(isDisabled(openingTag(html, 'gemini-thinking-high'))).toBe(false)
   })
 
   it.each(['minimal', 'low', 'medium', 'high'])('saves_a_chosen_%s_level_as_that_lowercase_value', (level) => {
@@ -300,12 +320,12 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
     ['gemini_rate_limited', 'Gemini is rate limited or out of quota.'],
     ['gemini_error', 'Gemini returned an error.'],
     ['keystore_unavailable', 'Windows Credential Manager is unavailable.']
-  ] as const)('%s_renders_plain_text_with_an_Error_prefix_and_a_real_use_local_button_in_a_polite_region', (code, text) => {
+  ] as const)('%s_renders_plain_text_with_an_Error_prefix_and_a_labelled_use_local_button', (code, text) => {
     const html = render({ keySet: true, errors: { dictation: { code, message: 'raw backend text' } } })
-    const region = politeRegions(html).find((inner) => inner.includes(text))
-    expect(region).toBeDefined()
-    expect(region).toContain('Error: ')
-    expect(region).toMatch(/<button[^>]*>Use local this time<\/button>/)
+    const alert = alerts(html).find((inner) => inner.includes(text))
+    expect(alert).toBeDefined()
+    expect(alert).toContain('Error: ')
+    expect(html).toMatch(/<button[^>]*aria-label="Use local this time for Dictation"[^>]*>Use local this time<\/button>/)
     expect(html).not.toContain('raw backend text')
   })
 
@@ -316,7 +336,7 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
 
   it('an_error_in_one_mode_adds_the_button_to_that_mode_only', () => {
     const html = render({ errors: { live: { code: 'gemini_error', message: 'x' } } })
-    expect(html.split('Use local this time')).toHaveLength(2)
+    expect(html.split('>Use local this time</button>')).toHaveLength(2)
   })
 
   it('after_use_local_this_time_the_row_says_the_next_request_is_local_and_the_error_is_gone', () => {

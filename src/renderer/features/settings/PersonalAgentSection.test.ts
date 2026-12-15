@@ -14,12 +14,13 @@ const mocks = vi.hoisted(() => ({
   setPersonalAgentCharacter: vi.fn(),
   rows: [] as { id: string; label: string; checked: boolean; onCheckedChange: (checked: boolean) => void }[],
   persona: [] as { id: string; value: string; hint?: (draft: string) => string; onCommit: (value: string) => Promise<boolean> }[],
-  setPersona: vi.fn()
+  setPersona: vi.fn(),
+  settingsErrors: {} as Record<string, { code: string; message: string }>
 }))
 
 vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ setPersona: mocks.setPersona })
+  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ setPersona: mocks.setPersona, settingsErrors: mocks.settingsErrors })
 }))
 vi.mock('@/components/ValidatedTextField', async (importOriginal) => {
   const actual = await importOriginal<{ ValidatedTextField: typeof ValidatedTextFieldComponent }>()
@@ -133,6 +134,14 @@ describe('Voice persona (#2931, FR-011, US5/AC1-2)', () => {
     render({})
     void field().onCommit('Calm')
     expect(mocks.setPersona).toHaveBeenCalledExactlyOnceWith('Calm')
+  })
+
+  it('shows_a_failed_persona_save_inline_as_plain_text', () => {
+    mocks.settingsErrors = { persona: { code: 'keystore_unavailable', message: 'raw backend text' } }
+    const html = render({})
+    mocks.settingsErrors = {}
+    expect(html).toContain('role="alert"')
+    expect(html).not.toContain('raw backend text')
   })
 
   it.each([

@@ -17,6 +17,7 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
   const model = useSettingsStore((state) => state.settings[descriptor.modelKey] ?? null)
   const list = useVoiceGeminiStore((state) => state.models[mode])
   const error = useVoiceGeminiStore((state) => state.errors[mode])
+  const settingsError = useVoiceGeminiStore((state) => state.settingsErrors[mode])
   const localOnce = useVoiceGeminiStore((state) => state.localOnce[mode] === true)
   const setProvider = useVoiceGeminiStore((state) => state.setProvider)
   const setModel = useVoiceGeminiStore((state) => state.setModel)
@@ -26,6 +27,8 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
   const unlisted = Boolean(list && model && !options.includes(model))
   const defaultName = list?.defaultModelId ? (names.get(list.defaultModelId) ?? list.defaultModelId) : null
 
+  const geminiError = provider === 'gemini' ? error : undefined
+
   return (
     <SettingRow
       id={id}
@@ -34,23 +37,28 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
       layout="stacked"
       description={description}
       note={
-        <div role="status" aria-live="polite" className="flex flex-col items-start gap-1">
+        <div className="flex flex-col items-start gap-1">
           {!keySet && (
-            <InlineStatus tone="info" density="compact" className="px-0">
+            <InlineStatus id={`${id}-no-key`} tone="info" density="compact" className="px-0">
               {GEMINI_NO_KEY_REASON}
             </InlineStatus>
           )}
-          {error && (
-            <>
-              <InlineStatus tone="error" density="compact" className="px-0">
-                {geminiErrorText(error)}
-              </InlineStatus>
-              <Button variant="ghost" size="sm" onClick={() => useLocalThisTime(mode)}>
-                Use local this time
-              </Button>
-            </>
+          {settingsError && (
+            <InlineStatus tone="error" density="compact" className="px-0">
+              {geminiErrorText(settingsError)}
+            </InlineStatus>
           )}
-          {localOnce && !error && (
+          {geminiError && (
+            <InlineStatus tone="error" density="compact" className="px-0">
+              {geminiErrorText(geminiError)}
+            </InlineStatus>
+          )}
+          {geminiError && (
+            <Button variant="ghost" size="sm" aria-label={`Use local this time for ${label}`} onClick={() => useLocalThisTime(mode)}>
+              Use local this time
+            </Button>
+          )}
+          {localOnce && !geminiError && (
             <InlineStatus tone="notice" density="compact" className="px-0">
               The next request uses Local.
             </InlineStatus>
@@ -67,7 +75,7 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
             if (next === 'local' || next === 'gemini') void setProvider(mode, next satisfies VoiceProvider)
           }}
           aria-labelledby={`${id}-label`}
-          aria-describedby={`${id}-description`}
+          aria-describedby={keySet ? `${id}-description` : `${id}-description ${id}-no-key`}
         >
           <ToggleGroupItem id={`${id}-local`} value="local">
             Local

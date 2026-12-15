@@ -46,16 +46,20 @@ interface ValidatedTextFieldBaseProps {
   describedBy?: string
   disabled?: boolean
   className?: string
-  /** A multi-line field: Enter inserts a line break, and blur (not Enter) commits. */
-  multiline?: boolean
-  inputRef?: Ref<HTMLInputElement>
 }
+
+/** A multi-line field is a textarea: Enter inserts a line break, and blur (not Enter) commits. Its ref is the textarea's. */
+type ValidatedTextFieldElement =
+  | { multiline?: false; inputRef?: Ref<HTMLInputElement> }
+  | { multiline: true; inputRef?: Ref<HTMLTextAreaElement> }
 
 /** The input is always named: by a visible `label`, or by `ariaLabel` when a surrounding row shows the text. */
 export type ValidatedTextFieldProps = ValidatedTextFieldBaseProps &
+  ValidatedTextFieldElement &
   ({ label: string; ariaLabel?: undefined } | { label?: undefined; ariaLabel: string })
 
-export function ValidatedTextField({ id, value, validate, onCommit, label, hint, ariaLabel, describedBy, disabled, className, multiline, inputRef }: ValidatedTextFieldProps) {
+export function ValidatedTextField(props: ValidatedTextFieldProps) {
+  const { id, value, validate, onCommit, label, hint, ariaLabel, describedBy, disabled, className } = props
   const field = useValidatedDraft({ id, current: value, validate, onCommit })
   const hintText = typeof hint === 'function' ? hint(field.draft) : hint
   return (
@@ -65,8 +69,9 @@ export function ValidatedTextField({ id, value, validate, onCommit, label, hint,
           {label}
         </label>
       )}
-      {multiline ? (
+      {props.multiline ? (
         <Textarea
+          ref={props.inputRef}
           id={id}
           className={className}
           spellCheck={false}
@@ -84,7 +89,7 @@ export function ValidatedTextField({ id, value, validate, onCommit, label, hint,
       ) : (
         <Input
           id={id}
-          ref={inputRef}
+          ref={props.inputRef}
           type="text"
           className={className}
           spellCheck={false}

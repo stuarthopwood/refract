@@ -2,11 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcError, IpcErrorCode } from '../../shared/ipc'
 import type { GeminiModelList, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
-import { notify } from './notify'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 import { effectiveProvider, useVoiceGeminiStore } from './voice-gemini-store'
-
-vi.mock('./notify', () => ({ notify: vi.fn() }))
 
 const bridge = {
   geminiKeyStatus: vi.fn(),
@@ -212,12 +209,15 @@ describe('Saving Gemini settings (#2931, FR-004, FR-010, FR-011)', () => {
     expect(useSettingsStore.getState().settings).toBe(DEFAULT_SETTINGS)
   })
 
-  it('any_other_save_failure_is_reported_through_notify_and_not_as_a_mode_error', async () => {
+  it('any_other_save_failure_is_recorded_for_its_row_and_not_as_a_mode_error', async () => {
     const error = { code: 'invalid-argument', message: 'bad' }
     bridge.setProvider.mockResolvedValue({ ok: false, error })
     expect(await store().setProvider('live', 'local')).toBe(false)
-    expect(notify).toHaveBeenCalledExactlyOnceWith(error)
+    expect(store().settingsErrors).toEqual({ live: error })
     expect(store().errors).toEqual({})
+    bridge.setProvider.mockResolvedValue(ok(DEFAULT_SETTINGS))
+    await store().setProvider('live', 'local')
+    expect(store().settingsErrors).toEqual({})
   })
 
   it.each([
