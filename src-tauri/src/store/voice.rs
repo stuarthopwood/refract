@@ -14,6 +14,12 @@ pub(super) const SEND_KEY: &str = "voiceSendOnRelease";
 pub(super) const REPLIES_KEY: &str = "voiceRepliesEnabled";
 pub(super) const CLIP_KEY: &str = "voiceReplyClip";
 
+/// Whether `key` is one of the voice settings this module parses, so it stays out of `extra`.
+pub(super) fn owns(key: &str) -> bool {
+    [ENABLED_KEY, CHORD_KEY, SEND_KEY, REPLIES_KEY, CLIP_KEY].contains(&key)
+        || voice_gemini::owns(key)
+}
+
 /// The longest clip display name a file system allows.
 const MAX_CLIP_NAME: usize = 255;
 

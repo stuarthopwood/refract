@@ -17,6 +17,21 @@ const REPLIES_MODEL_KEY: &str = "voiceRepliesModel";
 const THINKING_KEY: &str = "voiceLiveThinkingLevel";
 const PERSONA_KEY: &str = "voicePersona";
 
+/// Whether `key` is one of the eight Gemini voice settings.
+pub(super) fn owns(key: &str) -> bool {
+    [
+        LIVE_PROVIDER_KEY,
+        DICTATION_PROVIDER_KEY,
+        REPLIES_PROVIDER_KEY,
+        LIVE_MODEL_KEY,
+        DICTATION_MODEL_KEY,
+        REPLIES_MODEL_KEY,
+        THINKING_KEY,
+        PERSONA_KEY,
+    ]
+    .contains(&key)
+}
+
 /// The longest persona, in characters.
 pub const MAX_PERSONA_CHARS: usize = 4000;
 
