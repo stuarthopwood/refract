@@ -223,7 +223,8 @@ async fn flattened_voice_and_character_placement_keys_survive_a_write_once_each(
     let mut file = owned.clone();
     file["version"] = json!(1);
     file["aFutureFeature"] = json!(1);
-    std::fs::write(dir.join("settings.json"), serde_json::to_vec(&file).unwrap()).unwrap();
+    let bytes = serde_json::to_vec(&file).unwrap();
+    std::fs::write(dir.join("settings.json"), bytes).unwrap();
     let mut store = SettingsStore::open(&dir).await.unwrap();
     store.set_show_sample_data(true).await.unwrap();
 
