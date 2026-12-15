@@ -111,7 +111,7 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
   it('gives_each_placement_a_Small_Medium_Large_group_labelled_by_its_row_and_checked_at_the_stored_size', () => {
     const html = render({ personalAgentCharacterRowSize: 'large', personalAgentCharacterFooterSize: 'bogus' })
     for (const placement of ['corner', 'row', 'footer']) {
-      const group = html.match(new RegExp(`<div[^>]*aria-labelledby="character-size-${placement}-label"[^>]*>`))?.[0]
+      const group = html.match(new RegExp(`<div[^>]*aria-labelledby="[^"]*character-size-${placement}-label"[^>]*>`))?.[0]
       expect(group).toContain('role="radiogroup"')
       for (const size of ['small', 'medium', 'large']) expect(html).toContain(`id="character-size-${placement}-${size}"`)
     }
@@ -130,6 +130,24 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
     expect(off).toContain('Turn on Session list row to choose a size.')
     expect(segments(off, 'corner').some((tag) => /\sdisabled(=|\s|>)/.test(tag))).toBe(false)
     expect(segments(render({ personalAgentCharacterRow: true }), 'row').some((tag) => /\sdisabled(=|\s|>)/.test(tag))).toBe(false)
+  })
+
+  it('shows_the_reason_at_full_contrast_and_the_px_values_in_the_description', () => {
+    const off = render({})
+    const reason = off.match(/<span[^>]*id="character-size-row-note"[^>]*>/)?.[0] ?? ''
+    expect(reason).toContain('text-muted-foreground')
+    expect(reason).not.toContain('opacity-50')
+    const description = off.match(/<span[^>]*id="character-size-row-description"[^>]*>[^<]*/)?.[0] ?? ''
+    expect(description).toContain('Small 64 px, Medium 128 px, Large 256 px')
+    expect(description).toContain('Shrinks to fit')
+    expect(description).not.toContain('Applies at once')
+    expect(render({ personalAgentCharacterRow: true })).not.toContain('character-size-row-note')
+  })
+
+  it('indents_each_size_row_as_a_dependent_of_its_switch_and_labels_it_Size', () => {
+    const html = render({})
+    expect(html.match(/<div class="pl-6"><div class="@container">/g)).toHaveLength(3)
+    expect(html.match(/<span[^>]*id="character-size-row-label"[^>]*>Size<\/span>/)).not.toBeNull()
   })
 
   it('puts_the_character_picker_after_the_placement_rows_and_before_the_orb_group', () => {
@@ -152,7 +170,7 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
 
   it('choosing_a_size_writes_only_that_placement_and_ignores_a_deselect_or_unknown_value', () => {
     render({ personalAgentCharacterRow: true })
-    const rowGroup = mocks.groups.find((g) => g['aria-labelledby'] === 'character-size-row-label')!
+    const rowGroup = mocks.groups.find((g) => g['aria-labelledby'].endsWith('character-size-row-label'))!
     rowGroup.onValueChange('large')
     rowGroup.onValueChange('')
     rowGroup.onValueChange('huge')

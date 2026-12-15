@@ -117,6 +117,26 @@ describe('PersonalAgentCharacter', () => {
     expect(html).not.toContain('tabindex')
   })
 
+  it('Given the corner shows, When rendered, Then the wrapper lets clicks through and only a revealed Hide takes the pointer', () => {
+    const html = corner()
+    const wrapper = html.match(/<div[^>]*character-corner[^>]*>/)?.[0] ?? ''
+    const hide = html.match(/<button[^>]*>/)?.[0] ?? ''
+    expect(wrapper).toContain('pointer-events-none')
+    expect(wrapper).not.toContain('pointer-events-auto')
+    expect(hide).toContain('pointer-events-none')
+    for (const reveal of ['group-hover/character', 'group-focus-within/character']) expect(hide).toContain(`${reveal}:pointer-events-auto`)
+  })
+
+  it('Given a device without hover or forced colours, When rendered, Then Hide is always revealed and offset off the character', () => {
+    const hide = corner().match(/<button[^>]*>/)?.[0] ?? ''
+    expect(hide).toContain('[@media(hover:none)]:opacity-100')
+    expect(hide).toContain('[@media(hover:none)]:pointer-events-auto')
+    expect(hide).toContain('forced-colors:opacity-100')
+    expect(hide).toContain('forced-colors:pointer-events-auto')
+    expect(hide).toContain('-top-2')
+    expect(hide).toContain('-right-2')
+  })
+
   it.each([
     ['small', 64],
     ['medium', 128],

@@ -1,5 +1,5 @@
-// Row and footer character switches plus a size per placement (#2874); child of
-// `personal_agent_character.rs`, itself split out of `settings.rs` for the file-size cap (#806).
+// Row and footer character switches plus a size per placement; child of
+// `personal_agent_character.rs`, itself split out of `settings.rs` for the file-size cap.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -52,7 +52,7 @@ impl Placement {
 }
 
 /// Row and footer switches (off by default) and the three sizes (medium by default), flat in
-/// `Settings`. The corner's own switch is the older `personalAgentCharacter` key.
+/// `Settings`. The corner's own switch is the separate `personalAgentCharacter` key.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CharacterPlacements {
     #[serde(rename = "personalAgentCharacterRow", default)]
@@ -109,7 +109,7 @@ pub(in crate::store) fn write(map: &mut Map<String, Value>, placements: &Charact
 
 impl SettingsStore {
     /// `settings.setPersonalAgentCharacterPlacement(placement, enabled)`; the corner's switch is
-    /// the older `personalAgentCharacter` key.
+    /// the separate `personalAgentCharacter` key.
     pub async fn set_personal_agent_character_placement(
         &mut self,
         placement: Placement,

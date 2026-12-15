@@ -3,6 +3,11 @@
   display: block;
 }
 
+/* The corner wrapper lets clicks through; only the canvas takes the pointer, which is what reveals Hide on hover. */
+.character-corner .character-canvas {
+  pointer-events: auto;
+}
+
 /* Canvas pixels are not recoloured by forced colours, so a system-colour outline keeps the character's bounds visible. */
 @media (forced-colors: active) {
   .character-canvas {
@@ -17,7 +22,7 @@
  * The corner plus its 16 px inset must not sit over transcript text. The ChatPane transcript box is a size
  * container: once it is wide enough for the chosen size the content reserves a gutter for the corner (unlayered,
  * so it outranks the utility padding); below that the corner is hidden instead, which also takes its Hide button
- * out of the tab order. Gutter = size + inset + 8px gap; threshold = gutter + 24.5rem of text, as before.
+ * out of the tab order. Gutter = size + inset + 8px gap; threshold = gutter + 24.5rem of text.
  */
 @container (width >= 30rem) {
   :has(> .character-corner[data-character-size='small']) [data-slot='message-scroller-content'] {

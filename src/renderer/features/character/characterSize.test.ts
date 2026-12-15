@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backingSize, fitSize, sizeToPx } from './characterSize'
+import { backingSize, fitSize, sizeToPx, slotHeightBudget, slotSizePx } from './characterSize'
 
 describe('sizeToPx', () => {
   it('maps_small_medium_and_large_to_64_128_and_256', () => {
@@ -38,13 +38,48 @@ describe('fitSize', () => {
     expect([40, 64, 100, 200, 300].map((slot) => fitSize(chosen, slot))).toEqual(expected)
   })
 
-  it('stops_at_8_for_a_slot_narrower_than_8', () => {
-    expect(fitSize(256, 5)).toBe(8)
+  it('hides_below_the_32_px_floor', () => {
+    expect([fitSize(256, 31), fitSize(256, 5), fitSize(256, 400, 31), fitSize(256, 400, 0)]).toEqual([0, 0, 0, 0])
   })
 
-  it('always_returns_a_whole_divisor_of_512', () => {
+  it('always_returns_a_whole_divisor_of_512_or_zero', () => {
     for (const chosen of [64, 128, 256]) {
-      for (const slot of [40, 64, 100, 200, 300]) expect(512 % fitSize(chosen, slot)).toBe(0)
+      for (const slot of [20, 40, 64, 100, 200, 300]) expect(512 % (fitSize(chosen, slot) || 512)).toBe(0)
+    }
+  })
+})
+
+describe('slotHeightBudget', () => {
+  it('takes_a_quarter_of_the_list_height_in_whole_pixels', () => {
+    expect([480, 700, 800, 1080, 1001].map(slotHeightBudget)).toEqual([120, 175, 200, 270, 250])
+  })
+})
+
+describe('slotSizePx', () => {
+  it('draws_nothing_until_the_slot_is_measured', () => {
+    expect(slotSizePx(256, null)).toBe(0)
+  })
+
+  // A row and a footer slot are both Large and share one list; each fits its own quarter of the list height.
+  it.each([
+    [700, 400, 128],
+    [800, 400, 128],
+    [1080, 400, 256],
+    [1080, 200, 128],
+    [1080, 60, 32],
+    [480, 400, 64],
+    [400, 400, 64],
+    [120, 400, 0],
+    [1080, 20, 0]
+  ])('given_Large_in_a_list_%ipx_tall_and_a_slot_%ipx_wide_draws_%ipx', (navHeight, width, expected) => {
+    const budget = { width, maxHeight: slotHeightBudget(navHeight) }
+    expect(slotSizePx(256, budget)).toBe(expected)
+  })
+
+  it('keeps_a_row_and_a_footer_within_half_of_the_list_at_every_tested_height', () => {
+    for (const navHeight of [480, 700, 800, 1080]) {
+      const each = slotSizePx(256, { width: 400, maxHeight: slotHeightBudget(navHeight) })
+      expect(each * 2).toBeLessThanOrEqual(navHeight / 2)
     }
   })
 })

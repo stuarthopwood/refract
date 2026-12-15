@@ -1,5 +1,5 @@
 // IPC handlers for `settings.setPersonalAgentCharacterPlacement(placement, enabled)` and
-// `settings.setPersonalAgentCharacterSize(placement, size)` (#2874).
+// `settings.setPersonalAgentCharacterSize(placement, size)`.
 use serde_json::Value;
 
 use super::settings::require_bool;

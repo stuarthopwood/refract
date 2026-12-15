@@ -11,9 +11,15 @@ import { useComposerActivity } from './useComposerActivity'
 /** Class the gutter rules in `character.css` key on; present only while the corner is mounted. */
 export const CHARACTER_CORNER_CLASS = 'character-corner'
 
-// Opacity only, so the button stays in the tab order; it takes pointer events only while visible.
-const HIDE_REVEAL_CLASS =
-  'pointer-events-none opacity-0 transition-opacity motion-reduce:transition-none group-focus-within/character:pointer-events-auto group-focus-within/character:opacity-100 group-hover/character:pointer-events-auto group-hover/character:opacity-100'
+// Opacity only, so the button stays in the tab order; it takes pointer events only while visible, and is always
+// visible where there is no hover and in forced colours.
+const HIDE_REVEAL_CLASS = [
+  'pointer-events-none opacity-0 transition-opacity motion-reduce:transition-none',
+  'group-focus-within/character:pointer-events-auto group-focus-within/character:opacity-100',
+  'group-hover/character:pointer-events-auto group-hover/character:opacity-100',
+  '[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100',
+  'forced-colors:pointer-events-auto forced-colors:opacity-100'
+].join(' ')
 
 /**
  * The Personal Agent's character in the bottom-right of its transcript. It renders nothing for a
@@ -29,13 +35,13 @@ export function PersonalAgentCharacter({ sessionId, paneIndex }: { sessionId: st
       sessionId={sessionId}
       placement="corner"
       paneFocused={paneFocused}
-      className={cn(CHARACTER_CORNER_CLASS, 'pointer-events-auto absolute right-4 bottom-2 z-10')}
+      className={cn(CHARACTER_CORNER_CLASS, 'pointer-events-none absolute right-4 bottom-2 z-10')}
     >
       <IconButton
         label="Hide character"
         size="icon-xs"
         aria-describedby={undefined}
-        className={cn(FLOATING_ICON_BUTTON_CLASS, HIDE_REVEAL_CLASS, 'absolute top-0 right-0')}
+        className={cn(FLOATING_ICON_BUTTON_CLASS, HIDE_REVEAL_CLASS, 'absolute -top-2 -right-2')}
         onClick={() => {
           void setCharacterOn(false)
           // Hide unmounts the focused button, which would drop focus to the page.
