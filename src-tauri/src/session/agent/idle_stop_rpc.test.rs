@@ -6,8 +6,7 @@ use std::time::Duration;
 use super::*;
 use crate::session::agent::pause_subagents::fixture::{fixture_with, Fixture, Stub};
 
-// Generous because the stub is a real `node` process a parallel run can starve for a long time; a
-// probe that gets an answer returns at once, so this is only the bound on a stub that never comes.
+// Generous: a parallel run can starve the `node` stub; an answered probe returns at once.
 const PROBE_BUDGET_MS: u64 = 300_000;
 
 async fn probe(stub: Stub<'_>) -> bool {
@@ -68,9 +67,7 @@ async fn an_agent_with_no_process_is_not_settled() {
     );
 }
 
-// The stub holds its answer, so only the probe budget can end the wait: a stop must not wait on a
-// busy agent. The stub is warmed first, so the short budget measures the held answer, not node's
-// start-up.
+// Only the probe budget can end the wait; the stub is warmed first so it times the held answer.
 #[tokio::test]
 async fn a_probe_that_gets_no_answer_in_time_counts_as_not_settled() {
     let fx = fixture_with(Stub {
