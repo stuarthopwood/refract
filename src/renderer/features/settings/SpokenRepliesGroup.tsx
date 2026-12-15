@@ -1,5 +1,6 @@
 // Settings > Personal Agent > Spoken replies: the switch stays off until the reply voice model is verified. A reference
 // clip is optional because a default British voice downloads with the model; the picker follows so a user can swap it.
+import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
@@ -39,6 +40,7 @@ export function SpokenRepliesGroup() {
           disabled={blocker !== null}
           onCheckedChange={(checked) => void setEnabled(checked)}
         />
+        <SettingRow id="voice-replies-provider" label="Provider" labelAsText description="Settings > Voice" />
       </SettingsGroup>
       <VoiceModelPanel kind="tts" />
       <ReplyClipPicker />

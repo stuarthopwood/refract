@@ -20,7 +20,7 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
   const localOnce = useVoiceGeminiStore((state) => state.localOnce[mode] === true)
   const setProvider = useVoiceGeminiStore((state) => state.setProvider)
   const setModel = useVoiceGeminiStore((state) => state.setModel)
-  const chooseLocalOnce = useVoiceGeminiStore((state) => state.chooseLocalOnce)
+  const useLocalThisTime = useVoiceGeminiStore((state) => state.useLocalThisTime)
   const options = list?.models.map((entry) => entry.id) ?? []
   const names = new Map(list?.models.map((entry) => [entry.id, entry.displayName]))
   const unlisted = Boolean(list && model && !options.includes(model))
@@ -32,15 +32,20 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
       label={label}
       labelAsText
       layout="stacked"
-      description={keySet ? description : `${description} ${GEMINI_NO_KEY_REASON}`}
+      description={description}
       note={
         <div role="status" aria-live="polite" className="flex flex-col items-start gap-1">
+          {!keySet && (
+            <InlineStatus tone="info" density="compact" className="px-0">
+              {GEMINI_NO_KEY_REASON}
+            </InlineStatus>
+          )}
           {error && (
             <>
-              <InlineStatus tone="notice" density="compact" className="px-0 text-destructive">
+              <InlineStatus tone="error" density="compact" className="px-0">
                 {geminiErrorText(error)}
               </InlineStatus>
-              <Button variant="outline" size="sm" onClick={() => chooseLocalOnce(mode)}>
+              <Button variant="ghost" size="sm" onClick={() => useLocalThisTime(mode)}>
                 Use local this time
               </Button>
             </>
@@ -71,7 +76,7 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
             Gemini
           </ToggleGroupItem>
         </ToggleGroup>
-        {keySet && (
+        {provider === 'gemini' && (
           <OptionSelect
             label={`${label} Gemini model`}
             anyLabel={defaultName ? `Default (${defaultName})` : 'Default'}

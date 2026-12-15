@@ -5,7 +5,7 @@ import { effectiveProvider } from '@/state/voice-gemini-store'
 /** Google's Gemini API terms, opened through ExternalLink. */
 export const GEMINI_TERMS_URL = 'https://aistudio.google.com/docs/terms'
 
-export const GEMINI_PRIVACY_NOTICE = 'While a mode uses Gemini, its audio and text are sent to Google and handled under the Gemini API terms.'
+export const GEMINI_DATA_LINK_LABEL = 'How Google uses this data'
 
 export const GEMINI_NO_KEY_REASON = 'Add a Gemini API key first.'
 
@@ -47,7 +47,14 @@ export const THINKING_LEVELS: { value: GeminiThinkingLevel; label: string }[] = 
   { value: 'high', label: 'High' }
 ]
 
-/** True when any mode's effective provider is Gemini, so the privacy notice must show. */
-export function anyModeUsesGemini(settings: Settings, keySet: boolean): boolean {
-  return VOICE_MODES.some(({ mode }) => effectiveProvider(settings, keySet, mode) === 'gemini')
+/** The modes whose effective provider is Gemini; empty hides the privacy notice. */
+export function geminiModesInUse(settings: Settings, keySet: boolean): VoiceModeDescriptor[] {
+  return VOICE_MODES.filter(({ mode }) => effectiveProvider(settings, keySet, mode) === 'gemini')
+}
+
+/** "Live conversation", "Live conversation and Dictation", "A, B and C". */
+export function geminiNoticeText(modes: VoiceModeDescriptor[]): string {
+  const names = modes.map((entry) => entry.label)
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('')
+  return `${list} ${names.length > 1 ? 'send' : 'sends'} audio and text to Google while set to Gemini.`
 }

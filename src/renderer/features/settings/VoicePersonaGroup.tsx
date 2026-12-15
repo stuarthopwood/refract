@@ -33,6 +33,7 @@ export function VoicePersonaGroup() {
           describedBy="voice-persona-description"
           value={persona}
           validate={validatePersonaDraft}
+          hint={(draft) => `${draft.trim().length} of ${PERSONA_MAX_LENGTH} characters`}
           onCommit={setPersona}
           className="min-h-24"
         />

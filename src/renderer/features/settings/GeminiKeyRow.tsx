@@ -1,5 +1,5 @@
 // Settings > Voice > Gemini: the API key is typed here, sent once to Rust and never read back; only "set" or "not set" shows.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { SecretInput } from '@/components/SecretInput'
 import { SettingRow } from '@/components/settings/SettingRow'
@@ -13,7 +13,9 @@ export function GeminiKeyRow() {
   const saveKey = useVoiceGeminiStore((state) => state.saveKey)
   const clearKey = useVoiceGeminiStore((state) => state.clearKey)
   const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
   const trimmed = draft.trim()
+  const dirty = trimmed !== ''
   return (
     <SettingRow
       id="gemini-key"
@@ -27,7 +29,7 @@ export function GeminiKeyRow() {
             {keySet === null ? 'Checking the key…' : keySet ? 'Key set' : 'Key not set'}
           </InlineStatus>
           {keyError && (
-            <InlineStatus tone="notice" density="compact" className="px-0 text-destructive">
+            <InlineStatus tone="error" density="compact" className="px-0">
               {geminiErrorText(keyError)}
             </InlineStatus>
           )}
@@ -36,6 +38,7 @@ export function GeminiKeyRow() {
     >
       <div className="flex flex-wrap items-center gap-2">
         <SecretInput
+          ref={inputRef}
           id="gemini-key-input"
           aria-describedby="gemini-key-description"
           aria-labelledby="gemini-key-label"
@@ -45,20 +48,25 @@ export function GeminiKeyRow() {
           wrapperClassName="w-64"
           onChange={(event) => setDraft(event.target.value)}
         />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={trimmed === ''}
-          onClick={() => {
-            void saveKey(trimmed).then((ok) => {
-              if (ok) setDraft('')
-            })
-          }}
-        >
-          {keySet ? 'Replace key' : 'Save key'}
-        </Button>
+        {dirty && (
+          <Button
+            size="sm"
+            onClick={() => {
+              void saveKey(trimmed).then((ok) => {
+                if (ok) setDraft('')
+              })
+            }}
+          >
+            Save key
+          </Button>
+        )}
+        {keySet && !dirty && (
+          <Button variant="ghost" size="sm" onClick={() => inputRef.current?.focus()}>
+            Replace key
+          </Button>
+        )}
         {keySet && (
-          <Button variant="outline" size="sm" onClick={() => void clearKey()}>
+          <Button variant="ghost" size="sm" onClick={() => void clearKey()}>
             Clear key
           </Button>
         )}

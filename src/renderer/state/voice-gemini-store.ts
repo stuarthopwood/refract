@@ -30,8 +30,11 @@ interface VoiceGeminiState {
   setModel(mode: VoiceMode, model: string | null): Promise<boolean>
   setThinkingLevel(level: GeminiThinkingLevel): Promise<boolean>
   setPersona(persona: string): Promise<boolean>
-  chooseLocalOnce(mode: VoiceMode): void
-  /** Resolves the provider for one request: consumes `localOnce`, records a typed error and returns `null` on failure. */
+  /** Not a hook: the name follows the contract; call it from an event handler. */
+  useLocalThisTime(mode: VoiceMode): void
+  /** True once after `useLocalThisTime(mode)`, then false. */
+  consumeLocalOnce(mode: VoiceMode): boolean
+  /** Resolves the provider for one request: consumes the one-shot Local flag, records a typed error and returns `null` on failure. */
   resolveProvider(mode: VoiceMode): Promise<VoiceProvider | null>
 }
 
@@ -94,11 +97,16 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   setThinkingLevel: async (level) => commitSettings(await voiceApi()?.setThinkingLevel(level)),
   setPersona: async (persona) => commitSettings(await voiceApi()?.setPersona(persona)),
 
-  chooseLocalOnce: (mode) => set((state) => ({ localOnce: { ...state.localOnce, [mode]: true }, errors: without(state.errors, mode) })),
+  useLocalThisTime: (mode) => set((state) => ({ localOnce: { ...state.localOnce, [mode]: true }, errors: without(state.errors, mode) })),
 
-  resolveProvider: async (mode) => {
+  consumeLocalOnce: (mode) => {
     const once = get().localOnce[mode] === true
     if (once) set((state) => ({ localOnce: without(state.localOnce, mode) }))
+    return once
+  },
+
+  resolveProvider: async (mode) => {
+    const once = get().consumeLocalOnce(mode)
     const result = await voiceApi()?.geminiResolveProvider(mode, once)
     if (!result) return null
     if (result.ok) {
