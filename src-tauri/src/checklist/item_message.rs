@@ -9,8 +9,9 @@ use super::model::{
     MAX_ITEM_MESSAGE_BYTES, MAX_VALUE_BYTES,
 };
 use super::ops::{find, ChecklistError, ChecklistOp, ErrorCode};
-use super::records::{accept_complete, add_send_record};
+use super::records::{accept_complete_at, add_send_record};
 use crate::agent_tools::checklist_envelope::{complete_body, wrap, wrap_with_trigger};
+use crate::ipc::now_iso8601;
 
 /// An accepted call: the checklist as it now stands, the `rev` the turn and its record carry, and
 /// the exact turn text to send. `changed` is false for `ask`, which touches nothing but the record.
@@ -36,6 +37,32 @@ pub fn prepare(
     session_id: &str,
     trigger: Option<Trigger>,
 ) -> Result<Prepared, ChecklistError> {
+    prepare_at(
+        file,
+        checklist_id,
+        item_id,
+        base_rev,
+        action,
+        text,
+        session_id,
+        trigger,
+        now_iso8601,
+    )
+}
+
+/// `prepare` with the clock that stamps the step's `startedAt` passed in.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_at(
+    file: &mut ChecklistFile,
+    checklist_id: &str,
+    item_id: &str,
+    base_rev: u64,
+    action: SendAction,
+    text: Option<&str>,
+    session_id: &str,
+    trigger: Option<Trigger>,
+    now: impl FnOnce() -> String,
+) -> Result<Prepared, ChecklistError> {
     find(active_list(file, checklist_id)?, item_id)?;
     if trigger.is_some() && action != SendAction::Complete {
         return Err(ChecklistError::field(ErrorCode::InvalidInput, "trigger"));
@@ -43,9 +70,15 @@ pub fn prepare(
     match action {
         SendAction::Ask => ask(file, checklist_id, item_id, text, session_id),
         SendAction::Value => value(file, checklist_id, item_id, base_rev, text, session_id),
-        SendAction::Complete => {
-            complete(file, checklist_id, item_id, base_rev, session_id, trigger)
-        }
+        SendAction::Complete => complete(
+            file,
+            checklist_id,
+            item_id,
+            base_rev,
+            session_id,
+            trigger,
+            now,
+        ),
     }
 }
 
@@ -141,6 +174,7 @@ fn complete(
     base_rev: u64,
     session_id: &str,
     trigger: Option<Trigger>,
+    now: impl FnOnce() -> String,
 ) -> Result<Prepared, ChecklistError> {
     let list = active_list(file, checklist_id)?;
     let item = &list.items[find(list, item_id)?];
@@ -167,7 +201,7 @@ fn complete(
     // Developer-edited text must never be labelled as the agent's own.
     let agent_wrote = item.created_by == Actor::Agent && !item.edited_by_developer;
     let step = item.text.clone();
-    let (rev, turn) = accept_complete(file, item_id, session_id, trigger, |rev| {
+    let (rev, turn) = accept_complete_at(file, item_id, session_id, trigger, now, |rev| {
         wrap_with_trigger(
             checklist_id,
             item_id,
