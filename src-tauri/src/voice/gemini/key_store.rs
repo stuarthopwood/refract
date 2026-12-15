@@ -65,6 +65,45 @@ impl KeyStore for CredentialManagerStore {
     }
 }
 
+/// Stands in when the Credential Manager cannot be opened, so every key action reports
+/// `keystore_unavailable` instead of the app failing to start.
+struct UnavailableKeyStore;
+
+impl KeyStore for UnavailableKeyStore {
+    fn get(&self) -> Result<Option<ApiKey>, KeyStoreError> {
+        Err(KeyStoreError)
+    }
+
+    fn set(&self, _key: &ApiKey) -> Result<(), KeyStoreError> {
+        Err(KeyStoreError)
+    }
+
+    fn clear(&self) -> Result<(), KeyStoreError> {
+        Err(KeyStoreError)
+    }
+}
+
+/// Makes the Windows Credential Manager the process default store; call once at start-up.
+#[cfg(windows)]
+pub fn install_default_store() {
+    match windows_native_keyring_store::Store::new() {
+        Ok(store) => keyring_core::set_default_store(store),
+        Err(err) => log::warn!("Credential Manager store unavailable: {err}"),
+    }
+}
+
+/// Other platforms have no Gemini key storage, so `production` answers `keystore_unavailable`.
+#[cfg(not(windows))]
+pub fn install_default_store() {}
+
+/// The key store the app runs with: the Credential Manager, or an always-failing stand-in.
+pub fn production() -> std::sync::Arc<dyn KeyStore> {
+    match CredentialManagerStore::new() {
+        Ok(store) => std::sync::Arc::new(store),
+        Err(_) => std::sync::Arc::new(UnavailableKeyStore),
+    }
+}
+
 /// An in-memory key store for tests of everything above the adapter.
 #[derive(Default)]
 pub struct MemoryKeyStore {
