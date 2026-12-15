@@ -61,7 +61,10 @@ fn replies_keep_tts_models_and_dictation_drops_non_text_ones() {
 fn unsafe_ids_are_dropped_and_an_empty_list_has_no_default() {
     let models = [
         raw("models/bad id!", &["bidiGenerateContent"]),
-        raw(&format!("models/{}", "a".repeat(129)), &["bidiGenerateContent"]),
+        raw(
+            &format!("models/{}", "a".repeat(129)),
+            &["bidiGenerateContent"],
+        ),
     ];
     let list = models_for_mode(VoiceMode::Live, &models);
     assert!(list.models.is_empty());

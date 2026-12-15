@@ -48,7 +48,10 @@ fn client(fake: &Fake) -> GeminiClient<&Fake> {
 
 #[tokio::test]
 async fn two_pages_are_joined_and_the_second_call_carries_the_token() {
-    let fake = Fake::new(vec![Ok(page("a-live", Some("t2"))), Ok(page("b-live", None))]);
+    let fake = Fake::new(vec![
+        Ok(page("a-live", Some("t2"))),
+        Ok(page("b-live", None)),
+    ]);
     let list = client(&fake).list_models(VoiceMode::Live).await.unwrap();
     assert_eq!(list.models.len(), 2);
     assert_eq!(*fake.tokens.lock().unwrap(), [None, Some("t2".to_owned())]);
@@ -71,10 +74,16 @@ async fn a_failing_transport_maps_to_the_typed_error() {
         status: 403,
         body: String::new(),
     })]);
-    let err = client(&fake).list_models(VoiceMode::Live).await.unwrap_err();
+    let err = client(&fake)
+        .list_models(VoiceMode::Live)
+        .await
+        .unwrap_err();
     assert_eq!(err, GeminiError::InvalidKey);
     let fake = Fake::new(vec![Err(TransportFailure::Network)]);
-    let err = client(&fake).list_models(VoiceMode::Live).await.unwrap_err();
+    let err = client(&fake)
+        .list_models(VoiceMode::Live)
+        .await
+        .unwrap_err();
     assert_eq!(err, GeminiError::Offline);
 }
 
@@ -124,12 +133,20 @@ async fn the_body_is_cut_at_the_cap_and_a_complete_body_is_kept_whole() {
     let mut long = Chunks(vec![Ok("0123456789"), Ok("abcdef")]);
     assert_eq!(read_capped(&mut long, 12).await.unwrap(), b"0123456789ab");
     let mut whole = Chunks(vec![Ok("{\"models\":"), Ok("[]}")]);
-    assert_eq!(read_capped(&mut whole, 1024).await.unwrap(), b"{\"models\":[]}");
+    assert_eq!(
+        read_capped(&mut whole, 1024).await.unwrap(),
+        b"{\"models\":[]}"
+    );
 }
 
 #[test]
 fn a_200_body_that_is_not_a_model_list_or_is_truncated_is_malformed() {
-    for body in ["", "<html>oops</html>", r#"{"models":[{"name":"models/a"#, r#"{"models":7}"#] {
+    for body in [
+        "",
+        "<html>oops</html>",
+        r#"{"models":[{"name":"models/a"#,
+        r#"{"models":7}"#,
+    ] {
         let failure = parse_page(body.as_bytes()).unwrap_err();
         assert_eq!(failure, TransportFailure::Malformed, "{body}");
         assert_eq!(map_failure(&failure, "k"), GeminiError::MalformedResponse);
@@ -138,8 +155,10 @@ fn a_200_body_that_is_not_a_model_list_or_is_truncated_is_malformed() {
 
 #[test]
 fn a_well_formed_page_parses_and_an_empty_object_is_an_empty_page() {
-    let page = parse_page(br#"{"models":[{"name":"models/a","supportedGenerationMethods":[]}],"nextPageToken":"t"}"#)
-        .unwrap();
+    let page = parse_page(
+        br#"{"models":[{"name":"models/a","supportedGenerationMethods":[]}],"nextPageToken":"t"}"#,
+    )
+    .unwrap();
     assert_eq!(page.models.len(), 1);
     assert_eq!(page.next_page_token.as_deref(), Some("t"));
     assert!(parse_page(b"{}").unwrap().models.is_empty());

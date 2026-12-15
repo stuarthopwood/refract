@@ -138,7 +138,14 @@ fn resolve_provider_handler(state: AppState, args: Vec<Value>) -> HandlerFuture 
                 )))
             }
         };
-        let saved = state.settings.lock().await.get().voice.gemini.provider(mode);
+        let saved = state
+            .settings
+            .lock()
+            .await
+            .get()
+            .voice
+            .gemini
+            .provider(mode);
         // A local choice never needs the key store, so a broken Credential Manager cannot block it.
         let key_set = if local_once || saved == Some(VoiceProvider::Local) {
             false

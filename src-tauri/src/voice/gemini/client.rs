@@ -99,11 +99,10 @@ pub fn build_request(
             query.append_pair("pageToken", token);
         }
     }
-    let mut header =
-        HeaderValue::from_str(key.expose()).map_err(|_| TransportFailure::Http {
-            status: 401,
-            body: String::new(),
-        })?;
+    let mut header = HeaderValue::from_str(key.expose()).map_err(|_| TransportFailure::Http {
+        status: 401,
+        body: String::new(),
+    })?;
     header.set_sensitive(true);
     http.get(url)
         .header("x-goog-api-key", header)
@@ -131,10 +130,7 @@ impl BodyChunks for reqwest::Response {
 }
 
 /// Reads at most `max` bytes; a connection cut mid-body is a network failure, not a short body.
-async fn read_capped(
-    body: &mut impl BodyChunks,
-    max: usize,
-) -> Result<Vec<u8>, TransportFailure> {
+async fn read_capped(body: &mut impl BodyChunks, max: usize) -> Result<Vec<u8>, TransportFailure> {
     let mut bytes = Vec::new();
     while body.append_next(&mut bytes).await? {
         if bytes.len() >= max {

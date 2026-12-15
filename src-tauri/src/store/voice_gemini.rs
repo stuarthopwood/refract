@@ -39,10 +39,7 @@ pub const MAX_PERSONA_CHARS: usize = 4000;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceGeminiSettings {
-    #[serde(
-        rename = "voiceLiveProvider",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "voiceLiveProvider", skip_serializing_if = "Option::is_none")]
     pub live_provider: Option<VoiceProvider>,
     #[serde(
         rename = "voiceDictationProvider",
@@ -56,7 +53,10 @@ pub struct VoiceGeminiSettings {
     pub replies_provider: Option<VoiceProvider>,
     #[serde(rename = "voiceLiveModel", skip_serializing_if = "Option::is_none")]
     pub live_model: Option<String>,
-    #[serde(rename = "voiceDictationModel", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "voiceDictationModel",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub dictation_model: Option<String>,
     #[serde(rename = "voiceRepliesModel", skip_serializing_if = "Option::is_none")]
     pub replies_model: Option<String>,
@@ -171,7 +171,10 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceGeminiSettings
         THINKING_KEY.to_owned(),
         serde_json::json!(settings.live_thinking_level),
     );
-    map.insert(PERSONA_KEY.to_owned(), Value::from(settings.persona.as_str()));
+    map.insert(
+        PERSONA_KEY.to_owned(),
+        Value::from(settings.persona.as_str()),
+    );
 }
 
 impl SettingsStore {

@@ -13,10 +13,16 @@ fn statuses_map_to_the_contract_errors() {
         (http(401, ""), GeminiError::InvalidKey),
         (http(403, ""), GeminiError::InvalidKey),
         (
-            http(400, r#"{"error":{"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#),
+            http(
+                400,
+                r#"{"error":{"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#,
+            ),
             GeminiError::InvalidKey,
         ),
-        (http(400, "bad page token"), GeminiError::Other { status: 400 }),
+        (
+            http(400, "bad page token"),
+            GeminiError::Other { status: 400 },
+        ),
         (http(500, ""), GeminiError::Other { status: 500 }),
         (TransportFailure::Network, GeminiError::Offline),
         (TransportFailure::Malformed, GeminiError::MalformedResponse),

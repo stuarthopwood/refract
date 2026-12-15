@@ -58,7 +58,16 @@ fn each_error_has_its_contract_code() {
 
 #[test]
 fn wire_values_are_lowercase() {
-    assert_eq!(serde_json::to_string(&VoiceMode::Dictation).unwrap(), "\"dictation\"");
-    assert_eq!(serde_json::to_string(&VoiceProvider::Gemini).unwrap(), "\"gemini\"");
-    assert_eq!(serde_json::to_string(&ThinkingLevel::default()).unwrap(), "\"minimal\"");
+    assert_eq!(
+        serde_json::to_string(&VoiceMode::Dictation).unwrap(),
+        "\"dictation\""
+    );
+    assert_eq!(
+        serde_json::to_string(&VoiceProvider::Gemini).unwrap(),
+        "\"gemini\""
+    );
+    assert_eq!(
+        serde_json::to_string(&ThinkingLevel::default()).unwrap(),
+        "\"minimal\""
+    );
 }

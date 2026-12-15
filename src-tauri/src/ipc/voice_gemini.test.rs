@@ -15,7 +15,8 @@ use tokio::sync::Mutex as AsyncMutex;
 const SECRET: &str = "AIzaSy-test-secret-key-0123456789";
 
 async fn make_state_with(keys: Arc<dyn KeyStore>) -> AppState {
-    let dir = crate::test_scratch::path(format!("refract-voice-gemini-ipc-{}", uuid::Uuid::new_v4()));
+    let dir =
+        crate::test_scratch::path(format!("refract-voice-gemini-ipc-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).expect("create temp dir");
     let registry = RegistryStore::open(&dir).await.expect("open registry");
     let settings = SettingsStore::open(&dir).await.expect("open settings");
@@ -142,9 +143,12 @@ async fn set_key_stores_it_and_clear_key_removes_it_and_is_idempotent() {
     let cleared_empty = clear_key(state.clone(), vec![json!({})]).await.unwrap();
     assert_eq!(cleared_empty, json!({ "set": false }));
 
-    let set = set_key(state.clone(), vec![json!({ "key": format!("  {SECRET}\n") })])
-        .await
-        .unwrap();
+    let set = set_key(
+        state.clone(),
+        vec![json!({ "key": format!("  {SECRET}\n") })],
+    )
+    .await
+    .unwrap();
     assert_eq!(set, json!({ "set": true }));
     let stored = state.key_store.get().unwrap().expect("key stored");
     assert_eq!(stored.expose(), SECRET);
@@ -153,7 +157,10 @@ async fn set_key_stores_it_and_clear_key_removes_it_and_is_idempotent() {
         .await
         .unwrap();
     assert_eq!(replaced, json!({ "set": true }));
-    assert_eq!(state.key_store.get().unwrap().unwrap().expose(), "AIzaSy-another-key");
+    assert_eq!(
+        state.key_store.get().unwrap().unwrap().expose(),
+        "AIzaSy-another-key"
+    );
 
     let cleared = clear_key(state.clone(), vec![json!({})]).await.unwrap();
     assert_eq!(cleared, json!({ "set": false }));
@@ -176,7 +183,9 @@ async fn set_key_refuses_unusable_keys_without_storing_or_echoing_them() {
         json!({ "key": "k".repeat(513) }),
     ];
     for payload in bad {
-        let err = set_key(state.clone(), vec![payload.clone()]).await.unwrap_err();
+        let err = set_key(state.clone(), vec![payload.clone()])
+            .await
+            .unwrap_err();
         assert_eq!(err.code, "invalid-argument", "{payload}");
         assert!(!err.message.contains(SECRET));
         assert!(!err.message.contains(&"k".repeat(20)));
@@ -197,7 +206,11 @@ async fn a_broken_credential_manager_is_keystore_unavailable_for_every_key_actio
     ] {
         let envelope = d.dispatch(channel, state.clone(), vec![payload]).await;
         assert_eq!(envelope["ok"], json!(false), "{channel}");
-        assert_eq!(envelope["error"]["code"], json!("keystore_unavailable"), "{channel}");
+        assert_eq!(
+            envelope["error"]["code"],
+            json!("keystore_unavailable"),
+            "{channel}"
+        );
         assert!(!envelope.to_string().contains(SECRET));
     }
 }
@@ -218,7 +231,11 @@ async fn list_models_without_a_key_builds_no_client_and_calls_no_transport() {
 async fn the_list_models_handler_with_no_key_answers_missing_key_over_the_ipc_envelope() {
     let state = make_state().await;
     let envelope = dispatcher()
-        .dispatch("voice.gemini.listModels", state, vec![json!({ "mode": "live" })])
+        .dispatch(
+            "voice.gemini.listModels",
+            state,
+            vec![json!({ "mode": "live" })],
+        )
         .await;
     assert_eq!(envelope["ok"], json!(false));
     assert_eq!(envelope["error"]["code"], json!("gemini_missing_key"));
@@ -228,7 +245,11 @@ async fn the_list_models_handler_with_no_key_answers_missing_key_over_the_ipc_en
 async fn list_models_rejects_a_missing_or_unknown_mode() {
     let state = make_state().await;
     store_secret(&state.key_store);
-    for payload in [json!({}), json!({ "mode": "karaoke" }), json!({ "mode": 3 })] {
+    for payload in [
+        json!({}),
+        json!({ "mode": "karaoke" }),
+        json!({ "mode": 3 }),
+    ] {
         let err = list_models(state.clone(), vec![payload]).await.unwrap_err();
         assert_eq!(err.code, "invalid-argument");
     }
@@ -316,9 +337,10 @@ async fn transport_failures_reach_the_ipc_error_shape_with_their_typed_codes() {
 async fn a_failed_transport_setup_is_the_generic_error_not_offline() {
     let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
     store_secret(&keys);
-    let err = list_models_with::<FakeTransport>(&keys, VoiceMode::Live, || Err(GeminiError::ClientSetup))
-        .await
-        .unwrap_err();
+    let err =
+        list_models_with::<FakeTransport>(&keys, VoiceMode::Live, || Err(GeminiError::ClientSetup))
+            .await
+            .unwrap_err();
     assert_eq!(gemini_error(err).code, "gemini_error");
 }
 
@@ -327,7 +349,9 @@ async fn resolve_provider_covers_saved_choice_key_and_the_local_once_flag() {
     let state = make_state().await;
     let resolve = |payload: Value| resolve_provider_handler(state.clone(), vec![payload]);
 
-    let unset_no_key = resolve(json!({ "mode": "live", "localOnce": false })).await.unwrap();
+    let unset_no_key = resolve(json!({ "mode": "live", "localOnce": false }))
+        .await
+        .unwrap();
     assert_eq!(unset_no_key, json!({ "provider": "local" }));
 
     state
@@ -337,17 +361,27 @@ async fn resolve_provider_covers_saved_choice_key_and_the_local_once_flag() {
         .set_voice_provider(VoiceMode::Live, Some(VoiceProvider::Gemini))
         .await
         .unwrap();
-    let missing = resolve(json!({ "mode": "live", "localOnce": false })).await.unwrap_err();
+    let missing = resolve(json!({ "mode": "live", "localOnce": false }))
+        .await
+        .unwrap_err();
     assert_eq!(missing.code, "gemini_missing_key");
-    let once = resolve(json!({ "mode": "live", "localOnce": true })).await.unwrap();
+    let once = resolve(json!({ "mode": "live", "localOnce": true }))
+        .await
+        .unwrap();
     assert_eq!(once, json!({ "provider": "local" }));
 
     store_secret(&state.key_store);
-    let gemini = resolve(json!({ "mode": "live", "localOnce": false })).await.unwrap();
+    let gemini = resolve(json!({ "mode": "live", "localOnce": false }))
+        .await
+        .unwrap();
     assert_eq!(gemini, json!({ "provider": "gemini" }));
-    let forced_local = resolve(json!({ "mode": "live", "localOnce": true })).await.unwrap();
+    let forced_local = resolve(json!({ "mode": "live", "localOnce": true }))
+        .await
+        .unwrap();
     assert_eq!(forced_local, json!({ "provider": "local" }));
-    let other_mode = resolve(json!({ "mode": "dictation", "localOnce": false })).await.unwrap();
+    let other_mode = resolve(json!({ "mode": "dictation", "localOnce": false }))
+        .await
+        .unwrap();
     assert_eq!(other_mode, json!({ "provider": "gemini" }));
 
     state
@@ -357,7 +391,9 @@ async fn resolve_provider_covers_saved_choice_key_and_the_local_once_flag() {
         .set_voice_provider(VoiceMode::Live, Some(VoiceProvider::Local))
         .await
         .unwrap();
-    let saved_local = resolve(json!({ "mode": "live", "localOnce": false })).await.unwrap();
+    let saved_local = resolve(json!({ "mode": "live", "localOnce": false }))
+        .await
+        .unwrap();
     assert_eq!(saved_local, json!({ "provider": "local" }));
 }
 
@@ -379,16 +415,21 @@ async fn resolve_provider_validates_its_arguments() {
 #[tokio::test]
 async fn a_local_choice_still_resolves_when_the_credential_manager_is_broken() {
     let state = make_state_with(Arc::new(BrokenKeys)).await;
-    let answer = resolve_provider_handler(state.clone(), vec![json!({ "mode": "live", "localOnce": true })])
-        .await
-        .unwrap();
+    let answer = resolve_provider_handler(
+        state.clone(),
+        vec![json!({ "mode": "live", "localOnce": true })],
+    )
+    .await
+    .unwrap();
     assert_eq!(answer, json!({ "provider": "local" }));
 }
 
 #[tokio::test]
 async fn the_key_never_reaches_settings_json() {
     let state = make_state().await;
-    set_key(state.clone(), vec![json!({ "key": SECRET })]).await.unwrap();
+    set_key(state.clone(), vec![json!({ "key": SECRET })])
+        .await
+        .unwrap();
     state
         .settings
         .lock()

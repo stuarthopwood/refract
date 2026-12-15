@@ -87,7 +87,10 @@ async fn clearing_a_provider_or_model_removes_its_key_from_the_file() {
         .unwrap();
     assert!(disk(&dir).await.get(LIVE_PROVIDER_KEY).is_some());
 
-    store.set_voice_provider(VoiceMode::Live, None).await.unwrap();
+    store
+        .set_voice_provider(VoiceMode::Live, None)
+        .await
+        .unwrap();
     store.set_voice_model(VoiceMode::Live, None).await.unwrap();
 
     let on_disk = disk(&dir).await;
