@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { findLockedBlocks, type LockedBlock } from './findLocked'
 import { createDocState } from './serializeDoc'
 
-function locked(text: string) {
+function locked(text: string, budgetMs = 1000) {
   const state = createDocState(text, markdown({ base: markdownLanguage }))
-  ensureSyntaxTree(state, state.doc.length, 1000)
-  return findLockedBlocks(state)
+  // `ensureSyntaxTree` returns null when its budget runs out (a loaded machine), so finish the parse with no budget. The
+  // state keeps the tree it was made with: only the next state, from an update, carries the finished one.
+  const tree = ensureSyntaxTree(state, state.doc.length, budgetMs) ?? ensureSyntaxTree(state, state.doc.length, Infinity)
+  if (!tree) throw new Error('the markdown parser never finished')
+  return findLockedBlocks(state.update({}).state)
 }
 
 const kinds = (text: string) => locked(text).map((block) => block.kind)
@@ -125,5 +128,19 @@ describe('findLockedBlocks', () => {
     it('drops a block that starts inside an earlier one', () => {
       expect(kinds('<div>\n[^1]: inside html\n</div>')).toEqual(['html'])
     })
+  })
+})
+
+describe('findLockedBlocks on a parse cut off by its time budget', () => {
+  // A negative budget makes `ensureSyntaxTree` give up after one parse step, as a loaded machine does with a real one.
+  const cutOff = `${'Filler paragraph.\n\n'.repeat(3000)}\`\`\`mermaid\ngraph TD\n  A-->B\n\`\`\`\n`
+
+  it('really cuts the parse off before the fence', () => {
+    const state = createDocState(cutOff, markdown({ base: markdownLanguage }))
+    expect(ensureSyntaxTree(state, state.doc.length, -1)).toBeNull()
+  })
+
+  it('still finds a fence that lies beyond where the parse stopped', () => {
+    expect(locked(cutOff, -1)).toMatchObject([{ kind: 'mermaid', text: 'graph TD\n  A-->B' }])
   })
 })
