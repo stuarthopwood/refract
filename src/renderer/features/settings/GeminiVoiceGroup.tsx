@@ -80,7 +80,7 @@ export function GeminiVoiceGroup() {
   return (
     <SettingsGroup title="Gemini cloud voice">
       {active.length > 0 && (
-        <InlineStatus tone="notice" density="compact" className="px-0 py-3 text-sm text-foreground" data-testid="gemini-privacy-notice">
+        <InlineStatus tone="notice" density="compact" className="px-0 py-2 text-sm text-foreground" data-testid="gemini-privacy-notice">
           {geminiNoticeText(active)}{' '}
           <ExternalLink href={GEMINI_TERMS_URL} className="underline">
             {GEMINI_DATA_LINK_LABEL}
