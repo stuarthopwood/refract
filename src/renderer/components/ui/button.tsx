@@ -28,6 +28,9 @@ const buttonVariants = cva(
         // Muted icon that reddens only on hover or keyboard focus: a destructive icon in a dense row that must not shout at rest. The disabled neutralisers keep an in-flight action muted.
         "ghost-destructive-muted":
           "text-muted-foreground hover:bg-menu-hover hover:text-destructive focus-visible:text-destructive aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground aria-disabled:focus-visible:text-muted-foreground font-normal",
+        // Muted label that brightens on hover, keyboard focus and an open drawer: a secondary row control that must not compete with the row's primary action. `opacity-80` keeps a disabled one readable (`opacity-50` fails contrast).
+        "ghost-muted":
+          "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) disabled:opacity-80 aria-disabled:opacity-80 aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground aria-disabled:focus-visible:text-muted-foreground font-normal",
         // `ghost` for rows on a menu or popover panel (`--menu-surface`), where `bg-muted` is invisible: the hover wash and the Current row's fill are `--menu-hover`, the token the contrast gate checks.
         "ghost-menu":
           "hover:bg-menu-hover hover:text-foreground aria-disabled:hover:bg-transparent aria-[current=true]:bg-menu-hover aria-[current=true]:aria-disabled:hover:bg-menu-hover font-normal",

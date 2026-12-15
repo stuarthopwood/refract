@@ -56,6 +56,7 @@
   --color-composer-ring: var(--composer-ring);
   --color-row-hover-bg: var(--row-hover-bg);
   --color-surface-subtle: var(--surface-subtle);
+  --color-checklist-next-bg: var(--checklist-next-bg);
   --color-invalid-edge: var(--invalid-edge);
   --color-secondary-hover-bg: var(--secondary-hover-bg);
   --color-destructive-tint-bg: var(--destructive-tint-bg);
@@ -403,6 +404,8 @@ samp {
   --row-hover-bg: color-mix(in oklab, var(--muted) 50%, transparent);
   /* Resting (non-interactive) fills: same value as the hover fill today, but a theme can now split them. */
   --surface-subtle: var(--row-hover-bg);
+  /* The computed Next step's resting fill: a 5% foreground wash, distinct from the hover wash (--row-hover-bg) so Next never looks hovered. */
+  --checklist-next-bg: color-mix(in oklab, var(--foreground) 5%, transparent);
   /* Hover for a ghost control inside a hovered row; must differ from --surface-hover (= --muted). */
   --row-action-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 10%);
   --invalid-edge: color-mix(in oklab, var(--destructive) 50%, transparent);

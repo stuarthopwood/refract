@@ -29,9 +29,23 @@ describe('DependenciesTrigger', () => {
   })
 
   it('an_item_with_dependencies_shows_the_count_and_a_name_that_says_who_it_waits_on', () => {
-    const html = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2', 'i3'], waitingOn: ['i2'] }), closed)
+    const html = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2', 'i3'], waitingOn: [] }), closed)
     expect(html).toContain('>2 deps<')
-    expect(html).toMatch(/aria-label="2 deps for Write\. [^"]*i2/)
+    expect(html).toContain('aria-label="2 deps for Write"')
+  })
+
+  it('a_waiting_item_shows_waiting_on_the_first_open_dependency_with_plus_n_for_the_rest', () => {
+    const one = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2'], waitingOn: ['i2'] }), closed)
+    expect(one).toContain('>Waiting on #i2</button>')
+    expect(one).toMatch(/aria-label="1 dep for Write\. Waiting on #i2"/)
+    const many = trigger(makeItem({ id: 'a', text: 'Write', dependsOn: ['i2', 'i3', 'i4'], waitingOn: ['i2', 'i3', 'i4'] }), closed)
+    expect(many).toContain('>Waiting on #i2 +2</button>')
+    expect(many).toMatch(/aria-label="3 deps for Write\. Waiting on #i2, #i3, #i4"/)
+  })
+
+  it('every_dependencies_trigger_uses_the_muted_ghost_variant', () => {
+    expect(trigger(makeItem({ id: 'a', dependsOn: ['i2'], waitingOn: ['i2'] }), closed)).toContain('data-variant="ghost-muted"')
+    expect(trigger(makeItem({ id: 'a' }), closed)).toContain('data-variant="ghost-muted"')
   })
 
   it('an_item_that_waits_on_nothing_keeps_the_plain_count_name', () => {

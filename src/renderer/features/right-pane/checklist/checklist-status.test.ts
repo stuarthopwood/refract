@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ITEM_STATUSES, type AutoRun, type AutoRunState, type TimeBox } from '../../../../shared/checklist'
-import { STATUS_GLYPH } from '../../chat/statusGlyph'
+import { COMPLETE_LOOK } from '@/components/NodeStatusIcon'
 import { makeItem } from './checklist-fixtures'
 import { autoRunChip, CHECKLIST_STATUS_GLYPH } from './checklist-status'
 
@@ -14,9 +14,9 @@ describe('CHECKLIST_STATUS_GLYPH', () => {
     expect(visible).toEqual(['next', 'in_progress', 'blocked'])
   })
 
-  it('complete_reuses_the_success_done_icon_in_the_muted_colour', () => {
-    expect(CHECKLIST_STATUS_GLYPH.complete.Icon).toBe(STATUS_GLYPH['success-done'].Icon)
-    expect(CHECKLIST_STATUS_GLYPH.complete.className).toBe('text-muted-foreground')
+  it('complete_shares_the_graphs_green_circle_check', () => {
+    expect(CHECKLIST_STATUS_GLYPH.complete.Icon).toBe(COMPLETE_LOOK.Icon)
+    expect(CHECKLIST_STATUS_GLYPH.complete.className).toBe('text-severity-success')
   })
 
   it('in_progress_and_complete_differ_by_icon', () => {
