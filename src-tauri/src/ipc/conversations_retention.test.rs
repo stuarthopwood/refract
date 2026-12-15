@@ -122,6 +122,7 @@ async fn rig(layout: &[(&str, Option<SessionStatus>)], now: SystemTime) -> Rig {
     let state = AppState {
         data_dir: scratch.clone(),
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle: slot,

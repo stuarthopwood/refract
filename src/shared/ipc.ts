@@ -7,7 +7,7 @@ import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './a
 import type { TokenGuardAutoHandoff, TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
 import type { OmpSettingsSnapshot, OmpSettingValue } from './ompSettings';
 import type {
-  Alarm,
+  Alarm, GeminiErrorCode,
   ApprovalMode,
   CatalogKind,
   ConversationInfo,
@@ -131,7 +131,7 @@ export type IpcErrorCode =
   | 'model_missing' | 'model_corrupt' | 'mic_unavailable' | 'mic_disconnected' | 'mic_silent' | 'busy' | 'internal' // spec 148 voice.*
   | 'voice-disabled' | 'insufficient-space' | 'network' | 'recording-active'
   | 'tts_model_missing' | 'tts_model_corrupt' | 'clip_missing' | 'clip_invalid' | 'audio_output_unavailable' // spec 149 voice.speak
-  | 'not-personal-agent' | 'replies-disabled';
+  | 'not-personal-agent' | 'replies-disabled' | GeminiErrorCode; // voice.gemini.* and the Gemini setters carry the Gemini codes
 
 export interface IpcError {
   code: IpcErrorCode;

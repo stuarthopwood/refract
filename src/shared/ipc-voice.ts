@@ -1,7 +1,7 @@
 // Voice channels: push-to-talk (#2500, specs/148-voice-push-to-talk-2500/contracts/voice-ipc.md) and spoken replies (#2502, specs/149-voice-spoken-replies-2502/contracts/voice-ipc-v2.md).
 
 import type { Result, Unsubscribe } from './ipc'
-import type { Settings } from './model'
+import type { GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from './model'
 
 export const IPC_VOICE_REQUESTS = {
   GET_STATUS: 'voice.getStatus',
@@ -18,7 +18,16 @@ export const IPC_VOICE_REQUESTS = {
   STOP_SPEAKING: 'voice.stopSpeaking',
   PICK_REPLY_CLIP: 'voice.pickReplyClip',
   REMOVE_REPLY_CLIP: 'voice.removeReplyClip',
-  SET_REPLIES_ENABLED: 'settings.setVoiceRepliesEnabled'
+  SET_REPLIES_ENABLED: 'settings.setVoiceRepliesEnabled',
+  GEMINI_KEY_STATUS: 'voice.gemini.keyStatus',
+  GEMINI_SET_KEY: 'voice.gemini.setKey',
+  GEMINI_CLEAR_KEY: 'voice.gemini.clearKey',
+  GEMINI_LIST_MODELS: 'voice.gemini.listModels',
+  GEMINI_RESOLVE_PROVIDER: 'voice.gemini.resolveProvider',
+  SET_PROVIDER: 'settings.setVoiceProvider',
+  SET_MODEL: 'settings.setVoiceModel',
+  SET_THINKING_LEVEL: 'settings.setVoiceThinkingLevel',
+  SET_PERSONA: 'settings.setVoicePersona'
 } as const
 
 export const IPC_VOICE_EVENTS = {
@@ -139,6 +148,15 @@ export interface VoiceApi {
   setPushToTalkKey(chord: string): Promise<Result<Settings>>
   setSendOnRelease(enabled: boolean): Promise<Result<Settings>>
   setRepliesEnabled(enabled: boolean): Promise<Result<Settings>>
+  geminiKeyStatus(): Promise<Result<{ set: boolean }>>
+  geminiSetKey(key: string): Promise<Result<{ set: true }>>
+  geminiClearKey(): Promise<Result<{ set: false }>>
+  geminiListModels(mode: VoiceMode): Promise<Result<GeminiModelList>>
+  geminiResolveProvider(mode: VoiceMode, localOnce: boolean): Promise<Result<{ provider: VoiceProvider }>>
+  setProvider(mode: VoiceMode, provider: VoiceProvider | null): Promise<Result<Settings>>
+  setModel(mode: VoiceMode, model: string | null): Promise<Result<Settings>>
+  setThinkingLevel(level: GeminiThinkingLevel): Promise<Result<Settings>>
+  setPersona(persona: string): Promise<Result<Settings>>
   speak(sessionId: string, replyId: string, index: number, text: string): Promise<Result<void>>
   stopSpeaking(): Promise<Result<void>>
   /** `null` when the dialog was cancelled. */

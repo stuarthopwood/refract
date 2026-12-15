@@ -63,6 +63,7 @@ impl SessionAgent {
         });
         Some(crate::ipc::AppState {
             voice: Arc::clone(voice),
+            key_store: crate::voice::gemini::key_store::production(),
             data_dir,
             registry: manager.registry.clone(),
             settings: manager.settings.clone(),
