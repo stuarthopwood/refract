@@ -1,5 +1,5 @@
-// Hide and the Settings switch share one persisted key. The settings store here is the real one over a
-// stubbed IPC that echoes the row it is given, so this fails if Hide and the switch write different keys.
+// Hide and the Settings setter each round-trip through the real settings store over a stubbed IPC that
+// echoes the row it is given. This does not prove the two controls share a key.
 // The store is read through getState, since a static server render only sees a store's initial state.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
