@@ -20,8 +20,8 @@ describe('Default Gemini voice settings (#2931, FR-011, US5/AC2)', () => {
     expect(DEFAULT_SETTINGS[key]).toBeUndefined()
   })
 
-  it('ships_no_persona_text_so_the_built_in_persona_applies', () => {
-    expect(DEFAULT_SETTINGS.voicePersona ?? '').toBe('')
+  it('ships_no_persona_key_at_all_so_the_built_in_persona_applies', () => {
+    expect(Object.hasOwn(DEFAULT_SETTINGS, 'voicePersona')).toBe(false)
   })
 
   it('does_not_pin_the_thinking_level_above_minimal', () => {

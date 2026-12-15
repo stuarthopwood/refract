@@ -136,6 +136,38 @@ describe('Gemini model lists (#2931, FR-007, FR-008, US3)', () => {
     await store().loadModels('replies')
     expect(store().errors.replies).toBeUndefined()
   })
+
+  it.each([
+    ['clearing the key', () => bridge.geminiClearKey.mockResolvedValue(ok({ set: false })), () => store().clearKey()],
+    ['replacing the key', () => bridge.geminiSetKey.mockResolvedValue(ok({ set: true })), () => store().saveKey('AIza-new')]
+  ])('drops_a_list_or_error_requested_before_%s_so_it_never_shows_for_the_new_key', async (_name, arrange, act) => {
+    for (const answer of [ok(list('live', ['gemini-old-live'])), fail('gemini_invalid_key')]) {
+      useVoiceGeminiStore.setState(useVoiceGeminiStore.getInitialState(), true)
+      useVoiceGeminiStore.setState({ keySet: true })
+      arrange()
+      let resolve!: (value: unknown) => void
+      const listing = new Promise((done) => (resolve = done))
+      bridge.geminiListModels.mockReturnValueOnce(listing)
+      const pending = store().loadModels('live')
+      await act()
+      resolve(answer)
+      await pending
+      expect(store().models).toEqual({})
+      expect(store().errors).toEqual({})
+    }
+  })
+
+  it('a_replaced_key_bumps_the_epoch_while_staying_set_so_a_view_can_reload_the_lists_but_a_failed_save_does_not', async () => {
+    useVoiceGeminiStore.setState({ keySet: true })
+    const before = store().keyEpoch
+    bridge.geminiSetKey.mockResolvedValueOnce(fail('gemini_invalid_key'))
+    await store().saveKey('AIza-bad')
+    expect(store().keyEpoch).toBe(before)
+    bridge.geminiSetKey.mockResolvedValueOnce(ok({ set: true }))
+    await store().saveKey('AIza-new')
+    expect(store().keySet).toBe(true)
+    expect(store().keyEpoch).toBe(before + 1)
+  })
 })
 
 describe('Use local this time (#2931, FR-013, US6/AC3)', () => {

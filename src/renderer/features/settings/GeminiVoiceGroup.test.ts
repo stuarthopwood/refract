@@ -5,6 +5,7 @@ import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OptionSelect as OptionSelectComponent } from '@/components/OptionSelect'
+import type { Button as ButtonComponent } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ToggleGroup as ToggleGroupComponent } from '@/components/ui/toggle-group'
 import type { IpcError, IpcErrorCode } from '../../../shared/ipc'
@@ -14,6 +15,7 @@ import { GEMINI_TERMS_URL } from './gemini-voice-text'
 
 type SelectProps = Parameters<typeof OptionSelectComponent>[0]
 type GroupProps = Parameters<typeof ToggleGroupComponent>[0]
+type ButtonProps = Parameters<typeof ButtonComponent>[0]
 
 const mocks = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
@@ -21,9 +23,12 @@ const mocks = vi.hoisted(() => ({
   selects: [] as SelectProps[],
   groups: [] as GroupProps[],
   effects: [] as (() => void)[],
+  effectDeps: [] as (readonly unknown[])[],
+  buttons: [] as ButtonProps[],
   refreshKeyStatus: vi.fn(),
   loadModels: vi.fn(),
-  setThinkingLevel: vi.fn()
+  setThinkingLevel: vi.fn(),
+  useLocalThisTime: vi.fn()
 }))
 
 vi.mock('@/state', () => ({
@@ -35,7 +40,10 @@ vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
 }))
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useEffect: (effect: () => void) => void mocks.effects.push(effect)
+  useEffect: (effect: () => void, deps: readonly unknown[] = []) => {
+    mocks.effects.push(effect)
+    mocks.effectDeps.push(deps)
+  }
 }))
 vi.mock('@/components/OptionSelect', () => ({
   OptionSelect: (props: SelectProps) => {
@@ -53,23 +61,36 @@ vi.mock('@/components/ui/toggle-group', async (importOriginal) => {
     }
   }
 })
+vi.mock('@/components/ui/button', async (importOriginal) => {
+  const actual = await importOriginal<{ Button: typeof ButtonComponent }>()
+  return {
+    ...actual,
+    Button: (props: ButtonProps) => {
+      mocks.buttons.push(props)
+      return actual.Button(props)
+    }
+  }
+})
 
 interface Scene {
   settings?: Record<string, unknown>
   keySet?: boolean | null
   keyError?: IpcError | null
+  keyEpoch?: number
   models?: Record<string, GeminiModelList>
   errors?: Record<string, IpcError>
   settingsErrors?: Record<string, IpcError>
   localOnce?: Record<string, true>
 }
 
-function render({ settings = {}, keySet = true, keyError = null, models = {}, errors = {}, settingsErrors = {}, localOnce = {} }: Scene = {}): string {
+function render({ settings = {}, keySet = true, keyError = null, keyEpoch = 0, models = {}, errors = {}, settingsErrors = {}, localOnce = {} }: Scene = {}): string {
   mocks.settings = settings
-  mocks.gemini = { keySet, keyError, keyEpoch: 0, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel }
+  mocks.gemini = { keySet, keyError, keyEpoch, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel, useLocalThisTime: mocks.useLocalThisTime }
   mocks.selects.length = 0
   mocks.groups.length = 0
+  mocks.buttons.length = 0
   mocks.effects.length = 0
+  mocks.effectDeps.length = 0
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(GeminiVoiceGroup) as ReactElement))
 }
 
@@ -85,6 +106,15 @@ const modelList = (mode: GeminiModelList['mode'], ids: string[], defaultModelId:
   defaultModelId
 })
 const MODES = ['live', 'dictation', 'replies'] as const
+
+// A server render never re-runs effects, so a re-render is simulated: run the ones whose dependencies changed since `before`.
+const sameDeps = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => a?.length === b?.length && (a ?? []).every((dep, i) => Object.is(dep, b?.[i]))
+const snapshotDeps = () => [...mocks.effectDeps]
+const runChangedEffects = (before: (readonly unknown[])[]) =>
+  mocks.effects.forEach((effect, i) => {
+    if (!sameDeps(before[i], mocks.effectDeps[i])) effect()
+  })
+const textOf = (html: string, id: string) => new RegExp(`<p[^>]*\\bid="${id}"[^>]*>(.*?)</p>`, 's').exec(html)?.[1]
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -128,6 +158,12 @@ describe('Gemini key field (#2931, FR-003, US1/AC1-4)', () => {
     expect(html).not.toContain('raw backend text')
   })
 
+  it('a_key_error_beside_a_known_key_reads_unknown_not_set', () => {
+    const html = render({ keySet: true, keyError: { code: 'keystore_unavailable', message: 'x' } })
+    expect(html).toContain('Key status unknown')
+    expect(html).not.toContain('Key set')
+  })
+
   it('asks_for_the_status_on_mount_and_lists_models_only_once_a_key_is_known_to_be_set', () => {
     for (const keySet of [null, false] as const) {
       render({ keySet })
@@ -139,6 +175,31 @@ describe('Gemini key field (#2931, FR-003, US1/AC1-4)', () => {
     render({ keySet: true })
     for (const effect of mocks.effects) effect()
     expect(mocks.loadModels.mock.calls.map(([mode]) => mode).sort()).toEqual([...MODES].sort())
+  })
+
+  it('lists_models_again_when_a_key_is_replaced_though_it_stays_set', () => {
+    render({ keySet: true, keyEpoch: 0 })
+    const before = snapshotDeps()
+    render({ keySet: true, keyEpoch: 1 })
+    runChangedEffects(before)
+    expect(mocks.loadModels.mock.calls.map(([mode]) => mode).sort()).toEqual([...MODES].sort())
+    expect(mocks.refreshKeyStatus).not.toHaveBeenCalled()
+  })
+
+  it('does_not_list_models_again_on_a_re_render_with_the_same_key', () => {
+    render({ keySet: true, keyEpoch: 2 })
+    const before = snapshotDeps()
+    render({ keySet: true, keyEpoch: 2 })
+    runChangedEffects(before)
+    expect(mocks.loadModels).not.toHaveBeenCalled()
+  })
+
+  it('does_not_list_models_once_the_key_is_cleared', () => {
+    render({ keySet: true, keyEpoch: 0 })
+    const before = snapshotDeps()
+    render({ keySet: false, keyEpoch: 1 })
+    runChangedEffects(before)
+    expect(mocks.loadModels).not.toHaveBeenCalled()
   })
 })
 
@@ -173,6 +234,22 @@ describe('Provider choice per mode (#2931, FR-004, FR-005, US2/AC1-3)', () => {
     expect(isChecked(html, 'gemini-provider-live-gemini')).toBe(false)
     expect(isChecked(html, 'gemini-provider-dictation-gemini')).toBe(true)
     expect(isChecked(html, 'gemini-provider-replies-gemini')).toBe(true)
+  })
+
+  it('ties_the_no_key_reason_to_each_modes_toggle_group_and_drops_the_link_once_a_key_exists', () => {
+    const groupFor = (mode: string) => mocks.groups.find((group) => group['aria-labelledby'] === `gemini-provider-${mode}-label`)
+    const noKey = render({ keySet: false })
+    for (const mode of MODES) {
+      const describedBy = groupFor(mode)?.['aria-describedby']
+      expect(describedBy).toBe(`gemini-provider-${mode}-description gemini-provider-${mode}-no-key`)
+      for (const id of describedBy?.split(' ') ?? []) expect(openingTag(noKey, id)).not.toBe('')
+      expect(textOf(noKey, `gemini-provider-${mode}-no-key`)).toBe('Add a Gemini API key first.')
+    }
+    const withKey = render({ keySet: true })
+    for (const mode of MODES) {
+      expect(groupFor(mode)?.['aria-describedby']).toBe(`gemini-provider-${mode}-description`)
+      expect(openingTag(withKey, `gemini-provider-${mode}-no-key`)).toBe('')
+    }
   })
 })
 
@@ -261,17 +338,20 @@ describe('Live thinking level (#2931, FR-010, US4/AC1)', () => {
     ['Live is Local', { voiceLiveProvider: 'local' }, true],
     ['only Dictation uses Gemini', { voiceLiveProvider: 'local', voiceDictationProvider: 'gemini' }, true],
     ['there is no key', {}, false]
-  ] as const)('is_disabled_with_its_reason_when_%s', (_name, settings, keySet) => {
+  ])('is_disabled_and_tied_to_its_reason_when_%s', (_name, settings, keySet) => {
     const html = render({ settings, keySet })
-    expect(html).toContain('Available when Live conversation uses Gemini')
+    expect(thinkingGroup()?.disabled).toBe(true)
     expect(isDisabled(openingTag(html, 'gemini-thinking-high'))).toBe(true)
-    expect(thinkingGroup()?.['aria-describedby']).toContain('gemini-thinking-note')
+    expect(thinkingGroup()?.['aria-describedby']).toBe('gemini-thinking-description gemini-thinking-note')
+    expect(textOf(html, 'gemini-thinking-note')).toBe('Available when Live conversation uses Gemini')
   })
 
   it('is_enabled_and_unexplained_when_Live_uses_Gemini', () => {
     const html = render({ keySet: true })
-    expect(html).not.toContain('Available when Live conversation uses Gemini')
+    expect(thinkingGroup()?.disabled).toBe(false)
     expect(isDisabled(openingTag(html, 'gemini-thinking-high'))).toBe(false)
+    expect(thinkingGroup()?.['aria-describedby']).toBe('gemini-thinking-description')
+    expect(openingTag(html, 'gemini-thinking-note')).toBe('')
   })
 
   it.each(['minimal', 'low', 'medium', 'high'])('saves_a_chosen_%s_level_as_that_lowercase_value', (level) => {
@@ -337,6 +417,13 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
   it('an_error_in_one_mode_adds_the_button_to_that_mode_only', () => {
     const html = render({ errors: { live: { code: 'gemini_error', message: 'x' } } })
     expect(html.split('>Use local this time</button>')).toHaveLength(2)
+  })
+
+  it('the_use_local_button_asks_for_one_local_request_in_its_own_mode', () => {
+    render({ errors: { dictation: { code: 'gemini_offline', message: 'x' } } })
+    const button = mocks.buttons.find((props) => props['aria-label'] === 'Use local this time for Dictation')
+    button?.onClick?.({} as never)
+    expect(mocks.useLocalThisTime).toHaveBeenCalledExactlyOnceWith('dictation')
   })
 
   it('after_use_local_this_time_the_row_says_the_next_request_is_local_and_the_error_is_gone', () => {
