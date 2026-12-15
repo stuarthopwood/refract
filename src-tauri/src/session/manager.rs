@@ -430,6 +430,18 @@ impl SessionManager {
         self.schedule_agents_update();
     }
 
+    /// Tracks the Session's character only while its agent is still registered. The check and the
+    /// track share the `agents` lock that `remove_agent` takes before it untracks, so a late call
+    /// cannot undo a removal.
+    pub(super) fn track_avatar_if_live(&self, session_id: &str) -> bool {
+        let agents = self.agents.lock().expect("agents mutex poisoned");
+        let live = agents.contains_key(session_id);
+        if live {
+            self.avatar.track(session_id, std::time::Instant::now());
+        }
+        live
+    }
+
     /// Whether the Session is shown in a pane; cleanup never touches one the user is looking at.
     pub fn is_visible(&self, session_id: &str) -> bool {
         self.visible_ids

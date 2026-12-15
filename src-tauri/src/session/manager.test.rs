@@ -189,9 +189,30 @@ async fn removing_a_personal_agent_stops_tracking_its_character() {
     let manager = &state.session_manager;
     // Held so the status watch stays open: only `remove_agent` can untrack it before the assertion.
     let _agent = manager.get_or_create_agent(&personal);
-    assert!(manager.avatar().is_tracked(&personal));
+    // A contended registry defers the track to a task, so wait for it instead of assuming it ran.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !manager.avatar().is_tracked(&personal) {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the character is tracked once the agent exists");
 
     manager.remove_agent(&personal);
 
+    assert!(!manager.avatar().is_tracked(&personal));
+}
+
+#[tokio::test]
+async fn a_removed_personal_agent_is_not_tracked_again_by_a_late_track() {
+    use crate::avatar::test_support::{make_state, personal_id};
+
+    let state = make_state().await;
+    let personal = personal_id(&state).await;
+    let manager = &state.session_manager;
+    let _agent = manager.get_or_create_agent(&personal);
+    manager.remove_agent(&personal);
+
+    assert!(!manager.track_avatar_if_live(&personal));
     assert!(!manager.avatar().is_tracked(&personal));
 }

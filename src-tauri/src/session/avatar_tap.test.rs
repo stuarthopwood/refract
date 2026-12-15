@@ -10,12 +10,14 @@ use crate::avatar::test_support::{make_state, personal_id, project_id};
 
 type Sink = Arc<Mutex<Vec<AvatarStateEvent>>>;
 
+/// A driver already tracking "p1": `run` no longer tracks, its caller does.
 fn recording_driver() -> (Arc<AvatarDriver>, Sink) {
     let sink: Sink = Arc::default();
     let out = sink.clone();
     let driver = Arc::new(AvatarDriver::new(Arc::new(move |e| {
         out.lock().unwrap().push(e.clone())
     })));
+    driver.track("p1", Instant::now());
     (driver, sink)
 }
 
@@ -214,4 +216,52 @@ async fn a_contended_registry_settles_in_the_task_and_still_tracks_a_personal_se
     .await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!driver.is_tracked(&project));
+}
+
+#[tokio::test]
+async fn run_leaves_an_untracked_session_untracked() {
+    let (driver, sink) = recording_driver();
+    driver.untrack("p1");
+    let (tx, rx) = watch::channel(SessionStatus::Working);
+    drop(tx);
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        run(driver.clone(), "p1".into(), rx, TICK, Instant::now),
+    )
+    .await
+    .expect("the tap ends once the status sender is gone");
+    assert!(!driver.is_tracked("p1"));
+    assert!(sink.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_deferred_track_that_lands_after_the_agent_was_removed_is_dropped() {
+    let state = make_state().await;
+    let personal = personal_id(&state).await;
+    let manager = &state.session_manager;
+    let driver = manager.avatar().clone();
+
+    // The contended registry forces the deferred path; removing the agent before it settles is
+    // the interleaving that used to leave a removed Session tracked.
+    let guard = state.registry.lock().await;
+    let _agent = manager.get_or_create_agent(&personal);
+    manager.remove_agent(&personal);
+    drop(guard);
+
+    let settled = settle_deferred(&Arc::downgrade(manager), &state.registry, &personal).await;
+    assert!(!settled);
+    assert!(!driver.is_tracked(&personal));
+}
+
+#[tokio::test]
+async fn a_deferred_track_for_a_live_personal_agent_still_tracks_it() {
+    let state = make_state().await;
+    let personal = personal_id(&state).await;
+    let manager = &state.session_manager;
+    let _agent = manager.get_or_create_agent(&personal);
+    manager.avatar().untrack(&personal);
+
+    let settled = settle_deferred(&Arc::downgrade(manager), &state.registry, &personal).await;
+    assert!(settled);
+    assert!(manager.avatar().is_tracked(&personal));
 }
