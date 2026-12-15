@@ -314,7 +314,7 @@ pub fn set_status(item: &mut ChecklistItem, status: ItemStatus, rev: u64, actor:
     } else {
         item.status = status;
     }
-    stamp_times(item, was);
+    stamp_times(item, was, now_iso8601);
     item.status_rev = rev;
     stamp(item, rev, actor);
 }
@@ -322,15 +322,15 @@ pub fn set_status(item: &mut ChecklistItem, status: ItemStatus, rev: u64, actor:
 /// Keeps `startedAt` and `completedAt` in step with a status that just changed from `was`:
 /// entering `in_progress` starts a new stretch, so a reopened step that goes back to work restarts
 /// its clock; leaving it for anything but `complete` drops the stretch; `complete` keeps it so the
-/// time taken can be read.
-pub fn stamp_times(item: &mut ChecklistItem, was: ItemStatus) {
+/// time taken can be read. `now` is the clock, so a test can pin the stamp.
+pub fn stamp_times(item: &mut ChecklistItem, was: ItemStatus, now: impl FnOnce() -> String) {
     let status = item.status;
     if status == was {
         return;
     }
     match status {
-        ItemStatus::InProgress => item.started_at = Some(now_iso8601()),
-        ItemStatus::Complete => item.completed_at = Some(now_iso8601()),
+        ItemStatus::InProgress => item.started_at = Some(now()),
+        ItemStatus::Complete => item.completed_at = Some(now()),
         _ => item.started_at = None,
     }
     if status != ItemStatus::Complete {
