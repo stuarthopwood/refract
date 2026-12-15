@@ -220,23 +220,15 @@ async fn flattened_voice_and_character_placement_keys_survive_a_write_once_each(
         "voiceLiveProvider": "local", "voicePersona": "Calm",
         "personalAgentCharacterRow": true, "personalAgentCharacterRowSize": "large"
     });
-    let mut file = json!({ "version": 1, "aFutureFeature": 1 });
-    file.as_object_mut()
-        .unwrap()
-        .extend(owned.as_object().unwrap().clone());
-    tokio::fs::write(
-        dir.join("settings.json"),
-        serde_json::to_vec(&file).unwrap(),
-    )
-    .await
-    .unwrap();
+    let mut file = owned.clone();
+    file["version"] = json!(1);
+    file["aFutureFeature"] = json!(1);
+    std::fs::write(dir.join("settings.json"), serde_json::to_vec(&file).unwrap()).unwrap();
     let mut store = SettingsStore::open(&dir).await.unwrap();
     store.set_show_sample_data(true).await.unwrap();
 
-    assert_eq!(
-        store.get().extra.keys().collect::<Vec<_>>(),
-        ["aFutureFeature"]
-    );
+    let extra: Vec<_> = store.get().extra.keys().collect();
+    assert_eq!(extra, ["aFutureFeature"]);
     let wire = serde_json::to_value(store.get()).unwrap();
     let on_disk: Value =
         serde_json::from_slice(&tokio::fs::read(dir.join("settings.json")).await.unwrap()).unwrap();
