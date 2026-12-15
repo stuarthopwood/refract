@@ -31,6 +31,7 @@ export function SpokenRepliesGroup() {
   const enabled = useSettingsStore((state) => state.settings.voiceRepliesEnabled === true)
   const setEnabled = useSettingsStore((state) => state.setVoiceRepliesEnabled)
   const keySet = useVoiceGeminiStore((state) => state.keySet)
+  const keyStatusError = useVoiceGeminiStore((state) => state.keyStatusError)
   const refreshKeyStatus = useVoiceGeminiStore((state) => state.refreshKeyStatus)
   const provider = useSettingsStore((state) => effectiveProvider(state.settings, keySet === true, 'replies'))
   // This page may open before the Voice page has read the key status, and the key decides an unset provider.
@@ -55,7 +56,13 @@ export function SpokenRepliesGroup() {
           id="voice-replies-provider"
           label="Provider"
           labelAsText
-          description={keySet === null ? 'Checking which provider spoken replies use…' : `Spoken replies use ${provider === 'gemini' ? 'Gemini' : 'Local'}.`}
+          description={
+            keySet === null
+              ? keyStatusError
+                ? "Couldn't check which provider spoken replies use."
+                : 'Checking which provider spoken replies use…'
+              : `Spoken replies use ${provider === 'gemini' ? 'Gemini' : 'Local'}.`
+          }
         >
           <Button type="button" variant="link" size="xs" onClick={() => useViewStore.getState().openSettings('voice')}>
             Change in Settings &gt; Voice

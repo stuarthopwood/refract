@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   buttons: [] as Parameters<typeof ButtonComponent>[0][],
   openSettings: vi.fn(),
   keySet: false as boolean | null,
+  keyStatusError: null as { code: string; message: string } | null,
   refreshKeyStatus: vi.fn(),
   effects: [] as (() => void)[]
 }))
@@ -30,7 +31,7 @@ vi.mock('./ReplyClipPicker', () => ({ ReplyClipPicker: () => null }))
 vi.mock('@/state/view-store', () => ({ useViewStore: { getState: () => ({ openSettings: mocks.openSettings }) } }))
 vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ keySet: mocks.keySet, refreshKeyStatus: mocks.refreshKeyStatus })
+  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ keySet: mocks.keySet, keyStatusError: mocks.keyStatusError, refreshKeyStatus: mocks.refreshKeyStatus })
 }))
 vi.mock('@/components/ui/button', async (importOriginal) => {
   const actual = await importOriginal<{ Button: typeof ButtonComponent }>()
@@ -62,7 +63,10 @@ function render(model: string | null, hasClip: boolean, enabled?: boolean): stri
 }
 
 describe('Settings > Personal Agent > Spoken replies (#2502, FR-002)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.keyStatusError = null
+  })
 
   it('renders_off_by_default', () => {
     render('ready', true)
@@ -93,7 +97,10 @@ describe('Settings > Personal Agent > Spoken replies (#2502, FR-002)', () => {
 })
 
 describe('Spoken replies provider pointer (#2931)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.keyStatusError = null
+  })
 
   function renderProvider(keySet: boolean | null, settings: Record<string, unknown>): string {
     mocks.effects.length = 0
@@ -119,6 +126,13 @@ describe('Spoken replies provider pointer (#2931)', () => {
     const html = renderProvider(null, {})
     expect(html).not.toContain('Spoken replies use')
     expect(html).toContain('Checking which provider spoken replies use')
+  })
+
+  it('stops_saying_checking_once_the_key_status_read_has_failed', () => {
+    mocks.keyStatusError = { code: 'keystore_unavailable', message: 'x' }
+    const html = renderProvider(null, {})
+    expect(html).toContain('Couldn&#x27;t check which provider spoken replies use.')
+    expect(html).not.toContain('Checking which provider')
   })
 
   it('reads_the_key_status_on_mount_only_while_it_is_unknown', () => {
