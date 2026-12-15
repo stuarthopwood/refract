@@ -76,6 +76,13 @@ describe('.github/ci-local.yml', () => {
     expect(runs).toContain('pnpm check:advisor-roster');
     expect(runs.some((run) => run.startsWith('cargo test'))).toBe(true);
   });
+
+  it('runs cargo test with --no-fail-fast so one failing target does not hide the rest', () => {
+    const cargoTest = parseSteps(readFileSync(WORKFLOW, 'utf8')).find(
+      (step) => step.run.startsWith('cargo test') && !step.run.includes('--no-run'),
+    );
+    expect(cargoTest.run).toContain('--no-fail-fast');
+  });
 });
 
 describe('printListIfRequested', () => {
