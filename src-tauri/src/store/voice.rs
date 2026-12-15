@@ -2,6 +2,9 @@
 // (on/off, the reply-voice clip's display name). Child module of `settings.rs` for the size cap.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+#[path = "voice_gemini.rs"]
+mod voice_gemini;
+pub use voice_gemini::{validate_model, validate_persona, VoiceGeminiSettings};
 
 use super::{Settings, SettingsStore};
 
@@ -31,6 +34,9 @@ pub struct VoiceSettings {
     /// The chosen clip's file name only; the copy itself lives at `voice/reference/voice.wav`.
     #[serde(rename = "voiceReplyClip")]
     pub reply_clip: Option<String>,
+    /// Gemini provider, model, thinking level and persona (#2931).
+    #[serde(flatten)]
+    pub gemini: VoiceGeminiSettings,
 }
 
 impl Default for VoiceSettings {
@@ -41,6 +47,7 @@ impl Default for VoiceSettings {
             send_on_release: false,
             replies_enabled: false,
             reply_clip: None,
+            gemini: VoiceGeminiSettings::default(),
         }
     }
 }
@@ -126,6 +133,7 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceSettings {
             .and_then(Value::as_str)
             .filter(|name| is_valid_clip_name(name))
             .map(str::to_string),
+        gemini: voice_gemini::parse(object),
     }
 }
 
@@ -147,6 +155,7 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceSettings) {
             .as_deref()
             .map_or(Value::Null, Value::from),
     );
+    voice_gemini::write(map, &settings.gemini);
 }
 
 impl SettingsStore {
