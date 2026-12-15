@@ -295,6 +295,8 @@ pub fn run() {
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("tauri/index.html".into()))
                     .title("Refract")
                     .inner_size(1280.0, 800.0)
+                    // Height floor so the Session list chrome never outgrows the window; the 1 px width is below any OS limit.
+                    .min_inner_size(1.0, 480.0)
                     .decorations(true)
                     .visible(false)
                     .initialization_script(&init_script)
