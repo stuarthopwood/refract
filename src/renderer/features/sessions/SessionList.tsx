@@ -19,6 +19,7 @@ import { useRepositoriesStore, useSessionListStore, useSessionsStore } from '@/s
 import { useFilterBarOpen } from '@/state/filter-bar-store'
 import { isProjectSession } from '../../../shared/model'
 import { PersonalAgentRow } from './PersonalAgentRow'
+import { CharacterSlot } from './CharacterSlot'
 import { ArchivedGroup } from './ArchivedGroup'
 import { RepositoryGroup } from './RepositoryGroup'
 import { ShowHiddenToggle } from './ShowHiddenToggle'
@@ -288,7 +289,8 @@ export function SessionList() {
       {/* The one persistent footer for adding a repository; its divider is inset like the Views separator (#1385). */}
       <div className="shrink-0">
         <div aria-hidden className="mx-2 border-t border-divider" />
-        <div className="p-2">
+        <div className="flex flex-col gap-2 p-2">
+          <CharacterSlot placement="footer" />
           <AddProjectMenu variant="footer" />
         </div>
       </div>

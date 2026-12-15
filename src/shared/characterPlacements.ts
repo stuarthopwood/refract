@@ -18,3 +18,8 @@ export function characterSizeIn(settings: Settings, placement: CharacterSizePlac
   if (placement === 'corner') return characterSizeOf(settings.personalAgentCharacterCornerSize)
   return characterSizeOf(placement === 'row' ? settings.personalAgentCharacterRowSize : settings.personalAgentCharacterFooterSize)
 }
+
+/** The picker applies to every placement, so it is usable while any one is on. */
+export function anyCharacterPlacementOn(settings: Settings): boolean {
+  return (['corner', 'row', 'footer'] as const).some((placement) => characterPlacementOn(settings, placement))
+}

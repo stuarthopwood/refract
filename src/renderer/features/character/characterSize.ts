@@ -21,3 +21,8 @@ export function fitSize(chosenPx: number, slotWidthPx: number): number {
   const limit = Math.min(chosenPx, slotWidthPx)
   return FIT_SIZES.find((size) => size <= limit) ?? 8
 }
+
+/** The CSS size a list slot draws: the chosen size until the slot is measured, then the largest step that fits its width. */
+export function slotSizePx(chosenPx: number, slotWidthPx: number | null): number {
+  return slotWidthPx === null ? chosenPx : fitSize(chosenPx, slotWidthPx)
+}
