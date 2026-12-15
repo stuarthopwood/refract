@@ -108,6 +108,7 @@ async fn rig(status: Option<SessionStatus>, session_dir_is_root: bool) -> Rig {
     let state = AppState {
         data_dir: scratch.clone(),
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle: slot,
