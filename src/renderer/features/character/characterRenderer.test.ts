@@ -3,7 +3,7 @@ import type * as DrawModule from './drawCharacter'
 import type { CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
 import { drawCharacter } from './drawCharacter'
 import { CALM_FRAME_INTERVAL_MS, MIN_FRAME_INTERVAL_MS } from './useCharacterLoopGate'
-import { backingSize, createCharacterRenderer, frameIntervalMs, watchDevicePixelRatio } from './characterRenderer'
+import { createCharacterRenderer, frameIntervalMs, watchDevicePixelRatio } from './characterRenderer'
 import type { CharacterView, RenderTarget } from './characterRenderer'
 import { ALL_AVATAR_EMOTIONS, AVATAR_FRAME_KEYS } from './types'
 import { BOT_1_LANDMARKS } from './manifest.fixture.spec'
@@ -51,20 +51,8 @@ const ctx = {} as CharacterCtx
 const images = Object.fromEntries(AVATAR_FRAME_KEYS.map((key) => [key, { complete: true, naturalWidth: 512 } as FrameImage])) as Record<(typeof AVATAR_FRAME_KEYS)[number], FrameImage>
 
 function view(over: Partial<CharacterView> = {}): CharacterView {
-  return { images, emotion: 'working', frameKey: 'working', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', mode: 'animated', animate: true, ...over }
+  return { images, cssSize: 128, emotion: 'working', frameKey: 'working', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', mode: 'animated', animate: true, ...over }
 }
-
-describe('backingSize', () => {
-  it.each([
-    [1, 96],
-    [1.5, 144],
-    [2, 192],
-    [3, 192],
-    [0, 96]
-  ])('Given a device pixel ratio of %s, When sized, Then the buffer is %s px', (dpr, px) => {
-    expect(backingSize(dpr)).toBe(px)
-  })
-})
 
 describe('frameIntervalMs', () => {
   it('Given every emotion, When its cadence is read, Then only idle and sleepy are calm and the rest keep 30 fps', () => {
@@ -83,8 +71,9 @@ describe('createCharacterRenderer', () => {
   let resizes: number[]
   let queries: FakeQuery[]
 
+  let target: RenderTarget
   const make = () => {
-    const target: RenderTarget = { ctx, buffer: ctx, bufferImage: {} as CanvasImageSource, resize: (px) => resizes.push(px) }
+    target = { ctx: { ...ctx }, buffer: { ...ctx }, bufferImage: {} as CanvasImageSource, resize: (px) => resizes.push(px) }
     return createCharacterRenderer({ target, devicePixelRatio: () => dpr })
   }
 
@@ -108,10 +97,37 @@ describe('createCharacterRenderer', () => {
     vi.unstubAllGlobals()
   })
 
-  it('Given DPR 3, When created, Then the buffer is 192 px', () => {
+  it.each([64, 128, 256].flatMap((size) => [1, 2].map((ratio) => [size, ratio] as const)))(
+    'Given a %s px character at DPR %s, When shown, Then the backing store is size x DPR, a whole divisor of 512',
+    (size, ratio) => {
+      dpr = ratio
+      make().update(view({ cssSize: size }))
+      expect(resizes).toEqual([size * ratio])
+      expect(512 % (size * ratio)).toBe(0)
+    }
+  )
+
+  it('Given DPR 3, When shown at 128 px, Then the backing store stays at the 2x cap', () => {
     dpr = 3
-    make()
-    expect(resizes).toEqual([192])
+    make().update(view({ cssSize: 128 }))
+    expect(resizes).toEqual([256])
+  })
+
+  it('Given a new renderer and a resize, When shown, Then smoothing is off on the buffer and the visible context', () => {
+    const renderer = make()
+    expect(target.buffer.imageSmoothingEnabled).toBe(false)
+    renderer.update(view())
+    expect(target.ctx.imageSmoothingEnabled).toBe(false)
+  })
+
+  it('Given a shown character, When its size changes, Then the backing store resizes and smoothing is off again', () => {
+    const renderer = make()
+    renderer.update(view({ cssSize: 64, mode: 'static', animate: false }))
+    target.ctx.imageSmoothingEnabled = true
+    renderer.update(view({ cssSize: 256, mode: 'static', animate: false }))
+    expect(resizes).toEqual([64, 256])
+    expect(target.ctx.imageSmoothingEnabled).toBe(false)
+    expect(lastInput().cssSize).toBe(256)
   })
 
   it('Given an animated view, When frames tick, Then it draws moving frames on the loop, sleeping between them', () => {
@@ -127,7 +143,7 @@ describe('createCharacterRenderer', () => {
     expect(raf.pending).toBe(1)
     raf.flush(1040)
     expect(draw).toHaveBeenCalledTimes(2)
-    expect(lastInput()).toMatchObject({ emotion: 'working', reduced: false, cssSize: 96 })
+    expect(lastInput()).toMatchObject({ emotion: 'working', reduced: false, cssSize: 128 })
     expect(lastInput().elapsed).toBeCloseTo(0.04)
   })
 
@@ -206,7 +222,7 @@ describe('createCharacterRenderer', () => {
     draw.mockClear()
     dpr = 2
     for (const listener of [...queries[0]!.listeners]) listener()
-    expect(resizes).toEqual([96, 192])
+    expect(resizes).toEqual([128, 256])
     expect(draw).toHaveBeenCalledTimes(1)
   })
 
