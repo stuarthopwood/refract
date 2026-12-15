@@ -228,8 +228,8 @@ async fn flattened_voice_and_character_placement_keys_survive_a_write_once_each(
     let mut store = SettingsStore::open(&dir).await.unwrap();
     store.set_show_sample_data(true).await.unwrap();
 
-    let extra: Vec<_> = store.get().extra.keys().collect();
-    assert_eq!(extra, ["aFutureFeature"]);
+    let extra = &store.get().extra;
+    assert_eq!(extra.keys().collect::<Vec<_>>(), ["aFutureFeature"]);
     let wire = serde_json::to_value(store.get()).unwrap();
     let on_disk: Value =
         serde_json::from_slice(&tokio::fs::read(dir.join("settings.json")).await.unwrap()).unwrap();
