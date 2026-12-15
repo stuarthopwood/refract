@@ -22,7 +22,7 @@ vi.mock('@/features/character/AgentCharacter', () => ({
     createElement('canvas', { 'data-placement': placement, 'data-size-px': sizePx, 'data-session': sessionId, className })
 }))
 
-import { CharacterSlot } from './CharacterSlot'
+import { CharacterSlot, slotMaxHeight } from './CharacterSlot'
 
 const render = (placement: 'row' | 'footer') => renderToStaticMarkup(createElement(CharacterSlot, { placement }))
 const sizeOf = (html: string): number | null => {
@@ -97,6 +97,21 @@ describe('CharacterSlot', () => {
     mocks.settings = { personalAgentCharacterRowSize: 'large', personalAgentCharacterFooterSize: 'large' }
     mocks.budget = { width: 400, maxHeight: slotHeightBudget(512) }
     expect([sizeOf(render('row')), sizeOf(render('footer'))]).toEqual([128, 64])
+  })
+
+  it.each([
+    [288, 72, 64],
+    [284, 71, 32]
+  ])('Given a %ipx tall list (budget %ipx), When rendered, Then the Large footer character is %ipx', (navHeight, budget, expected) => {
+    expect(slotHeightBudget(navHeight)).toBe(budget)
+    mocks.settings = { personalAgentCharacterFooterSize: 'large' }
+    mocks.budget = { width: 400, maxHeight: slotHeightBudget(navHeight) }
+    expect(sizeOf(render('footer'))).toBe(expected)
+  })
+
+  it('Given a budget, When the gap is deducted, Then only the footer loses 8 px', () => {
+    expect(slotMaxHeight(72, 'footer')).toBe(64)
+    expect(slotMaxHeight(72, 'row')).toBe(72)
   })
 
   it('Given the footer character, When rendered, Then its spacing sits on the character so an empty slot adds none', () => {

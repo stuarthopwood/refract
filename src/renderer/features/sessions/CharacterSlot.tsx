@@ -14,6 +14,11 @@ const CHARACTER_SPACING: Record<CharacterSlotProps['placement'], string> = { row
 // The footer's gap (mb-2 = 8 px) counts against its height budget so character plus gap stays within the share.
 const SPACING_PX: Record<CharacterSlotProps['placement'], number> = { row: 0, footer: 8 }
 
+/** The height the character itself may take: the placement's budget less its spacing. */
+export function slotMaxHeight(budget: number, placement: CharacterSlotProps['placement']): number {
+  return budget - SPACING_PX[placement]
+}
+
 /**
  * A Session list slot for the Personal Agent's character. It renders nothing unless the Personal Agent Session exists
  * and the placement's switch is on. The slot element stays mounted, empty and zero-height, so it keeps measuring while
@@ -26,7 +31,7 @@ export function CharacterSlot({ placement }: CharacterSlotProps) {
   const chosenPx = useSettingsStore((state) => sizeToPx(characterSizeIn(state.settings, placement)))
   const { ref, budget } = useSlotBudget()
   if (!sessionId || !available) return null
-  const sizePx = slotSizePx(chosenPx, budget && { width: budget.width, maxHeight: budget.maxHeight - SPACING_PX[placement] })
+  const sizePx = slotSizePx(chosenPx, budget && { width: budget.width, maxHeight: slotMaxHeight(budget.maxHeight, placement) })
   return (
     <div ref={ref} data-character-slot={placement} className="flex w-full min-w-0 justify-center">
       {sizePx > 0 && <AgentCharacter sessionId={sessionId} placement={placement} sizePx={sizePx} className={CHARACTER_SPACING[placement]} />}

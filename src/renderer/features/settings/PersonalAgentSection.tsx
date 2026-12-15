@@ -1,5 +1,5 @@
-// Settings > Personal Agent (#2061, #2510, #2512, #2874, FR-237): the agent's name and messaging switch, one switch and
-// size per character placement, then one switch per place the state orb shows. Each writes only its own field and applies at once.
+// Settings > Personal Agent: the agent's name and messaging switch, one switch and size per character placement,
+// then one switch per place the state orb shows. Each writes only its own field and applies at once.
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'

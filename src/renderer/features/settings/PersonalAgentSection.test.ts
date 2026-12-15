@@ -148,7 +148,13 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
 
   it('indents_each_size_row_as_a_dependent_of_its_switch_and_labels_it_Size', () => {
     const html = render({})
-    expect(html.match(/<div class="@container border-t-0 pl-6"><div class="flex gap-x-4 gap-y-2 pt-1 pb-4 flex-col/g)).toHaveLength(3)
+    for (const placement of ['corner', 'row', 'footer']) {
+      const toggleId = placement === 'corner' ? 'character-toggle' : `character-toggle-${placement}`
+      const wrapper = html.split('<div>').find((chunk) => chunk.includes(`id="${toggleId}"`))
+      expect(wrapper, placement).toBeDefined()
+      expect(wrapper).toContain(`id="character-size-${placement}-label"`)
+      expect(wrapper).toMatch(/<div class="@container pl-6">/)
+    }
     expect(html.match(/<span[^>]*id="character-size-row-label"[^>]*>Size<\/span>/)).not.toBeNull()
   })
 

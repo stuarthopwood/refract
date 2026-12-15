@@ -27,7 +27,7 @@ interface SettingRowProps {
   disabled?: boolean
   /** `li` makes the row an item of a surrounding list (its wrapper must be a `ul`/`ol`). */
   as?: 'div' | 'li'
-  /** A row that depends on the one above it: indented, with no divider and tighter top padding. */
+  /** A row that depends on the one above it: indented, with tighter top padding. */
   nested?: boolean
   children?: ReactNode
 }
@@ -39,8 +39,8 @@ export function SettingRow({ id, label, description, note, icon: Icon, controlId
       ? 'flex-col items-stretch'
       : 'flex-wrap items-center justify-between @max-md:flex-col @max-md:items-start'
   return (
-    <Root className={nested ? '@container border-t-0 pl-6' : '@container'}>
-      <div className={`flex gap-x-4 gap-y-2 ${nested ? 'pt-1 pb-4' : 'py-4'} ${layoutClass}`}>
+    <Root className={nested ? '@container pl-6' : '@container'}>
+      <div className={`flex gap-x-4 gap-y-2 ${nested ? 'pt-0 pb-4' : 'py-4'} ${layoutClass}`}>
         <div className="flex min-w-0 flex-1 items-start gap-2">
           {(Icon || groupHasIconSlot) && (
             <span aria-hidden className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">

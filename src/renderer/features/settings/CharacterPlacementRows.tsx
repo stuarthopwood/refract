@@ -61,6 +61,7 @@ function CharacterPlacementRow({ placement, label, description }: PlacementDescr
   const rowId = sizeRowId(placement)
   const noteId = `${rowId}-note`
   return (
+    // One child of the group's divide-y, so no rule falls between a switch and its Size row.
     <div>
       <SettingSwitchRow id={switchId(placement)} label={label} description={description} checked={on} onCheckedChange={write} />
       <SettingRow
