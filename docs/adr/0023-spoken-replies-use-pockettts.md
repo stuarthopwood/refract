@@ -1,6 +1,6 @@
 # Spoken replies use PocketTTS through sherpa-onnx
 
-Status: Accepted. Date: 2026-12-05. Decider: Stuart (issue #2501 grill, 2026-12-01); the choice follows from the measurements below and was made without Stuart present (see Gaps). Measurements: issue #2501.
+Status: Accepted. Superseded in part by [ADR 0028](0028-gemini-is-a-cloud-voice-provider-with-the-key-held-in-rust.md): the local-only scope no longer holds for users who set a Gemini API key; the PocketTTS decision stands for the no-key path. Date: 2026-12-05. Decider: Stuart (issue #2501 grill, 2026-12-01); the choice follows from the measurements below and was made without Stuart present (see Gaps). Measurements: issue #2501.
 
 Epic #2505 adds spoken replies for the Personal Agent. The grill fixed the candidates as PocketTTS and Phonon 31m, to be judged with the user's own reference clip. Phonon 40m is excluded because its weights are CC BY-NC 4.0. This ADR picks the model for the spoken-replies slice (#2502) and records what the spike did not settle.
 
