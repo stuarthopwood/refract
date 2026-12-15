@@ -50,6 +50,7 @@ describe('SessionList on a short sidebar', () => {
   it('Given a short window, When the sidebar is shorter than its chrome, Then the nav scrolls instead of clipping the footer', () => {
     const nav = classesOf(/<nav aria-label="Sessions"[^>]*>/)
     expect(nav).toContain('overflow-y-auto')
+    expect(nav).toContain('overflow-x-hidden')
     expect(nav).not.toContain('overflow-hidden')
   })
 
