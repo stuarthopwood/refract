@@ -10,10 +10,16 @@ function stubRefract(result: unknown) {
   const setPersonalAgentOrb = vi.fn(async () => result)
   const setPersonalAgentCharacter = vi.fn(async () => result)
   const setPersonalAgentCharacterId = vi.fn(async () => result)
-  vi.stubGlobal('window', { refract: { settings: { setPersonalAgentOrb, setPersonalAgentCharacter, setPersonalAgentCharacterId } } })
+  const setPersonalAgentCharacterPlacement = vi.fn(async () => result)
+  const setPersonalAgentCharacterSize = vi.fn(async () => result)
+  vi.stubGlobal('window', {
+    refract: {
+      settings: { setPersonalAgentOrb, setPersonalAgentCharacter, setPersonalAgentCharacterId, setPersonalAgentCharacterPlacement, setPersonalAgentCharacterSize }
+    }
+  })
   // Applying a settings row mirrors it onto the root element.
   vi.stubGlobal('document', { documentElement: { dataset: {} } })
-  return { setPersonalAgentOrb, setPersonalAgentCharacter, setPersonalAgentCharacterId }
+  return { setPersonalAgentOrb, setPersonalAgentCharacter, setPersonalAgentCharacterId, setPersonalAgentCharacterPlacement, setPersonalAgentCharacterSize }
 }
 
 describe('settings-store setPersonalAgentOrb (#2061)', () => {
@@ -69,5 +75,28 @@ describe('settings-store setPersonalAgentOrb (#2061)', () => {
     await useSettingsStore.getState().setPersonalAgentCharacterId('nobody')
     expect(useSettingsStore.getState().settings).toEqual(DEFAULT_SETTINGS)
     expect(notify).toHaveBeenCalledWith(error)
+  })
+
+  it('forwards_the_placement_switch_once_and_mirrors_the_returned_row', async () => {
+    const call = stubRefract({ ok: true, value: { ...DEFAULT_SETTINGS, personalAgentCharacterFooter: true } })
+    await useSettingsStore.getState().setPersonalAgentCharacterPlacement('footer', true)
+    expect(call.setPersonalAgentCharacterPlacement).toHaveBeenCalledExactlyOnceWith('footer', true)
+    expect(useSettingsStore.getState().settings.personalAgentCharacterFooter).toBe(true)
+  })
+
+  it('forwards_the_size_once_and_mirrors_the_returned_row', async () => {
+    const call = stubRefract({ ok: true, value: { ...DEFAULT_SETTINGS, personalAgentCharacterRowSize: 'large' } })
+    await useSettingsStore.getState().setPersonalAgentCharacterSize('row', 'large')
+    expect(call.setPersonalAgentCharacterSize).toHaveBeenCalledExactlyOnceWith('row', 'large')
+    expect(useSettingsStore.getState().settings.personalAgentCharacterRowSize).toBe('large')
+  })
+
+  it('notifies_and_keeps_the_row_when_a_placement_or_size_write_is_rejected', async () => {
+    const error = { code: 'invalid-argument', message: 'unknown placement' }
+    stubRefract({ ok: false, error })
+    await useSettingsStore.getState().setPersonalAgentCharacterPlacement('row', true)
+    await useSettingsStore.getState().setPersonalAgentCharacterSize('footer', 'small')
+    expect(useSettingsStore.getState().settings).toEqual(DEFAULT_SETTINGS)
+    expect(notify).toHaveBeenCalledTimes(2)
   })
 })
