@@ -7,7 +7,7 @@
 
 ## Shared files (additive only)
 
-These files are also touched by sibling lanes #2932 and #2504; changes here stay additive (new function, new field, new match arm) and never reorder or rename existing items: `src-tauri/src/store/settings.rs` known-keys, `src-tauri/src/store/voice.rs`, `src-tauri/src/ipc/voice.rs`, `src/shared/model.ts`. This slice expects to touch only `voice/manager.rs`, `voice/service_tts.rs`, `usage/*`, `ipc/usage.rs`, `src/shared/ipc-usage.ts` and the usage renderer folder; if a shared file is needed, rebase first and keep the diff additive.
+These files are also touched by sibling lanes #2932 and #2504; changes here stay additive (new function, new field, new match arm) and never reorder or rename existing items: `src-tauri/src/store/settings.rs` known-keys, `src-tauri/src/store/voice.rs`, `src-tauri/src/ipc/voice.rs`, `src/shared/model.ts`. This slice expects to touch only `voice/manager.rs`, `voice/service_tts.rs`, `usage/*`, `ipc/usage.rs`, `src/shared/ipc-usage.ts` and the usage renderer folder; if a shared file is needed, rebase first and keep the diff additive. Do not touch `src/shared/model.ts` (at its 600-line cap on #2932); new shared types go in `src/shared/ipc-usage.ts`, or a new `src/shared/voiceUsage.ts` beside it if that file would pass 600 lines.
 
 ## Phase 1: Setup
 
@@ -19,7 +19,7 @@ These files are also touched by sibling lanes #2932 and #2504; changes here stay
 - [ ] T003 `src-tauri/src/usage/schema.rs` (363 lines, not baselined; D14): `MIGRATE_7_TO_8` creating `voice_usage` with `mode` CHECK in (`live`, `dictation`, `replies`), `provider` CHECK in (`gemini`, `local`), `end_reason` TEXT NOT NULL CHECK in (`normal`, `idle_close`, `limit`, `error`), `audio_seconds` REAL NOT NULL DEFAULT 0, token columns INTEGER NOT NULL DEFAULT 0, `est_cost_usd` REAL nullable, `price_date` TEXT nullable, index `voice_usage_started` on `started_at_ms`; `USER_VERSION` 8 (T002)
 - [ ] T004 [P] `src-tauri/src/usage/voice_prices.test.rs`: one worked-example test per price row in research.md (0.24, 0.003375, 0.0901 and 0.1802 USD) to within 1e-9, date boundary 2026-12-31 vs 2027-01-01, unknown model returns `None`, date before the first row returns `None` (FR-006, SC-002, US3/AC1,5)
 - [ ] T005 `src-tauri/src/usage/voice_prices.rs`: `PriceRow` table with effective dates, `estimate_cost(model, date, counts) -> Option<(f64, &str)>` returning cost and `price_date`, citing https://aistudio.google.com/docs/pricing; the table uses the first price block per model (T004; research.md notes on unlabelled tiers)
-- [ ] T006 [P] `src/shared/ipc-usage.ts`: `VoiceSummary`, `VoiceModeTotals`, `VoiceDayRow` and the `usage.voiceSummary`, `usage.voiceByDay` bridge methods exactly as in [contracts/voice-usage-ipc.md](contracts/voice-usage-ipc.md); cost fields `number | null`
+- [ ] T006 [P] `src/shared/ipc-usage.ts`: `VoiceSummary`, `VoiceModeTotals`, `VoiceDayRow` and the `usage.voiceSummary`, `usage.voiceByDay` bridge methods exactly as in [contracts/voice-usage-ipc.md](contracts/voice-usage-ipc.md); cost fields `number | null` (or `src/shared/voiceUsage.ts` if `ipc-usage.ts` would pass 600 lines; never `model.ts`)
 
 **Checkpoint**: migration, price table and shared IPC types exist; stories can start.
 
