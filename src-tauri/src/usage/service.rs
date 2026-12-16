@@ -11,6 +11,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use super::project_label::ProjectIndex;
+use super::voice_recorder::{self, VoiceUsageOp};
 use super::{copilot_cli, ingest, paths, relabel, scan, schema};
 
 const SCAN_INTERVAL: Duration = Duration::from_secs(5 * 60);
@@ -38,6 +39,7 @@ enum Msg {
     /// The five-minute timer fired; unlike `Scan` it is not deduped through `scan_pending`.
     Rescan,
     Nudge(PathBuf),
+    Voice(VoiceUsageOp),
 }
 
 struct Inner {
@@ -123,6 +125,12 @@ impl UsageService {
         self.send(Msg::Nudge(path.to_path_buf()));
     }
 
+    /// Queues one voice usage write on the ingest thread. If the database is unavailable the op is
+    /// dropped, which also closes a `Start` op's reply channel so its caller does not wait.
+    pub fn voice(&self, op: VoiceUsageOp) {
+        self.send(Msg::Voice(op));
+    }
+
     fn accepts(&self, path: &Path) -> bool {
         path.extension().is_some_and(|e| e == "jsonl")
             && path.starts_with(&self.inner.root)
@@ -204,6 +212,7 @@ fn worker(inner: &Inner, rx: &Receiver<Msg>) {
                 next_scan = Instant::now() + SCAN_INTERVAL;
             }
             Msg::Nudge(path) => nudge_one(inner, c, &path),
+            Msg::Voice(op) => voice_recorder::apply(c, op),
         }
     }
 }
