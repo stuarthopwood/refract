@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::store::registry::RegistryStore;
 use crate::voice::clip;
+use crate::voice::cloud_speak::SentenceRequest;
 use crate::voice::service::{Parts, ServiceError, VoiceService, VoiceStatus};
 use crate::voice::service_tts::TtsParts;
 use crate::voice::speak::KindLookup;
@@ -229,7 +230,18 @@ fn sentence_arg(args: &[Value]) -> Result<Sentence, IpcError> {
 pub fn speak(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let sentence = sentence_arg(&args)?;
+        let local_once = super::voice_gemini_speak::local_once_arg(&args)?;
         let enabled = state.settings.lock().await.get().voice.replies_enabled;
+        let request = SentenceRequest {
+            session_id: sentence.session_id.clone(),
+            reply_id: sentence.reply_id.clone(),
+            index: sentence.index,
+            text: sentence.text.clone(),
+            enabled,
+        };
+        if super::voice_gemini_speak::speak_if_gemini(&state, local_once, request).await {
+            return Ok(Value::Null);
+        }
         state
             .voice
             .speak(

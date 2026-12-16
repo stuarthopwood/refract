@@ -38,6 +38,9 @@ const FLAGSHIPS: [(VoiceMode, &str); 3] = [
     (VoiceMode::Replies, "gemini-3.8-flash-tts"),
 ];
 
+/// The Replies model used when the user has chosen none.
+pub const DEFAULT_REPLIES_MODEL: &str = "gemini-3.8-flash-tts";
+
 /// Ids that are not general text transcription models.
 const NOT_DICTATION: [&str; 6] = ["tts", "embedding", "image", "live", "imagen", "veo"];
 
