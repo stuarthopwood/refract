@@ -37,6 +37,21 @@ async fn add(agent: &SessionAgent, item: Arc<TranscriptItem>) {
     agent.state.lock().await.transcript.upsert_item(item);
 }
 
+/// Drives a spawned waiter on the paused clock one poll at a time, so a hang fails the test.
+async fn finish_within_polls<T>(waiting: tokio::task::JoinHandle<T>) -> T {
+    for _ in 0..5 {
+        if waiting.is_finished() {
+            break;
+        }
+        tokio::time::advance(Duration::from_millis(POLL_MS)).await;
+        tokio::task::yield_now().await;
+    }
+    tokio::time::timeout(Duration::from_millis(POLL_MS), waiting)
+        .await
+        .expect("the waiter must finish within a few polls")
+        .unwrap()
+}
+
 #[test]
 fn the_last_non_empty_assistant_text_is_the_reply() {
     let items = [
@@ -175,7 +190,7 @@ async fn the_new_user_item_is_the_one_after_the_previous_id() {
     assert!(!waiting.is_finished(), "u1 is the old message");
 
     add(&agent, user("u2")).await;
-    assert_eq!(waiting.await.unwrap().unwrap(), "u2");
+    assert_eq!(finish_within_polls(waiting).await.unwrap(), "u2");
 }
 
 #[tokio::test]
