@@ -514,3 +514,7 @@ impl CloudSpeaker {
 #[cfg(test)]
 #[path = "cloud_speak.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "cloud_speak_usage.test.rs"]
+mod usage_tests;

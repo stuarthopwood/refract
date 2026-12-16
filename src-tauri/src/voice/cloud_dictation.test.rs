@@ -7,11 +7,14 @@ use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream}
 use tokio::sync::Notify;
 
 use super::*;
+use crate::usage::voice_recorder::{RowId, VoiceCounts, VoiceMode, VoiceProvider};
+use crate::voice::cloud_usage::CloudUsage;
 use crate::voice::error::VoiceError;
 use crate::voice::events::EventSink;
 use crate::voice::manager::VoiceManager;
 use crate::voice::sidecar::CloudAudioError;
 use crate::voice::spawn::Launched;
+use crate::voice::test_support::{counting_usage, usage_metadata, FakeCloudUsage, UsageCall};
 
 /// A sidecar that answers `load` at `ready_version` and `stop` with a one-and-a-half-second clip.
 struct FakeSpawner {
@@ -103,16 +106,29 @@ struct Harness {
 }
 
 fn harness(ready_version: u32) -> Harness {
+    build(ready_version, None)
+}
+
+/// A harness whose manager counts its Gemini use on the returned fake.
+fn counted_harness(ready_version: u32) -> (Harness, Arc<FakeCloudUsage>) {
+    let (fake, sink) = counting_usage();
+    (build(ready_version, Some(sink)), fake)
+}
+
+fn build(ready_version: u32, usage: Option<Arc<dyn CloudUsage>>) -> Harness {
     let events = Arc::new(Recorder::default());
     let spawner = Arc::new(FakeSpawner {
         ready_version,
         log: Arc::default(),
     });
-    let manager = VoiceManager::new(
+    let mut manager = VoiceManager::new(
         Arc::clone(&spawner),
         Arc::new(Arc::clone(&events)),
         PathBuf::from("model"),
     );
+    if let Some(usage) = usage {
+        manager = manager.with_cloud_usage(usage);
+    }
     Harness {
         manager: Arc::new(manager),
         spawner,
@@ -410,4 +426,122 @@ async fn a_gemini_recording_stops_itself_at_300_s_and_uploads_the_clip() {
         [VoiceEvent::Transcript { text, .. }] if text == "long note"
     ));
     assert!(h.manager.recording().is_none());
+}
+
+fn opened() -> UsageCall {
+    UsageCall::Start {
+        row: RowId::for_test(1),
+        mode: VoiceMode::Dictation,
+        provider: VoiceProvider::Gemini,
+        model: "gemini-test".to_owned(),
+    }
+}
+
+fn closed(audio_seconds: f64, counts: VoiceCounts, reason: EndReason) -> UsageCall {
+    UsageCall::Finish {
+        row: RowId::for_test(1),
+        audio_seconds,
+        counts,
+        reason,
+    }
+}
+
+/// The clip's own length, kept on the row before the transcription call completes.
+fn heard() -> UsageCall {
+    UsageCall::Update {
+        row: RowId::for_test(1),
+        audio_seconds: 1.5,
+        counts: VoiceCounts::default(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_gemini_dictation_counts_one_row_and_closes_it_with_the_transcripts_usage() {
+    let (h, usage) = counted_harness(3);
+    let counts = VoiceCounts {
+        input_audio: 40,
+        output_audio: 0,
+        input_text: 7,
+        output_text: 15,
+    };
+    let transcribe: CloudTranscribe = Arc::new(move |_clip| {
+        Box::pin(async move {
+            Ok(Transcript {
+                audio_seconds: 2.25,
+                usage_metadata: Some(usage_metadata(counts)),
+                ..transcript("hello")
+            })
+        })
+    });
+
+    h.record(transcribe).await.unwrap();
+    h.manager.stop_recording().await;
+    settle().await;
+
+    assert_eq!(
+        usage.calls(),
+        [opened(), heard(), closed(2.25, counts, EndReason::Normal)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_gemini_error_closes_the_row_as_an_error_with_what_the_call_spent() {
+    let (h, usage) = counted_harness(3);
+    let counts = VoiceCounts {
+        input_audio: 12,
+        input_text: 3,
+        ..VoiceCounts::default()
+    };
+    let failed = FailedCall {
+        error: GeminiError::Offline,
+        model: "m".to_owned(),
+        audio_seconds: 2.0,
+        usage_metadata: Some(usage_metadata(counts)),
+    };
+    let transcribe: CloudTranscribe = Arc::new(move |_clip| {
+        let failed = failed.clone();
+        Box::pin(async move { Err(failed) })
+    });
+
+    h.record(transcribe).await.unwrap();
+    h.manager.stop_recording().await;
+    settle().await;
+
+    assert_eq!(
+        usage.calls(),
+        [opened(), heard(), closed(2.0, counts, EndReason::Error)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_while_listening_closes_the_row_as_normal_with_no_audio() {
+    let (h, usage) = counted_harness(3);
+
+    h.record(answering("unused")).await.unwrap();
+    h.manager.cancel_recording().await;
+    settle().await;
+
+    assert_eq!(
+        usage.calls(),
+        [
+            opened(),
+            closed(0.0, VoiceCounts::default(), EndReason::Normal)
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_outdated_sidecar_leaves_no_row_open() {
+    let (h, usage) = counted_harness(2);
+
+    h.record(answering("unused")).await.unwrap_err();
+    settle().await;
+
+    assert_eq!(
+        usage.calls(),
+        [
+            opened(),
+            closed(0.0, VoiceCounts::default(), EndReason::Error)
+        ]
+    );
 }

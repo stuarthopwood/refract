@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use refract_voice::protocol::{decode_line, encode_line, Command, Event, SpeakDoneReason};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::Notify;
 
+use super::cloud_usage::CloudUsage;
 use super::download::{DownloadError, Progress};
 use super::manifest::Manifest;
 use super::manifest_tts::TtsManifest;
@@ -21,7 +22,7 @@ use super::spawn::{ClosureSpawner, Launched};
 use super::usage_sink::LocalUsage;
 use super::{model_dir, tts_model_dir};
 use crate::store::session_kind::SessionKind;
-use crate::usage::voice_recorder::VoiceMode;
+use crate::usage::voice_recorder::{EndReason, RowId, VoiceCounts, VoiceMode, VoiceProvider};
 
 pub(crate) const TRANSCRIPT: &str = "hello world";
 
@@ -39,6 +40,95 @@ impl LocalUsage for Arc<FakeUsage> {
     fn record(&self, mode: VoiceMode, audio_ms: u64) {
         self.0.lock().unwrap().push((mode, audio_ms));
     }
+}
+
+/// One call the voice side made on the Gemini usage recorder.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum UsageCall {
+    Start {
+        row: RowId,
+        mode: VoiceMode,
+        provider: VoiceProvider,
+        model: String,
+    },
+    Update {
+        row: RowId,
+        audio_seconds: f64,
+        counts: VoiceCounts,
+    },
+    Finish {
+        row: RowId,
+        audio_seconds: f64,
+        counts: VoiceCounts,
+        reason: EndReason,
+    },
+}
+
+/// Stands in for the Gemini usage recorder: it hands out row 1, 2, ... and keeps every call in
+/// order, so a test can assert which row each call touched.
+#[derive(Default)]
+pub(crate) struct FakeCloudUsage(Mutex<Vec<UsageCall>>);
+
+impl FakeCloudUsage {
+    pub(crate) fn calls(&self) -> Vec<UsageCall> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl CloudUsage for FakeCloudUsage {
+    fn start(&self, mode: VoiceMode, provider: VoiceProvider, model: &str) -> Option<RowId> {
+        let mut calls = self.0.lock().unwrap();
+        let opened = calls
+            .iter()
+            .filter(|call| matches!(call, UsageCall::Start { .. }))
+            .count();
+        let row = RowId::for_test(i64::try_from(opened).unwrap() + 1);
+        calls.push(UsageCall::Start {
+            row,
+            mode,
+            provider,
+            model: model.to_owned(),
+        });
+        Some(row)
+    }
+
+    fn update(&self, row: RowId, audio_seconds: f64, counts: VoiceCounts) {
+        self.0.lock().unwrap().push(UsageCall::Update {
+            row,
+            audio_seconds,
+            counts,
+        });
+    }
+
+    fn finish(&self, row: RowId, audio_seconds: f64, counts: VoiceCounts, reason: EndReason) {
+        self.0.lock().unwrap().push(UsageCall::Finish {
+            row,
+            audio_seconds,
+            counts,
+            reason,
+        });
+    }
+}
+
+/// A fake recorder, and the same one as the `Arc<dyn CloudUsage>` the voice side takes.
+pub(crate) fn counting_usage() -> (Arc<FakeCloudUsage>, Arc<dyn CloudUsage>) {
+    let fake = Arc::new(FakeCloudUsage::default());
+    let sink: Arc<dyn CloudUsage> = Arc::clone(&fake);
+    (fake, sink)
+}
+
+/// The `usageMetadata` body Gemini sends for `counts`, split by modality as the real one is.
+pub(crate) fn usage_metadata(counts: VoiceCounts) -> Value {
+    json!({
+        "promptTokensDetails": [
+            {"modality": "AUDIO", "tokenCount": counts.input_audio},
+            {"modality": "TEXT", "tokenCount": counts.input_text},
+        ],
+        "candidatesTokensDetails": [
+            {"modality": "AUDIO", "tokenCount": counts.output_audio},
+            {"modality": "TEXT", "tokenCount": counts.output_text},
+        ],
+    })
 }
 
 /// Two files, one in a sub-folder, so progress can name a file and a size mismatch can be staged.
