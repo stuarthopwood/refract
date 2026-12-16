@@ -48,17 +48,22 @@ Duplex is allowed only while a Live session is active; outside Live every Busy r
 
 ## Usage recorder (#2933)
 
-Source: https://github.com/stuarthopwood/refract/issues/2504#issuecomment-7755823042 (module `src-tauri/src/usage/voice_recorder.rs`). Signature:
+Source: https://github.com/stuarthopwood/refract/issues/2504#issuecomment-7758762419 (module `src-tauri/src/usage/voice_recorder.rs`). Signature:
 
 ```rust
+// Opaque handle (derives Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord); not an i64.
+pub struct RowId { /* private: id, started_at_ms */ }
+
 impl VoiceUsageRecorder {
     pub fn start(&self, mode: VoiceMode, provider: VoiceProvider, model: &str) -> RowId;
-    pub fn update(&self, id: RowId, audio_seconds: f64, counts: VoiceCounts);
-    pub fn finish(&self, id: RowId, audio_seconds: f64, counts: VoiceCounts, reason: EndReason);
+    pub fn update(&self, row: RowId, usage: VoiceUsageSnapshot);
+    pub fn finish(&self, row: RowId, usage: VoiceUsageSnapshot, reason: EndReason);
     pub fn record(&self, mode: VoiceMode, provider: VoiceProvider, model: &str,
                   audio_seconds: f64, counts: VoiceCounts, reason: EndReason);
 }
 pub fn parse_usage_metadata(value: &serde_json::Value) -> VoiceCounts;
 ```
+
+Keep the `RowId` that `start` returns and pass it to `update` and `finish`; never build one or read its parts. Rows match on id and start time, so a reused id can't overwrite another session's row.
 
 Pairwise rule: whichever of #2933 and #2504 merges second wires the Live calls.
