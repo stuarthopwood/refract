@@ -425,6 +425,17 @@ impl VoiceService {
         Ok(self.manager.start_recording(session_id, enabled).await?)
     }
 
+    /// Starts a recording whose clip `transcribe` turns into text, so no local model is needed.
+    pub async fn start_recording_cloud(
+        &self,
+        session_id: String,
+        transcribe: super::cloud_dictation::CloudTranscribe,
+    ) -> Result<(), super::sidecar::CloudAudioError> {
+        self.manager
+            .start_recording_cloud(session_id, transcribe)
+            .await
+    }
+
     pub async fn stop_recording(&self) {
         self.manager.stop_recording().await;
     }

@@ -117,6 +117,7 @@ pub mod usage;
 pub mod usage_prefs;
 pub mod voice;
 pub mod voice_gemini;
+pub mod voice_gemini_dictation;
 pub mod voice_gemini_speak;
 pub mod voice_gemini_voices;
 pub mod working_mode;

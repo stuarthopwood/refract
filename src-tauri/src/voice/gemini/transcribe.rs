@@ -1,5 +1,7 @@
 // Gemini batch transcription: one `generateContent` call carrying a fixed instruction and the clip.
 // The answer is plain data returned as text; it is never interpreted. The key stays in the transport.
+use std::future::Future;
+
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde_json::{json, Value};
@@ -13,16 +15,16 @@ pub const INSTRUCTION: &str = "Transcribe the speech verbatim. Return only the t
 pub const MAX_UPLOAD_BYTES: usize = 10 * 1024 * 1024;
 const WAV_HEADER_BYTES: usize = 44;
 
-/// Sends one `generateContent` request and returns Google's decoded JSON answer.
-#[allow(async_fn_in_trait)]
+/// Sends one `generateContent` request and returns Google's decoded JSON answer. The future is
+/// `Send` so a transcription can run inside the spawned dictation task.
 pub trait TranscribeTransport {
     /// POSTs `body` for `model`; the key goes in a header, never the URL or body.
-    async fn generate(
+    fn generate(
         &self,
         key: &ApiKey,
         model: &str,
         body: &Value,
-    ) -> Result<Value, TransportFailure>;
+    ) -> impl Future<Output = Result<Value, TransportFailure>> + Send;
 }
 
 /// One finished transcription; `usage_metadata` is the raw `usageMetadata` as received.

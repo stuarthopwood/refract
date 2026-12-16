@@ -11,6 +11,7 @@ pub mod resolve;
 pub mod audio;
 pub mod speech;
 pub mod transcribe;
+pub mod transcribe_http;
 pub mod voice_id;
 pub mod voices;
 pub mod voices_http;

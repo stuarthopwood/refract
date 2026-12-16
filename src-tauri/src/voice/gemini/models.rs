@@ -31,10 +31,13 @@ pub struct GeminiModelList {
     pub default_model_id: Option<String>,
 }
 
+/// The Dictation model used when the user has chosen none; also its flagship preference.
+pub const DEFAULT_DICTATION_MODEL: &str = "gemini-transcribe-1";
+
 /// The preferred flagship per mode; a mode with no listed preference takes the first model.
 const FLAGSHIPS: [(VoiceMode, &str); 3] = [
     (VoiceMode::Live, "gemini-4-live"),
-    (VoiceMode::Dictation, "gemini-transcribe-1"),
+    (VoiceMode::Dictation, DEFAULT_DICTATION_MODEL),
     (VoiceMode::Replies, "gemini-3.8-flash-tts"),
 ];
 
