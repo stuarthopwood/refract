@@ -11,6 +11,9 @@ pub const INPUT_CHUNK_BYTES: usize = 16_000 / 1000 * 40 * SAMPLE_BYTES;
 /// 100 ms of 24 kHz mono PCM16, the smallest block handed to playback while a reply streams in.
 pub const OUTPUT_BLOCK_BYTES: usize = 24_000 / 1000 * 100 * SAMPLE_BYTES;
 
+/// Largest block handed to one `play` call, so a long reply never reaches the device in one piece.
+pub const PLAY_CHUNK_BYTES: usize = 32 * 1024;
+
 /// Why an audio device could not start or play.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioError;
@@ -113,6 +116,8 @@ mod fake {
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
 
+    use tokio::sync::Notify;
+
     use super::{AudioError, BoxFuture, LiveAudio};
 
     #[derive(Default)]
@@ -120,6 +125,8 @@ mod fake {
         capture: VecDeque<Vec<u8>>,
         fail_start: bool,
         fail_play: bool,
+        hold_open: bool,
+        hang_stop: bool,
         capturing: bool,
         played: Vec<Vec<u8>>,
         flushes: usize,
@@ -130,6 +137,7 @@ mod fake {
     #[derive(Clone, Default)]
     pub struct FakeAudio {
         state: Arc<Mutex<State>>,
+        wake: Arc<Notify>,
     }
 
     impl FakeAudio {
@@ -141,6 +149,7 @@ mod fake {
         /// Queues a captured block; capture ends once the queue is empty.
         pub fn push_capture(&self, bytes: Vec<u8>) {
             self.state.lock().unwrap().capture.push_back(bytes);
+            self.wake.notify_one();
         }
 
         /// Makes `start_capture` fail.
@@ -151,6 +160,16 @@ mod fake {
         /// Makes `play` fail.
         pub fn fail_play(&self) {
             self.state.lock().unwrap().fail_play = true;
+        }
+
+        /// Keeps capture open with an empty queue, so a test can speak later.
+        pub fn hold_capture_open(&self) {
+            self.state.lock().unwrap().hold_open = true;
+        }
+
+        /// Makes `stop` record the call and then never finish.
+        pub fn hang_stop(&self) {
+            self.state.lock().unwrap().hang_stop = true;
         }
 
         /// Whether the microphone is open.
@@ -188,15 +207,22 @@ mod fake {
 
         fn next_chunk(&self) -> BoxFuture<'_, Option<Vec<u8>>> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
-                if !state.capturing {
-                    return None;
+                loop {
+                    {
+                        let mut state = self.state.lock().unwrap();
+                        if !state.capturing {
+                            return None;
+                        }
+                        if let Some(next) = state.capture.pop_front() {
+                            return Some(next);
+                        }
+                        if !state.hold_open {
+                            state.capturing = false;
+                            return None;
+                        }
+                    }
+                    self.wake.notified().await;
                 }
-                let next = state.capture.pop_front();
-                if next.is_none() {
-                    state.capturing = false;
-                }
-                next
             })
         }
 
@@ -219,9 +245,16 @@ mod fake {
 
         fn stop(&self) -> BoxFuture<'_, ()> {
             Box::pin(async move {
-                let mut state = self.state.lock().unwrap();
-                state.capturing = false;
-                state.stops += 1;
+                let hang = {
+                    let mut state = self.state.lock().unwrap();
+                    state.capturing = false;
+                    state.stops += 1;
+                    state.hang_stop
+                };
+                self.wake.notify_one();
+                if hang {
+                    std::future::pending::<()>().await;
+                }
             })
         }
     }

@@ -8,6 +8,7 @@ pub mod keepalive;
 pub mod pa_delegate;
 pub mod resume;
 pub mod session;
+pub mod session_finish;
 pub mod session_loop;
 pub mod setup;
 pub mod sidecar_audio;

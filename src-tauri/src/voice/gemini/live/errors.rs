@@ -34,6 +34,8 @@ pub enum LiveFailure {
     },
     /// The local Live engine is not on main yet.
     LocalUnavailable,
+    /// The Personal Agent session stopped or was removed while a request was running.
+    AgentGone,
 }
 
 impl LiveFailure {
@@ -43,6 +45,7 @@ impl LiveFailure {
             Self::Gemini(error) => error.code(),
             Self::VoiceRejected { .. } => "gemini_voice_rejected",
             Self::LocalUnavailable => "live_local_unavailable",
+            Self::AgentGone => "live_agent_gone",
         }
     }
 
@@ -54,6 +57,9 @@ impl LiveFailure {
                 "Gemini did not accept the voice \"{voice}\". Pick another voice in Voice settings."
             ),
             Self::LocalUnavailable => "Local Live isn't available yet.".to_owned(),
+            Self::AgentGone => {
+                "The Personal Agent stopped, so the voice conversation ended.".to_owned()
+            }
         }
     }
 

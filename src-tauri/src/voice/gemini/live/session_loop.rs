@@ -1,5 +1,6 @@
 // The Live conversation loop: opens the socket through the factory, sends the setup frame, streams
 // microphone audio once the server confirms it, and routes everything the server sends back.
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -7,13 +8,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::Serialize;
-use serde_json::Value;
-use tokio::task::{JoinError, JoinSet};
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+use tokio::task::{Id, JoinError, JoinSet};
 
 use super::super::{GeminiError, ThinkingLevel};
-use super::audio::{InputChunker, LiveAudio, OutputBuffer};
+use super::audio::{InputChunker, LiveAudio, OutputBuffer, PLAY_CHUNK_BYTES};
 use super::clock::Clock;
-use super::delegate::{ToolRunner, ASK_PERSONAL_AGENT};
+use super::delegate::{OnSent, ToolDone, ToolRunner};
 use super::errors::{classify_close, CloseOutcome, LiveEnd, LiveFailure};
 use super::keepalive::{Keepalive, Traffic};
 use super::resume::{GapBuffer, Resumption, Step, Trigger};
@@ -23,7 +25,7 @@ use super::session::{
 use super::setup::{build_setup, scheduling_for, SetupParams};
 use super::transport::{CloseInfo, Incoming, LiveTransport};
 use super::turns::TurnBuffer;
-use super::usage::{report, EndReason, UsageTracker};
+use super::usage::UsageTracker;
 use super::wire::{
     Blob, FunctionResponse, RealtimeInput, RealtimeInputMessage, ServerContent, ServerMessage,
     ToolCall, ToolResponse, ToolResponseMessage, INPUT_AUDIO_MIME,
@@ -31,13 +33,13 @@ use super::wire::{
 use crate::store::voice_turns::VoiceRole;
 
 /// Stopping must release the microphone and the socket within this long.
-const CLOSE_BUDGET: Duration = Duration::from_secs(1);
+pub(super) const CLOSE_BUDGET: Duration = Duration::from_secs(1);
 /// Longest wait for `setupComplete` on one socket.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(15);
 /// Lead time assumed for a `goAway` whose `timeLeft` could not be read.
 const DEFAULT_GO_AWAY: Duration = Duration::from_secs(30);
 
-enum End {
+pub(super) enum End {
     User,
     Idle,
     Limit,
@@ -60,11 +62,11 @@ fn offline() -> LiveFailure {
 }
 
 /// The microphone side: capture state plus the audio kept while the socket is down.
-struct Mic {
-    audio: Arc<dyn LiveAudio>,
+pub(super) struct Mic {
+    pub(super) audio: Arc<dyn LiveAudio>,
     chunker: InputChunker,
     gap: GapBuffer,
-    open: bool,
+    pub(super) open: bool,
 }
 
 /// Drives `work` to completion while still draining the microphone into the gap buffer, so a slow
@@ -130,7 +132,7 @@ async fn await_setup(
     }
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
@@ -141,27 +143,34 @@ fn parse_thinking(level: &str) -> ThinkingLevel {
 }
 
 pub(super) struct Session {
-    params: LiveParams,
+    pub(super) params: LiveParams,
     thinking: ThinkingLevel,
-    deps: LiveDeps,
+    pub(super) deps: LiveDeps,
     stop: Arc<Stop>,
-    transport: Option<Box<dyn LiveTransport>>,
-    mic: Mic,
+    pub(super) transport: Option<Box<dyn LiveTransport>>,
+    pub(super) mic: Mic,
     resume: Resumption,
     keepalive: Keepalive,
     out: OutputBuffer,
     buffer: TurnBuffer,
-    tracker: UsageTracker,
+    pub(super) tracker: UsageTracker,
     runner: ToolRunner,
-    calls: JoinSet<FunctionResponse>,
+    pub(super) calls: JoinSet<ToolDone>,
+    /// Gemini call id and function name per running task, so a panicked task still gets a reply.
+    call_info: HashMap<Id, (String, String)>,
+    sent_tx: mpsc::UnboundedSender<String>,
+    sent_rx: mpsc::UnboundedReceiver<String>,
     phase: LivePhase,
     /// Set once the server sends anything but `setupComplete`; a 1007 before that means a bad voice.
     seen_content: bool,
+    /// A playback failure is announced once per model turn.
+    playback_notified: bool,
 }
 
 impl Session {
     pub(super) fn new(params: LiveParams, deps: LiveDeps, stop: Arc<Stop>) -> Self {
         let thinking = parse_thinking(&params.thinking_level);
+        let (sent_tx, sent_rx) = mpsc::unbounded_channel();
         Self {
             thinking,
             stop,
@@ -183,6 +192,10 @@ impl Session {
                 scheduling_for(thinking).is_some(),
             ),
             calls: JoinSet::new(),
+            call_info: HashMap::new(),
+            sent_tx,
+            sent_rx,
+            playback_notified: false,
             phase: LivePhase::Starting,
             seen_content: false,
             params,
@@ -195,7 +208,7 @@ impl Session {
         self.finish(end).await;
     }
 
-    fn emit(&self, event: LiveEvent) {
+    pub(super) fn emit(&self, event: LiveEvent) {
         self.deps.events.emit(event);
     }
 
@@ -230,8 +243,15 @@ impl Session {
             let flow = tokio::select! {
                 biased;
                 () = self.stop.requested() => Flow::End(End::User),
+                Some(message_id) = self.sent_rx.recv() => {
+                    self.emit(LiveEvent::DelegateSent {
+                        session_id: self.params.session_id.clone(),
+                        message_id,
+                    });
+                    Flow::Continue
+                }
                 incoming = transport.recv() => self.on_incoming(incoming).await,
-                joined = self.calls.join_next(), if !self.calls.is_empty() => {
+                joined = self.calls.join_next_with_id(), if !self.calls.is_empty() => {
                     self.on_tool_done(joined).await
                 }
                 chunk = self.mic.audio.next_chunk(), if self.mic.open => self.on_capture(chunk).await,
@@ -388,9 +408,28 @@ impl Session {
         }
     }
 
-    async fn on_tool_done(&mut self, joined: Option<Result<FunctionResponse, JoinError>>) -> Flow {
-        let Some(Ok(response)) = joined else {
-            return Flow::Continue;
+    async fn on_tool_done(&mut self, joined: Option<Result<(Id, ToolDone), JoinError>>) -> Flow {
+        let response = match joined {
+            None => return Flow::Continue,
+            Some(Ok((task, done))) => {
+                self.call_info.remove(&task);
+                if done.agent_gone {
+                    return Flow::End(End::Failed(LiveFailure::AgentGone));
+                }
+                done.response
+            }
+            Some(Err(error)) => {
+                let Some((id, name)) = self.call_info.remove(&error.id()) else {
+                    return Flow::Continue;
+                };
+                log::error!("a Live tool call ended abnormally");
+                FunctionResponse {
+                    id,
+                    name,
+                    response: json!({ "error": "The Personal Agent request failed unexpectedly." }),
+                    scheduling: scheduling_for(self.thinking).map(str::to_owned),
+                }
+            }
         };
         let message = ToolResponseMessage {
             tool_response: ToolResponse {
@@ -490,6 +529,7 @@ impl Session {
             self.set_phase(LivePhase::Listening);
         }
         if content.turn_complete || content.interrupted {
+            self.playback_notified = false;
             self.flush_turns().await;
         }
     }
@@ -499,24 +539,46 @@ impl Session {
         self.flush_turns().await;
         self.set_phase(LivePhase::Thinking);
         for function_call in call.function_calls {
-            if function_call.name == ASK_PERSONAL_AGENT {
-                self.emit(LiveEvent::DelegateSent {
+            let key = (function_call.id.clone(), function_call.name.clone());
+            let sent = self.sent_tx.clone();
+            let on_sent: OnSent = Box::new(move |message_id| {
+                let _ = sent.send(message_id);
+            });
+            let work = self.runner.start(function_call, on_sent);
+            let task = self.calls.spawn(work);
+            self.call_info.insert(task.id(), key);
+        }
+    }
+
+    /// Plays in chunks the device can take; a failure drops the rest of the block, not the session.
+    async fn play(&mut self, block: Vec<u8>) {
+        let audio = self.mic.audio.clone();
+        let failed = if block.len() <= PLAY_CHUNK_BYTES {
+            audio.play(block).await.is_err()
+        } else {
+            let mut failed = false;
+            for chunk in block.chunks(PLAY_CHUNK_BYTES) {
+                if audio.play(chunk.to_vec()).await.is_err() {
+                    failed = true;
+                    break;
+                }
+            }
+            failed
+        };
+        if failed {
+            log::warn!("voice playback failed");
+            if !self.playback_notified {
+                self.playback_notified = true;
+                self.emit(LiveEvent::Notice {
                     session_id: self.params.session_id.clone(),
-                    message_id: function_call.id.clone(),
+                    kind: LiveNoticeKind::PlaybackDropped,
+                    message: "Some of the reply could not be played.".to_owned(),
                 });
             }
-            let work = self.runner.start(function_call);
-            self.calls.spawn(work);
         }
     }
 
-    async fn play(&self, block: Vec<u8>) {
-        if self.mic.audio.play(block).await.is_err() {
-            log::warn!("voice playback failed");
-        }
-    }
-
-    async fn flush_turns(&mut self) {
+    pub(super) async fn flush_turns(&mut self) {
         let flushed = self.buffer.flush(&*self.deps.turns).await;
         for turn in flushed.written {
             self.emit(LiveEvent::TurnAdded {
@@ -525,60 +587,5 @@ impl Session {
             });
         }
     }
-
-    /// Releases the microphone and socket together inside the budget, then reports once.
-    async fn finish(mut self, end: End) {
-        self.mic.open = false;
-        let transport = self.transport.take();
-        let audio = self.mic.audio.clone();
-        let clock = self.deps.clock.clone();
-        tokio::select! {
-            () = async {
-                tokio::join!(audio.stop(), async {
-                    if let Some(mut transport) = transport {
-                        transport.close().await;
-                    }
-                });
-            } => {}
-            () = clock.sleep(CLOSE_BUDGET) => {}
-        }
-        self.calls.abort_all();
-        self.flush_turns().await;
-
-        let session_id = self.params.session_id.clone();
-        let reason = match &end {
-            End::User => EndReason::User,
-            End::Idle => EndReason::IdleTimeout,
-            End::Limit => EndReason::Limit,
-            End::Failed(_) => EndReason::Error,
-        };
-        match end {
-            End::User => {}
-            End::Idle => self.emit(LiveEvent::Notice {
-                session_id: session_id.clone(),
-                kind: LiveNoticeKind::IdleTimeout,
-                message: "The conversation ended after a long silence.".to_owned(),
-            }),
-            End::Limit => self.emit(LiveEvent::Notice {
-                session_id: session_id.clone(),
-                kind: LiveNoticeKind::Limit,
-                message: "The Gemini Live session reached its limit.".to_owned(),
-            }),
-            End::Failed(failure) => self.emit(LiveEvent::Error {
-                session_id: session_id.clone(),
-                code: failure.code().to_owned(),
-                message: failure.message(),
-                can_use_local: false,
-            }),
-        }
-        if let Some(sink) = &self.deps.usage {
-            report(&**sink, self.tracker.finish(now_ms(), reason));
-        }
-        // Field access, not `self.emit`: finishing the tracker above partially moved `self`.
-        self.deps.events.emit(LiveEvent::State {
-            session_id,
-            phase: LivePhase::Ended,
-            provider: LiveProvider::Gemini,
-        });
-    }
 }
+

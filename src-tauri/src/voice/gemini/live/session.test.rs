@@ -11,7 +11,7 @@ use super::*;
 use crate::store::voice_turns::VoiceRole;
 use crate::voice::gemini::live::audio::FakeAudio;
 use crate::voice::gemini::live::clock::FakeClock;
-use crate::voice::gemini::live::delegate::{Behaviour, FakeDelegate};
+use crate::voice::gemini::live::delegate::{Behaviour, Delegate, FakeDelegate};
 use crate::voice::gemini::live::transport::FakeTransport;
 use crate::voice::gemini::live::turns::FakeVoiceTurnSink;
 use crate::voice::gemini::live::usage::{EndReason, FakeUsageSink};
@@ -109,13 +109,30 @@ fn rig_with(
     transport: Option<TransportFactory>,
     with_usage: bool,
 ) -> Rig {
+    rig_build(
+        sockets,
+        transport,
+        with_usage,
+        Behaviour::Reply("On it.".to_owned()),
+        None,
+    )
+}
+
+/// `custom` replaces the delegate the session talks to; `rig.delegate` then records nothing.
+fn rig_build(
+    sockets: Vec<FakeTransport>,
+    transport: Option<TransportFactory>,
+    with_usage: bool,
+    behaviour: Behaviour,
+    custom: Option<Arc<dyn Delegate>>,
+) -> Rig {
     let opened = Arc::new(AtomicUsize::new(0));
     let audio = FakeAudio::new();
     let clock = FakeClock::new();
     let events = Arc::new(Recorder::default());
     let turns = Arc::new(FakeVoiceTurnSink::default());
     let usage = Arc::new(FakeUsageSink::default());
-    let delegate = Arc::new(FakeDelegate::new(Behaviour::Reply("On it.".to_owned())));
+    let delegate = Arc::new(FakeDelegate::new(behaviour));
     let transport = transport.unwrap_or_else(|| factory(&sockets, opened.clone()));
     let handle = start_live(
         params(),
@@ -123,7 +140,7 @@ fn rig_with(
             transport,
             audio: Arc::new(audio.clone()),
             clock: Arc::new(clock.clone()),
-            delegate: delegate.clone(),
+            delegate: custom.unwrap_or_else(|| delegate.clone()),
             turns: turns.clone(),
             usage: with_usage.then(|| usage.clone() as Arc<dyn UsageSink>),
             events: events.clone(),
@@ -344,10 +361,15 @@ async fn a_tool_call_round_trips_through_the_delegate_under_the_same_id() {
         *rig.delegate.requests.lock().unwrap(),
         vec!["open the build"]
     );
-    assert!(rig.events.all().contains(&LiveEvent::DelegateSent {
+    let events = rig.events.all();
+    assert!(events.contains(&LiveEvent::DelegateSent {
         session_id: "s1".to_owned(),
-        message_id: "call-9".to_owned(),
+        message_id: "item-1".to_owned(),
     }));
+    assert!(!events.iter().any(|event| matches!(
+        event,
+        LiveEvent::DelegateSent { message_id, .. } if message_id == "call-9"
+    )));
     let responses: Vec<Value> = frames(&rig.sockets[0])
         .into_iter()
         .filter(|frame| frame.get("toolResponse").is_some())
@@ -413,12 +435,11 @@ async fn usage_metadata_is_reported_once_when_the_session_ends() {
 }
 
 #[tokio::test]
-async fn stop_releases_the_microphone_and_socket_within_a_second_and_is_idempotent() {
+async fn stop_releases_the_microphone_and_socket_and_is_idempotent() {
     let rig = rig(1);
     ready(&rig).await;
     tokio::join!(rig.handle.stop(), rig.handle.stop());
     rig.handle.stop().await;
-    assert!(rig.clock.now() < Duration::from_secs(1));
     assert_eq!(rig.audio.stops(), 1);
     assert!(!rig.audio.is_capturing());
     assert!(rig.sockets[0].closed_by_client());
@@ -537,3 +558,10 @@ async fn a_drop_with_no_resume_handle_ends_with_the_limit_notice() {
     assert_eq!(ended_count(&rig), 1);
     assert_eq!(rig.audio.stops(), 1);
 }
+
+#[path = "session_calls.test.rs"]
+mod calls;
+#[path = "session_playback.test.rs"]
+mod playback;
+#[path = "session_resume.test.rs"]
+mod resume;
