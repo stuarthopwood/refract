@@ -15,6 +15,17 @@ pub const OUTPUT_BLOCK_BYTES: usize = 24_000 / 1000 * 100 * SAMPLE_BYTES;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioError;
 
+/// Why the speech sidecar cannot serve as the Live audio device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LiveAudioError {
+    /// The sidecar speaks a protocol older than streaming audio needs; `found` is its version when it said.
+    SidecarTooOld { found: Option<u32> },
+    /// The sidecar did not answer the version check in time.
+    Unresponsive,
+    /// The sidecar could not be reached to ask.
+    Unreachable(String),
+}
+
 /// Microphone capture (16 kHz mono PCM16) and speaker playback (24 kHz mono PCM16).
 pub trait LiveAudio: Send + Sync {
     /// Opens the microphone.

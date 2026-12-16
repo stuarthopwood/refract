@@ -57,6 +57,24 @@ pub enum SidecarEvent {
     },
     /// The sidecar's output ended; every later request fails with `internal`.
     Exited,
+    /// The answer to `hello` (version 4).
+    Hello {
+        version: u32,
+    },
+    /// Streaming capture began; `id` is the `captureStream` command's.
+    CaptureStreaming {
+        id: u64,
+    },
+    /// About 40 ms of 16 kHz mono PCM16, base64.
+    CaptureChunk {
+        id: u64,
+        seq: u64,
+        pcm: String,
+    },
+    /// Streaming capture ended and the microphone is released.
+    CaptureStreamStopped {
+        id: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,6 +210,11 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
         self.notify(|id| Command::SpeakStop { id }).await
     }
 
+    /// Sends a Live audio command; any failure arrives as a `SidecarEvent::Error` carrying the id returned here.
+    pub async fn send_live(&self, build: impl FnOnce(u64) -> Command) -> Result<u64, VoiceError> {
+        self.notify(build).await
+    }
+
     fn next_id(&self) -> u64 {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
@@ -262,6 +285,19 @@ async fn pump<R: AsyncRead + Unpin>(
 fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender<SidecarEvent>) {
     let waiter = |id: u64| lock(shared).pending.remove(&id);
     match event {
+        // Version 4 Live audio events pass straight through to the one Live consumer.
+        Event::Hello { version } => {
+            let _ = events.send(SidecarEvent::Hello { version });
+        }
+        Event::CaptureStreaming { id } => {
+            let _ = events.send(SidecarEvent::CaptureStreaming { id });
+        }
+        Event::CaptureChunk { id, seq, pcm } => {
+            let _ = events.send(SidecarEvent::CaptureChunk { id, seq, pcm });
+        }
+        Event::CaptureStreamStopped { id } => {
+            let _ = events.send(SidecarEvent::CaptureStreamStopped { id });
+        }
         // Level meters and device lists are not consumed here.
         Event::Level { .. } | Event::Devices { .. } => {}
         // Nothing waits for a load the caller gave up on.

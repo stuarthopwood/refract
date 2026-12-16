@@ -239,7 +239,12 @@ impl SpeechState {
                 self.stop_waiters.clear();
                 self.loaded = None;
             }
-            SidecarEvent::Ready { .. } | SidecarEvent::Transcript { .. } => {}
+            SidecarEvent::Ready { .. }
+            | SidecarEvent::Transcript { .. }
+            | SidecarEvent::Hello { .. }
+            | SidecarEvent::CaptureStreaming { .. }
+            | SidecarEvent::CaptureChunk { .. }
+            | SidecarEvent::CaptureStreamStopped { .. } => {}
         }
         applied
     }

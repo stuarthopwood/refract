@@ -10,6 +10,7 @@ pub mod pa_delegate;
 pub mod session;
 pub mod session_loop;
 pub mod setup;
+pub mod sidecar_audio;
 pub mod transport;
 pub mod turns;
 pub mod usage;

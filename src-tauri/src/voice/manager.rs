@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use super::error::VoiceError;
 use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
+use super::gemini::live::sidecar_audio::live_route;
 use super::sidecar::{SidecarClient, SidecarEvent};
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
 use super::speak::SpeechState;
@@ -480,6 +481,8 @@ impl<S: Spawner> Inner<S> {
 
     async fn pump(self: Arc<Self>, generation: u64, mut events: UnboundedReceiver<SidecarEvent>) {
         while let Some(event) = events.recv().await {
+            // Live audio has its own subscriber; every event is offered, it keeps the ones it needs.
+            live_route().deliver(&event);
             let consumed = self.on_speech_event(generation, &event);
             match event {
                 SidecarEvent::Error { error, .. } if !consumed => {
@@ -499,6 +502,10 @@ impl<S: Spawner> Inner<S> {
                 | SidecarEvent::Transcript { .. }
                 | SidecarEvent::SpeakStarted { .. }
                 | SidecarEvent::SpeakDone { .. }
+                | SidecarEvent::Hello { .. }
+                | SidecarEvent::CaptureStreaming { .. }
+                | SidecarEvent::CaptureChunk { .. }
+                | SidecarEvent::CaptureStreamStopped { .. }
                 | SidecarEvent::Error { .. } => {}
             }
         }
