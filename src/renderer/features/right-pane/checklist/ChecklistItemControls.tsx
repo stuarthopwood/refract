@@ -123,7 +123,6 @@ export function ChecklistItemControlsView({
   const runNowBlocked = !runNowAvailable || inFlight
   // Every blocked case says why; a send in flight is brief, so its reason is for the screen reader alone.
   const runNowHint = !runNowAvailable ? RUN_NOW_BLOCKED_HINT : inFlight ? RUN_NOW_SENDING_HINT : null
-  const runNowHintId = `checklist-item-form-${item.id}-run-now-hint`
   const hasValue = item.value !== undefined && item.value !== ''
   const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
@@ -215,7 +214,8 @@ export function ChecklistItemControlsView({
               label={`Run now: ${item.text}`}
               // `aria-disabled`, never `disabled`, so focus stays and the reason can be read.
               aria-disabled={runNowBlocked}
-              aria-describedby={runNowHint !== null ? runNowHintId : undefined}
+              description={runNowHint ?? undefined}
+              className={inFlight ? undefined : ARIA_DISABLED_DIM_CLASS}
               loading={inFlight}
               onClick={() => {
                 if (!runNowBlocked) onRunNow?.()
@@ -230,11 +230,6 @@ export function ChecklistItemControlsView({
       {reason !== null && (
         <p id={hintId} className={reasonVisible ? 'text-xs text-muted-foreground' : 'sr-only'}>
           {reason}
-        </p>
-      )}
-      {runNow && runNowHint !== null && (
-        <p id={runNowHintId} className={runNowAvailable ? 'sr-only' : 'text-xs text-muted-foreground'}>
-          {runNowHint}
         </p>
       )}
       <ItemNoteLine note={note} />

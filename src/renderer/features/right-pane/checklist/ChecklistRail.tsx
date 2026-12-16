@@ -9,7 +9,7 @@ interface ChecklistRailProps {
   trailing?: ReactNode
 }
 
-/** A row's second line: unboxed metadata joined by `·` on the left, the tools straight after it, and the run action alone on the right. The metadata takes only the width it needs (never `flex-1`), so the tools sit at the same place with or without metadata; it never shrinks below its widest entry, so when that plus the tools does not fit they wrap to their own left-aligned line instead of covering it. A separator leads its entry so no wrapped line ends with one. */
+/** A row's second line: unboxed metadata joined by `·`, then the tools, with the run action alone on the right. The tools follow the metadata; the metadata takes only the width it needs (never `flex-1`) and never shrinks below its widest entry, so the tools wrap to their own line instead of covering it. A separator leads its entry so no wrapped line ends with one. */
 export function ChecklistRail({ metadata = [], children, trailing }: ChecklistRailProps) {
   const shown = Children.toArray(metadata)
   return (
@@ -28,7 +28,7 @@ export function ChecklistRail({ metadata = [], children, trailing }: ChecklistRa
           ))}
         </div>
       )}
-      <div data-slot="checklist-rail-actions" className="flex max-w-full shrink-0 flex-wrap items-center justify-start gap-1">
+      <div data-slot="checklist-rail-actions" className="flex max-w-full shrink-0 flex-wrap items-center justify-start gap-1.5">
         {children}
       </div>
       {trailing != null && (

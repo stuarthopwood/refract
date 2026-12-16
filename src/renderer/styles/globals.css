@@ -405,7 +405,7 @@ samp {
   --row-hover-bg: color-mix(in oklab, var(--muted) 50%, transparent);
   /* Resting (non-interactive) fills: same value as the hover fill today, but a theme can now split them. */
   --surface-subtle: var(--row-hover-bg);
-  /* The computed Next step's resting fill: a 5% foreground wash, distinct from the hover wash (--row-hover-bg) so Next never looks hovered. */
+  /* The computed Next step's resting fill: a 6% foreground wash, distinct from the hover wash (--row-hover-bg) so Next never looks hovered. */
   --checklist-next-bg: color-mix(in oklab, var(--foreground) 6%, var(--chat-card-bg));
   /* Hover for a ghost control inside a hovered row; must differ from --surface-hover (= --muted). */
   --row-action-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 10%);

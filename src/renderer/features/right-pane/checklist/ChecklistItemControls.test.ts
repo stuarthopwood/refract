@@ -115,6 +115,14 @@ const describedText = (markup: string, tag: string): string | null => {
   return target === undefined ? null : markupText(target).trim()
 }
 
+/** The text of the sr-only span an opening tag's aria-describedby points at. */
+const describedBySpan = (markup: string, tag: string): string | null => {
+  const id = /aria-describedby="([^"]+)"/.exec(tag)?.[1]
+  if (id === undefined) return null
+  const target = new RegExp(`<span id="${id}"[^>]*>[\\s\\S]*?</span>`).exec(markup)?.[0]
+  return target === undefined ? null : markupText(target).trim()
+}
+
 const runTag = (markup: string): string => /<button[^>]*aria-label="Run with agent: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
 
 describe('ChecklistItemControls', () => {
@@ -583,8 +591,9 @@ describe('ChecklistItemControls Run now', () => {
     ;(button?.props.onClick as () => void)()
     expect(onRunNow).not.toHaveBeenCalled()
     const markup = html(scheduled(), { runState: 'missed', agentRunning: false, runNowAvailable: false })
-    expect(markup).toContain(`id="${String(button?.props['aria-describedby'])}"`)
-    expect(markupText(markup)).toContain('Start the agent first')
+    const tag = /<button[^>]*aria-label="Run now: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
+    expect(describedBySpan(markup, tag)).toBe('Start the agent first')
+    expect(markup).not.toContain('-run-now-hint')
   })
 
   it('on_an_idle_stopped_agent_it_stays_enabled_and_runs_while_run_with_agent_stays_blocked', () => {
@@ -606,8 +615,8 @@ describe('ChecklistItemControls Run now', () => {
     ;(button?.props.onClick as () => void)()
     expect(onRunNow).not.toHaveBeenCalled()
     const markup = html(scheduled(), { runState: 'missed', inFlight: true })
-    expect(markup).toContain(`id="${String(button?.props['aria-describedby'])}"`)
-    expect(markupText(markup)).toContain('Sending to the agent')
+    const tag = /<button[^>]*aria-label="Run now: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
+    expect(describedBySpan(markup, tag)).toBe('Sending to the agent')
   })
 
   it('with_nothing_blocking_it_has_no_description', () => {
