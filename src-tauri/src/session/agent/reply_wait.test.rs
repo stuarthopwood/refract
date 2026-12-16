@@ -1,4 +1,5 @@
 use super::*;
+use crate::session::agent::pause_subagents::fixture::{fixture_with, Stub};
 
 fn assistant(id: &str, text: &str) -> Arc<TranscriptItem> {
     Arc::new(TranscriptItem::AssistantText {
@@ -6,6 +7,34 @@ fn assistant(id: &str, text: &str) -> Arc<TranscriptItem> {
         text: text.into(),
         streaming: false,
     })
+}
+
+fn user(id: &str) -> Arc<TranscriptItem> {
+    Arc::new(TranscriptItem::User {
+        id: id.into(),
+        text: "hi".into(),
+        at: 0,
+        file_attachments: Vec::new(),
+        images: Vec::new(),
+        source: None,
+    })
+}
+
+async fn running_agent() -> Arc<SessionAgent> {
+    let agent = fixture_with(Stub::default()).await.agent;
+    set(&agent, SessionStatus::Idle, 2).await;
+    agent
+}
+
+async fn set(agent: &SessionAgent, status: SessionStatus, generation: u64) {
+    let mut state = agent.state.lock().await;
+    state.status = status;
+    state.turn_generation = generation;
+}
+
+async fn add(agent: &SessionAgent, item: Arc<TranscriptItem>) {
+    let item = Arc::try_unwrap(item).unwrap_or_else(|_| unreachable!("a fresh item"));
+    agent.state.lock().await.transcript.upsert_item(item);
 }
 
 #[test]
@@ -22,4 +51,147 @@ fn the_last_non_empty_assistant_text_is_the_reply() {
 fn no_assistant_text_is_no_reply() {
     assert_eq!(reply_after_last_user(&[]), None);
     assert_eq!(reply_after_last_user(&[assistant("a", "")]), None);
+}
+
+#[test]
+fn a_reply_from_an_earlier_turn_is_not_the_reply_to_the_newest_message() {
+    let items = [user("u1"), assistant("a1", "old answer"), user("u2")];
+    assert_eq!(reply_after_last_user(&items), None);
+
+    let answered = [
+        user("u1"),
+        assistant("a1", "old answer"),
+        user("u2"),
+        assistant("a2", "new answer"),
+    ];
+    assert_eq!(
+        reply_after_last_user(&answered).as_deref(),
+        Some("new answer")
+    );
+}
+
+#[test]
+fn the_newest_user_item_id_is_found_past_assistant_items() {
+    let items = [user("u1"), user("u2"), assistant("a", "x")];
+    assert_eq!(last_user_id(&items), Some("u2"));
+    assert_eq!(last_user_id(&[assistant("a", "x")]), None);
+}
+
+#[tokio::test]
+async fn a_stopped_agent_has_no_idle_generation() {
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    set(&fx.agent, SessionStatus::Idle, 2).await;
+    let err = fx.agent.idle_turn_generation().await.unwrap_err();
+    assert_eq!(err.code, STOPPED_CODE);
+
+    let running = running_agent().await;
+    set(&running, SessionStatus::Stopped, 2).await;
+    let err = running.idle_turn_generation().await.unwrap_err();
+    assert_eq!(err.code, STOPPED_CODE);
+}
+
+#[tokio::test]
+async fn a_busy_agent_has_no_idle_generation_and_an_idle_one_reports_its_generation() {
+    let agent = running_agent().await;
+    for status in [SessionStatus::Working, SessionStatus::NeedsYou] {
+        set(&agent, status, 3).await;
+        let err = agent.idle_turn_generation().await.unwrap_err();
+        assert_eq!(err.code, "reply-not-idle");
+    }
+    set(&agent, SessionStatus::Idle, 6).await;
+    assert_eq!(agent.idle_turn_generation().await.unwrap(), 6);
+}
+
+#[tokio::test]
+async fn waiting_for_a_reply_on_a_stopped_agent_fails_as_stopped() {
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    let err = fx.agent.wait_for_reply_after(0).await.unwrap_err();
+    assert_eq!(err.code, STOPPED_CODE);
+}
+
+#[tokio::test]
+async fn the_reply_waits_through_a_busy_agent_and_an_odd_generation() {
+    let agent = running_agent().await;
+    add(&agent, user("u1")).await;
+    add(&agent, assistant("a1", "answer")).await;
+
+    for (status, generation) in [
+        (SessionStatus::Working, 4),
+        (SessionStatus::NeedsYou, 4),
+        (SessionStatus::Idle, 5),
+        (SessionStatus::Idle, 2),
+    ] {
+        set(&agent, status, generation).await;
+        let waited =
+            tokio::time::timeout(Duration::from_millis(350), agent.wait_for_reply_after(2)).await;
+        assert!(waited.is_err(), "{status:?}/{generation} must keep waiting");
+    }
+
+    set(&agent, SessionStatus::Idle, 4).await;
+    assert_eq!(agent.wait_for_reply_after(2).await.unwrap(), "answer");
+}
+
+#[tokio::test]
+async fn a_settled_turn_without_assistant_text_is_an_empty_reply_error() {
+    let agent = running_agent().await;
+    add(&agent, user("u1")).await;
+    set(&agent, SessionStatus::Idle, 4).await;
+    let err = agent.wait_for_reply_after(2).await.unwrap_err();
+    assert_eq!(err.code, "reply-empty");
+}
+
+#[tokio::test]
+async fn the_new_user_item_is_the_one_after_the_previous_id() {
+    let agent = running_agent().await;
+    add(&agent, user("u1")).await;
+    assert_eq!(agent.last_user_item_id().await.as_deref(), Some("u1"));
+
+    let waiting = {
+        let agent = agent.clone();
+        tokio::spawn(async move { agent.wait_for_user_item_after(Some("u1")).await })
+    };
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert!(!waiting.is_finished(), "u1 is the old message");
+
+    add(&agent, user("u2")).await;
+    assert_eq!(waiting.await.unwrap().unwrap(), "u2");
+}
+
+#[tokio::test]
+async fn an_agent_with_no_user_item_yet_returns_the_first_one() {
+    let agent = running_agent().await;
+    assert_eq!(agent.last_user_item_id().await, None);
+    add(&agent, user("u1")).await;
+    assert_eq!(agent.wait_for_user_item_after(None).await.unwrap(), "u1");
+}
+
+#[tokio::test]
+async fn a_message_that_never_reaches_the_transcript_times_out() {
+    let agent = running_agent().await;
+    add(&agent, user("u1")).await;
+    tokio::time::pause();
+    let err = agent
+        .wait_for_user_item_after(Some("u1"))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "reply-no-message");
+}
+
+#[tokio::test]
+async fn waiting_for_a_user_item_on_a_stopped_agent_fails_as_stopped() {
+    let fx = fixture_with(Stub {
+        stopped: true,
+        ..Stub::default()
+    })
+    .await;
+    let err = fx.agent.wait_for_user_item_after(None).await.unwrap_err();
+    assert_eq!(err.code, STOPPED_CODE);
 }
