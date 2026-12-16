@@ -2,6 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PendingRequest } from '../../../shared/model'
 import { RequestCard } from './RequestCard'
 
@@ -17,7 +18,9 @@ vi.mock('./askForm/FormRequestCard', () => ({
   FormRequestCard: ({ sessionId, request }: { sessionId: string; request: { requestId: string } }) => `form-card:${sessionId}:${request.requestId}`
 }))
 
-const render = (request: PendingRequest): string => renderToStaticMarkup(createElement(RequestCard, { sessionId: 's1', request }))
+// The code blocks' copy buttons need a tooltip provider.
+const render = (request: PendingRequest): string =>
+  renderToStaticMarkup(createElement(TooltipProvider, null, createElement(RequestCard, { sessionId: 's1', request })))
 
 describe('RequestCard', () => {
   test("Given a request of kind 'form', When the card renders, Then the form card gets it and no approval or question chrome shows", () => {

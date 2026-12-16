@@ -13,6 +13,7 @@ const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'ap
 vi.mock('@/state', () => ({
   notify: vi.fn(),
   notifyPersistentError: vi.fn(),
+  useSyntaxTheme: () => 'github-dark',
   usePinnedPanelsStore: { getState: () => ({}) },
   useSessionsStore: (select: (state: unknown) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),
   useRepositoriesStore: (select: (state: unknown) => unknown) => select({ repositories: [REPOSITORY] })

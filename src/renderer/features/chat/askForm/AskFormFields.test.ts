@@ -32,7 +32,11 @@ const SELECT: AskFormSelectField = { ...RADIO, kind: 'select', multiple: false, 
 
 function choice(field: AskFormChoiceField, error: string | null, disabled = false) {
   return renderToStaticMarkup(
-    createElement(ChoiceField, { field, value: EMPTY_CHOICE, disabled, idPrefix: 'f0', showInvalid: false, error, onChange: noop, onOtherBlur: noop })
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ChoiceField, { field, value: EMPTY_CHOICE, disabled, idPrefix: 'f0', showInvalid: false, error, onChange: noop, onOtherBlur: noop })
+    )
   )
 }
 
