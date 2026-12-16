@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DARK_HC_PAIRS } from './dark-hc-contrast-pairs.mjs';
 import { PAIRS } from './theme-contrast-pairs.mjs';
+import { HIGH_CONTRAST_THEMES, STANDARD_THEMES } from './theme-groups.mjs';
+import { themes } from './theme-tokens.mjs';
 
 // Written out independently of dark-hc-contrast-pairs.mjs: dropping or loosening a foreground x surface row must fail here.
 const HC_TABLE = [
@@ -96,15 +98,21 @@ describe('accent-secondary pair rows', () => {
   const rows = PAIRS.filter((pair) => pair.fg === 'accent-secondary');
   const minFor = (bg, theme) => rows.filter((pair) => pair.bg === bg && pair.onlyThemes.includes(theme)).map((pair) => pair.min).sort();
 
-  it('requires_4_5_text_and_3_non_text_in_standard_presets_on_background_and_card', () => {
+  it('requires_4_5_text_and_3_non_text_in_every_standard_preset_on_background_and_card', () => {
     for (const bg of ['background', 'card']) {
-      for (const theme of ['dark', 'light', 'cyber-amber', 'rose-pine-dawn']) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([3, 4.5]);
+      for (const theme of STANDARD_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([3, 4.5]);
     }
   });
 
-  it('applies_the_stricter_7_text_and_4_5_non_text_limits_in_both_high_contrast_presets', () => {
+  it('applies_the_stricter_7_text_and_4_5_non_text_limits_in_every_high_contrast_preset', () => {
     for (const bg of ['background', 'card']) {
-      for (const theme of ['dark-high-contrast', 'light-high-contrast']) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([4.5, 7]);
+      for (const theme of HIGH_CONTRAST_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([4.5, 7]);
     }
+  });
+
+  it('scopes_the_standard_and_high_contrast_groups_so_together_they_cover_every_theme_exactly_once', () => {
+    const grouped = [...STANDARD_THEMES, ...HIGH_CONTRAST_THEMES];
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect([...grouped].sort()).toEqual(Object.keys(themes).sort());
   });
 });

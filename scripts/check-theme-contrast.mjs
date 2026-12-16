@@ -521,7 +521,7 @@ for (const r of rows) {
   }
   const result = r.informational ? 'INFO' : r.pass ? 'PASS' : 'FAIL'
   const suffix = r.note ? `  (${r.fgHex} on ${r.bgHex}, ${r.note})` : `  (${r.fgHex} on ${r.bgHex})`
-  const shown = r.unit === 'deg' ? `${r.ratio.toFixed(1)}deg` : r.ratio.toFixed(2) + ':1'
+  const shown = r.unit === 'deg' ? `${r.ratio.toFixed(1)}deg` : r.unit === 'dE' ? `${r.ratio.toFixed(3)}dE` : r.ratio.toFixed(2) + ':1'
   console.log(row([r.themeId, pairLabel, shown, r.min, result]) + suffix)
 }
 
