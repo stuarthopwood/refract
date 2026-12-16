@@ -3,6 +3,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::Notify;
@@ -17,7 +18,7 @@ use super::gemini::GeminiError;
 use super::manager::Inner;
 use super::sidecar::{ClipRecording, SidecarClient};
 use super::spawn::Spawner;
-use crate::usage::voice_recorder::EndReason;
+use crate::usage::voice_recorder::{EndReason, VoiceMode};
 
 /// The pending transcription of one clip: the transcript, or the failed call with what it spent.
 pub type TranscribeFuture = Pin<Box<dyn Future<Output = Result<Transcript, FailedCall>> + Send>>;
@@ -48,29 +49,46 @@ pub fn error_event(session_id: String, error: &GeminiError) -> VoiceEvent {
     }
 }
 
+/// One recorded clip on its way to Gemini: the sidecar to collect it from and what the use needs.
+pub(super) struct ClipJob<W> {
+    pub(super) client: Arc<SidecarClient<W>>,
+    pub(super) seq: u64,
+    pub(super) session_id: String,
+    pub(super) transcribe: CloudTranscribe,
+    /// Wakes when the recording is cancelled or fails, so the pending call is dropped.
+    pub(super) abort: Arc<Notify>,
+    /// Labels the usage row; `None` when the use is not counted.
+    pub(super) model: Option<String>,
+    /// Set by the length cap, so a clean finish reads as `Limit`.
+    pub(super) hit_limit: Arc<AtomicBool>,
+}
+
 impl<S: Spawner> Inner<S> {
     /// Collects the clip and transcribes it, then reports exactly one terminal event. A cancel or
     /// failure that ends the recording first wakes `abort`, which drops the pending clip and HTTP
     /// call so nothing is reported or kept running.
-    pub(super) async fn finish_clip(
-        self: &Arc<Self>,
-        client: Arc<SidecarClient<S::Writer>>,
-        seq: u64,
-        session_id: String,
-        transcribe: CloudTranscribe,
-        abort: Arc<Notify>,
-        usage: Option<Arc<UsageRow>>,
-    ) {
+    pub(super) async fn finish_clip(self: &Arc<Self>, job: ClipJob<S::Writer>) {
+        let ClipJob {
+            client,
+            seq,
+            session_id,
+            transcribe,
+            abort,
+            model,
+            hit_limit,
+        } = job;
         let work = async {
             let clip = client.stop_clip().await?;
             let seconds = clip.seconds;
+            // Opened only now: a use that never reaches Gemini is not a Gemini use.
+            let usage = self.open_clip_row(seq, model.as_deref());
             if let Some(row) = &usage {
                 row.record_audio(seconds);
             }
             let began = Instant::now();
             let text = transcribe(clip).await;
             let infer_ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
-            Ok::<_, VoiceError>((text, seconds, infer_ms))
+            Ok::<_, VoiceError>((text, seconds, infer_ms, usage))
         };
         let outcome = tokio::select! {
             outcome = work => outcome,
@@ -82,29 +100,32 @@ impl<S: Spawner> Inner<S> {
             return;
         }
         state.active = None;
-        if let Some(row) = &usage {
-            match &outcome {
-                Ok((Ok(transcript), _, _)) => row.finish(
+        if let Ok((text, _, _, Some(row))) = &outcome {
+            match text {
+                Ok(transcript) => row.finish(
                     transcript.audio_seconds,
                     transcript.usage_metadata.as_ref(),
-                    row.success_reason(),
+                    if hit_limit.load(Ordering::Relaxed) {
+                        EndReason::Limit
+                    } else {
+                        EndReason::Normal
+                    },
                 ),
-                Ok((Err(failed), _, _)) => row.finish(
+                Err(failed) => row.finish(
                     failed.audio_seconds,
                     failed.usage_metadata.as_ref(),
                     EndReason::Error,
                 ),
-                Err(_) => row.finish(0.0, None, EndReason::Error),
             }
         }
         match outcome {
-            Ok((Ok(transcript), _, _)) if transcript.text.trim().is_empty() => {
+            Ok((Ok(transcript), _, _, _)) if transcript.text.trim().is_empty() => {
                 self.emit(VoiceEvent::Outcome {
                     session_id,
                     kind: Outcome::Empty,
                 })
             }
-            Ok((Ok(transcript), seconds, infer_ms)) => {
+            Ok((Ok(transcript), seconds, infer_ms, _)) => {
                 self.emit(transcript_event(
                     session_id,
                     transcript.text,
@@ -112,7 +133,7 @@ impl<S: Spawner> Inner<S> {
                     infer_ms,
                 ));
             }
-            Ok((Err(failed), _, _)) => self.emit(error_event(session_id, &failed.error)),
+            Ok((Err(failed), _, _, _)) => self.emit(error_event(session_id, &failed.error)),
             Err(error) => self.emit(VoiceEvent::Error {
                 session_id: Some(session_id),
                 error,
@@ -120,6 +141,16 @@ impl<S: Spawner> Inner<S> {
         }
         self.emit(VoiceEvent::State(None));
         self.arm_idle(state);
+    }
+
+    /// Opens the dictation row for recording `seq` and parks it on the recording so a cancel can
+    /// close it; `None` when the recording is gone, uncounted, or the sink cannot count.
+    fn open_clip_row(&self, seq: u64, model: Option<&str>) -> Option<Arc<UsageRow>> {
+        let mut state = self.lock();
+        let active = state.active.as_mut().filter(|active| active.seq == seq)?;
+        let row = self.open_usage(VoiceMode::Dictation, model?)?;
+        active.usage = Some(Arc::clone(&row));
+        Some(row)
     }
 }
 

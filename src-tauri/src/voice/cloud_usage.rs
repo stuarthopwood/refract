@@ -1,7 +1,6 @@
 //! Where Gemini voice use is counted. The manager only knows `CloudUsage`, so the voice tests
 //! inject a fake instead of opening a usage database.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::Value;
@@ -55,8 +54,6 @@ impl CloudUsage for RecorderCloudUsage {
 pub(super) struct UsageRow {
     usage: Arc<dyn CloudUsage>,
     row: RowId,
-    /// Set when the recording hit its length cap, so a clean finish reads as `Limit`.
-    hit_limit: AtomicBool,
     /// The audio seconds recorded so far while the row is open; `None` once it is finished.
     open: Mutex<Option<f64>>,
 }
@@ -72,7 +69,6 @@ impl UsageRow {
         Some(Arc::new(Self {
             usage: Arc::clone(usage),
             row,
-            hit_limit: AtomicBool::new(false),
             open: Mutex::new(Some(0.0)),
         }))
     }
@@ -83,15 +79,6 @@ impl UsageRow {
         if let Some(stored) = open.as_mut() {
             *stored = seconds;
             self.usage.update(self.row, seconds, VoiceCounts::default());
-        }
-    }
-
-    /// The end reason of a use Gemini answered: the cap when it cut the recording, else normal.
-    pub(super) fn success_reason(&self) -> EndReason {
-        if self.hit_limit.load(Ordering::Relaxed) {
-            EndReason::Limit
-        } else {
-            EndReason::Normal
         }
     }
 
@@ -146,19 +133,6 @@ impl<S: Spawner> Inner<S> {
     pub(super) fn open_usage(&self, mode: VoiceMode, model: &str) -> Option<Arc<UsageRow>> {
         let usage = self.cloud_usage.get()?;
         UsageRow::open(usage, mode, model)
-    }
-
-    /// Notes that recording `seq` was stopped by the length cap rather than by the user.
-    pub(super) fn mark_limit(&self, seq: u64) {
-        let state = self.lock();
-        if let Some(row) = state
-            .active
-            .as_ref()
-            .filter(|active| active.seq == seq)
-            .and_then(|active| active.usage.as_ref())
-        {
-            row.hit_limit.store(true, Ordering::Relaxed);
-        }
     }
 }
 

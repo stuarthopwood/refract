@@ -3,6 +3,7 @@
 //! after two idle minutes so a rarely used feature holds no memory.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -11,7 +12,7 @@ use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::cloud_dictation::CloudTranscribe;
+use super::cloud_dictation::{ClipJob, CloudTranscribe};
 use super::cloud_usage::{CloudUsage, UsageRow};
 use super::error::VoiceError;
 use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
@@ -48,8 +49,12 @@ pub(super) struct Active {
     early_error: Option<VoiceError>,
     /// Set for a Gemini dictation: stop collects a clip and runs this instead of the local model.
     cloud: Option<CloudTranscribe>,
-    /// The Gemini usage row; it finishes once, however the recording ends.
+    /// The Gemini usage row, parked here once the clip is uploaded so a cancel can close it.
     pub(super) usage: Option<Arc<UsageRow>>,
+    /// Labels the usage row; `None` for local dictation.
+    model: Option<String>,
+    /// Set when the length cap cuts the recording, so its row finishes as `Limit`.
+    hit_limit: Arc<AtomicBool>,
     /// Wakes an in-flight transcription when the recording is cancelled or fails, so it is dropped.
     abort: Arc<Notify>,
     cap: Option<JoinHandle<()>>,
@@ -94,14 +99,7 @@ impl<W> State<W> {
 enum Next<W> {
     Cancel(Option<Arc<SidecarClient<W>>>),
     Transcribe(Arc<SidecarClient<W>>, u64, String),
-    Clip(
-        Arc<SidecarClient<W>>,
-        u64,
-        String,
-        CloudTranscribe,
-        Arc<Notify>,
-        Option<Arc<UsageRow>>,
-    ),
+    Clip(ClipJob<W>),
 }
 
 pub(super) struct Inner<S: Spawner> {
@@ -283,7 +281,9 @@ impl<S: Spawner> Inner<S> {
                 early_error: None,
                 cap: None,
                 abort: Arc::new(Notify::new()),
-                usage: model.and_then(|model| self.open_usage(VoiceMode::Dictation, &model)),
+                usage: None,
+                model,
+                hit_limit: Arc::new(AtomicBool::new(false)),
                 cloud,
             });
             process
@@ -352,7 +352,6 @@ impl<S: Spawner> Inner<S> {
             }
             if active.cancel_requested {
                 let done = state.active.take().expect("checked above");
-                done.usage_cancelled();
                 self.emit(VoiceEvent::Outcome {
                     session_id: done.session_id,
                     kind: Outcome::Cancelled,
@@ -366,7 +365,11 @@ impl<S: Spawner> Inner<S> {
                 } else {
                     MAX_RECORDING
                 };
-                active.cap = Some(tokio::spawn(Arc::clone(self).cap(active.seq, limit)));
+                active.cap = Some(tokio::spawn(Arc::clone(self).cap(
+                    active.seq,
+                    limit,
+                    Arc::clone(&active.hit_limit),
+                )));
                 self.emit(VoiceEvent::State(Some(active.info())));
                 Some((active.seq, active.stop_requested))
             }
@@ -392,7 +395,6 @@ impl<S: Spawner> Inner<S> {
             return false;
         }
         let done = state.active.take().expect("checked above");
-        done.usage_cancelled();
         self.emit(VoiceEvent::Outcome {
             session_id: done.session_id,
             kind: Outcome::Cancelled,
@@ -401,9 +403,9 @@ impl<S: Spawner> Inner<S> {
         true
     }
 
-    async fn cap(self: Arc<Self>, seq: u64, limit: Duration) {
+    async fn cap(self: Arc<Self>, seq: u64, limit: Duration, hit_limit: Arc<AtomicBool>) {
         tokio::time::sleep(limit).await;
-        self.mark_limit(seq);
+        hit_limit.store(true, Ordering::Relaxed);
         // Detached: the stop aborts this task's handle, which must not cut the stop short.
         tokio::spawn(async move { self.stop(Some(seq)).await });
     }
@@ -434,7 +436,6 @@ impl<S: Spawner> Inner<S> {
             let client = state.process.as_ref().map(|p| Arc::clone(&p.client));
             if too_short {
                 let done = state.active.take().expect("checked above");
-                done.usage_cancelled();
                 self.emit(VoiceEvent::Outcome {
                     session_id: done.session_id,
                     kind: Outcome::TooShort,
@@ -447,14 +448,15 @@ impl<S: Spawner> Inner<S> {
                 active.stage = Stage::Transcribing;
                 self.emit(VoiceEvent::State(Some(active.info())));
                 match (client, active.cloud.clone()) {
-                    (Some(client), Some(cloud)) => Next::Clip(
+                    (Some(client), Some(transcribe)) => Next::Clip(ClipJob {
                         client,
-                        active.seq,
-                        active.session_id.clone(),
-                        cloud,
-                        Arc::clone(&active.abort),
-                        active.usage.clone(),
-                    ),
+                        seq: active.seq,
+                        session_id: active.session_id.clone(),
+                        transcribe,
+                        abort: Arc::clone(&active.abort),
+                        model: active.model.clone(),
+                        hit_limit: Arc::clone(&active.hit_limit),
+                    }),
                     (Some(client), None) => {
                         Next::Transcribe(client, active.seq, active.session_id.clone())
                     }
@@ -472,10 +474,7 @@ impl<S: Spawner> Inner<S> {
                 let result = client.stop().await;
                 self.finish_transcription(seq, session_id, result);
             }
-            Next::Clip(client, seq, session_id, transcribe, abort, usage) => {
-                self.finish_clip(client, seq, session_id, transcribe, abort, usage)
-                    .await;
-            }
+            Next::Clip(job) => self.finish_clip(job).await,
         }
     }
 
