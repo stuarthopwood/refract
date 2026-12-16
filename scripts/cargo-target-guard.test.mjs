@@ -425,7 +425,7 @@ describe('ensureFreshRefractCrates', () => {
       const w = setup();
       writeLock(START);
 
-      expect(() => w.call()).toThrow(new RegExp(lockPath.replaceAll('\\', '\\\\').replace(/[.*+?^${}()|[\]]/g, '\\$&')));
+      expect(() => w.call()).toThrow(lockPath);
 
       const waited = w.clock.t - START;
       expect(waited).toBeGreaterThanOrEqual(10 * MIN);
