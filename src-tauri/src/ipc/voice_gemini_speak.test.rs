@@ -7,9 +7,9 @@ use crate::voice::cloud_speak::AUDITION_SAMPLE;
 use crate::voice::error::VoiceError;
 use crate::voice::gemini::audio::AudioClip;
 use crate::voice::gemini::errors::FailedCall;
-use crate::voice::gemini::VoiceProvider;
 use crate::voice::gemini::key_store::{KeyStore, KeyStoreError};
 use crate::voice::gemini::speech::SpeechAudio;
+use crate::voice::gemini::VoiceProvider;
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as AsyncMutex;
 
