@@ -1,0 +1,245 @@
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+
+use futures_util::{SinkExt, StreamExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::oneshot;
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http;
+
+use super::*;
+
+const KEY: &str = "AIzaSyTEST-secret-key-123456";
+
+type Served = WebSocketStream<TcpStream>;
+
+#[derive(Debug, Clone)]
+struct Seen {
+    uri: String,
+    key_header: Option<String>,
+}
+
+type SeenSlot = Arc<Mutex<Option<Seen>>>;
+
+/// A one-connection loopback server; `refuse` answers the upgrade with that status and body.
+async fn serve<F, Fut>(refuse: Option<(u16, String)>, script: F) -> (String, SeenSlot)
+where
+    F: FnOnce(Served) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send,
+{
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/ws/live", listener.local_addr().unwrap());
+    let seen: SeenSlot = Arc::new(Mutex::new(None));
+    let slot = seen.clone();
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let callback =
+            move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
+                *slot.lock().unwrap() = Some(Seen {
+                    uri: request.uri().to_string(),
+                    key_header: request
+                        .headers()
+                        .get("x-goog-api-key")
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned),
+                });
+                match refuse {
+                    Some((status, body)) => Err(http::Response::builder()
+                        .status(status)
+                        .body(Some(body))
+                        .unwrap()),
+                    None => Ok(response),
+                }
+            };
+        if let Ok(socket) = tokio_tungstenite::accept_hdr_async(stream, callback).await {
+            script(socket).await;
+        }
+    });
+    (url, seen)
+}
+
+fn close_message(code: u16, reason: &str) -> Message {
+    Message::Close(Some(CloseFrame {
+        code: CloseCode::from(code),
+        reason: reason.into(),
+    }))
+}
+
+#[test]
+fn the_live_url_is_the_bidi_endpoint_with_no_query() {
+    assert!(LIVE_URL.starts_with("wss://generativelanguage.googleapis.com/ws/"));
+    assert!(LIVE_URL.ends_with("GenerativeService.BidiGenerateContent"));
+    assert!(!LIVE_URL.contains('?'));
+}
+
+#[tokio::test]
+async fn the_upgrade_carries_the_key_header_and_never_puts_it_in_the_uri() {
+    let (url, seen) = serve(None, |_socket| async {}).await;
+    let _socket = WsTransport::connect(&url, KEY).await.unwrap();
+    let seen = seen.lock().unwrap().clone().unwrap();
+    assert_eq!(seen.key_header.as_deref(), Some(KEY));
+    assert_eq!(seen.uri, "/ws/live");
+    assert!(!seen.uri.contains(KEY));
+}
+
+#[tokio::test]
+async fn text_frames_round_trip() {
+    let (url, _) = serve(None, |mut socket: Served| async move {
+        while let Some(Ok(message)) = socket.next().await {
+            if let Message::Text(text) = message {
+                socket
+                    .send(Message::text(format!("echo:{text}")))
+                    .await
+                    .unwrap();
+            }
+        }
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    transport.send_text("{\"a\":1}".into()).await.unwrap();
+    assert_eq!(
+        transport.recv().await,
+        Incoming::Text("echo:{\"a\":1}".into())
+    );
+}
+
+#[tokio::test]
+async fn utf8_binary_frames_arrive_as_text_and_pings_are_skipped() {
+    let (url, _) = serve(None, |mut socket: Served| async move {
+        socket.send(Message::Ping(Vec::new().into())).await.unwrap();
+        socket
+            .send(Message::binary(b"{\"setupComplete\":{}}".to_vec()))
+            .await
+            .unwrap();
+        while socket.next().await.is_some() {}
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    assert_eq!(
+        transport.recv().await,
+        Incoming::Text("{\"setupComplete\":{}}".into())
+    );
+}
+
+#[tokio::test]
+async fn the_server_close_code_and_reason_surface() {
+    for (code, reason) in [(1007, "invalid voice"), (1008, "API key not valid")] {
+        let (url, _) = serve(None, move |mut socket: Served| async move {
+            socket.send(close_message(code, reason)).await.unwrap();
+            while socket.next().await.is_some() {}
+        })
+        .await;
+        let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+        let expected = Incoming::Closed(Some(CloseInfo {
+            code,
+            reason: reason.to_owned(),
+        }));
+        assert_eq!(transport.recv().await, expected);
+        assert_eq!(transport.recv().await, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_close_frame_with_no_status_reads_as_1005() {
+    let (url, _) = serve(None, |mut socket: Served| async move {
+        socket.send(Message::Close(None)).await.unwrap();
+        while socket.next().await.is_some() {}
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    assert_eq!(
+        transport.recv().await,
+        Incoming::Closed(Some(CloseInfo {
+            code: 1005,
+            reason: String::new()
+        }))
+    );
+}
+
+#[tokio::test]
+async fn a_drop_with_no_close_frame_is_closed_without_info() {
+    let (url, _) = serve(None, |socket: Served| async move {
+        drop(socket);
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    assert_eq!(transport.recv().await, Incoming::Closed(None));
+}
+
+#[tokio::test]
+async fn close_sends_a_normal_close_and_leaves_the_socket_closed() {
+    let (sent, received) = oneshot::channel();
+    let (url, _) = serve(None, move |mut socket: Served| async move {
+        let mut sent = Some(sent);
+        while let Some(Ok(message)) = socket.next().await {
+            if let Message::Close(frame) = message {
+                if let Some(sent) = sent.take() {
+                    let _ = sent.send(frame.map(|frame| u16::from(frame.code)));
+                }
+            }
+        }
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    transport.close().await;
+    assert_eq!(received.await.unwrap(), Some(1000));
+    assert_eq!(transport.recv().await, Incoming::Closed(None));
+    assert_eq!(transport.send_text("late".into()).await, Err(SendFailed));
+}
+
+#[tokio::test]
+async fn a_refused_upgrade_reports_its_status_with_the_key_scrubbed() {
+    let body = format!("{{\"error\":\"API key {KEY} is not valid\"}}");
+    let (url, _) = serve(Some((401, body)), |_socket| async {}).await;
+    let error = WsTransport::connect(&url, KEY).await.err().unwrap();
+    assert_eq!(
+        error.failure(),
+        &TransportFailure::Http {
+            status: 401,
+            body: "{\"error\":\"API key <redacted> is not valid\"}".into()
+        }
+    );
+    for text in [error.to_string(), format!("{error:?}")] {
+        assert!(text.contains("401"));
+        assert!(!text.contains(KEY));
+    }
+}
+
+#[tokio::test]
+async fn an_unreachable_server_is_a_network_failure_with_no_key_in_the_text() {
+    let port = {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let error = WsTransport::connect(&format!("ws://127.0.0.1:{port}/ws/live"), KEY)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.failure(), &TransportFailure::Network);
+    for text in [error.to_string(), format!("{error:?}")] {
+        assert!(!text.contains(KEY));
+        assert!(!text.contains("127.0.0.1"));
+    }
+}
+
+#[tokio::test]
+async fn a_key_that_cannot_be_a_header_value_fails_without_echoing_it() {
+    let bad_key = "bad\nkey-AIza";
+    let error = WsTransport::connect("ws://127.0.0.1:1/ws/live", bad_key)
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(
+        error.failure(),
+        TransportFailure::Http { status: 401, .. }
+    ));
+    for text in [error.to_string(), format!("{error:?}")] {
+        assert!(!text.contains("AIza"));
+    }
+}
+
+#[tokio::test]
+async fn a_malformed_url_is_a_network_failure() {
+    let error = WsTransport::connect("not a url", KEY).await.err().unwrap();
+    assert_eq!(error.failure(), &TransportFailure::Network);
+}

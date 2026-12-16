@@ -1,0 +1,207 @@
+// The production `LiveTransport`: a `tokio-tungstenite` client for Gemini's `BidiGenerateContent`.
+// The key travels only in the `x-goog-api-key` upgrade header, never in the URL, and no error here
+// carries it.
+use std::fmt;
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+
+use super::super::errors::TransportFailure;
+use super::clock::BoxFuture;
+use super::transport::{CloseInfo, Incoming, LiveTransport, SendFailed};
+
+/// Gemini's Live endpoint; the key is added as a header, never here.
+pub const LIVE_URL: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+
+const KEY_HEADER: &str = "x-goog-api-key";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
+/// RFC 6455: a close frame with no status code reads as 1005.
+const NO_STATUS_CODE: u16 = 1005;
+
+type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+/// The upgrade did not produce a socket. Its text is fixed wording plus an HTTP status, so it can
+/// never hold the key, the URL or a raw library message.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ConnectError {
+    failure: TransportFailure,
+}
+
+impl ConnectError {
+    /// The failure for `errors::upgrade_failure`, whose body text is already scrubbed of the key.
+    pub fn failure(&self) -> &TransportFailure {
+        &self.failure
+    }
+
+    fn http(status: u16, body: &[u8], key: &str) -> Self {
+        let body = String::from_utf8_lossy(body).into_owned();
+        let body = if key.is_empty() {
+            body
+        } else {
+            body.replace(key, "<redacted>")
+        };
+        Self {
+            failure: TransportFailure::Http { status, body },
+        }
+    }
+
+    fn network() -> Self {
+        Self {
+            failure: TransportFailure::Network,
+        }
+    }
+}
+
+impl fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.failure {
+            TransportFailure::Http { status, .. } => {
+                write!(f, "Gemini Live upgrade refused (HTTP {status})")
+            }
+            TransportFailure::Network => f.write_str("Gemini Live connection failed"),
+            TransportFailure::Malformed => f.write_str("Gemini Live sent a malformed reply"),
+        }
+    }
+}
+
+// Same wording as `Display`: a derived Debug would print the body.
+impl fmt::Debug for ConnectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
+    }
+}
+
+impl std::error::Error for ConnectError {}
+
+/// One open Live WebSocket.
+pub struct WsTransport {
+    socket: Socket,
+    /// Set once the socket reported its end, so a later `recv` repeats it instead of polling a
+    /// finished stream.
+    ended: Option<Option<CloseInfo>>,
+}
+
+impl WsTransport {
+    /// Opens a socket to `url` with `key` in the `x-goog-api-key` upgrade header.
+    pub async fn connect(url: &str, key: &str) -> Result<Self, ConnectError> {
+        let mut request = url
+            .into_client_request()
+            .map_err(|_| ConnectError::network())?;
+        let mut value = HeaderValue::from_str(key).map_err(|_| ConnectError {
+            failure: TransportFailure::Http {
+                status: 401,
+                body: String::new(),
+            },
+        })?;
+        // Keeps the key out of any `Debug` print of the request.
+        value.set_sensitive(true);
+        request
+            .headers_mut()
+            .insert(HeaderName::from_static(KEY_HEADER), value);
+
+        let connected = tokio::time::timeout(CONNECT_TIMEOUT, connect_async(request)).await;
+        match connected {
+            Ok(Ok((socket, _response))) => Ok(Self {
+                socket,
+                ended: None,
+            }),
+            Ok(Err(WsError::Http(response))) => Err(ConnectError::http(
+                response.status().as_u16(),
+                response.body().as_deref().unwrap_or_default(),
+                key,
+            )),
+            Ok(Err(_)) | Err(_) => Err(ConnectError::network()),
+        }
+    }
+
+    fn end(&mut self, info: Option<CloseInfo>) -> Incoming {
+        self.ended = Some(info.clone());
+        Incoming::Closed(info)
+    }
+}
+
+impl LiveTransport for WsTransport {
+    fn send_text(&mut self, text: String) -> BoxFuture<'_, Result<(), SendFailed>> {
+        Box::pin(async move {
+            self.socket
+                .send(Message::text(text))
+                .await
+                .map_err(|_| SendFailed)
+        })
+    }
+
+    fn recv(&mut self) -> BoxFuture<'_, Incoming> {
+        Box::pin(async move {
+            if let Some(info) = &self.ended {
+                return Incoming::Closed(info.clone());
+            }
+            loop {
+                match self.socket.next().await {
+                    Some(Ok(Message::Text(text))) => return Incoming::Text(text.to_string()),
+                    // Gemini sends its JSON as binary frames too; a non-UTF-8 one is not ours.
+                    Some(Ok(Message::Binary(bytes))) => {
+                        if let Ok(text) = String::from_utf8(bytes.to_vec()) {
+                            return Incoming::Text(text);
+                        }
+                    }
+                    Some(Ok(Message::Close(frame))) => {
+                        let info = match frame {
+                            Some(frame) => CloseInfo {
+                                code: u16::from(frame.code),
+                                reason: frame.reason.to_string(),
+                            },
+                            None => CloseInfo {
+                                code: NO_STATUS_CODE,
+                                reason: String::new(),
+                            },
+                        };
+                        return self.end(Some(info));
+                    }
+                    // Ping, pong and raw frames: tungstenite answers pings itself.
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) | None => return self.end(None),
+                }
+            }
+        })
+    }
+
+    fn close(&mut self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            if self.ended.is_some() {
+                return;
+            }
+            let frame = CloseFrame {
+                code: CloseCode::Normal,
+                reason: "".into(),
+            };
+            if self.socket.close(Some(frame)).await.is_err() {
+                self.ended = Some(None);
+                return;
+            }
+            // Wait for the server's close reply so the socket is really done before the caller
+            // drops it; a silent server only costs `CLOSE_WAIT`.
+            let drained = tokio::time::timeout(CLOSE_WAIT, async {
+                while let Some(Ok(message)) = self.socket.next().await {
+                    if message.is_close() {
+                        break;
+                    }
+                }
+            })
+            .await;
+            let _ = drained;
+            self.ended = Some(None);
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "ws.test.rs"]
+mod tests;
