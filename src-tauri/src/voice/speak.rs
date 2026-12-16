@@ -20,6 +20,7 @@ use super::manifest::Manifest;
 use super::sidecar::SidecarEvent;
 use super::spawn::{Spawner, SIDECAR_THREADS};
 use crate::store::session_kind::SessionKind;
+use crate::usage::voice_recorder::VoiceMode;
 
 /// How long a stop waits for the sidecar's acknowledgement before carrying on without it.
 const STOP_GRACE: Duration = Duration::from_secs(5);
@@ -48,6 +49,8 @@ pub(super) struct Applied {
     consumed: bool,
     /// Sentences of a failed reply are still queued in the sidecar.
     stop: bool,
+    /// Audio milliseconds of each reply this event ended, one entry per reply.
+    spoken_ms: Vec<u64>,
 }
 
 /// What the manager knows about speech; lives in the manager's state, under its lock.
@@ -64,6 +67,8 @@ pub(super) struct SpeechState {
     stop_waiters: Vec<oneshot::Sender<()>>,
     /// The process generation and clip version the speech model was loaded for.
     loaded: Option<(u64, u64)>,
+    /// Audio milliseconds finished so far per reply still in flight.
+    spoken: Vec<(String, u64)>,
 }
 
 impl SpeechState {
@@ -74,6 +79,22 @@ impl SpeechState {
 
     fn is_dead(&self, reply_id: &str) -> bool {
         self.dead.iter().any(|dead| dead == reply_id)
+    }
+
+    fn add_spoken(&mut self, reply_id: &str, ms: u64) {
+        match self.spoken.iter_mut().find(|(id, _)| id == reply_id) {
+            Some((_, total)) => *total = total.saturating_add(ms),
+            None => self.spoken.push((reply_id.to_owned(), ms)),
+        }
+    }
+
+    fn take_spoken(&mut self, reply_id: &str) -> Option<u64> {
+        let at = self.spoken.iter().position(|(id, _)| id == reply_id)?;
+        Some(self.spoken.remove(at).1)
+    }
+
+    fn take_all_spoken(&mut self) -> Vec<u64> {
+        self.spoken.drain(..).map(|(_, ms)| ms).collect()
     }
 
     fn kill(&mut self, reply_id: &str) {
@@ -191,17 +212,26 @@ impl SpeechState {
                 reply_id,
                 index,
                 reason,
+                audio_ms,
             } => {
                 applied.consumed = true;
+                if !reply_id.is_empty() {
+                    self.add_spoken(reply_id, *audio_ms);
+                }
                 if *reason == SpeakDoneReason::Stopped {
                     // The sidecar dropped its whole queue; one acknowledgement covers all of it.
                     self.sent.clear();
                     for waiter in self.stop_waiters.drain(..) {
                         let _ = waiter.send(());
                     }
+                    applied.spoken_ms = self.take_all_spoken();
                 } else {
                     self.sent
                         .retain(|s| !(&s.reply_id == reply_id && s.index == *index));
+                    // The reply's last queued sentence is done, so its audio is final.
+                    if !self.sent.iter().any(|s| &s.reply_id == reply_id) {
+                        applied.spoken_ms.extend(self.take_spoken(reply_id));
+                    }
                 }
                 if self.sent.is_empty() {
                     applied.events.extend(self.idle_event());
@@ -236,6 +266,7 @@ impl SpeechState {
                 }
                 applied.stop = false;
                 self.sent.clear();
+                applied.spoken_ms.extend(self.take_all_spoken());
                 self.stop_waiters.clear();
                 self.loaded = None;
             }
@@ -261,6 +292,9 @@ impl<S: Spawner> Inner<S> {
             }
             applied
         };
+        for ms in applied.spoken_ms.iter().copied().filter(|ms| *ms > 0) {
+            self.record_local(VoiceMode::Replies, ms);
+        }
         if let Some(sink) = self.speak_sink.get() {
             for event in applied.events {
                 sink.emit(event);

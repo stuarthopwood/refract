@@ -1,6 +1,6 @@
 // `usage.*` handlers. Renderer values are only filters, sort keys or offsets, never paths or SQL.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -17,8 +17,6 @@ use crate::usage::{budget, UsageService, UsageStatus};
 const MAX_FILTER_TEXT: usize = 200;
 const MAX_PAGE_INDEX: i64 = 1_000_000;
 
-static SERVICE: OnceLock<Arc<UsageService>> = OnceLock::new();
-
 pub fn register(d: &mut Dispatcher) {
     d.register("usage.start", usage_start);
     d.register("usage.status", usage_status);
@@ -34,32 +32,31 @@ pub fn register(d: &mut Dispatcher) {
     d.register("usage.budget", usage_budget);
     d.register("usage.projects", usage_projects);
     super::usage_prefs::register(d);
+    super::usage_voice::register(d);
 }
 
 /// The one service for the app's lifetime; `start_at_launch` and `usage.start` share it.
 fn service(state: &AppState) -> Arc<UsageService> {
-    SERVICE
-        .get_or_init(|| {
-            let app = state.app_handle.clone();
-            let emit: crate::usage::StatusEmit = Arc::new(move |status: &UsageStatus| {
-                let handle = app.lock().ok().and_then(|guard| guard.clone());
-                if let Some(handle) = handle {
-                    crate::events::emit(&handle, crate::events::USAGE_PROGRESS, status.clone());
-                }
-            });
-            let registry = state.registry.clone();
-            let projects: crate::usage::ProjectsProvider = Arc::new(move || {
-                // Runs on the usage worker thread, not the tokio runtime.
-                ProjectIndex::from_registry(&registry.blocking_lock().snapshot())
-            });
-            Arc::new(UsageService::new(emit, projects))
-        })
-        .clone()
+    crate::usage::shared_or_init(|| {
+        let app = state.app_handle.clone();
+        let emit: crate::usage::StatusEmit = Arc::new(move |status: &UsageStatus| {
+            let handle = app.lock().ok().and_then(|guard| guard.clone());
+            if let Some(handle) = handle {
+                crate::events::emit(&handle, crate::events::USAGE_PROGRESS, status.clone());
+            }
+        });
+        let registry = state.registry.clone();
+        let projects: crate::usage::ProjectsProvider = Arc::new(move || {
+            // Runs on the usage worker thread, not the tokio runtime.
+            ProjectIndex::from_registry(&registry.blocking_lock().snapshot())
+        });
+        UsageService::new(emit, projects)
+    })
 }
 
 /// Called on each finished message. A no-op until the service exists (created at launch).
 pub fn nudge(path: &std::path::Path) {
-    if let Some(service) = SERVICE.get() {
+    if let Some(service) = crate::usage::shared() {
         service.nudge(path);
     }
 }
@@ -68,14 +65,14 @@ fn db_unavailable(reason: impl std::fmt::Display) -> IpcError {
     IpcError::new("usage-db-unavailable", reason.to_string())
 }
 
-fn query_error(err: QueryError) -> IpcError {
+pub(super) fn query_error(err: QueryError) -> IpcError {
     match err {
         QueryError::InvalidArgument(message) => invalid_argument(message),
         QueryError::Db(e) => db_unavailable(e),
     }
 }
 
-fn to_json<T: Serialize>(value: &T) -> HandlerResult {
+pub(super) fn to_json<T: Serialize>(value: &T) -> HandlerResult {
     serde_json::to_value(value).map_err(|e| IpcError::new("usage-db-unavailable", e.to_string()))
 }
 
@@ -123,7 +120,7 @@ pub(super) fn parse_filters(value: Option<&Value>) -> Result<Filters, IpcError> 
 }
 
 /// The renderer sends minutes WEST of UTC; this flips the sign to minutes EAST. Null means UTC.
-fn query_ctx(tz_west: Option<&Value>) -> Result<QueryCtx, IpcError> {
+pub(super) fn query_ctx(tz_west: Option<&Value>) -> Result<QueryCtx, IpcError> {
     let west = match tz_west {
         None | Some(Value::Null) => 0,
         Some(value) => value
@@ -142,7 +139,7 @@ fn query_ctx(tz_west: Option<&Value>) -> Result<QueryCtx, IpcError> {
     })
 }
 
-async fn read<T, F>(run: F) -> Result<T, IpcError>
+pub(super) async fn read<T, F>(run: F) -> Result<T, IpcError>
 where
     T: Send + 'static,
     F: FnOnce(&Connection) -> Result<T, QueryError> + Send + 'static,

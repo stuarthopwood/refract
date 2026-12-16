@@ -18,10 +18,28 @@ use super::service::{DownloadFn, Emit, Parts, VoiceService};
 use super::service_tts::TtsParts;
 use super::sidecar::{DynWriter, SidecarClient};
 use super::spawn::{ClosureSpawner, Launched};
+use super::usage_sink::LocalUsage;
 use super::{model_dir, tts_model_dir};
 use crate::store::session_kind::SessionKind;
+use crate::usage::voice_recorder::VoiceMode;
 
 pub(crate) const TRANSCRIPT: &str = "hello world";
+
+/// Collects the local use the voice side reports, so no test opens a usage database.
+#[derive(Default)]
+pub(crate) struct FakeUsage(Mutex<Vec<(VoiceMode, u64)>>);
+
+impl FakeUsage {
+    pub(crate) fn rows(&self) -> Vec<(VoiceMode, u64)> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl LocalUsage for Arc<FakeUsage> {
+    fn record(&self, mode: VoiceMode, audio_ms: u64) {
+        self.0.lock().unwrap().push((mode, audio_ms));
+    }
+}
 
 /// Two files, one in a sub-folder, so progress can name a file and a size mismatch can be staged.
 pub(crate) fn small_manifest() -> Manifest {
@@ -108,6 +126,7 @@ impl Fakes {
             spawner: self.spawner(),
             download: self.download(),
             tts: tts_parts(Arc::clone(&self.tts_downloads)),
+            usage: None,
         })
     }
 

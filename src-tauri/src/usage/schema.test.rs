@@ -431,3 +431,72 @@ fn version_1_database_is_set_aside_and_rebuilt() {
         .to_string_lossy()
         .contains(".bak-")));
 }
+
+fn columns(conn: &Connection, table: &str) -> Vec<String> {
+    conn.prepare(&format!(
+        "SELECT name FROM pragma_table_info('{table}') ORDER BY cid"
+    ))
+    .unwrap()
+    .query_map([], |r| r.get(0))
+    .unwrap()
+    .map(Result::unwrap)
+    .collect()
+}
+
+#[test]
+fn version_7_database_keeps_its_rows_and_gains_the_voice_usage_table() {
+    let path = scratch_db("migrate-7");
+    let conn = open_db(&path).unwrap();
+    conn.execute_batch(
+        "DROP TABLE voice_usage;
+         INSERT INTO tool_calls (session_file, tool_call_id, ts, entry_id, tool, is_error, project_id)
+           VALUES ('f', 'ok', 1000, 'e', 'refract_list_panels', 0, 'p');
+         INSERT INTO tool_rollup (hour, project_id, tool, agent_type, calls, errors, resolved)
+           VALUES (0, 'p', 'refract_list_panels', 'main', 1, 0, 1);
+         PRAGMA user_version = 7;",
+    )
+    .unwrap();
+    drop(conn);
+
+    let conn = open_db(&path).unwrap();
+    assert_eq!(version(&conn), 8);
+    assert!(!columns(&conn, "voice_usage").is_empty());
+    let kept: (i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT count(*) FROM tool_calls), (SELECT calls FROM tool_rollup)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, (1, 1));
+    conn.execute(
+        "INSERT INTO voice_usage (started_at_ms, mode, provider, model, end_reason)
+         VALUES (5, 'live', 'gemini', 'm', 'error')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+
+    let conn = open_db(&path).unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM voice_usage", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
+    assert_eq!(version(&conn), 8);
+}
+
+#[test]
+fn voice_usage_rejects_an_unknown_mode_provider_or_end_reason() {
+    let conn = open_db(&scratch_db("voice-checks")).unwrap();
+    let insert = |mode: &str, provider: &str, reason: &str| {
+        conn.execute(
+            "INSERT INTO voice_usage (started_at_ms, mode, provider, model, end_reason)
+             VALUES (1, ?1, ?2, 'm', ?3)",
+            [mode, provider, reason],
+        )
+    };
+    assert!(insert("live", "gemini", "normal").is_ok());
+    assert!(insert("chat", "gemini", "normal").is_err());
+    assert!(insert("live", "cloud", "normal").is_err());
+    assert!(insert("live", "gemini", "open").is_err());
+}
