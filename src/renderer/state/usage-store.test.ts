@@ -183,6 +183,8 @@ describe('usage voice (#2933)', () => {
   const failed = { ok: false, error: { code: 'x', message: 'x' } }
   const voiceSummary = vi.fn()
   const voiceByDay = vi.fn()
+  const summary = vi.fn()
+  const frustration = vi.fn()
   const summaryValue = {
     modes: {
       live: { geminiMinutes: 2, localMinutes: 0, audioTokens: 100, estCostUsd: 0.5, unknownCostCount: 0, rows: 1 },
@@ -198,7 +200,7 @@ describe('usage voice (#2933)', () => {
     const empty = vi.fn().mockResolvedValue(ok([]))
     const api = {
       projects: vi.fn().mockResolvedValue(ok([])),
-      summary: vi.fn().mockResolvedValue(failed),
+      summary,
       previousSummary: vi.fn().mockResolvedValue(ok(null)),
       timeseries: empty,
       tokenMix: empty,
@@ -206,7 +208,7 @@ describe('usage voice (#2933)', () => {
       errorCategories: empty,
       topSessions: empty,
       calls: vi.fn().mockResolvedValue(ok({ rows: [], total: 0 })),
-      frustration: vi.fn().mockResolvedValue(failed),
+      frustration,
       budget: vi.fn().mockResolvedValue(failed),
       voiceSummary,
       voiceByDay
@@ -215,6 +217,8 @@ describe('usage voice (#2933)', () => {
     useUsageStore.setState({ filters: { range: '7d' }, voice: null, voiceByDay: [], loaded: false })
     voiceSummary.mockReset().mockResolvedValue(ok(summaryValue))
     voiceByDay.mockReset().mockResolvedValue(ok(dayRows))
+    summary.mockReset().mockResolvedValue(failed)
+    frustration.mockReset().mockResolvedValue(failed)
   })
 
   it('loads the voice totals and by-day rows with the first load', async () => {
@@ -240,7 +244,9 @@ describe('usage voice (#2933)', () => {
     await vi.waitFor(() => expect(voiceSummary).toHaveBeenLastCalledWith({ range: '30d' }, expect.any(Number)))
   })
 
-  it('clears the voice figures when a voice query fails, so the section shows its error state, and reports the error', async () => {
+  it('clears the voice figures when a voice query fails, so the section shows its error state, without raising the page banner', async () => {
+    summary.mockResolvedValue(ok(null))
+    frustration.mockResolvedValue(ok(null))
     await useUsageStore.getState().refresh()
     voiceSummary.mockResolvedValue(failed)
     voiceByDay.mockResolvedValue(failed)
@@ -249,6 +255,24 @@ describe('usage voice (#2933)', () => {
 
     expect(useUsageStore.getState().voice).toBeNull()
     expect(useUsageStore.getState().voiceByDay).toEqual([])
-    expect(useUsageStore.getState().error).toBe('x')
+    expect(useUsageStore.getState().error).toBeNull()
+  })
+
+  it('shows the section error state when only the by-day query fails, rather than cards beside an empty table', async () => {
+    voiceByDay.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
+  })
+
+  it('shows the section error state when only the summary query fails, rather than a table without cards', async () => {
+    voiceSummary.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
   })
 })

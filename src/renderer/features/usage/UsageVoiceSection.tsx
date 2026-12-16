@@ -30,15 +30,17 @@ const COLUMNS: SortableColumn<VoiceDayRow>[] = [
 
 function ModeCard({ label, totals }: { label: string; totals: VoiceModeTotals }) {
   const used = totals.rows > 0
+  // A local-only mode has no audio tokens and no cost, so the Gemini caption would only read "0 audio tokens · Est. $0.00".
+  const caption = !used
+    ? 'No use in this range'
+    : totals.geminiMinutes > 0
+      ? `${formatCompact(totals.audioTokens)} audio tokens · ${formatEstCost(totals.estCostUsd, totals.unknownCostCount)}`
+      : undefined
   return (
     <StatCard
       label={label}
       value={formatMinutes(totals.geminiMinutes + totals.localMinutes)}
-      caption={
-        used
-          ? `${formatCompact(totals.audioTokens)} audio tokens · ${formatEstCost(totals.estCostUsd, totals.unknownCostCount)}`
-          : 'No use in this range'
-      }
+      caption={caption}
       detail={used ? `Gemini ${formatMinutes(totals.geminiMinutes)} · Local ${formatMinutes(totals.localMinutes)}` : undefined}
     />
   )

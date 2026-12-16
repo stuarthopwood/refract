@@ -26,22 +26,25 @@ export function formatDuration(ms: number | null): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
 }
 
+// Keeps a figure and its unit on one line when a narrow card wraps.
+const NBSP = '\u00a0'
+
 /** Audio time as text: `0 min`, `<1 min`, `59.5 min`, `1 h 1 min`, `10 h`. */
 export function formatMinutes(minutes: number): string {
-  if (minutes <= 0) return '0 min'
-  if (minutes < 1) return '<1 min'
+  if (minutes <= 0) return `0${NBSP}min`
+  if (minutes < 1) return `<1${NBSP}min`
   const tenths = Math.round(minutes * 10) / 10
-  if (tenths < 60) return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)} min`
+  if (tenths < 60) return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)}${NBSP}min`
   const whole = Math.round(minutes)
   const hours = Math.floor(whole / 60)
   const rest = whole % 60
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
+  return rest === 0 ? `${hours}${NBSP}h` : `${hours}${NBSP}h ${rest}${NBSP}min`
 }
 
 /** An estimated voice cost; a null or partly unknown total says so instead of reading as zero. */
 export function formatEstCost(usdKnown: number | null, unknownCount: number): string {
   if (usdKnown === null) return 'Est. Unknown'
-  return unknownCount > 0 ? `est. ${formatUsd(usdKnown)} + unknown` : `Est. ${formatUsd(usdKnown)}`
+  return unknownCount > 0 ? `Est. ${formatUsd(usdKnown)} + unknown` : `Est. ${formatUsd(usdKnown)}`
 }
 
 export function formatDateTime(ms: number): string {

@@ -54,21 +54,21 @@ describe('UsageVoiceSection', () => {
   it('shows minutes, audio tokens, an estimated cost and the Gemini and Local split on a used mode', () => {
     const html = render()
 
-    expect(html).toContain('5 min')
+    expect(html).toContain('5\u00a0min')
     expect(html).toContain('1.5K audio tokens')
     expect(html).toContain('Est. $0.50')
-    expect(html).toContain('Gemini 2 min · Local 3 min')
+    expect(html).toContain('Gemini 2\u00a0min · Local 3\u00a0min')
   })
 
   it('says "0 min" and "No use in this range" for a mode with no rows', () => {
     const html = render()
 
-    expect(html).toContain('0 min')
+    expect(html).toContain('0\u00a0min')
     expect(html).toContain('No use in this range')
   })
 
   it('says a partly unpriced total is an estimate plus unknown', () => {
-    expect(render()).toContain('est. $0.25 + unknown')
+    expect(render()).toContain('Est. $0.25 + unknown')
   })
 
   it('shows the empty state, not the cards, when nothing was recorded', () => {
@@ -108,7 +108,17 @@ describe('UsageVoiceSection', () => {
 
   it('renders a row with minutes, audio tokens and cost in their units', () => {
     const row = rowCells(voiceTable(render({ byDay: [day({ provider: 'local', model: 'whisper', minutes: 2, audioTokens: 1500, estCostUsd: 0.5 })] })))
-    expect(row).toEqual([[formatVoiceDay('2026-12-16'), 'Live', 'Local', 'whisper', '2 min', '1.5K', '$0.50']])
+    expect(row).toEqual([[formatVoiceDay('2026-12-16'), 'Live', 'Local', 'whisper', '2\u00a0min', '1.5K', '$0.50']])
+  })
+
+  it('keeps a local-only mode caption-free instead of "0 audio tokens · Est. $0.00", and keeps the Gemini caption elsewhere', () => {
+    const localOnly = { geminiMinutes: 0, localMinutes: 1.5, audioTokens: 0, estCostUsd: 0, unknownCostCount: 0, rows: 1 }
+    const html = render({ voice: summary({ modes: { live: localOnly, dictation: none, replies: summary().modes.replies } }) })
+
+    expect(html).not.toContain('>0 audio tokens')
+    expect(html).not.toContain('$0.00')
+    expect(html).toContain('Local 1.5\u00a0min')
+    expect(html).toContain('10 audio tokens · Est. $0.25 + unknown')
   })
 
   it('states the effective-date rule and that costs are estimates in the footnote', () => {

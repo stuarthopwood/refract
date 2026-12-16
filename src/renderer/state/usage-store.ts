@@ -200,7 +200,7 @@ export const useUsageStore = create<UsageState>((set, get) => ({
       api.projects()
     ])
     if (mine !== sequence) return
-    const failure = [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration, voice, voiceByDay].find((r) => !r.ok)
+    const failure = [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration].find((r) => !r.ok)
     const projects = byProject.ok ? byProject.value : []
     const models = byModel.ok ? byModel.value : []
     set((state) => ({
@@ -229,8 +229,9 @@ export const useUsageStore = create<UsageState>((set, get) => ({
           [...models.map((row) => row.reasoning), filters.reasoning]
         )
       },
-      voice: voice.ok ? voice.value : null,
-      voiceByDay: voiceByDay.ok ? voiceByDay.value : []
+      // The Voice section reports its own failure, so a voice-only failure leaves the page banner alone; both queries must succeed or the section shows its error state.
+      voice: voice.ok && voiceByDay.ok ? voice.value : null,
+      voiceByDay: voice.ok && voiceByDay.ok ? voiceByDay.value : []
     }))
   }
 }))
