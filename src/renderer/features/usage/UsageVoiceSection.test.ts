@@ -128,6 +128,13 @@ describe('UsageVoiceSection', () => {
     expect(html).toContain('4.2K audio tokens · Est. $0.75')
   })
 
+  it('keeps the caption when a Gemini mode has only unpriced rows and no audio tokens', () => {
+    const unknownOnly = { geminiMinutes: 2, localMinutes: 0, audioTokens: 0, estCostUsd: null, unknownCostCount: 1, rows: 1 }
+    const html = render({ voice: summary({ modes: { live: unknownOnly, dictation: none, replies: none } }) })
+
+    expect(html).toContain('0 audio tokens · Est. Unknown')
+  })
+
   it('states the effective-date rule and that costs are estimates in the footnote', () => {
     const html = render()
     const footnote = strip(html.match(/<p class="text-xs text-muted-foreground">Costs[\s\S]*?<\/p>/)?.[0] ?? '')
