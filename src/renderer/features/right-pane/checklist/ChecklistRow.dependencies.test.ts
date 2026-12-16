@@ -144,6 +144,7 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
   })
 
   it('reserves_the_labels_height_above_every_row_so_the_label_never_covers_text', () => {
-    for (const html of [render(free), render(chain)]) expect(html).toMatch(/<li[^>]*class="[^"]*\bpt-4\b/)
+    // The label is text-xs leading-none (12px); pt-3 is 12px. Mutation: shrink the top padding below the label's height.
+    for (const html of [render(free), render(chain)]) expect(html).toMatch(/<li[^>]*class="[^"]*\bpy-3\b/)
   })
 })

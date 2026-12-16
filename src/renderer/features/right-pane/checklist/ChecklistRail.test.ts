@@ -89,6 +89,16 @@ describe('ChecklistRail narrow widths', () => {
     expect(classes.some((name) => /^min-w-(fit|min|\[(fit|min)-content\])$/.test(name))).toBe(true)
   })
 
+  it('the_metadata_takes_only_the_width_it_needs_so_the_tools_follow_it_at_a_stable_left_position', () => {
+    // Mutation: flex-1 on the metadata pushes the tools to the far side of a row that has metadata but not of one without.
+    const html = render(['time', 'deps'])
+    const classes = classesOf(html, 'checklist-rail-metadata')
+    expect(classes).not.toContain('flex-1')
+    expect(classes).toContain('flex-initial')
+    expect(html.indexOf('checklist-rail-metadata')).toBeLessThan(html.indexOf('checklist-rail-actions'))
+    expect(classesOf(html, 'checklist-rail')).toEqual(expect.arrayContaining(['justify-start', 'gap-y-1']))
+  })
+
   it('no_separator_precedes_the_first_entry_so_a_wrapped_line_never_ends_or_starts_with_a_lone_dot', () => {
     // Mutation: a trailing separator leaves a dot at the end of a wrapped line.
     const [first] = units(render(['time', 'bell', 'deps']))

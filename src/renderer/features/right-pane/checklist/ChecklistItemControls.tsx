@@ -208,13 +208,13 @@ export function ChecklistItemControlsView({
             </IconButton>
           )}
           {runNow && (
-            <Button
-              type="button"
-              variant={runState === 'missed' ? 'outline' : 'ghost'}
-              size="xs-compact"
+            // Icon-only: the label names the step and fills the tooltip; the missed state keeps its outline so it never relies on colour alone.
+            <IconButton
+              variant={runState === 'missed' ? 'outline' : 'ghost-muted'}
+              size="icon-xs"
+              label={`Run now: ${item.text}`}
               // `aria-disabled`, never `disabled`, so focus stays and the reason can be read.
               aria-disabled={runNowBlocked}
-              aria-label={`Run now: ${item.text}`}
               aria-describedby={runNowHint !== null ? runNowHintId : undefined}
               loading={inFlight}
               onClick={() => {
@@ -222,8 +222,7 @@ export function ChecklistItemControlsView({
               }}
             >
               <FastForwardIcon aria-hidden />
-              Run now
-            </Button>
+            </IconButton>
           )}
         </>
       </ChecklistRail>

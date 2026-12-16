@@ -553,7 +553,7 @@ describe('ChecklistItemControls muted variants', () => {
 
 describe('ChecklistItemControls Run now', () => {
   const scheduled = (overrides: Partial<ChecklistItem> = {}): ChecklistItem => makeItem({ id: 'a', owner: 'agent', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' }, ...overrides })
-  const isRunNow = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Run now:')
+  const isRunNow = (props: Record<string, unknown>): boolean => typeof props.label === 'string' && props.label.startsWith('Run now:')
   const isRunWithAgentButton = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Run with agent:')
 
   it('one_click_on_a_missed_step_calls_the_handler_once', () => {
@@ -651,15 +651,26 @@ describe('ChecklistItemControls Run now', () => {
       expect(toolsSlot).not.toContain('Run with agent:')
     })
 
-    it('run_now_shows_a_fast_forward_and_run_with_agent_a_play_icon_with_its_text', () => {
+    it('run_now_is_an_icon_only_fast_forward_and_run_with_agent_the_one_text_action_with_a_play_icon', () => {
+      // Mutation: put the "Run now" text back, or swap the icons.
       const markup = rail()
       const runNow = buttonMarkup(markup, 'Run now:')
       const runWithAgent = buttonMarkup(markup, 'Run with agent:')
       expect(runNow).toContain('lucide-fast-forward')
       expect(runNow).not.toContain('lucide-play')
+      expect(markupText(runNow).trim()).toBe('')
+      expect(runNow).toContain('aria-label="Run now: Item a"')
       expect(runWithAgent).toContain('lucide-play')
       expect(runWithAgent).not.toContain('lucide-fast-forward')
       expect(markupText(runWithAgent).trim()).toBe('Run with agent')
+    })
+
+    it('run_now_is_the_muted_ghost_icon_and_only_a_missed_run_keeps_the_outline_that_is_not_colour_alone', () => {
+      // Mutation: outline every Run now, or drop the missed outline.
+      const tag = (state: 'armed' | 'missed'): string => /<button[^>]*aria-label="Run now:[^"]*"[^>]*>/.exec(html(scheduled(), { runState: state }))?.[0] ?? ''
+      expect(tag('armed')).toContain('data-variant="ghost-muted"')
+      expect(tag('missed')).toContain('data-variant="outline"')
+      expect(tag('missed')).toContain('data-size="icon-xs"')
     })
 
     it('a_step_that_needs_a_value_keeps_its_call_to_action_in_the_tools_before_run_with_agent', () => {

@@ -321,6 +321,18 @@ describe('ChecklistList time headings', () => {
     expect(headings(html)).toEqual([])
     expect(html).toMatch(/<ol aria-label="Ship it"[ >]/)
   })
+
+  it('a_section_heading_uses_the_secondary_accent_with_more_space_above_than_the_card_gap_and_does_not_double_the_list_gap', () => {
+    // Mutation: fall back to muted text, add forced-colors adjustment, or give the list its own top padding under a heading.
+    const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } })])
+    const h4 = /<h4[^>]*>/.exec(html)?.[0] ?? ''
+    expect(h4).toContain('text-accent-secondary')
+    expect(h4).not.toContain('text-muted-foreground')
+    expect(h4).not.toContain('forced-color-adjust')
+    expect(h4).toMatch(/\bpt-3\b/)
+    expect(/<ol aria-label="Today"[^>]*>/.exec(html)?.[0]).not.toMatch(/\bpt-2\b/)
+    expect(/<ol aria-label="Ship it"[^>]*>/.exec(list([makeItem({ id: 'a' })]))?.[0]).toMatch(/\bpt-2\b/)
+  })
 })
 
 describe('ChecklistPanel Mine tab', () => {

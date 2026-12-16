@@ -9,13 +9,13 @@ interface ChecklistRailProps {
   trailing?: ReactNode
 }
 
-/** A row's second line: unboxed metadata joined by `·` on the left, then the tools, with the run action alone on the right. The metadata never shrinks below its widest entry, so when that plus the tools does not fit they wrap to their own left-aligned line instead of covering it; a separator leads its entry so no wrapped line ends with one. */
+/** A row's second line: unboxed metadata joined by `·` on the left, the tools straight after it, and the run action alone on the right. The metadata takes only the width it needs (never `flex-1`), so the tools sit at the same place with or without metadata; it never shrinks below its widest entry, so when that plus the tools does not fit they wrap to their own left-aligned line instead of covering it. A separator leads its entry so no wrapped line ends with one. */
 export function ChecklistRail({ metadata = [], children, trailing }: ChecklistRailProps) {
   const shown = Children.toArray(metadata)
   return (
-    <div data-testid="checklist-rail" data-slot="checklist-rail" className="flex flex-wrap items-start justify-between gap-x-2">
+    <div data-testid="checklist-rail" data-slot="checklist-rail" className="flex flex-wrap items-start justify-start gap-x-2 gap-y-1">
       {shown.length > 0 && (
-        <div data-slot="checklist-rail-metadata" className="flex min-h-6 min-w-min flex-1 flex-wrap items-center gap-x-1 gap-y-0 text-xs tabular-nums text-muted-foreground">
+        <div data-slot="checklist-rail-metadata" className="flex min-h-6 min-w-min flex-initial flex-wrap items-center gap-x-1 gap-y-0 text-xs tabular-nums text-muted-foreground">
           {shown.map((entry, index) => (
             <div key={isValidElement(entry) && entry.key != null ? entry.key : index} className="inline-flex min-h-6 items-center gap-1 whitespace-nowrap">
               {index > 0 && (
