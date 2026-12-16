@@ -7,7 +7,7 @@ import { markupText } from '@/features/settings/markupText'
 import { ChecklistRow } from './ChecklistRow'
 import { makeItem } from './checklist-fixtures'
 
-const render = (extra: { isNext?: boolean; flat?: boolean } = {}): string =>
+const render = (extra: { isNext?: boolean } = {}): string =>
   renderToStaticMarkup(
     createElement(
       TooltipProvider,
@@ -20,7 +20,6 @@ const render = (extra: { isNext?: boolean; flat?: boolean } = {}): string =>
           checklistId: 'p1',
           agentRunning: true,
           isNext: extra.isNext ?? false,
-          flat: extra.flat,
           agentName: 'Refract',
           item: makeItem({ id: 'a' }),
           pending: false,
@@ -63,18 +62,5 @@ describe('ChecklistRow card', () => {
 
   it('a_row_that_is_not_next_is_not_marked_as_the_current_step', () => {
     expect(render()).not.toContain('aria-current')
-  })
-
-  it('a_row_inside_an_enclosing_card_stays_flat_with_its_divider_and_no_card_fill', () => {
-    // Mutation: ignore flat, and a card sits inside the Subagents card.
-    const classes = rowClasses(render({ flat: true }))
-    expect(classes).toEqual(expect.arrayContaining(['border-b', 'border-divider']))
-    expect(classes).not.toContain('bg-chat-card-bg')
-    expect(classes).not.toContain('rounded-lg')
-    expect(classes.some((name) => name.startsWith('forced-colors:border'))).toBe(false)
-  })
-
-  it('a_flat_row_that_is_next_keeps_the_next_fill', () => {
-    expect(rowClasses(render({ flat: true, isNext: true }))).toContain('bg-checklist-next-bg')
   })
 })
