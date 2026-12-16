@@ -778,7 +778,7 @@ samp {
    * nothing token: a lighter indigo step that clears the 4.5:1 floor on every surface pair in
    * `scripts/theme-contrast-pairs.mjs` (see `node scripts/check-theme-contrast.mjs` for current ratios). */
   --accent-text: #8082F4;
-  --accent-secondary: #009892;
+  --accent-secondary: #a474c7;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg stays a separate lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -1023,7 +1023,7 @@ samp {
    * (binding constraint: `--surface-hover`/`--accent` at 4.62:1; run
    * `node scripts/check-theme-contrast.mjs` for current ratios). */
   --accent-text: #8C8FF5;
-  --accent-secondary: #00a29c;
+  --accent-secondary: #ae7dd1;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg stays a separate lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -1431,7 +1431,7 @@ samp {
    * ordinary 4.5:1 text floor (the enhanced 7:1 this preset's own design intent calls for is
    * also cleared, incidentally, but is not the floor this story enforces -- see above). */
   --accent-text: oklch(0.75 0.17 264);
-  --accent-secondary: #00b1aa;
+  --accent-secondary: #be8add;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -1964,7 +1964,7 @@ samp {
 
   --surface-hover: var(--surface-3);
   --accent-text: #fb923c;
-  --accent-secondary: #00979e;
+  --accent-secondary: #6b84d8;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
