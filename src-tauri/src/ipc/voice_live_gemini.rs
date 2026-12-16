@@ -11,6 +11,7 @@ use crate::events::{
 };
 use crate::store::session_kind::SessionKind;
 use crate::store::voice_turns::VoiceTurnStore;
+use crate::voice::gemini::live::audio::LiveAudioError;
 use crate::voice::gemini::live::clock::SystemClock;
 use crate::voice::gemini::live::errors::{upgrade_failure, LiveFailure};
 use crate::voice::gemini::live::pa_delegate::{PersonalAgentDelegate, SessionPaSend};
@@ -18,7 +19,7 @@ use crate::voice::gemini::live::session::{
     start_live, LiveDeps, LiveEvent, LiveEvents, LiveHandle, LiveNoticeKind, LiveParams, LivePhase,
     LiveProvider, TransportFactory,
 };
-use crate::voice::gemini::live::sidecar_audio::SidecarAudio;
+use crate::voice::gemini::live::sidecar_audio::{live_route, SidecarAudio};
 use crate::voice::gemini::live::transport::LiveTransport;
 use crate::voice::gemini::live::ws::{WsTransport, LIVE_URL};
 use crate::voice::gemini::models::LIVE_FLAGSHIP;
@@ -215,11 +216,32 @@ fn app_emitter(state: &AppState) -> EmitFn {
     })
 }
 
-/// Wires every production collaborator for one conversation.
-fn build_deps(state: &AppState, session_id: &str) -> LiveDeps {
-    LiveDeps {
+/// Why the speech sidecar could not serve as the Live audio device, in words the renderer can show.
+fn audio_unavailable(error: LiveAudioError) -> IpcError {
+    let message = match error {
+        LiveAudioError::SidecarTooOld { .. } => {
+            "The speech engine is out of date. Restart Refract to update it.".to_owned()
+        }
+        LiveAudioError::Unresponsive => "The speech engine did not respond.".to_owned(),
+        LiveAudioError::Unreachable(reason) => {
+            format!("The speech engine could not be reached: {reason}")
+        }
+    };
+    IpcError::new("live_audio_unavailable", message)
+}
+
+/// Wires every production collaborator for one conversation; starts the speech sidecar if needed.
+async fn build_deps(state: &AppState, session_id: &str) -> Result<LiveDeps, IpcError> {
+    let port = state
+        .voice
+        .live_port()
+        .map_err(|err| IpcError::new(err.code(), err.to_string()))?;
+    let audio = SidecarAudio::connect(port, Arc::clone(live_route()))
+        .await
+        .map_err(audio_unavailable)?;
+    Ok(LiveDeps {
         transport: transport_factory(state),
-        audio: Arc::new(SidecarAudio::new(Arc::clone(&state.voice))),
+        audio: Arc::new(audio),
         clock: Arc::new(SystemClock::new()),
         delegate: Arc::new(PersonalAgentDelegate::new(Arc::new(SessionPaSend::new(
             Arc::clone(&state.session_manager),
@@ -228,16 +250,15 @@ fn build_deps(state: &AppState, session_id: &str) -> LiveDeps {
         turns: Arc::new(VoiceTurnStore::new(&state.data_dir)),
         usage: None,
         events: Arc::new(RendererEvents::new(app_emitter(state))),
-    }
+    })
 }
 
 pub fn live_start(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let plan = check_start(&state, registry(), &args).await?;
         let session_id = plan.params.session_id.clone();
-        registry().insert_if_idle(&session_id, || {
-            start_live(plan.params, build_deps(&state, &session_id))
-        })?;
+        let deps = build_deps(&state, &session_id).await?;
+        registry().insert_if_idle(&session_id, || start_live(plan.params, deps))?;
         Ok(Value::Null)
     })
 }

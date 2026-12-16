@@ -155,29 +155,30 @@ fn go_away_and_resumption_updates_parse() {
         .unwrap()
         .go_away
         .unwrap();
-    assert_eq!(away.time_left(), Some(std::time::Duration::from_millis(50_500)));
+    assert_eq!(
+        away.time_left(),
+        Some(std::time::Duration::from_millis(50_500))
+    );
     let bad = GoAway {
         time_left: "soon".into(),
     };
     assert_eq!(bad.time_left(), None);
-    let update = ServerMessage::parse(
-        r#"{"sessionResumptionUpdate":{"newHandle":"h","resumable":true}}"#,
-    )
-    .unwrap()
-    .session_resumption_update
-    .unwrap();
+    let update =
+        ServerMessage::parse(r#"{"sessionResumptionUpdate":{"newHandle":"h","resumable":true}}"#)
+            .unwrap()
+            .session_resumption_update
+            .unwrap();
     assert_eq!(update.new_handle.as_deref(), Some("h"));
     assert!(update.resumable);
 }
 
 #[test]
 fn usage_metadata_defaults_missing_counts_to_zero() {
-    let usage = ServerMessage::parse(
-        r#"{"usageMetadata":{"promptTokenCount":10,"totalTokenCount":15}}"#,
-    )
-    .unwrap()
-    .usage_metadata
-    .unwrap();
+    let usage =
+        ServerMessage::parse(r#"{"usageMetadata":{"promptTokenCount":10,"totalTokenCount":15}}"#)
+            .unwrap()
+            .usage_metadata
+            .unwrap();
     assert_eq!(usage.prompt_token_count, 10);
     assert_eq!(usage.response_token_count, 0);
     assert_eq!(usage.total_token_count, 15);

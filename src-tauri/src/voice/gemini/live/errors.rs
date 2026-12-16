@@ -29,7 +29,9 @@ impl LiveEnd {
 pub enum LiveFailure {
     Gemini(GeminiError),
     /// Close 1007 right after setup: Gemini did not accept the chosen voice.
-    VoiceRejected { voice: String },
+    VoiceRejected {
+        voice: String,
+    },
     /// The local Live engine is not on main yet.
     LocalUnavailable,
 }
@@ -99,7 +101,12 @@ pub fn classify_close(
         Some(1007) if after_setup => CloseOutcome::Fail(LiveFailure::VoiceRejected {
             voice: voice.to_owned(),
         }),
-        Some(1008) if mentions(reason, &["credential", "api key", "permission", "unauthenticated"]) => {
+        Some(1008)
+            if mentions(
+                reason,
+                &["credential", "api key", "permission", "unauthenticated"],
+            ) =>
+        {
             CloseOutcome::Fail(upgrade_failure(
                 &TransportFailure::Http {
                     status: 401,
@@ -111,7 +118,12 @@ pub fn classify_close(
         Some(1008) if mentions(reason, &["inactiv", "idle", "timeout", "timed out"]) => {
             CloseOutcome::End(LiveEnd::IdleTimeout)
         }
-        Some(1011) if mentions(reason, &["resource_exhausted", "quota", "rate limit", "429"]) => {
+        Some(1011)
+            if mentions(
+                reason,
+                &["resource_exhausted", "quota", "rate limit", "429"],
+            ) =>
+        {
             CloseOutcome::Fail(upgrade_failure(
                 &TransportFailure::Http {
                     status: 429,
@@ -121,7 +133,9 @@ pub fn classify_close(
             ))
         }
         Some(1011) => CloseOutcome::Reconnect,
-        Some(other) => CloseOutcome::Fail(LiveFailure::Gemini(GeminiError::Other { status: other })),
+        Some(other) => {
+            CloseOutcome::Fail(LiveFailure::Gemini(GeminiError::Other { status: other }))
+        }
     }
 }
 

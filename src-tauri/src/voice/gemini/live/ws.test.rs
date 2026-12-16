@@ -31,6 +31,8 @@ where
     let url = format!("ws://{}/ws/live", listener.local_addr().unwrap());
     let seen: SeenSlot = Arc::new(Mutex::new(None));
     let slot = seen.clone();
+    // The handshake callback's signature is fixed by tungstenite, so its large `Err` cannot be boxed.
+    #[allow(clippy::result_large_err)]
     tokio::spawn(async move {
         let (stream, _) = listener.accept().await.unwrap();
         let callback =

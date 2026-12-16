@@ -384,7 +384,13 @@ async fn a_stock_live_voice_persists_and_a_custom_or_malformed_one_is_refused() 
     assert_eq!(custom.code, "invalid-argument");
     assert!(custom.message.contains("Paid Tier 3"), "{}", custom.message);
 
-    for bad in [json!("Nobody"), json!(""), json!("a b"), json!(3), json!(null)] {
+    for bad in [
+        json!("Nobody"),
+        json!(""),
+        json!("a b"),
+        json!(3),
+        json!(null),
+    ] {
         let err = set_voice_live_voice(state.clone(), vec![json!({ "voice": bad })])
             .await
             .expect_err(&bad.to_string());

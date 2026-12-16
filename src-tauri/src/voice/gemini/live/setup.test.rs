@@ -33,7 +33,10 @@ fn the_persona_comes_first_then_the_tool_description() {
 fn a_blank_persona_sends_the_default() {
     for blank in ["", "   \n"] {
         let built = build_setup(&params(blank, ThinkingLevel::Minimal));
-        assert_eq!(built.setup.system_instruction.parts[0].text, DEFAULT_PERSONA);
+        assert_eq!(
+            built.setup.system_instruction.parts[0].text,
+            DEFAULT_PERSONA
+        );
     }
 }
 
@@ -62,12 +65,16 @@ fn the_thinking_level_is_spelled_for_the_wire() {
 
 #[test]
 fn the_tool_is_non_blocking_and_scheduling_is_minimal_only() {
-    let declaration = &build_setup(&params("", ThinkingLevel::High)).setup.tools[0]
-        .function_declarations[0];
+    let declaration =
+        &build_setup(&params("", ThinkingLevel::High)).setup.tools[0].function_declarations[0];
     assert_eq!(declaration.name, "ask_personal_agent");
     assert_eq!(declaration.behavior.as_deref(), Some("NON_BLOCKING"));
     assert_eq!(scheduling_for(ThinkingLevel::Minimal), Some("WHEN_IDLE"));
-    for level in [ThinkingLevel::Low, ThinkingLevel::Medium, ThinkingLevel::High] {
+    for level in [
+        ThinkingLevel::Low,
+        ThinkingLevel::Medium,
+        ThinkingLevel::High,
+    ] {
         assert_eq!(scheduling_for(level), None);
     }
 }
@@ -88,7 +95,10 @@ fn the_default_persona_text_exists_in_one_source_file_only() {
     // Split so this file does not contain the text it hunts for.
     let needle = concat!("warm, helpful", ", gender-neutral");
     let mut files = Vec::new();
-    rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    rust_files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
     let holders: Vec<_> = files
         .iter()
         .filter(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains(needle)))

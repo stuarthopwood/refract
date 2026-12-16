@@ -242,11 +242,13 @@ fn capture_stream_is_refused_while_the_microphone_is_in_use() {
 
 #[test]
 fn a_capture_stream_that_cannot_open_reports_the_device_error() {
-    let mut capture = FakeCapture::default();
-    capture.start_error = Some(CaptureError {
-        code: ErrorCode::MicUnavailable,
-        message: "no mic".to_owned(),
-    });
+    let capture = FakeCapture {
+        start_error: Some(CaptureError {
+            code: ErrorCode::MicUnavailable,
+            message: "no mic".to_owned(),
+        }),
+        ..FakeCapture::default()
+    };
     let mut s = session(capture);
     s.live_command(Command::CaptureStream { id: 5 }).unwrap();
     assert_eq!(

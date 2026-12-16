@@ -174,7 +174,12 @@ async fn the_live_voice_defaults_to_orus_and_survives_a_reopen() {
 
 #[test]
 fn a_stored_voice_that_is_not_a_stock_voice_reads_as_orus() {
-    for bad in [json!("voice_1tonhl8ik79n"), json!("Nobody"), json!(4), json!("")] {
+    for bad in [
+        json!("voice_1tonhl8ik79n"),
+        json!("Nobody"),
+        json!(4),
+        json!(""),
+    ] {
         let read = parse(&object(json!({ VOICE_KEY: bad })));
         assert_eq!(read.live_voice, "Orus", "{bad}");
     }

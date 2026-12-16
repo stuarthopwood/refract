@@ -454,5 +454,8 @@ fn hello_decodes_from_a_bare_line_and_ignores_extra_fields() {
 #[test]
 fn version_five_is_still_refused() {
     let err = decode_line::<Command>(r#"{"v":5,"type":"hello"}"#).unwrap_err();
-    assert!(matches!(err, ProtocolError::UnsupportedVersion { .. }), "{err:?}");
+    assert!(
+        matches!(err, ProtocolError::UnsupportedVersion { .. }),
+        "{err:?}"
+    );
 }

@@ -64,7 +64,10 @@ fn close_1008_separates_credentials_from_inactivity() {
         close(1008, "Session closed due to inactivity", true),
         CloseOutcome::End(LiveEnd::IdleTimeout)
     );
-    assert_eq!(code_of(close(1008, "Duplicate session", true)), "gemini_error");
+    assert_eq!(
+        code_of(close(1008, "Duplicate session", true)),
+        "gemini_error"
+    );
 }
 
 #[test]
@@ -98,7 +101,10 @@ fn no_message_contains_the_key_or_a_url() {
 
 #[test]
 fn the_typed_extras_have_their_codes_and_texts() {
-    assert_eq!(LiveFailure::LocalUnavailable.code(), "live_local_unavailable");
+    assert_eq!(
+        LiveFailure::LocalUnavailable.code(),
+        "live_local_unavailable"
+    );
     assert_eq!(
         LiveFailure::LocalUnavailable.message(),
         "Local Live isn't available yet."
@@ -108,9 +114,14 @@ fn the_typed_extras_have_their_codes_and_texts() {
 
 #[test]
 fn end_reasons_use_the_wire_spelling() {
-    let spelled: Vec<_> = [LiveEnd::User, LiveEnd::IdleTimeout, LiveEnd::Limit, LiveEnd::Error]
-        .into_iter()
-        .map(LiveEnd::as_str)
-        .collect();
+    let spelled: Vec<_> = [
+        LiveEnd::User,
+        LiveEnd::IdleTimeout,
+        LiveEnd::Limit,
+        LiveEnd::Error,
+    ]
+    .into_iter()
+    .map(LiveEnd::as_str)
+    .collect();
     assert_eq!(spelled, ["user", "idle-timeout", "limit", "error"]);
 }

@@ -73,6 +73,8 @@ pub(super) struct State<W> {
     pub(super) active: Option<Active>,
     pub(super) idle: Option<JoinHandle<()>>,
     pub(super) speech: SpeechState,
+    /// Live conversations using the sidecar; while any is open the idle timer must not stop it.
+    pub(super) live_holds: usize,
 }
 
 impl<W> State<W> {
@@ -114,6 +116,7 @@ impl<S: Spawner> VoiceManager<S> {
             process: None,
             active: None,
             idle: None,
+            live_holds: 0,
             speech: SpeechState::default(),
         };
         Self {
@@ -539,7 +542,7 @@ impl<S: Spawner> Inner<S> {
         tokio::time::sleep(IDLE_SHUTDOWN).await;
         let running = {
             let mut state = self.lock();
-            if state.active.is_some() || state.speech.busy() {
+            if state.active.is_some() || state.speech.busy() || state.live_holds > 0 {
                 return;
             }
             state.idle = None;

@@ -43,7 +43,11 @@ fn the_newest_usage_frame_replaces_the_last_one_on_a_connection() {
     usage.apply(&metadata(30, 15, 45));
     let record = usage.finish(2_000, EndReason::Limit);
     assert_eq!(
-        (record.input_tokens, record.output_tokens, record.total_tokens),
+        (
+            record.input_tokens,
+            record.output_tokens,
+            record.total_tokens
+        ),
         (30, 15, 45)
     );
 }
@@ -56,7 +60,11 @@ fn tokens_add_up_across_a_resumed_connection() {
     usage.apply(&metadata(20, 10, 30));
     let record = usage.finish(2_000, EndReason::User);
     assert_eq!(
-        (record.input_tokens, record.output_tokens, record.total_tokens),
+        (
+            record.input_tokens,
+            record.output_tokens,
+            record.total_tokens
+        ),
         (120, 60, 180)
     );
 }
@@ -65,7 +73,11 @@ fn tokens_add_up_across_a_resumed_connection() {
 fn a_session_with_no_usage_frame_reports_zero_tokens() {
     let record = tracker().finish(2_000, EndReason::Error);
     assert_eq!(
-        (record.input_tokens, record.output_tokens, record.total_tokens),
+        (
+            record.input_tokens,
+            record.output_tokens,
+            record.total_tokens
+        ),
         (0, 0, 0)
     );
     assert_eq!(record.end_reason, EndReason::Error);

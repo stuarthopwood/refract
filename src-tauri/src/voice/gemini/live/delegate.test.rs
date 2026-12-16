@@ -32,7 +32,10 @@ async fn a_tool_call_reaches_the_delegate_once_and_returns_its_reply_under_the_s
     let response = runner.start(ask("call-7", "what is on my calendar?")).await;
     assert_eq!(response.id, "call-7");
     assert_eq!(response.name, ASK_PERSONAL_AGENT);
-    assert_eq!(response.response, json!({ "output": "Two meetings today." }));
+    assert_eq!(
+        response.response,
+        json!({ "output": "Two meetings today." })
+    );
     assert_eq!(
         *delegate.requests.lock().unwrap(),
         vec!["what is on my calendar?"]
@@ -150,7 +153,11 @@ async fn an_unknown_function_gets_an_error_result_and_never_reaches_the_delegate
 #[tokio::test]
 async fn a_missing_or_blank_request_is_an_error_result() {
     let (delegate, _, runner) = runner(Behaviour::Reply("no".into()), true);
-    for args in [json!({}), json!({ "request": "   " }), json!({ "request": 4 })] {
+    for args in [
+        json!({}),
+        json!({ "request": "   " }),
+        json!({ "request": 4 }),
+    ] {
         let response = runner.start(call("c8", ASK_PERSONAL_AGENT, args)).await;
         assert!(response.response.get("error").is_some());
     }

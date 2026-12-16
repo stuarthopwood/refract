@@ -23,7 +23,7 @@ pub enum Incoming {
 pub struct SendFailed;
 
 /// One open Live socket.
-pub trait LiveTransport: Send {
+pub trait LiveTransport: Send + Sync {
     /// Sends one JSON text frame.
     fn send_text(&mut self, text: String) -> BoxFuture<'_, Result<(), SendFailed>>;
     /// Waits for the next frame or the close.
