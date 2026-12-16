@@ -20,5 +20,9 @@ pub mod scan;
 pub mod schema;
 pub mod service;
 pub mod timeutil;
+pub mod voice_metadata;
+pub mod voice_prices;
+pub mod voice_queries;
+pub mod voice_recorder;
 
 pub use service::{open_reader, ProjectsProvider, StatusEmit, UsageService, UsageStatus};

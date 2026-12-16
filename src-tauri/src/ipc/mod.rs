@@ -115,6 +115,7 @@ pub mod token_guard;
 pub mod updates;
 pub mod usage;
 pub mod usage_prefs;
+pub mod usage_voice;
 pub mod voice;
 pub mod voice_gemini;
 pub mod working_mode;
