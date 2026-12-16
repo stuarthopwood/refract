@@ -5,6 +5,7 @@ use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
 use crate::store::voice_turns::{VoiceRole, VoiceTurn};
 use crate::voice::gemini::live::audio::FakeAudio;
+use crate::voice::gemini::live::clock::BoxFuture;
 use crate::voice::gemini::live::clock::FakeClock;
 use crate::voice::gemini::live::delegate::{Behaviour, FakeDelegate};
 use crate::voice::gemini::live::transport::FakeTransport;
@@ -428,6 +429,35 @@ async fn an_accepted_start_holds_the_slot_until_stopped() {
     assert!(registry.any_active());
     stop_sessions(&registry, None).await;
     assert!(!registry.any_active());
+}
+
+#[tokio::test]
+async fn a_panicked_run_frees_the_slot_for_the_next_start() {
+    let (state, id) = ready_state().await;
+    let registry = LiveRegistry::default();
+    let panicking: TransportFactory = Arc::new(
+        || -> BoxFuture<'static, Result<Box<dyn LiveTransport>, LiveFailure>> {
+            panic!("transport factory bug")
+        },
+    );
+    start_conversation(&state, &registry, &args(&id, false), |_| async {
+        Ok(fake_deps(panicking))
+    })
+    .await
+    .expect("the first start is accepted");
+    settle().await;
+    assert!(!registry.any_active());
+    let constructed = Arc::new(AtomicUsize::new(0));
+
+    start_conversation(&state, &registry, &args(&id, false), |_| async {
+        Ok(fake_deps(counting_transport(&constructed)))
+    })
+    .await
+    .expect("a panicked run must not leave the slot held");
+    settle().await;
+
+    assert_eq!(constructed.load(Ordering::SeqCst), 1);
+    stop_sessions(&registry, None).await;
 }
 
 #[tokio::test]
