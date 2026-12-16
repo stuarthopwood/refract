@@ -46,7 +46,10 @@ async fn a_failing_device_raises_one_notice_per_turn_and_the_session_keeps_runni
     settle().await;
     assert_eq!(
         rig.events.notices(),
-        vec![LiveNoticeKind::PlaybackDropped, LiveNoticeKind::PlaybackDropped]
+        vec![
+            LiveNoticeKind::PlaybackDropped,
+            LiveNoticeKind::PlaybackDropped
+        ]
     );
     assert!(rig.handle.is_active());
     assert_eq!(ended_count(&rig), 0);

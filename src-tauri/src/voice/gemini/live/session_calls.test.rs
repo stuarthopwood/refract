@@ -122,7 +122,10 @@ async fn a_stop_with_a_device_that_never_releases_still_finishes_at_the_one_seco
 
     let clock_driver = async {
         settle().await;
-        assert!(rig.handle.is_active(), "the hung device holds the stop open");
+        assert!(
+            rig.handle.is_active(),
+            "the hung device holds the stop open"
+        );
         rig.clock.advance(Duration::from_millis(999));
         settle().await;
         assert!(rig.handle.is_active(), "still inside the budget");

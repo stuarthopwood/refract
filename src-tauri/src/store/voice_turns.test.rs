@@ -162,7 +162,15 @@ async fn a_session_id_that_could_leave_the_folder_is_refused_before_any_write() 
 async fn windows_device_names_are_refused_but_lookalikes_are_kept() {
     let dir = scratch_dir().await;
     let store = VoiceTurnStore::new(&dir);
-    for bad in ["CON", "con", "Nul.txt", "aux.v1.log", "COM1", "lpt9.x", "PRN."] {
+    for bad in [
+        "CON",
+        "con",
+        "Nul.txt",
+        "aux.v1.log",
+        "COM1",
+        "lpt9.x",
+        "PRN.",
+    ] {
         let err = store
             .append(bad, VoiceRole::User, "x", 1)
             .await

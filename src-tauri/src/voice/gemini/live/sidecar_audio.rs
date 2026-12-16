@@ -15,9 +15,9 @@ use tokio::time::Instant;
 
 use super::audio::{AudioError, LiveAudio, LiveAudioError};
 use super::clock::BoxFuture;
-use refract_voice::PROTOCOL_VERSION;
 use crate::voice::error::VoiceError;
 use crate::voice::sidecar::{SidecarClient, SidecarEvent};
+use refract_voice::PROTOCOL_VERSION;
 
 /// How long a sidecar gets to refuse the probe; an older one answers at once, a current one stays silent.
 const PROBE_WINDOW: Duration = Duration::from_millis(250);
@@ -234,9 +234,8 @@ impl SidecarAudio {
 
     /// Books `bytes` of playback and returns how long to wait first so the queue stays under the cap.
     fn reserve_playback(&self, bytes: usize) -> Duration {
-        let length = Duration::from_micros(
-            bytes as u64 / SAMPLE_BYTES * 1_000_000 / u64::from(PLAY_RATE),
-        );
+        let length =
+            Duration::from_micros(bytes as u64 / SAMPLE_BYTES * 1_000_000 / u64::from(PLAY_RATE));
         let now = Instant::now();
         let mut until = lock(&self.playing_until);
         let queued = until.map_or(Duration::ZERO, |t| t.saturating_duration_since(now));

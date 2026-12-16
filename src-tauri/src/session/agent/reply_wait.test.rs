@@ -178,10 +178,17 @@ async fn a_message_that_never_reaches_the_transcript_times_out() {
     let agent = running_agent().await;
     add(&agent, user("u1")).await;
     tokio::time::pause();
-    let err = agent
-        .wait_for_user_item_after(Some("u1"))
-        .await
-        .unwrap_err();
+    let waiting = {
+        let agent = agent.clone();
+        tokio::spawn(async move { agent.wait_for_user_item_after(Some("u1")).await })
+    };
+    for _ in 0..200 {
+        if waiting.is_finished() {
+            break;
+        }
+        tokio::time::advance(Duration::from_millis(POLL_MS)).await;
+    }
+    let err = waiting.await.unwrap().unwrap_err();
     assert_eq!(err.code, "reply-no-message");
 }
 

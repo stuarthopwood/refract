@@ -5,10 +5,7 @@ use std::sync::{Arc, Mutex};
 use super::*;
 
 /// Opens the scripted sockets in order; a `None` entry is an attempt that cannot connect.
-fn scripted(
-    attempts: Arc<AtomicUsize>,
-    script: Vec<Option<FakeTransport>>,
-) -> TransportFactory {
+fn scripted(attempts: Arc<AtomicUsize>, script: Vec<Option<FakeTransport>>) -> TransportFactory {
     let queue = Arc::new(Mutex::new(VecDeque::from(script)));
     Arc::new(move || {
         attempts.fetch_add(1, Ordering::SeqCst);

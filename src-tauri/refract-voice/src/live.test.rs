@@ -342,8 +342,13 @@ fn live_play_is_busy_during_dictation_but_allowed_while_a_live_capture_runs() {
 fn live_play_opens_the_device_at_the_given_rate_and_pushes_the_samples() {
     let output = Arc::new(FakeOutput::default());
     let mut live = Live::default();
-    live.play(0, 24_000, &encode_pcm16(&[16384, -16384]), Some(output.clone()))
-        .unwrap();
+    live.play(
+        0,
+        24_000,
+        &encode_pcm16(&[16384, -16384]),
+        Some(output.clone()),
+    )
+    .unwrap();
     wait_until(|| {
         output
             .events()
@@ -500,10 +505,7 @@ fn a_busy_live_play_reaches_the_session_as_an_error_carrying_the_play_id() {
     s.live
         .play(0, 24_000, &silence(24_000, 4.0), Some(Arc::clone(&output)))
         .unwrap();
-    let Err((code, message)) = s
-        .live
-        .play(1, 24_000, &silence(24_000, 2.0), Some(output))
-    else {
+    let Err((code, message)) = s.live.play(1, 24_000, &silence(24_000, 2.0), Some(output)) else {
         panic!("expected backpressure")
     };
     s.error(Some(9), code, message).unwrap();

@@ -140,9 +140,8 @@ impl Player {
     }
 
     fn enqueue(&self, seq: u32, samples: Vec<f32>, sample_rate: u32) -> Result<(), Failure> {
-        let length = Duration::from_micros(
-            samples.len() as u64 * 1_000_000 / u64::from(sample_rate.max(1)),
-        );
+        let length =
+            Duration::from_micros(samples.len() as u64 * 1_000_000 / u64::from(sample_rate.max(1)));
         let mut budget = lock(&self.budget);
         // A block longer than the cap is still taken when nothing else waits, or it never could be.
         if !budget.queued.is_zero() && budget.queued + length > PLAY_QUEUE_CAP {
@@ -330,7 +329,9 @@ impl<C: Capture, O: io::Write, L: io::Write> Session<C, O, L> {
         }
         let id = command.id();
         match command {
-            Command::LiveCaptureStart { .. } if self.recording.is_some() || self.live.capturing() => {
+            Command::LiveCaptureStart { .. }
+                if self.recording.is_some() || self.live.capturing() =>
+            {
                 self.error(
                     Some(id),
                     ErrorCode::Busy,
@@ -352,7 +353,8 @@ impl<C: Capture, O: io::Write, L: io::Write> Session<C, O, L> {
                 self.error(Some(id), ErrorCode::Busy, "a recording is in progress")
             }
             Command::LivePlay { .. }
-                if !self.live.capturing() && self.speech.as_ref().is_some_and(Speech::is_active) =>
+                if !self.live.capturing()
+                    && self.speech.as_ref().is_some_and(Speech::is_active) =>
             {
                 self.error(Some(id), ErrorCode::Busy, "speech is playing")
             }

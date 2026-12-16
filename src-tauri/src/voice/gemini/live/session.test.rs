@@ -11,7 +11,7 @@ use super::*;
 use crate::store::voice_turns::VoiceRole;
 use crate::voice::gemini::live::audio::FakeAudio;
 use crate::voice::gemini::live::clock::FakeClock;
-use crate::voice::gemini::live::delegate::{Behaviour, Delegate, FakeDelegate};
+use crate::voice::gemini::live::delegate::{fence, Behaviour, Delegate, FakeDelegate};
 use crate::voice::gemini::live::transport::FakeTransport;
 use crate::voice::gemini::live::turns::FakeVoiceTurnSink;
 use crate::voice::gemini::live::usage::{EndReason, FakeUsageSink};
@@ -377,7 +377,7 @@ async fn a_tool_call_round_trips_through_the_delegate_under_the_same_id() {
     assert_eq!(responses.len(), 1);
     let answer = &responses[0]["toolResponse"]["functionResponses"][0];
     assert_eq!(answer["id"], "call-9");
-    assert_eq!(answer["response"]["output"], "On it.");
+    assert_eq!(answer["response"]["output"], fence("On it."));
 }
 
 #[tokio::test]
