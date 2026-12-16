@@ -62,7 +62,7 @@ These files are also touched by sibling lanes #2932 and #2504; changes here stay
 **Goal**: unknown cost is "Unknown", mixed totals say so, every cost says "Est.", the source is cited. **Independent test**: seed a known, an unknown and a mixed set; render.
 
 - [ ] T024 [US3] `src-tauri/src/usage/voice_queries.test.rs`: a model without a price row has `NULL` cost, and a mixed total reports `unknownCostCount` with `estCostUsd` summing known rows (FR-006, US3/AC2-3)
-- [ ] T025 [US3] `src/renderer/features/usage/UsageVoiceSection.test.tsx`: unknown cost renders "Unknown"; a mixed total reads `est. $0.04 + unknown`; every cost label contains "Est." or "est."; the footnote has an `ExternalLink` to https://aistudio.google.com/docs/pricing and states the effective-date rule (US3/AC2-4)
+- [ ] T025 [US3] `src/renderer/features/usage/UsageVoiceSection.test.tsx`: unknown cost renders "Unknown"; a mixed total reads `Est. $0.04 + unknown`; every cost label contains "Est."; the footnote has an `ExternalLink` to https://aistudio.google.com/docs/pricing and states the effective-date rule (US3/AC2-4)
 - [ ] T026 [US3] `src-tauri/src/usage/voice_queries.rs`: `unknownCostCount` and known-only `estCostUsd` in the totals (T024; depends on T014)
 - [ ] T027 [US3] `src/renderer/features/usage/UsageVoiceSection.tsx`: cost labels, "Unknown", mixed total and footnote (T025; depends on T023, T026)
 

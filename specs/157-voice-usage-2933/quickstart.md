@@ -23,5 +23,5 @@ Runnable checks that prove the feature end to end once tasks.md is done. Contrac
 
 1. Build with `pnpm exec tauri build --debug --no-bundle`, copy the exe and a scratch `REFRACT_DATA_DIR` under `%TEMP%\scratch\2933\` (never `%APPDATA%`).
 2. Seed three states: no voice rows, rows for all three modes, and a row with an unknown model.
-3. Open Usage. Expect: the empty text of decision 11; three cards in order with "Est." cost; "Unknown" and `est. $0.04 + unknown` for the mixed set; chart and table with identical figures; a note that voice follows only the date range.
+3. Open Usage. Expect: the empty text of decision 11; three cards in order with "Est." cost; "Unknown" and `Est. $0.04 + unknown` for the mixed set; chart and table with identical figures; a note that voice follows only the date range.
 4. Change the range and confirm the polite live region announces once and the section re-queries.

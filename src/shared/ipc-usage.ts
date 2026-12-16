@@ -59,7 +59,7 @@ export interface VoiceModeTotals {
   audioTokens: number
   /** Sum of the rows with a known cost; `null` when no row has one. */
   estCostUsd: number | null
-  /** Rows whose cost is unknown; above zero the total reads "est. $X + unknown". */
+  /** Rows whose cost is unknown; above zero the total reads "Est. $X + unknown". */
   unknownCostCount: number
   rows: number
 }
