@@ -10,10 +10,12 @@ import { MessageMenu } from './MessageMenu'
 import { SessionSourceLine, useParentChipShown } from './SessionSourceLine'
 import { HandoffNoteLine } from './HandoffNoteLine'
 import { DeveloperSourceLine } from './DeveloperSourceLine'
+import { LiveDelegateLine } from './LiveDelegateLine'
 import { ChecklistItemSourceLine } from './ChecklistItemSourceLine'
 import { userTurnText } from './userTurnText'
 import { splitContextLines } from '../../../shared/contextLines'
 import { ContextLineStrip } from './ContextLineStrip'
+import { useVoiceStore } from '@/state/voice-store'
 import { NoticeRow } from './NoticeRow'
 
 export type UserItem = Extract<TranscriptItem, { kind: 'user' }>
@@ -81,6 +83,8 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
   // Tell-the-Director note is the developer's own words, so it keeps their name and avatar.
   const author = sender ? sender.name : fromParent ? 'Parent Session' : source?.kind === 'developer' ? source.developer : (userName ?? 'You')
   const sourceLineId = React.useId()
+  // The id is kept in the voice store, never in the OMP session file, so the mark is a live-run label.
+  const viaLive = useVoiceStore((state) => (sessionId === null ? false : (state.delegatedMessages[sessionId]?.includes(item.id) ?? false)))
   const bodyText = userTurnText(item)
   // Only a turn the user typed (no source) can carry Refract's own lines; the copy text below stays the original.
   const { lines: contextLines, body } = source ? { lines: [], body: bodyText } : splitContextLines(bodyText)
@@ -126,6 +130,7 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
       {(source?.kind === 'session' || source?.kind === 'parent') && (
         <SessionSourceLine source={source} id={sourceLineId} sessionId={sessionId} />
       )}
+      {viaLive && <LiveDelegateLine id={`${sourceLineId}-live`} />}
       {source?.kind === 'handoff' && <HandoffNoteLine id={sourceLineId} />}
       {source?.kind === 'developer' && <DeveloperSourceLine source={source} id={sourceLineId} />}
       {source?.kind === 'checklist-item' && <ChecklistItemSourceLine source={source} sessionId={sessionId} id={sourceLineId} />}

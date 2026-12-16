@@ -162,6 +162,10 @@ function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUr
     case 'notice':
       return <NoticeRow level={item.level} text={item.text} source={item.source} commandOutput={item.id.startsWith(COMMAND_OUTPUT_NOTICE_PREFIX)} sessionId={sessionId} itemId={item.id} />
 
+    case 'voice-user':
+    case 'voice-agent':
+      return <NoticeRow level="info" text={item.text} context={item.kind} />
+
     case 'turn-error':
       return <TurnErrorRow item={item} sessionId={sessionId} />
 

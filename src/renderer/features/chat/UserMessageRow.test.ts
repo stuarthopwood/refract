@@ -33,6 +33,10 @@ vi.mock('@/state', () => ({
   usePinnedPanelsStore: { getState: () => ({}) }
 }))
 vi.mock('@/lib/focus', () => ({ focusSessionPane: mocks.focusSessionPane, focusSessionsNav: mocks.focusSessionsNav }))
+const voice = vi.hoisted(() => ({ delegated: {} as Record<string, string[]> }))
+vi.mock('@/state/voice-store', () => ({
+  useVoiceStore: (select: (state: { delegatedMessages: Record<string, string[]> }) => unknown) => select({ delegatedMessages: voice.delegated })
+}))
 
 // The menu and the checklist line are seen only through the props the row hands them.
 vi.mock('./MessageMenu', () => ({
@@ -336,5 +340,23 @@ describe('composer stays plain (#1864, FR-256)', () => {
     const html = renderToStaticMarkup(createElement(ComposerMarkdownMirror, { segments, text, mirrorRef: { current: null } }))
     expect(html).toContain('#12')
     expect(html).not.toMatch(/<button|<a[ >]|data-item-type|tabindex/i)
+  })
+})
+
+describe('UserMessageRow via Gemini Live (FR-U04)', () => {
+  it('shows_a_muted_via_Gemini_Live_line_above_a_delegated_message_with_no_tool_card', () => {
+    voice.delegated = { 'pane-a': ['u1'] }
+    const html = render(base)
+    expect(html).toContain('via Gemini Live')
+    expect(html.indexOf('via Gemini Live')).toBeLessThan(html.indexOf('hello there'))
+    expect(html).not.toContain('data-tool')
+    voice.delegated = {}
+  })
+
+  it('shows_no_line_for_an_ordinary_message_or_one_delegated_in_another_session', () => {
+    voice.delegated = { 'pane-b': ['u1'] }
+    expect(render(base)).not.toContain('via Gemini Live')
+    voice.delegated = {}
+    expect(render(base)).not.toContain('via Gemini Live')
   })
 })

@@ -9,8 +9,7 @@ import { Markdown } from './Markdown'
 import { DefaultModeNoticeRow } from './DefaultModeNoticeRow'
 import { PrewalkNoticeRow } from './PrewalkNoticeRow'
 import { UsageNoticeCard } from './UsageNoticeCard'
-import { CONTEXT_PRESENTATION } from './contextLinePresentation'
-import type { ContextLineKind } from '../../../shared/contextLines'
+import { CONTEXT_PRESENTATION, isVoiceTurnKind, type PresentationKind } from './contextLinePresentation'
 
 type NoticeLevel = Extract<TranscriptItem, { kind: 'notice' }>['level']
 
@@ -52,8 +51,8 @@ interface NoticeRowProps {
   /** The transcript item's Session and id; the suggested-prewalk question keeps its answer by them (#2563). */
   sessionId?: string | null
   itemId?: string
-  /** Set when Refract itself sent this as a user message (#2320): its own icon and "Away Mode:" or "Refract:" in place of the severity label. */
-  context?: ContextLineKind
+  /** Set when Refract itself sent this as a user message (#2320), or a spoken turn: its own icon and label ("Away Mode:", "You said (voice):") in place of the severity label. */
+  context?: PresentationKind
 }
 
 // The `×N` repeat count gets its own span so the base text's ellipsis never clips it.
@@ -76,7 +75,7 @@ export function NoticeRow({ level, text: rawText, source, commandOutput = false,
   const markdownId = React.useId()
   const fromExtension = level === 'info' && source === 'extension'
   const Icon = context ? CONTEXT_PRESENTATION[context].icon : fromExtension ? BotIcon : NOTICE_ICON[level]
-  const toneClass = fromExtension ? EXTENSION_INFO_CLASS : NOTICE_CLASS[level]
+  const toneClass = fromExtension ? EXTENSION_INFO_CLASS : context && isVoiceTurnKind(context) ? 'text-foreground' : NOTICE_CLASS[level]
   const expandableToneClass = fromExtension ? cn(toneClass, EXTENSION_HOVER_CLASS) : toneClass
   const isLong = text.length > LONG_NOTICE_CHARS || text.includes('\n')
   const icon = (
