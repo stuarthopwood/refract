@@ -1,5 +1,5 @@
 import * as realFs from 'node:fs';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -54,7 +54,13 @@ describe('currentIdentity', () => {
     expect(identity.worktree).toContain('Work/Tree');
   });
 
-  it.runIf(process.platform === 'win32')('gives one identity to the same folder spelled two ways on win32', () => {
+  it('keeps the case of a Windows-style path on linux', () => {
+    const identity = currentIdentity({ repoRoot: 'C:\\r', git: gitFor('C:\\X', 'abc'), platform: 'linux' });
+
+    expect(identity.worktree).toContain('C:\\X');
+  });
+
+  it('gives one identity to the same folder spelled two ways on win32', () => {
     const a = currentIdentity({ repoRoot: 'C:\\r', git: gitFor('C:\\Repo\\Wt', 'abc'), platform: 'win32' });
     const b = currentIdentity({ repoRoot: 'C:\\r', git: gitFor('c:/repo/wt', 'abc'), platform: 'win32' });
 
@@ -133,7 +139,7 @@ describe('ensureFreshRefractCrates', () => {
   });
 
   // Builds the injected world: fake git/cargo `run`, a fake clock and `sleep`, a spying real `fs` on the temp dir.
-  function setup({ toplevel = repoRoot, tree = 't1', members = MEMBERS, failOn, gitFails = false, onSleep, onClean } = {}) {
+  function setup({ toplevel = repoRoot, tree = 't1', members = MEMBERS, failOn, gitFails = false, metadataFails = false, renameFails = false, unlinkError, targetDir = dir, onSleep, onClean } = {}) {
     const clock = { t: START };
     const events = [];
     const logs = [];
@@ -151,6 +157,7 @@ describe('ensureFreshRefractCrates', () => {
       cargo.push({ command, args, options });
       if (args[0] === 'metadata') {
         events.push('metadata');
+        if (metadataFails) return { status: 1, stdout: '', stderr: 'error: no manifest' };
         return { status: 0, stdout: metadataJson(members), stderr: '' };
       }
       if (args[0] === 'clean') {
@@ -177,7 +184,12 @@ describe('ensureFreshRefractCrates', () => {
       },
       renameSync: (from, to) => {
         events.push(`rename:${path.basename(String(from))}->${path.basename(String(to))}`);
+        if (renameFails) throw new Error('EXDEV: rename failed');
         return realFs.renameSync(from, to);
+      },
+      unlinkSync: (p) => {
+        if (unlinkError && String(p) === lockPath) throw new Error(unlinkError);
+        return realFs.unlinkSync(p);
       },
     };
     const sleep = (ms) => {
@@ -186,7 +198,7 @@ describe('ensureFreshRefractCrates', () => {
       clock.t += ms;
       onSleep?.(clock);
     };
-    const call = () => ensureFreshRefractCrates({ repoRoot, targetDir: dir, run, log: (line) => logs.push(line), now: () => clock.t, fs: spyFs, sleep });
+    const call = () => ensureFreshRefractCrates({ repoRoot, targetDir, run, log: (line) => logs.push(line), now: () => clock.t, fs: spyFs, sleep });
     const identity = () =>
       currentIdentity({ repoRoot, git: (args) => run('git', args).stdout.trim() });
     return { call, clock, events, logs, sleeps, cargo, touched, identity };
@@ -371,13 +383,42 @@ describe('ensureFreshRefractCrates', () => {
     it('falls back to the file modification time when the lock content is unreadable', () => {
       const w = setup();
       writeFileSync(lockPath, 'garbage');
-      w.clock.t = Date.now() + 16 * MIN;
+      utimesSync(lockPath, (START - 16 * MIN) / 1000, (START - 16 * MIN) / 1000);
 
       const result = w.call();
 
       expect(result.cleaned).toBe(true);
       expect(w.sleeps).toEqual([]);
       expect(existsSync(lockPath)).toBe(false);
+    });
+
+    it('falls back to the file modification time when acquiredAt is in the future', () => {
+      const w = setup();
+      writeLock(1e300);
+      utimesSync(lockPath, (START - 16 * MIN) / 1000, (START - 16 * MIN) / 1000);
+
+      const result = w.call();
+
+      expect(result.cleaned).toBe(true);
+      expect(w.sleeps).toEqual([]);
+      expect(existsSync(lockPath)).toBe(false);
+    });
+
+    it('leaves a lock that carries another holder token in place on release', () => {
+      const other = JSON.stringify({ pid: 1, worktree: 'c:/other-lane', acquiredAt: START, token: 'someone-else' });
+      const w = setup({ onClean: () => writeFileSync(lockPath, other) });
+
+      w.call();
+
+      expect(readFileSync(lockPath, 'utf8')).toBe(other);
+    });
+
+    it('logs a failed release and still propagates the original clean error', () => {
+      const w = setup({ failOn: 'clean:refract-voice', unlinkError: 'EPERM: busy' });
+
+      expect(() => w.call()).toThrow(/101/);
+
+      expect(w.logs).toContain(`cargo-target: could not release lock ${lockPath}: EPERM: busy`);
     });
 
     it('fails after 10 minutes of waiting on a fresh lock, naming the lock path and age, without running cargo', () => {
@@ -434,6 +475,40 @@ describe('ensureFreshRefractCrates', () => {
       const w = setup({ failOn: 'clean:refract-voice' });
 
       expect(() => w.call()).toThrow();
+
+      expect(readdirSync(dir)).toEqual([]);
+    });
+
+    it('keeps --release in the failure message only for a release clean', () => {
+      const dev = setup({ failOn: 'clean:refract-voice' });
+      expect(() => dev.call()).toThrow(/`cargo clean -p refract-voice` failed/);
+
+      const release = setup({ failOn: 'clean:refract-voice:release' });
+      expect(() => release.call()).toThrow(/`cargo clean -p refract-voice --release` failed/);
+    });
+
+    it('throws and writes no marker when cargo metadata fails', () => {
+      const w = setup({ metadataFails: true });
+
+      expect(() => w.call()).toThrow(/cargo metadata/);
+
+      expect(readdirSync(dir)).toEqual([]);
+    });
+
+    it('creates a target dir that does not exist yet and writes the marker', () => {
+      const targetDir = path.join(dir, 'new');
+      const w = setup({ targetDir });
+
+      const result = w.call();
+
+      expect(result.cleaned).toBe(true);
+      expect(readdirSync(targetDir)).toEqual(['.refract-build-owner.json']);
+    });
+
+    it('leaves no temp file when the marker rename fails', () => {
+      const w = setup({ renameFails: true });
+
+      expect(() => w.call()).toThrow(/rename failed/);
 
       expect(readdirSync(dir)).toEqual([]);
     });
