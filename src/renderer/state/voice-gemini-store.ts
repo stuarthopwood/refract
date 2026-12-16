@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { IpcError, Result } from '../../shared/ipc'
-import type { GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
+import type { GeminiModelList, GeminiThinkingLevel, GeminiVoice, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
 import { useSettingsStore } from './settings-store'
 import { voiceApi } from './voice-store'
 
@@ -26,6 +26,11 @@ interface VoiceGeminiState {
   errors: Partial<Record<VoiceMode, IpcError>>
   /** The last failed settings save per field; a later successful save of that field clears it. */
   settingsErrors: Partial<Record<GeminiSettingsErrorKey, IpcError>>
+  /** Last known good prebuilt voices, in API order; `null` until loaded and after a key change. */
+  voices: GeminiVoice[] | null
+  voicesError: IpcError | null
+  /** The last failed audition; kept apart from the saved voice, which an audition never changes. */
+  auditionError: IpcError | null
   /** The "Use local this time" flag; the next request for that mode consumes it. */
   localOnce: Partial<Record<VoiceMode, true>>
   refreshKeyStatus(): Promise<void>
@@ -36,6 +41,14 @@ interface VoiceGeminiState {
   setModel(mode: VoiceMode, model: string | null): Promise<boolean>
   setThinkingLevel(level: GeminiThinkingLevel): Promise<boolean>
   setPersona(persona: string): Promise<boolean>
+  loadVoices(): Promise<void>
+  addCustomVoice(id: string, displayName: string): Promise<boolean>
+  removeCustomVoice(id: string): Promise<boolean>
+  checkCustomVoices(): Promise<boolean>
+  /** `null` clears the choice (the default voice). */
+  setRepliesVoice(voiceId: string | null): Promise<boolean>
+  /** Plays the fixed sample in `voiceId` (`null` is the default voice); true once playback started. */
+  auditionVoice(voiceId: string | null): Promise<boolean>
   /** Not a hook: the name follows the contract; call it from an event handler. */
   useLocalThisTime(mode: VoiceMode): void
   /** True once after `useLocalThisTime(mode)`, then false. */
@@ -45,7 +58,7 @@ interface VoiceGeminiState {
 }
 
 /** Where a failed settings save shows inline: a mode row (provider or model), the thinking level or the persona. */
-export type GeminiSettingsErrorKey = VoiceMode | 'thinking' | 'persona'
+export type GeminiSettingsErrorKey = VoiceMode | 'thinking' | 'persona' | 'customVoices' | 'customVoicesCheck' | 'repliesVoice'
 
 type SettingsErrors = Partial<Record<GeminiSettingsErrorKey, IpcError>>
 
@@ -86,6 +99,9 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   models: {},
   errors: {},
   settingsErrors: {},
+  voices: null,
+  voicesError: null,
+  auditionError: null,
   localOnce: {},
 
   refreshKeyStatus: async () => {
@@ -99,7 +115,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   saveKey: async (key) => {
     const result = await voiceApi()?.geminiSetKey(key)
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: true, keyError: null, keyStatusError: null, errors: {}, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
+    if (result.ok) set((state) => ({ keySet: true, keyError: null, keyStatusError: null, errors: {}, voices: null, voicesError: null, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
@@ -107,7 +123,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   clearKey: async () => {
     const result = await voiceApi()?.geminiClearKey()
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: false, keyError: null, keyStatusError: null, models: {}, errors: {}, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
+    if (result.ok) set((state) => ({ keySet: false, keyError: null, keyStatusError: null, models: {}, errors: {}, voices: null, voicesError: null, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
@@ -137,6 +153,26 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   setModel: async (mode, model) => commitSettings(mode, await voiceApi()?.setModel(mode, model), set),
   setThinkingLevel: async (level) => commitSettings('thinking', await voiceApi()?.setThinkingLevel(level), set),
   setPersona: async (persona) => commitSettings('persona', await voiceApi()?.setPersona(persona), set),
+
+  loadVoices: async () => {
+    const epoch = get().keyEpoch
+    const result = await voiceApi()?.geminiListVoices()
+    if (!result || get().keyEpoch !== epoch) return
+    if (result.ok) set({ voices: result.value.voices, voicesError: null })
+    else set({ voicesError: result.error })
+  },
+
+  addCustomVoice: async (id, displayName) => commitSettings('customVoices', await voiceApi()?.geminiAddCustomVoice(id, displayName), set),
+  removeCustomVoice: async (id) => commitSettings('customVoices', await voiceApi()?.geminiRemoveCustomVoice(id), set),
+  checkCustomVoices: async () => commitSettings('customVoicesCheck', await voiceApi()?.geminiCheckCustomVoices(), set),
+  setRepliesVoice: async (voiceId) => commitSettings('repliesVoice', await voiceApi()?.setRepliesGeminiVoice(voiceId), set),
+
+  auditionVoice: async (voiceId) => {
+    const result = await voiceApi()?.geminiAudition(voiceId)
+    if (!result) return false
+    set({ auditionError: result.ok ? null : result.error })
+    return result.ok
+  },
 
   useLocalThisTime: (mode) => set((state) => ({ localOnce: { ...state.localOnce, [mode]: true }, errors: without(state.errors, mode) })),
 

@@ -132,7 +132,8 @@ function fakeBridge(): FakeBridge {
     onDownloadProgress: () => () => {},
     onError: (_: (payload: VoiceErrorPayload) => void) => () => {},
     onSpeakState: () => () => {},
-    onSpeakError: () => () => {}
+    onSpeakError: () => () => {},
+    onGeminiError: () => () => {}
   }
   return {
     api,

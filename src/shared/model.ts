@@ -1,6 +1,6 @@
 import type { ThemeId } from './themes'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView'; import type { ActivityReadoutFields, ActivityText } from './activity'; import type { RightPaneSettings } from './rightPane';
 import type { PullRequestState } from './github';
-import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
+import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { CustomVoice } from './gemini-voice';
 import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
 import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images'; import type { ProjectTrustFields, SessionTrustFields } from './trust';
 import type { McpPolicy } from './mcpPolicy';
@@ -124,7 +124,7 @@ export interface Settings {
   autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
   voiceLiveProvider?: VoiceProvider; voiceDictationProvider?: VoiceProvider; voiceRepliesProvider?: VoiceProvider; // absent reads as Local.
   voiceLiveModel?: string; voiceDictationModel?: string; voiceRepliesModel?: string; // absent reads as the flagship.
-  voiceLiveThinkingLevel?: GeminiThinkingLevel; voicePersona?: string; // absent reads as minimal and the built-in persona.
+  voiceLiveThinkingLevel?: GeminiThinkingLevel; voicePersona?: string; voiceGeminiCustomVoices?: CustomVoice[]; voiceRepliesGeminiVoice?: string; // absent reads as minimal, the built-in persona, no custom voices and the default voice.
 }
 /** The three voice features that each choose Local or Gemini. */
 export type VoiceMode = 'live' | 'dictation' | 'replies';
@@ -132,7 +132,8 @@ export type VoiceProvider = 'local' | 'gemini';
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
 export interface GeminiModel { id: string; displayName: string }
 export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }
-export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable';
+export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable' | 'gemini_custom_voice_unavailable' | 'gemini_sidecar_outdated';
+export type { CustomVoice, CustomVoiceStatus, GeminiVoice, GeminiVoiceErrorEvent } from './gemini-voice';
 export const SESSION_SORTS = ['recent', 'name', 'status'] as const;
 export type SessionSort = (typeof SESSION_SORTS)[number];
 export const DEFAULT_SESSION_SORT: SessionSort = 'recent';

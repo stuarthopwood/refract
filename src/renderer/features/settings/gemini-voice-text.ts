@@ -17,7 +17,9 @@ const ERROR_TEXT: Record<GeminiErrorCode, string> = {
   gemini_offline: 'Could not reach Google. Check your connection.',
   gemini_rate_limited: 'Gemini is rate limited or out of quota.',
   gemini_error: 'Gemini returned an error.',
-  keystore_unavailable: 'Windows Credential Manager is unavailable.'
+  keystore_unavailable: 'Windows Credential Manager is unavailable.',
+  gemini_custom_voice_unavailable: 'Custom voices need a paid Gemini API tier (Tier 1 or higher for text to speech).',
+  gemini_sidecar_outdated: 'The voice component is out of date. Reinstall Refract.'
 }
 
 /** The sentence for a typed Gemini error; any other code shows the backend's own message. */
