@@ -1,0 +1,66 @@
+// Validates voice names and custom voice IDs before they reach a URL or a request body.
+
+const CUSTOM_PREFIX: &str = "voice_";
+const STATELESS_PREFIX: &str = "voicekey_";
+const MAX_SUFFIX_CHARS: usize = 64;
+
+/// Why a custom voice ID was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceIdError {
+    /// Not `voice_` followed by 1 to 64 letters, digits, `_` or `-`.
+    Malformed,
+    /// A `voicekey_` stateless key: it expires in 7 days and is credential-like, so it is refused.
+    Stateless,
+}
+
+impl VoiceIdError {
+    /// The text shown to the user; it names `voice_` and refuses `voicekey_`.
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Malformed => {
+                "A custom voice ID starts with voice_ and has 1 to 64 letters, digits, - or _ after it."
+            }
+            Self::Stateless => {
+                "Voice keys (voicekey_) are not accepted. Use the stored voice ID that starts with voice_."
+            }
+        }
+    }
+}
+
+/// A well-formed stateful custom voice ID (`voice_...`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CustomVoiceId(String);
+
+impl CustomVoiceId {
+    /// Accepts only `voice_` plus 1 to 64 safe characters; no trimming, so the stored text is exact.
+    pub fn parse(raw: &str) -> Result<Self, VoiceIdError> {
+        if raw.starts_with(STATELESS_PREFIX) {
+            return Err(VoiceIdError::Stateless);
+        }
+        let suffix = raw
+            .strip_prefix(CUSTOM_PREFIX)
+            .ok_or(VoiceIdError::Malformed)?;
+        if suffix.is_empty() || suffix.len() > MAX_SUFFIX_CHARS || !suffix.chars().all(is_id_char) {
+            return Err(VoiceIdError::Malformed);
+        }
+        Ok(Self(raw.to_owned()))
+    }
+
+    /// The validated ID text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+fn is_id_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
+}
+
+/// A prebuilt voice name such as `Kore`: 1 to 64 letters, digits, `_` or `-`.
+pub fn is_prebuilt_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 64 && name.chars().all(is_id_char)
+}
+
+#[cfg(test)]
+#[path = "voice_id.test.rs"]
+mod tests;

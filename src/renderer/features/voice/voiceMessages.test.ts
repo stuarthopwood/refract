@@ -3,6 +3,8 @@ import {
   ANNOUNCE_INSERTED,
   ANNOUNCE_LISTENING,
   ANNOUNCE_TRANSCRIBING,
+  GEMINI_VOICE_ERROR_CODES,
+  USE_LOCAL_LABEL,
   createAnnouncementDeduper,
   createDownloadAnnouncer,
   createProgressThrottle,
@@ -39,6 +41,23 @@ describe('voiceMessages', () => {
   test('Given an unknown code, Then it reads as internal', () => {
     expect(voiceMessageFor('from_the_future')).toBe(VOICE_MESSAGES.internal)
     expect(voiceMessageFor('constructor')).toBe(VOICE_MESSAGES.internal)
+  })
+
+  test('Given each Gemini error code, Then the dictation message is Gemini wording and its only action is Use local this time', () => {
+    const wording: Record<string, string> = {
+      gemini_missing_key: 'Add a Gemini API key in Settings.',
+      gemini_invalid_key: 'Google rejected the Gemini API key.',
+      gemini_offline: 'Could not reach Google. Check your connection.',
+      gemini_rate_limited: 'Gemini is rate limited or out of quota.',
+      gemini_error: 'Gemini returned an error.',
+      gemini_custom_voice_unavailable: 'Custom voices need a paid Gemini API tier (Tier 1 or higher for text to speech).',
+      gemini_sidecar_outdated: 'The voice component is out of date. Reinstall Refract.'
+    }
+    expect([...GEMINI_VOICE_ERROR_CODES].sort()).toEqual(Object.keys(wording).sort())
+    for (const code of GEMINI_VOICE_ERROR_CODES) {
+      expect(voiceMessageFor(code)).toEqual({ message: wording[code], action: 'useLocal', actionLabel: 'Use local this time' })
+    }
+    expect(USE_LOCAL_LABEL).toBe('Use local this time')
   })
 
   test('Given a download, When progress arrives, Then it is announced at 0, 10 and 20 percent and not at 11', () => {

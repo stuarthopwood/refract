@@ -14,8 +14,14 @@ const bridge = {
   setProvider: vi.fn(),
   setModel: vi.fn(),
   setThinkingLevel: vi.fn(),
+  setPersona: vi.fn(),
   setVoiceLiveVoice: vi.fn(),
-  setPersona: vi.fn()
+  geminiListVoices: vi.fn(),
+  geminiAddCustomVoice: vi.fn(),
+  geminiRemoveCustomVoice: vi.fn(),
+  geminiCheckCustomVoices: vi.fn(),
+  geminiAudition: vi.fn(),
+  setRepliesGeminiVoice: vi.fn()
 }
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
@@ -386,5 +392,89 @@ describe('effectiveProvider (#2931, FR-004, FR-012, research D5)', () => {
 
   it('with_no_key_every_unset_mode_resolves_to_Local_so_no_Gemini_request_is_made', () => {
     for (const mode of ['live', 'dictation', 'replies'] as const) expect(effectiveProvider(DEFAULT_SETTINGS, false, mode)).toBe('local')
+  })
+})
+
+describe('Gemini voices (#2932, FR-V1 to FR-V6)', () => {
+  const voices = [
+    { id: 'Kore', displayName: 'Kore', descriptor: 'Firm' },
+    { id: 'Puck', displayName: 'Puck', descriptor: null }
+  ]
+
+  it('loads_the_prebuilt_voices_in_api_order_and_clears_a_previous_error', async () => {
+    bridge.geminiListVoices.mockResolvedValueOnce(fail('gemini_offline'))
+    await store().loadVoices()
+    expect(store().voicesError?.code).toBe('gemini_offline')
+    bridge.geminiListVoices.mockResolvedValueOnce(ok({ voices }))
+    await store().loadVoices()
+    expect(store().voices).toEqual(voices)
+    expect(store().voicesError).toBeNull()
+  })
+
+  it('a_failed_reload_keeps_the_last_good_voices', async () => {
+    bridge.geminiListVoices.mockResolvedValueOnce(ok({ voices }))
+    await store().loadVoices()
+    bridge.geminiListVoices.mockResolvedValueOnce(fail('gemini_rate_limited'))
+    await store().loadVoices()
+    expect(store().voices).toEqual(voices)
+    expect(store().voicesError?.code).toBe('gemini_rate_limited')
+  })
+
+  it('a_key_change_drops_the_voices_and_a_list_requested_before_it', async () => {
+    let release: (value: unknown) => void = () => {}
+    bridge.geminiListVoices.mockReturnValueOnce(new Promise((resolve) => { release = resolve }))
+    const pending = store().loadVoices()
+    bridge.geminiClearKey.mockResolvedValue(ok(undefined))
+    await store().clearKey()
+    release(ok({ voices }))
+    await pending
+    expect(store().voices).toBeNull()
+  })
+
+  it.each([
+    ['addCustomVoice', () => store().addCustomVoice('voice_abc', 'Mine'), bridge.geminiAddCustomVoice, ['voice_abc', 'Mine'], { voiceGeminiCustomVoices: [{ id: 'voice_abc', displayName: 'Mine', status: 'notChecked' as const }] }],
+    ['removeCustomVoice', () => store().removeCustomVoice('voice_abc'), bridge.geminiRemoveCustomVoice, ['voice_abc'], { voiceGeminiCustomVoices: [] }],
+    ['checkCustomVoices', () => store().checkCustomVoices(), bridge.geminiCheckCustomVoices, [], { voiceGeminiCustomVoices: [{ id: 'voice_abc', displayName: 'Mine', status: 'checked' as const }] }],
+    ['setRepliesVoice', () => store().setRepliesVoice('voice_abc'), bridge.setRepliesGeminiVoice, ['voice_abc'], { voiceRepliesGeminiVoice: 'voice_abc' }]
+  ] as const)('%s_applies_the_returned_settings_without_a_refetch', async (_name, act, fn, args, patch) => {
+    fn.mockResolvedValue(ok({ ...DEFAULT_SETTINGS, ...patch }))
+    expect(await act()).toBe(true)
+    expect(fn).toHaveBeenCalledExactlyOnceWith(...args)
+    expect(useSettingsStore.getState().settings).toMatchObject(patch)
+  })
+
+  it('a_refused_add_keeps_the_settings_and_records_the_backend_message_for_the_form', async () => {
+    bridge.geminiAddCustomVoice.mockResolvedValue(fail('invalid-argument', 'Google has no voice with this ID.'))
+    expect(await store().addCustomVoice('voice_zzz', 'Ghost')).toBe(false)
+    expect(store().settingsErrors.customVoices?.message).toBe('Google has no voice with this ID.')
+    expect(useSettingsStore.getState().settings).toBe(DEFAULT_SETTINGS)
+    bridge.geminiAddCustomVoice.mockResolvedValue(ok(DEFAULT_SETTINGS))
+    await store().addCustomVoice('voice_abc', 'Mine')
+    expect(store().settingsErrors.customVoices).toBeUndefined()
+  })
+
+  it('a_failed_check_is_recorded_apart_from_the_add_error_and_leaves_the_settings_alone', async () => {
+    bridge.geminiCheckCustomVoices.mockResolvedValue(fail('gemini_offline'))
+    expect(await store().checkCustomVoices()).toBe(false)
+    expect(store().settingsErrors.customVoicesCheck?.code).toBe('gemini_offline')
+    expect(store().settingsErrors.customVoices).toBeUndefined()
+    expect(useSettingsStore.getState().settings).toBe(DEFAULT_SETTINGS)
+  })
+
+  it('clearing_the_replies_voice_sends_null', async () => {
+    bridge.setRepliesGeminiVoice.mockResolvedValue(ok(DEFAULT_SETTINGS))
+    await store().setRepliesVoice(null)
+    expect(bridge.setRepliesGeminiVoice).toHaveBeenCalledExactlyOnceWith(null)
+  })
+
+  it('audition_plays_the_voice_and_records_a_failure_without_touching_the_saved_voice_or_provider', async () => {
+    bridge.geminiAudition.mockResolvedValueOnce(fail('gemini_missing_key'))
+    expect(await store().auditionVoice('Kore')).toBe(false)
+    expect(store().auditionError?.code).toBe('gemini_missing_key')
+    bridge.geminiAudition.mockResolvedValueOnce(ok({ replyId: 'audition-1' }))
+    expect(await store().auditionVoice(null)).toBe(true)
+    expect(bridge.geminiAudition).toHaveBeenLastCalledWith(null)
+    expect(store().auditionError).toBeNull()
+    expect(useSettingsStore.getState().settings).toBe(DEFAULT_SETTINGS)
   })
 })

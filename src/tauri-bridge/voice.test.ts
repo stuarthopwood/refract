@@ -47,6 +47,49 @@ describe('voiceBridge', () => {
       ['voice.removeReplyClip']
     ])
   })
+
+  it('start_recording_and_speak_send_local_once_only_when_it_is_true_so_older_payloads_are_unchanged', async () => {
+    const { request, bridge } = setup()
+    await bridge.startRecording('s1', true)
+    await bridge.startRecording('s1', false)
+    await bridge.speak('s1', 'r1', 0, 'Hi.', true)
+    await bridge.speak('s1', 'r1', 1, 'Yo.')
+    expect(request.mock.calls).toEqual([
+      ['voice.startRecording', { sessionId: 's1', localOnce: true }],
+      ['voice.startRecording', { sessionId: 's1' }],
+      ['voice.speak', { sessionId: 's1', replyId: 'r1', index: 0, text: 'Hi.', localOnce: true }],
+      ['voice.speak', { sessionId: 's1', replyId: 'r1', index: 1, text: 'Yo.' }]
+    ])
+  })
+
+  it('gemini_voice_commands_send_the_contract_channels_and_arguments', async () => {
+    const { request, bridge } = setup()
+    await bridge.geminiListVoices()
+    await bridge.geminiAddCustomVoice('voice_abc', 'Mine')
+    await bridge.geminiRemoveCustomVoice('voice_abc')
+    await bridge.geminiCheckCustomVoices()
+    await bridge.geminiAudition('Kore')
+    await bridge.geminiAudition(null)
+    await bridge.setRepliesGeminiVoice('voice_abc')
+    await bridge.setRepliesGeminiVoice(null)
+    expect(request.mock.calls).toEqual([
+      ['voice.gemini.listVoices', {}],
+      ['voice.gemini.addCustomVoice', { id: 'voice_abc', displayName: 'Mine' }],
+      ['voice.gemini.removeCustomVoice', { id: 'voice_abc' }],
+      ['voice.gemini.checkCustomVoices', {}],
+      ['voice.gemini.audition', { voiceId: 'Kore' }],
+      ['voice.gemini.audition', { voiceId: null }],
+      ['settings.setVoiceRepliesGeminiVoice', { voiceId: 'voice_abc' }],
+      ['settings.setVoiceRepliesGeminiVoice', { voiceId: null }]
+    ])
+  })
+
+  it('on_gemini_error_subscribes_to_the_voice_gemini_error_event', () => {
+    const { on, bridge } = setup()
+    const handler = vi.fn()
+    bridge.onGeminiError(handler)
+    expect(on).toHaveBeenCalledWith('voice-gemini-error', handler)
+  })
   it('subscribes_each_handler_to_its_event_channel', () => {
     const { on, bridge } = setup()
     const handler = vi.fn()

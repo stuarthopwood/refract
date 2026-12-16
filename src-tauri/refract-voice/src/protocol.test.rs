@@ -22,10 +22,12 @@ fn every_command_round_trips() {
     round_trip_command(Command::Start {
         id: 2,
         device_id: None,
+        capture: CaptureMode::Transcribe,
     });
     round_trip_command(Command::Start {
         id: 3,
         device_id: Some("mic-1".to_owned()),
+        capture: CaptureMode::Audio,
     });
     round_trip_command(Command::Stop { id: 4 });
     round_trip_command(Command::Cancel { id: 5 });
@@ -360,11 +362,90 @@ fn command_id_accessor_returns_each_variants_id() {
     assert_eq!(
         Command::Start {
             id: 12,
-            device_id: None
+            device_id: None,
+            capture: CaptureMode::Transcribe,
         }
         .id(),
         12
     );
+    assert_eq!(
+        Command::PlayAudio {
+            id: 13,
+            reply_id: "r".to_owned(),
+            index: 0,
+            sample_rate: 24_000,
+            seq: 0,
+            last: true,
+            pcm: String::new(),
+        }
+        .id(),
+        13
+    );
+}
+
+#[test]
+fn cloud_audio_messages_round_trip_in_camel_case() {
+    let play = Command::PlayAudio {
+        id: 4,
+        reply_id: "reply-1".to_owned(),
+        index: 2,
+        sample_rate: 24_000,
+        seq: 1,
+        last: false,
+        pcm: encode_pcm16(&[1, -2]),
+    };
+    let line = encode_line(&play).unwrap();
+    for key in [
+        r#""type":"playAudio""#,
+        r#""replyId":"reply-1""#,
+        r#""sampleRate":24000"#,
+    ] {
+        assert!(line.contains(key), "{key} missing from {line}");
+    }
+    assert_eq!(decode_line::<Command>(&line).unwrap(), play);
+    round_trip_event(Event::AudioChunk {
+        id: 5,
+        seq: 0,
+        pcm: encode_pcm16(&[7]),
+    });
+    round_trip_event(Event::AudioEnd {
+        id: 5,
+        seconds: 1.5,
+    });
+    let end = encode_line(&Event::AudioEnd {
+        id: 5,
+        seconds: 1.5,
+    })
+    .unwrap();
+    assert!(end.contains(r#""type":"audioEnd""#), "{end}");
+}
+
+#[test]
+fn a_local_start_keeps_its_version_one_wire_form_and_audio_capture_is_explicit() {
+    let local = encode_line(&Command::Start {
+        id: 2,
+        device_id: None,
+        capture: CaptureMode::Transcribe,
+    })
+    .unwrap();
+    assert!(!local.contains("capture"), "{local}");
+    let old: Command = decode_line(r#"{"v":2,"type":"start","id":2}"#).unwrap();
+    assert_eq!(
+        old,
+        Command::Start {
+            id: 2,
+            device_id: None,
+            capture: CaptureMode::Transcribe,
+        }
+    );
+    let audio: Command = decode_line(r#"{"v":3,"type":"start","id":2,"capture":"audio"}"#).unwrap();
+    assert!(matches!(
+        audio,
+        Command::Start {
+            capture: CaptureMode::Audio,
+            ..
+        }
+    ));
 }
 
 #[test]

@@ -18,10 +18,10 @@ Failures that happen after the call returns (upload, synthesis) arrive as the `v
 | `voice.gemini.listVoices` | `{}` | `{ "voices": [{ "id", "displayName", "descriptor": string \| null }] }` (prebuilt, API order) |
 | `voice.gemini.addCustomVoice` | `{ "id": string, "displayName": string }` | full `Settings` |
 | `voice.gemini.removeCustomVoice` | `{ "id": string }` | full `Settings` (idempotent) |
+| `voice.gemini.checkCustomVoices` | `{}` | full `Settings`; with a key, verifies each `notChecked` custom voice with `voices.get` (found: `checked`, not found: `unavailable`, kept); a typed failure leaves every status unchanged and returns that error; `gemini_missing_key` with no key |
 | `voice.gemini.audition` | `{ "voiceId": string \| null }` | `{ "replyId": string }`; plays the fixed sample through the Replies path |
-| `settings.setVoiceRepliesGeminiVoice` | `{ "voiceId": string \| null }` | full `Settings` (`null` = default) |
 
-`addCustomVoice` validates in this order: id format (`invalid-argument`, no network, message names `voice_` and says `voicekey_` is not accepted), name rules (`invalid-argument`), duplicate (`invalid-argument`), key present (`gemini_missing_key`), `voices.get` (`invalid-argument` with message "Gemini does not know that voice ID." on 404, else the typed Gemini error). Nothing is stored unless every step passes. `settings.*` emits `settings-changed` like the existing setters.
+`addCustomVoice` validates in this order: id format (`invalid-argument`, no network, message names `voice_` and says `voicekey_` is not accepted), name rules (`invalid-argument`; trimmed, 1 to 40 characters), duplicate (`invalid-argument`), key present? With no key the voice is stored with `status: "notChecked"` and no network call; with a key, `voices.get` (`invalid-argument` with message "Google has no voice with this ID." on 404, else the typed Gemini error) and a found voice is stored `checked`. Nothing is stored unless every step passes. `settings.*` emits `settings-changed` like the existing setters.
 
 `audition` returns `gemini_missing_key` with no key; it never changes a saved provider.
 
@@ -48,3 +48,7 @@ The #2931 codes keep their texts. `gemini_error` for an oversized or undecodable
 2. `Settings` defaults and the fixtures directory contain no example custom-voice ID.
 3. No Gemini client is built unless the resolved provider is Gemini; with Local, the fake clients record zero calls.
 4. `connect-src` in `src-tauri/tauri.conf.json` is unchanged.
+
+## Usage recorder (from #2933)
+
+Spec 156 defines no usage command, event or type. The Gemini Dictation and Spoken-reply calls report to #2933's Rust recorder, whose API is in [issue #2932 comment 7755822581](https://github.com/stuarthopwood/refract/issues/2932#issuecomment-7755822581) and, on main, `specs/157-voice-usage-2933/contracts/voice-usage-recorder.md` (module `src-tauri/src/usage/voice_recorder.rs`): `VoiceUsageRecorder::record(mode, provider, model, audio_seconds, counts, reason)`, `parse_usage_metadata(&serde_json::Value) -> VoiceCounts`, `VoiceMode { Live, Dictation, Replies }`, `EndReason { Normal, IdleClose, Limit, Error }`. One `record` per call: `VoiceMode::Dictation` or `Replies`, `VoiceProvider::Gemini`, `EndReason::Normal` on success and `EndReason::Error` on failure; callers pass no transcript, audio, voice ID or key. Who wires the calls follows the pairwise merge-order rule (tasks T329, conditional). No renderer or IPC surface changes for usage.
