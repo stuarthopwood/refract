@@ -49,7 +49,8 @@ pub fn encode_wav(sample_rate: u32, pcm: &[u8]) -> Vec<u8> {
     wav.extend_from_slice(&1u16.to_le_bytes());
     wav.extend_from_slice(&1u16.to_le_bytes());
     wav.extend_from_slice(&sample_rate.to_le_bytes());
-    wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    // Saturates for a rate no reader accepts, so building the header never overflows.
+    wav.extend_from_slice(&sample_rate.saturating_mul(2).to_le_bytes());
     wav.extend_from_slice(&2u16.to_le_bytes());
     wav.extend_from_slice(&16u16.to_le_bytes());
     wav.extend_from_slice(b"data");
