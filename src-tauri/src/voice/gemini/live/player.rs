@@ -24,13 +24,16 @@ struct Chunk {
 struct Notifier {
     events: Arc<dyn LiveEvents>,
     session_id: String,
-    announced_turn: AtomicU64,
+    /// Highest turn announced, plus one; zero means none yet.
+    announced_through: AtomicU64,
 }
 
 impl Notifier {
     fn dropped(&self, turn: u64) {
-        log::warn!("voice playback dropped audio");
-        if self.announced_turn.swap(turn, Ordering::Relaxed) != turn {
+        let marker = turn + 1;
+        // A late failure from an older turn finds a higher marker and stays silent.
+        if self.announced_through.fetch_max(marker, Ordering::Relaxed) < marker {
+            log::warn!("voice playback dropped audio");
             self.events.emit(LiveEvent::Notice {
                 session_id: self.session_id.clone(),
                 kind: LiveNoticeKind::PlaybackDropped,
@@ -90,7 +93,7 @@ impl Player {
         let notifier = Arc::new(Notifier {
             events,
             session_id,
-            announced_turn: AtomicU64::new(u64::MAX),
+            announced_through: AtomicU64::new(0),
         });
         let task = tokio::spawn(run(
             audio.clone(),

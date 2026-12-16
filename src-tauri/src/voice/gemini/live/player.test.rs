@@ -66,6 +66,29 @@ async fn a_full_queue_drops_the_overflow_and_announces_it_once_per_turn() {
 }
 
 #[tokio::test]
+async fn a_late_failure_from_an_older_turn_does_not_announce_again() {
+    let audio = FakeAudio::new();
+    audio.hold_play();
+    audio.fail_play();
+    let (mut player, events) = player(&audio);
+    player.enqueue(&[1; 100]);
+    // The turn-0 chunk is inside the device, still waiting.
+    settle().await;
+
+    player.next_turn();
+    for _ in 0..QUEUE_CHUNKS + 2 {
+        player.enqueue(&[1; 100]);
+    }
+    assert_eq!(events.drops(), 1);
+
+    audio.release_play();
+    tokio::time::timeout(std::time::Duration::from_secs(5), settle())
+        .await
+        .unwrap();
+    assert_eq!(events.drops(), 1);
+}
+
+#[tokio::test]
 async fn a_block_that_does_not_fit_is_dropped_whole_from_the_first_chunk_that_misses() {
     let audio = FakeAudio::new();
     audio.hold_play();

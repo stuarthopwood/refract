@@ -29,7 +29,7 @@ impl Session {
         let transport = self.transport.take();
         let audio = self.mic.audio.clone();
         let clock = self.deps.clock.clone();
-        // The device stop has its own bound in the sidecar; only the socket close is raced.
+        // `stop` bounds its own sidecar writes and capture confirmation; only the socket close is raced.
         self.player.close();
         audio.stop().await;
         if let Some(mut transport) = transport {

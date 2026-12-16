@@ -249,10 +249,23 @@ impl SidecarAudio {
         wait
     }
 
+    /// Sends one command on a task of its own and waits for it. Dropping this future (a flush or a
+    /// close aborting playback) leaves the task running, so the command line is never cut short
+    /// in the sidecar's pipe, where a partial line would outlive the session.
+    async fn send_whole(&self, command: LiveCommand) -> Result<u64, VoiceError> {
+        let port = Arc::clone(&self.port);
+        match tokio::spawn(async move { port.send(command).await }).await {
+            Ok(result) => result,
+            Err(_) => Err(VoiceError::Internal(
+                "The speech sidecar write was interrupted".to_owned(),
+            )),
+        }
+    }
+
     /// Clears the sidecar's playback queue and the local estimate of it.
     async fn flush_now(&self) {
         *lock(&self.playing_until) = None;
-        if let Err(error) = self.port.send(LiveCommand::FlushPlayback).await {
+        if let Err(error) = self.send_whole(LiveCommand::FlushPlayback).await {
             log::warn!("voice live playAudioFlush failed: {error}");
         }
     }
@@ -410,7 +423,7 @@ impl LiveAudio for SidecarAudio {
             self.shared.phase.send_replace(Phase::Starting);
             {
                 let mut capture_id = self.shared.capture_id.lock().await;
-                match self.port.send(LiveCommand::CaptureStart).await {
+                match self.send_whole(LiveCommand::CaptureStart).await {
                     Ok(id) => *capture_id = Some(id),
                     Err(error) => {
                         self.shared.record(error);
@@ -471,7 +484,7 @@ impl LiveAudio for SidecarAudio {
                 seq: self.play_seq.fetch_add(1, Ordering::Relaxed),
                 pcm: STANDARD.encode(&pcm),
             };
-            match self.port.send(command).await {
+            match self.send_whole(command).await {
                 Ok(_) => Ok(()),
                 Err(error) => {
                     self.shared.record(error);
@@ -487,10 +500,27 @@ impl LiveAudio for SidecarAudio {
 
     fn stop(&self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
-            self.flush_now().await;
+            // A stuck pipe must not hold the session open: both writes share one bound, and each
+            // finishes on its own task if it outlasts it.
+            let deadline = Instant::now() + STOP_TIMEOUT;
+            if tokio::time::timeout_at(deadline, self.flush_now())
+                .await
+                .is_err()
+            {
+                log::warn!("voice live playback flush was not written in time");
+            }
             if self.phase().is_active() {
-                match self.port.send(LiveCommand::CaptureStop).await {
-                    Ok(_) => {
+                let written =
+                    tokio::time::timeout_at(deadline, self.send_whole(LiveCommand::CaptureStop))
+                        .await;
+                match written {
+                    Err(_) => {
+                        log::warn!("voice live capture stop was not written in time");
+                        self.shared.record(VoiceError::Internal(
+                            "The speech sidecar did not accept the microphone stop".to_owned(),
+                        ));
+                    }
+                    Ok(Ok(_)) => {
                         let stopped = self.wait_for(STOP_TIMEOUT, |p| !p.is_active()).await;
                         if stopped.is_none() {
                             // The microphone is treated as released so a stuck sidecar cannot hang the session.
@@ -501,7 +531,7 @@ impl LiveAudio for SidecarAudio {
                             ));
                         }
                     }
-                    Err(error) => self.shared.record(error),
+                    Ok(Err(error)) => self.shared.record(error),
                 }
             }
             *self.shared.capture_id.lock().await = None;

@@ -5,11 +5,15 @@ use tokio::time::Instant;
 
 use super::*;
 
-/// Records every command; the ids it hands out count up from 1, so the connect probe is 1.
+/// Records every command; the ids it hands out count up from 1, so the connect probe is 1. While
+/// held, a write has begun but not finished, like a full pipe; `sent` lists finished writes.
 #[derive(Default)]
 struct FakePort {
     sent: Mutex<Vec<LiveCommand>>,
+    started: Mutex<Vec<LiveCommand>>,
     fail: Mutex<bool>,
+    held: Mutex<bool>,
+    gate: tokio::sync::Notify,
 }
 
 impl FakePort {
@@ -20,6 +24,15 @@ impl FakePort {
     fn sent_count(&self, command: &LiveCommand) -> usize {
         self.sent().iter().filter(|c| *c == command).count()
     }
+
+    fn hold_writes(&self) {
+        *self.held.lock().unwrap() = true;
+    }
+
+    fn release_writes(&self) {
+        *self.held.lock().unwrap() = false;
+        self.gate.notify_waiters();
+    }
 }
 
 impl SidecarPort for FakePort {
@@ -29,6 +42,14 @@ impl SidecarPort for FakePort {
                 return Err(VoiceError::Internal(
                     "the speech sidecar is not running".to_owned(),
                 ));
+            }
+            self.started.lock().unwrap().push(command.clone());
+            loop {
+                let released = self.gate.notified();
+                if !*self.held.lock().unwrap() {
+                    break;
+                }
+                released.await;
             }
             let mut sent = self.sent.lock().unwrap();
             sent.push(command);
@@ -222,6 +243,62 @@ async fn stop_returns_as_soon_as_the_sidecar_confirms() {
     });
     assert!(started.elapsed() < STOP_TIMEOUT);
     assert_eq!(audio.last_error(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stop_returns_within_its_bound_when_the_sidecar_pipe_never_accepts_the_writes() {
+    let (audio, port, _route) = capturing().await;
+    port.hold_writes();
+    let started = Instant::now();
+    tokio::time::timeout(Duration::from_secs(10), audio.stop())
+        .await
+        .unwrap();
+    assert_eq!(started.elapsed(), STOP_TIMEOUT);
+    assert!(audio.last_error().is_some());
+    assert_eq!(audio.next_chunk().await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_play_cancelled_mid_write_still_leaves_the_whole_command_in_the_pipe() {
+    let (audio, port, _route) = connected().await;
+    port.hold_writes();
+    let audio = Arc::new(audio);
+    let caller = tokio::spawn({
+        let audio = Arc::clone(&audio);
+        async move { audio.play(vec![1, 2, 3, 4]).await }
+    });
+    settle().await;
+    assert_eq!(port.started.lock().unwrap().len(), 2);
+
+    caller.abort();
+    settle().await;
+    port.release_writes();
+    settle().await;
+
+    let play = LiveCommand::Play {
+        seq: 0,
+        pcm: STANDARD.encode([1, 2, 3, 4]),
+    };
+    assert_eq!(port.sent(), vec![LiveCommand::FlushPlayback, play]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_flush_cancelled_mid_write_still_completes_the_write() {
+    let (audio, port, _route) = connected().await;
+    port.hold_writes();
+    let audio = Arc::new(audio);
+    let caller = tokio::spawn({
+        let audio = Arc::clone(&audio);
+        async move { audio.flush_playback().await }
+    });
+    settle().await;
+
+    caller.abort();
+    settle().await;
+    port.release_writes();
+    settle().await;
+
+    assert_eq!(port.sent_count(&LiveCommand::FlushPlayback), 2);
 }
 
 #[tokio::test(start_paused = true)]
