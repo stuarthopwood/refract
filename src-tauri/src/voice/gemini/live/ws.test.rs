@@ -241,6 +241,27 @@ async fn a_key_that_cannot_be_a_header_value_fails_without_echoing_it() {
 }
 
 #[tokio::test]
+async fn a_message_over_the_size_cap_ends_the_socket_and_a_smaller_one_arrives() {
+    let (url, _) = serve(None, |mut socket: Served| async move {
+        socket
+            .send(Message::text("a".repeat(MAX_INCOMING_BYTES / 2)))
+            .await
+            .unwrap();
+        let _ = socket
+            .send(Message::text("b".repeat(MAX_INCOMING_BYTES + 1)))
+            .await;
+        while socket.next().await.is_some() {}
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    assert!(matches!(
+        transport.recv().await,
+        Incoming::Text(text) if text.len() == MAX_INCOMING_BYTES / 2
+    ));
+    assert_eq!(transport.recv().await, Incoming::Closed(None));
+}
+
+#[tokio::test]
 async fn a_malformed_url_is_a_network_failure() {
     let error = WsTransport::connect("not a url", KEY).await.err().unwrap();
     assert_eq!(error.failure(), &TransportFailure::Network);

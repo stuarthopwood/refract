@@ -2,6 +2,8 @@
 // events the session emits. One conversation at a time; this module owns its handle. The API key
 // is read only inside the transport factory and never reaches an event, an error or a log.
 use std::collections::HashMap;
+use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use serde_json::{json, Value};
@@ -37,46 +39,108 @@ pub fn register(d: &mut Dispatcher) {
     d.register("voice.liveStop", live_stop);
 }
 
+enum Slot {
+    /// A start is building its collaborators; the ticket tells it apart from a later start.
+    Reserved(u64),
+    Running(Arc<LiveHandle>),
+}
+
 /// The running conversation, keyed by Personal Agent session id.
 #[derive(Default)]
 pub(super) struct LiveRegistry {
-    handles: StdMutex<HashMap<String, Arc<LiveHandle>>>,
+    slots: StdMutex<HashMap<String, Slot>>,
+    next_ticket: AtomicU64,
+}
+
+/// A claimed slot. Dropping it without `start` frees the slot, so a failed or abandoned start
+/// never blocks the next one.
+pub(super) struct Reservation<'a> {
+    registry: &'a LiveRegistry,
+    session_id: String,
+    ticket: u64,
+    started: bool,
+}
+
+impl Reservation<'_> {
+    /// Starts the conversation in the slot. A stop that landed while the start was building removed
+    /// the slot, and that stop wins: nothing starts.
+    pub(super) fn start(mut self, start: impl FnOnce() -> LiveHandle) {
+        self.started = true;
+        let mut slots = self.registry.lock();
+        if self.holds(&slots) {
+            slots.insert(self.session_id.clone(), Slot::Running(Arc::new(start())));
+        }
+    }
+
+    fn holds(&self, slots: &HashMap<String, Slot>) -> bool {
+        matches!(slots.get(&self.session_id), Some(Slot::Reserved(t)) if *t == self.ticket)
+    }
+}
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        if self.started {
+            return;
+        }
+        let mut slots = self.registry.lock();
+        if self.holds(&slots) {
+            slots.remove(&self.session_id);
+        }
+    }
 }
 
 impl LiveRegistry {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<LiveHandle>>> {
-        self.handles.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Slot>> {
+        self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// True while any conversation runs. Finished ones are dropped here, which also stops them.
+    /// Finished conversations are dropped here, which also stops them.
+    fn prune(slots: &mut HashMap<String, Slot>) {
+        slots.retain(|_, slot| match slot {
+            Slot::Reserved(_) => true,
+            Slot::Running(handle) => handle.is_active(),
+        });
+    }
+
+    /// True while any conversation runs or is being set up.
     pub(super) fn any_active(&self) -> bool {
-        let mut handles = self.lock();
-        handles.retain(|_, handle| handle.is_active());
-        !handles.is_empty()
+        let mut slots = self.lock();
+        Self::prune(&mut slots);
+        !slots.is_empty()
     }
 
-    /// Starts `start` and keeps its handle, unless a conversation is already running.
-    fn insert_if_idle(
-        &self,
-        session_id: &str,
-        start: impl FnOnce() -> LiveHandle,
-    ) -> Result<(), IpcError> {
-        let mut handles = self.lock();
-        handles.retain(|_, handle| handle.is_active());
-        if !handles.is_empty() {
+    /// Claims the one conversation slot, or refuses while another conversation holds it.
+    pub(super) fn reserve(&self, session_id: &str) -> Result<Reservation<'_>, IpcError> {
+        let mut slots = self.lock();
+        Self::prune(&mut slots);
+        if !slots.is_empty() {
             return Err(live_active());
         }
-        handles.insert(session_id.to_owned(), Arc::new(start()));
-        Ok(())
+        let ticket = self.next_ticket.fetch_add(1, Ordering::Relaxed);
+        slots.insert(session_id.to_owned(), Slot::Reserved(ticket));
+        Ok(Reservation {
+            registry: self,
+            session_id: session_id.to_owned(),
+            ticket,
+            started: false,
+        })
     }
 
-    /// Takes the handle for `session_id`, or every handle when none is named.
+    /// Takes the handle for `session_id`, or every handle when none is named. A slot still being
+    /// set up is cancelled.
     fn take(&self, session_id: Option<&str>) -> Vec<Arc<LiveHandle>> {
-        let mut handles = self.lock();
-        match session_id {
-            Some(id) => handles.remove(id).into_iter().collect(),
-            None => handles.drain().map(|(_, handle)| handle).collect(),
-        }
+        let mut slots = self.lock();
+        let taken: Vec<Slot> = match session_id {
+            Some(id) => slots.remove(id).into_iter().collect(),
+            None => slots.drain().map(|(_, slot)| slot).collect(),
+        };
+        taken
+            .into_iter()
+            .filter_map(|slot| match slot {
+                Slot::Running(handle) => Some(handle),
+                Slot::Reserved(_) => None,
+            })
+            .collect()
     }
 }
 
@@ -230,7 +294,7 @@ fn audio_unavailable(error: LiveAudioError) -> IpcError {
 }
 
 /// Wires every production collaborator for one conversation; starts the speech sidecar if needed.
-async fn build_deps(state: &AppState, session_id: &str) -> Result<LiveDeps, IpcError> {
+async fn build_deps(state: &AppState, session_id: String) -> Result<LiveDeps, IpcError> {
     let port = state
         .voice
         .live_port()
@@ -244,7 +308,7 @@ async fn build_deps(state: &AppState, session_id: &str) -> Result<LiveDeps, IpcE
         clock: Arc::new(SystemClock::new()),
         delegate: Arc::new(PersonalAgentDelegate::new(Arc::new(SessionPaSend::new(
             Arc::clone(&state.session_manager),
-            session_id.to_owned(),
+            session_id,
         )))),
         turns: Arc::new(VoiceTurnStore::new(&state.data_dir)),
         usage: None,
@@ -252,12 +316,32 @@ async fn build_deps(state: &AppState, session_id: &str) -> Result<LiveDeps, IpcE
     })
 }
 
+/// Refusals, then the slot, then the collaborators: a refused start builds nothing, and a second
+/// start racing this one is refused at the slot before it opens a socket or the sidecar.
+pub(super) async fn start_conversation<B, F>(
+    state: &AppState,
+    registry: &LiveRegistry,
+    args: &[Value],
+    build: B,
+) -> Result<(), IpcError>
+where
+    B: FnOnce(String) -> F,
+    F: Future<Output = Result<LiveDeps, IpcError>>,
+{
+    let plan = check_start(state, registry, args).await?;
+    let session_id = plan.params.session_id.clone();
+    let reservation = registry.reserve(&session_id)?;
+    let deps = build(session_id).await?;
+    reservation.start(|| start_live(plan.params, deps));
+    Ok(())
+}
+
 pub fn live_start(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let plan = check_start(&state, registry(), &args).await?;
-        let session_id = plan.params.session_id.clone();
-        let deps = build_deps(&state, &session_id).await?;
-        registry().insert_if_idle(&session_id, || start_live(plan.params, deps))?;
+        start_conversation(&state, registry(), &args, |session_id| {
+            build_deps(&state, session_id)
+        })
+        .await?;
         Ok(Value::Null)
     })
 }
@@ -319,7 +403,12 @@ impl RendererEvents {
 impl LiveEvents for RendererEvents {
     fn emit(&self, event: LiveEvent) {
         match &event {
-            LiveEvent::Notice { kind, .. } => self.set_reason(notice_kind(*kind)),
+            LiveEvent::Notice { kind, .. } => {
+                // A dropped-audio notice leaves the conversation running, so it is no end reason.
+                if let Some(reason) = notice_end_reason(*kind) {
+                    self.set_reason(reason);
+                }
+            }
             LiveEvent::Error { .. } => self.set_reason("error"),
             _ => {}
         }
@@ -332,6 +421,14 @@ fn notice_kind(kind: LiveNoticeKind) -> &'static str {
     match kind {
         LiveNoticeKind::IdleTimeout => "idle-timeout",
         LiveNoticeKind::Limit => "limit",
+        LiveNoticeKind::PlaybackDropped => "playback-dropped",
+    }
+}
+
+fn notice_end_reason(kind: LiveNoticeKind) -> Option<&'static str> {
+    match kind {
+        LiveNoticeKind::IdleTimeout | LiveNoticeKind::Limit => Some(notice_kind(kind)),
+        LiveNoticeKind::PlaybackDropped => None,
     }
 }
 

@@ -31,6 +31,13 @@ const SAMPLE_BYTES: u64 = 2;
 /// Playback the app lets pile up in the sidecar; under its own cap so a refusal stays exceptional.
 const LOCAL_PLAY_CAP: Duration = Duration::from_secs(4);
 
+/// Sidecar events waiting for the demux; capture arrives in 40 ms-scale chunks, so this is seconds of slack.
+const EVENT_QUEUE: usize = 256;
+/// Slots only end, error and exit events may use, so an audio flood never hides the end of a capture.
+const CONTROL_RESERVE: usize = 8;
+/// Microphone chunks waiting for the session loop; the last slot is the end marker's.
+const CAPTURE_QUEUE: usize = 64;
+
 /// What the Live audio layer asks the sidecar to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveCommand {
@@ -68,7 +75,9 @@ impl<W: AsyncWrite + Unpin + Send + 'static> SidecarPort for SidecarClient<W> {
 /// Where the manager's event pump hands the sidecar events Live audio needs; at most one subscriber.
 #[derive(Default)]
 pub struct LiveRoute {
-    slot: Mutex<Option<mpsc::UnboundedSender<SidecarEvent>>>,
+    slot: Mutex<Option<mpsc::Sender<SidecarEvent>>>,
+    /// Set while the queue is full, so an overflow logs once rather than per event.
+    dropping: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -76,7 +85,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl LiveRoute {
-    /// Offers an event to the subscriber, if there is one and the event is one it can use.
+    /// Offers an event to the subscriber, if there is one and the event is one it can use. A full
+    /// queue drops audio chunks first; the last slots stay free for end, error and exit events.
     pub fn deliver(&self, event: &SidecarEvent) {
         let live = matches!(
             event,
@@ -89,15 +99,29 @@ impl LiveRoute {
             return;
         }
         let mut slot = lock(&self.slot);
-        if let Some(subscriber) = slot.as_ref() {
-            if subscriber.send(event.clone()).is_err() {
-                *slot = None;
-            }
+        let Some(subscriber) = slot.as_ref() else {
+            return;
+        };
+        let is_chunk = matches!(event, SidecarEvent::AudioChunk { .. });
+        if is_chunk && subscriber.capacity() <= CONTROL_RESERVE {
+            self.note_drop();
+            return;
+        }
+        match subscriber.try_send(event.clone()) {
+            Ok(()) => self.dropping.store(false, Ordering::Relaxed),
+            Err(mpsc::error::TrySendError::Full(_)) => self.note_drop(),
+            Err(mpsc::error::TrySendError::Closed(_)) => *slot = None,
         }
     }
 
-    fn subscribe(&self) -> mpsc::UnboundedReceiver<SidecarEvent> {
-        let (sender, receiver) = mpsc::unbounded_channel();
+    fn note_drop(&self) {
+        if !self.dropping.swap(true, Ordering::Relaxed) {
+            log::warn!("voice live sidecar event queue is full; dropping events");
+        }
+    }
+
+    fn subscribe(&self) -> mpsc::Receiver<SidecarEvent> {
+        let (sender, receiver) = mpsc::channel(EVENT_QUEUE);
         *lock(&self.slot) = Some(sender);
         receiver
     }
@@ -139,6 +163,8 @@ struct Shared {
     phase: watch::Sender<Phase>,
     last_error: Mutex<Option<VoiceError>>,
     play_failed: AtomicBool,
+    /// Set while the capture queue is full, so an overflow logs once rather than per chunk.
+    capture_overflowed: AtomicBool,
 }
 
 impl Shared {
@@ -152,7 +178,7 @@ pub struct SidecarAudio {
     port: Arc<dyn SidecarPort>,
     route: Arc<LiveRoute>,
     shared: Arc<Shared>,
-    chunks: AsyncMutex<mpsc::UnboundedReceiver<Item>>,
+    chunks: AsyncMutex<mpsc::Receiver<Item>>,
     pump: JoinHandle<()>,
     play_seq: AtomicU32,
     /// When the audio sent so far will have finished playing; `None` while nothing is queued.
@@ -176,8 +202,9 @@ impl SidecarAudio {
             phase,
             last_error: Mutex::new(None),
             play_failed: AtomicBool::new(false),
+            capture_overflowed: AtomicBool::new(false),
         });
-        let (chunk_sender, chunk_receiver) = mpsc::unbounded_channel();
+        let (chunk_sender, chunk_receiver) = mpsc::channel(CAPTURE_QUEUE);
         let pump = tokio::spawn(demux(events, Arc::clone(&shared), chunk_sender));
         Ok(SidecarAudio {
             port,
@@ -243,7 +270,7 @@ impl Drop for SidecarAudio {
 /// version before it reads the command, and a current one stays silent.
 async fn probe(
     port: &dyn SidecarPort,
-    events: &mut mpsc::UnboundedReceiver<SidecarEvent>,
+    events: &mut mpsc::Receiver<SidecarEvent>,
 ) -> Result<(), LiveAudioError> {
     let probe_id = port
         .send(LiveCommand::FlushPlayback)
@@ -274,9 +301,19 @@ async fn probe(
     }
 }
 
+/// Queues one microphone chunk. The last slot belongs to the end marker, so a full queue drops the
+/// new chunk (with one warning per overflow) and the reader is never waited on.
+fn push_chunk(shared: &Shared, chunks: &mpsc::Sender<Item>, bytes: Vec<u8>) {
+    if chunks.capacity() > 1 && chunks.try_send(Item::Chunk(bytes)).is_ok() {
+        shared.capture_overflowed.store(false, Ordering::Relaxed);
+    } else if !shared.capture_overflowed.swap(true, Ordering::Relaxed) {
+        log::warn!("voice live capture queue is full; dropping microphone audio");
+    }
+}
+
 fn end_capture(
     shared: &Shared,
-    chunks: &mpsc::UnboundedSender<Item>,
+    chunks: &mpsc::Sender<Item>,
     phase: Phase,
     error: Option<VoiceError>,
 ) {
@@ -284,13 +321,14 @@ fn end_capture(
         shared.record(error);
     }
     shared.phase.send_replace(phase);
-    let _ = chunks.send(Item::End);
+    // A missing marker is covered by `next_chunk` treating an empty queue in a finished phase as done.
+    let _ = chunks.try_send(Item::End);
 }
 
 async fn demux(
-    mut events: mpsc::UnboundedReceiver<SidecarEvent>,
+    mut events: mpsc::Receiver<SidecarEvent>,
     shared: Arc<Shared>,
-    chunks: mpsc::UnboundedSender<Item>,
+    chunks: mpsc::Sender<Item>,
 ) {
     while let Some(event) = events.recv().await {
         match event {
@@ -301,7 +339,7 @@ async fn demux(
                 }
                 match STANDARD.decode(pcm) {
                     Ok(bytes) => {
-                        let _ = chunks.send(Item::Chunk(bytes));
+                        push_chunk(&shared, &chunks, bytes);
                         shared.phase.send_if_modified(|phase| {
                             let starting = *phase == Phase::Starting;
                             if starting {

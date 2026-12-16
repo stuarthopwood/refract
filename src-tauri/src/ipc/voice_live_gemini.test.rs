@@ -12,6 +12,7 @@ use crate::voice::gemini::live::turns::FakeVoiceTurnSink;
 use crate::voice::gemini::ApiKey;
 use crate::voice::test_support::{put_model, settle, Fakes};
 use serde_json::json;
+use std::sync::atomic::AtomicUsize;
 use tokio::sync::Mutex as AsyncMutex;
 
 const SECRET: &str = "AIzaSy-test-secret-key-0123456789";
@@ -76,6 +77,18 @@ fn quiet_events() -> Arc<RendererEvents> {
     Arc::new(RendererEvents::new(Arc::new(|_, _| {})))
 }
 
+fn fake_deps(transport: TransportFactory) -> LiveDeps {
+    LiveDeps {
+        transport,
+        audio: Arc::new(FakeAudio::new()),
+        clock: Arc::new(FakeClock::new()),
+        delegate: Arc::new(FakeDelegate::new(Behaviour::Reply("ok".to_owned()))),
+        turns: Arc::new(FakeVoiceTurnSink::default()),
+        usage: None,
+        events: quiet_events(),
+    }
+}
+
 /// A conversation that stays open: its socket never answers.
 fn open_conversation() -> LiveHandle {
     let transport: TransportFactory = Arc::new(|| {
@@ -89,15 +102,7 @@ fn open_conversation() -> LiveHandle {
             thinking_level: "minimal".to_owned(),
             persona: None,
         },
-        LiveDeps {
-            transport,
-            audio: Arc::new(FakeAudio::new()),
-            clock: Arc::new(FakeClock::new()),
-            delegate: Arc::new(FakeDelegate::new(Behaviour::Reply("ok".to_owned()))),
-            turns: Arc::new(FakeVoiceTurnSink::default()),
-            usage: None,
-            events: quiet_events(),
-        },
+        fake_deps(transport),
     )
 }
 
@@ -123,8 +128,9 @@ async fn only_the_personal_agent_may_start_and_that_check_comes_first() {
     put_model(&state.data_dir);
     let registry = LiveRegistry::default();
     registry
-        .insert_if_idle("other", open_conversation)
-        .expect("held");
+        .reserve("other")
+        .expect("held")
+        .start(open_conversation);
 
     let err = refusal(&state, &registry, args("not-a-session", false)).await;
 
@@ -150,8 +156,9 @@ async fn a_running_recording_refuses_before_a_running_conversation() {
     let id = personal_id(&state).await;
     let registry = LiveRegistry::default();
     registry
-        .insert_if_idle("other", open_conversation)
-        .expect("held");
+        .reserve("other")
+        .expect("held")
+        .start(open_conversation);
 
     let err = refusal(&state, &registry, args(&id, false)).await;
 
@@ -165,8 +172,9 @@ async fn a_running_conversation_refuses_before_the_provider_checks() {
     choose(&state, Some(VoiceProvider::Local)).await;
     let registry = LiveRegistry::default();
     registry
-        .insert_if_idle("other", open_conversation)
-        .expect("held");
+        .reserve("other")
+        .expect("held")
+        .start(open_conversation);
 
     let err = refusal(&state, &registry, args(&id, false)).await;
 
@@ -177,12 +185,11 @@ async fn a_running_conversation_refuses_before_the_provider_checks() {
 async fn a_second_start_cannot_replace_a_running_conversation() {
     let registry = LiveRegistry::default();
     registry
-        .insert_if_idle("a", open_conversation)
-        .expect("first");
+        .reserve("a")
+        .expect("first")
+        .start(open_conversation);
 
-    let err = registry
-        .insert_if_idle("b", open_conversation)
-        .expect_err("second refused");
+    let err = registry.reserve("b").err().expect("second refused");
 
     assert_eq!(err.code, "live-active");
     stop_sessions(&registry, None).await;
@@ -263,17 +270,134 @@ async fn stopping_an_idle_session_is_a_successful_no_op() {
 async fn stopping_ends_a_running_conversation_and_frees_the_slot() {
     let registry = LiveRegistry::default();
     registry
-        .insert_if_idle("s1", open_conversation)
-        .expect("started");
+        .reserve("s1")
+        .expect("started")
+        .start(open_conversation);
     assert!(registry.any_active());
 
     stop_sessions(&registry, Some("s1")).await;
 
     assert!(!registry.any_active());
     registry
-        .insert_if_idle("s1", open_conversation)
-        .expect("a new start is accepted");
+        .reserve("s1")
+        .expect("a new start is accepted")
+        .start(open_conversation);
     stop_sessions(&registry, None).await;
+}
+
+fn counting_transport(constructed: &Arc<AtomicUsize>) -> TransportFactory {
+    let constructed = Arc::clone(constructed);
+    Arc::new(move || {
+        constructed.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(Box::new(FakeTransport::new()) as Box<dyn LiveTransport>) })
+    })
+}
+
+async fn ready_state() -> (AppState, String) {
+    let state = make_state(&Fakes::default()).await;
+    let id = personal_id(&state).await;
+    store_key(&state);
+    choose(&state, Some(VoiceProvider::Gemini)).await;
+    (state, id)
+}
+
+#[tokio::test]
+async fn a_refused_start_builds_no_collaborators_and_constructs_no_transport() {
+    let (state, id) = ready_state().await;
+    let registry = LiveRegistry::default();
+    registry
+        .reserve("other")
+        .expect("held")
+        .start(open_conversation);
+    let built = Arc::new(AtomicUsize::new(0));
+    let constructed = Arc::new(AtomicUsize::new(0));
+
+    let err = start_conversation(&state, &registry, &args(&id, false), |_| {
+        built.fetch_add(1, Ordering::SeqCst);
+        async { Ok(fake_deps(counting_transport(&constructed))) }
+    })
+    .await
+    .expect_err("refused");
+    settle().await;
+
+    assert_eq!(err.code, "live-active");
+    assert_eq!(built.load(Ordering::SeqCst), 0);
+    assert_eq!(constructed.load(Ordering::SeqCst), 0);
+    stop_sessions(&registry, None).await;
+}
+
+#[tokio::test]
+async fn a_second_claim_is_refused_while_the_first_start_is_still_building() {
+    let registry = LiveRegistry::default();
+    let first = registry.reserve("a").expect("first claim");
+
+    let err = registry.reserve("b").err().expect("second refused");
+
+    assert_eq!(err.code, "live-active");
+    assert!(registry.any_active());
+    drop(first);
+}
+
+#[tokio::test]
+async fn a_failed_build_frees_the_slot_for_the_next_start() {
+    let (state, id) = ready_state().await;
+    let registry = LiveRegistry::default();
+
+    let err = start_conversation(&state, &registry, &args(&id, false), |_| async {
+        Err::<LiveDeps, IpcError>(IpcError::new("live_audio_unavailable", "no sidecar"))
+    })
+    .await
+    .expect_err("build failed");
+
+    assert_eq!(err.code, "live_audio_unavailable");
+    assert!(!registry.any_active());
+    registry.reserve(&id).expect("the slot is free again");
+}
+
+#[tokio::test]
+async fn a_stop_that_lands_while_building_wins() {
+    let registry = LiveRegistry::default();
+    let reservation = registry.reserve("s1").expect("claim");
+
+    stop_sessions(&registry, Some("s1")).await;
+    reservation.start(|| unreachable!("a cancelled start must not run"));
+
+    assert!(!registry.any_active());
+}
+
+#[tokio::test]
+async fn an_accepted_start_holds_the_slot_until_stopped() {
+    let (state, id) = ready_state().await;
+    let registry = LiveRegistry::default();
+    let constructed = Arc::new(AtomicUsize::new(0));
+
+    start_conversation(&state, &registry, &args(&id, false), |_| async {
+        Ok(fake_deps(counting_transport(&constructed)))
+    })
+    .await
+    .expect("accepted");
+
+    assert!(registry.any_active());
+    stop_sessions(&registry, None).await;
+    assert!(!registry.any_active());
+}
+
+#[tokio::test]
+async fn local_once_does_not_change_the_saved_provider() {
+    let (state, id) = ready_state().await;
+
+    let err = refusal(&state, &LiveRegistry::default(), args(&id, true)).await;
+
+    assert_eq!(err.code, "live_local_unavailable");
+    let saved = state
+        .settings
+        .lock()
+        .await
+        .get()
+        .voice
+        .gemini
+        .provider(VoiceMode::Live);
+    assert!(saved == Some(VoiceProvider::Gemini));
 }
 
 fn turn() -> VoiceTurn {

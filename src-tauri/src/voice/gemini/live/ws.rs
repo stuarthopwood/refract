@@ -11,7 +11,9 @@ use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{
+    connect_async_with_config, MaybeTlsStream, WebSocketConfig, WebSocketStream,
+};
 
 use super::super::errors::TransportFailure;
 use super::clock::BoxFuture;
@@ -27,6 +29,15 @@ const CLOSE_WAIT: Duration = Duration::from_secs(2);
 const NO_STATUS_CODE: u16 = 1005;
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+/// Largest message or frame accepted: a peer cannot make one read allocate without bound.
+pub(crate) const MAX_INCOMING_BYTES: usize = 1 << 20;
+
+fn socket_config() -> WebSocketConfig {
+    WebSocketConfig::default()
+        .max_message_size(Some(MAX_INCOMING_BYTES))
+        .max_frame_size(Some(MAX_INCOMING_BYTES))
+}
 
 /// The upgrade did not produce a socket. Its text is fixed wording plus an HTTP status, so it can
 /// never hold the key, the URL or a raw library message.
@@ -107,7 +118,11 @@ impl WsTransport {
             .headers_mut()
             .insert(HeaderName::from_static(KEY_HEADER), value);
 
-        let connected = tokio::time::timeout(CONNECT_TIMEOUT, connect_async(request)).await;
+        let connected = tokio::time::timeout(
+            CONNECT_TIMEOUT,
+            connect_async_with_config(request, Some(socket_config()), false),
+        )
+        .await;
         match connected {
             Ok(Ok((socket, _response))) => Ok(Self {
                 socket,

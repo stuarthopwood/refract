@@ -122,6 +122,10 @@ fn no_log_call_in_the_live_sources_formats_the_key_or_the_persona() {
         "no Live sources found in {}",
         dir.display()
     );
+    // The IPC layer holds the key before it reaches the transport, so it is scanned as well.
+    let ipc = root().join("src/ipc/voice_live_gemini.rs");
+    assert!(ipc.is_file(), "missing {}", ipc.display());
+    files.push(ipc);
     for file in files {
         let source = fs::read_to_string(&file).unwrap();
         for call in log_calls(&source) {

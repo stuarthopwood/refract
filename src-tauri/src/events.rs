@@ -11,6 +11,10 @@ pub(crate) mod checklist;
 // The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
 pub(crate) mod goal;
 mod handoff;
+// The voice constants, kept out of this file to hold the line cap.
+#[path = "events_voice.rs"]
+mod voice_events;
+pub use voice_events::*;
 #[cfg(test)]
 pub(crate) mod list_changed;
 
@@ -75,21 +79,6 @@ pub const USAGE_PROGRESS: &str = "usage:progress";
 pub const TERMINAL_TAB_STATE: &str = "terminal:tab-state";
 /// The window was asked to close; the renderer answers through `window.answerClose`: `{ id }`.
 pub const WINDOW_CLOSE_REQUESTED: &str = "window:close-requested";
-/// Voice push-to-talk events (`src/shared/ipc-voice.ts`), sent by `voice::service` through the app emitter.
-pub const VOICE_STATE: &str = "voice:state";
-pub const VOICE_DOWNLOAD_PROGRESS: &str = "voice:downloadProgress";
-pub const VOICE_TRANSCRIPT: &str = "voice:transcript";
-pub const VOICE_OUTCOME: &str = "voice:outcome";
-pub const VOICE_ERROR: &str = "voice:error";
-/// Spoken replies (`src/shared/ipc-voice.ts`), sent by `voice::speak` through the same emitter.
-pub const VOICE_SPEAK_STATE: &str = "voice:speakState";
-pub const VOICE_SPEAK_ERROR: &str = "voice:speakError";
-/// Gemini Live conversation events (`src/shared/ipc-voice.ts`), sent by `ipc::voice_live_gemini`.
-pub const VOICE_LIVE_STATE: &str = "voice:liveState";
-pub const VOICE_LIVE_ERROR: &str = "voice:liveError";
-pub const VOICE_LIVE_NOTICE: &str = "voice:liveNotice";
-pub const VOICE_TURN_ADDED: &str = "voice:turnAdded";
-pub const VOICE_DELEGATE_SENT: &str = "voice:delegateSent";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";

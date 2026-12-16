@@ -159,6 +159,25 @@ async fn a_session_id_that_could_leave_the_folder_is_refused_before_any_write() 
 }
 
 #[tokio::test]
+async fn windows_device_names_are_refused_but_lookalikes_are_kept() {
+    let dir = scratch_dir().await;
+    let store = VoiceTurnStore::new(&dir);
+    for bad in ["CON", "con", "Nul.txt", "aux.v1.log", "COM1", "lpt9.x", "PRN."] {
+        let err = store
+            .append(bad, VoiceRole::User, "x", 1)
+            .await
+            .expect_err(bad);
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput, "{bad:?}");
+    }
+    for fine in ["COM0", "COM10", "LPT", "console", "my-con", "a.con"] {
+        store
+            .append(fine, VoiceRole::User, "x", 1)
+            .await
+            .unwrap_or_else(|err| panic!("{fine:?} refused: {err}"));
+    }
+}
+
+#[tokio::test]
 async fn a_damaged_line_is_skipped_and_the_rest_still_reads() {
     let dir = scratch_dir().await;
     let store = VoiceTurnStore::new(&dir);

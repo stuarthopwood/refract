@@ -158,7 +158,8 @@ function findRustRegisteredRequests() {
 // may also live in `events/*.rs` submodules (split to hold the line cap).
 function findRustEventConstants() {
   const eventsRsPath = path.join(tauriSrcDir, 'events.rs');
-  const content = readFile(eventsRsPath);
+  // The voice constants live beside it (split to hold the line cap).
+  const content = [eventsRsPath, path.join(tauriSrcDir, 'events_voice.rs')].map(readFile).join('\n');
   const constants = new Map(); // constName -> string value
   const constRe = /pub const ([A-Z0-9_]+): &str = "([^"]+)";/g;
   let m;

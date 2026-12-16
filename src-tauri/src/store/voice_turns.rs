@@ -44,6 +44,17 @@ enum Entry {
     Delegate(Delegation),
 }
 
+/// Windows opens `CON`, `NUL`, `COM1` and the like as devices whatever the extension, so no file
+/// may be named for one.
+fn is_windows_reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|digit| matches!(digit.as_bytes(), [b'1'..=b'9']))
+}
+
 pub struct VoiceTurnStore {
     dir: PathBuf,
     // One whole line per write; the lock keeps two sessions' lines from interleaving mid-write.
@@ -65,7 +76,8 @@ impl VoiceTurnStore {
             && !session_id.starts_with('.')
             && session_id
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            && !is_windows_reserved(session_id);
         if !plain {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

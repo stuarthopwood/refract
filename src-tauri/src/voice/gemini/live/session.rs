@@ -1,11 +1,7 @@
-// One Gemini Live conversation: the public surface. The loop that drives it is in `session_loop.rs`;
-// every collaborator sits behind a trait, so the whole conversation runs against fakes.
-//
-// Two facts the renderer contract does not spell out:
-// - `DelegateSent.message_id` is the Gemini function-call id: `Delegate::ask` returns only the reply
-//   text, so the id of the forwarded chat message is not visible here.
-// - Dropping the `LiveHandle` ends the conversation like `stop()` does, so a lost handle can never
-//   leave the microphone open.
+// One Gemini Live conversation: the public surface; the loop is in `session_loop.rs` and every
+// collaborator sits behind a trait, so the conversation runs against fakes.
+// Dropping the `LiveHandle` ends the conversation like `stop()`, so a lost handle never leaves the
+// microphone open.
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -72,6 +68,8 @@ pub enum LiveProvider {
 pub enum LiveNoticeKind {
     IdleTimeout,
     Limit,
+    /// Playback audio was refused or failed; the conversation keeps running.
+    PlaybackDropped,
 }
 
 /// Opens one socket; the API key lives inside the factory and nowhere else.

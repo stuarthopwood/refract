@@ -301,3 +301,42 @@ async fn a_sidecar_exit_ends_capture_with_an_error() {
     assert_eq!(audio.next_chunk().await, None);
     assert!(matches!(audio.last_error(), Some(VoiceError::Internal(_))));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_reader_that_stalls_loses_new_chunks_but_still_sees_the_end() {
+    let (audio, _port, route) = capturing().await;
+    for byte in 0..(CAPTURE_QUEUE * 2) as u8 {
+        route.deliver(&chunk(u32::from(byte) + 1, &[byte]));
+        settle().await;
+    }
+    route.deliver(&SidecarEvent::AudioEnd { id: CAPTURE_ID });
+    settle().await;
+    let mut kept = Vec::new();
+    while let Some(bytes) = audio.next_chunk().await {
+        kept.push(bytes[0]);
+    }
+    // The last queue slot is the end marker's, so one fewer chunk than the queue holds survives.
+    let expected: Vec<u8> = (0..(CAPTURE_QUEUE - 1) as u8).collect();
+    assert_eq!(kept, expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_event_flood_is_bounded_and_still_delivers_the_end_of_the_capture() {
+    let route = LiveRoute::default();
+    let mut events = route.subscribe();
+    for seq in 0..(EVENT_QUEUE * 2) as u32 {
+        route.deliver(&chunk(seq, &[1]));
+    }
+    route.deliver(&SidecarEvent::AudioEnd { id: CAPTURE_ID });
+    let mut chunks = 0;
+    let mut ended = false;
+    while let Ok(event) = events.try_recv() {
+        match event {
+            SidecarEvent::AudioChunk { .. } => chunks += 1,
+            SidecarEvent::AudioEnd { .. } => ended = true,
+            _ => {}
+        }
+    }
+    assert_eq!(chunks, EVENT_QUEUE - CONTROL_RESERVE);
+    assert!(ended);
+}
