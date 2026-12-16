@@ -78,6 +78,8 @@ const collect = (node: ReactNode, match: (props: Record<string, unknown>) => boo
     if (!isValidElement<Record<string, unknown>>(child)) return
     if (match(child.props)) found.push(child)
     collect(child.props.children as ReactNode, match, found)
+    // The rail's right-hand slot is a prop, not a child.
+    collect(child.props.trailing as ReactNode, match, found)
   })
   return found
 }
@@ -98,6 +100,7 @@ const tooltipTexts = (root: ReactElement): string[] => {
       if (!isValidElement<Record<string, unknown>>(child)) return
       if (child.type === TooltipContent && typeof child.props.children === 'string') found.push(child.props.children)
       walk(child.props.children as ReactNode)
+      walk(child.props.trailing as ReactNode)
     })
   }
   walk(root)
@@ -193,7 +196,7 @@ describe('ChecklistItemControls', () => {
       Children.forEach(root, (child) => {
         if (found !== null || !isValidElement<Record<string, unknown>>(child)) return
         const next = [...trail, child.type]
-        found = isRunWithAgent(child.props) ? next : pathToRun(child.props.children as ReactNode, next)
+        found = isRunWithAgent(child.props) ? next : (pathToRun(child.props.children as ReactNode, next) ?? pathToRun(child.props.trailing as ReactNode, next))
       })
       return found
     }
@@ -237,7 +240,7 @@ describe('ChecklistItemControls', () => {
   it('the_visible_label_is_one_unbroken_text_node', () => {
     // Mutation: insert a <br /> or a wrapper into the label and it can split mid-word at 240px.
     const button = buttonWith(view(makeItem({ id: 'a' })), isRunWithAgent)
-    expect(button?.props.children).toBe('Run with agent')
+    expect(Children.toArray(button?.props.children as ReactNode).at(-1)).toBe('Run with agent')
     expect(String(button?.props.className)).not.toMatch(/truncate|whitespace-nowrap|break-all/)
   })
 
@@ -618,5 +621,51 @@ describe('ChecklistItemControls Run now', () => {
     ;(buttonWith(root, isRunWithAgentButton)?.props.onClick as () => void)()
     expect(onRunWithAgent).toHaveBeenCalledOnce()
     expect(onRunNow).not.toHaveBeenCalled()
+  })
+
+  describe('rail layout', () => {
+    const buttonMarkup = (markup: string, label: string): string => new RegExp(`<button[^>]*aria-label="${label}[^"]*"[^>]*>.*?</button>`).exec(markup)?.[0] ?? ''
+    const rail = (): string =>
+      html(scheduled(), {
+        runState: 'missed',
+        actionsStart: createElement('button', { type: 'button', 'aria-label': 'Schedule for Item a' }, 'Schedule')
+      })
+
+    it('the_tools_run_left_to_right_as_schedule_ask_run_now_and_run_with_agent_comes_last', () => {
+      const markup = rail()
+      const at = (label: string): number => markup.indexOf(`aria-label="${label}`)
+      expect(at('Schedule for')).toBeGreaterThan(-1)
+      expect(at('Schedule for')).toBeLessThan(at('Ask or provide a value for'))
+      expect(at('Ask or provide a value for')).toBeLessThan(at('Run now:'))
+      expect(at('Run now:')).toBeLessThan(at('Run with agent:'))
+    })
+
+    it('run_with_agent_sits_alone_in_the_right_slot_and_every_tool_stays_in_the_left_cluster', () => {
+      const markup = rail()
+      const runSlot = /data-slot="checklist-rail-run"[^>]*>(.*)$/s.exec(markup)?.[1] ?? ''
+      const toolsSlot = /data-slot="checklist-rail-actions"[^>]*>(.*?)<div[^>]*data-slot="checklist-rail-run"/s.exec(markup)?.[1] ?? ''
+      expect(runSlot).toContain('aria-label="Run with agent:')
+      expect(runSlot).not.toContain('Run now:')
+      expect(runSlot).not.toContain('Ask or provide')
+      for (const label of ['Schedule for', 'Ask or provide a value for', 'Run now:']) expect(toolsSlot).toContain(`aria-label="${label}`)
+      expect(toolsSlot).not.toContain('Run with agent:')
+    })
+
+    it('run_now_shows_a_fast_forward_and_run_with_agent_a_play_icon_with_its_text', () => {
+      const markup = rail()
+      const runNow = buttonMarkup(markup, 'Run now:')
+      const runWithAgent = buttonMarkup(markup, 'Run with agent:')
+      expect(runNow).toContain('lucide-fast-forward')
+      expect(runNow).not.toContain('lucide-play')
+      expect(runWithAgent).toContain('lucide-play')
+      expect(runWithAgent).not.toContain('lucide-fast-forward')
+      expect(markupText(runWithAgent).trim()).toBe('Run with agent')
+    })
+
+    it('a_step_that_needs_a_value_keeps_its_call_to_action_in_the_tools_before_run_with_agent', () => {
+      const markup = html(makeItem({ id: 'a', requiresValue: true }))
+      expect(markup.indexOf('aria-label="Needs a value:')).toBeGreaterThan(-1)
+      expect(markup.indexOf('aria-label="Needs a value:')).toBeLessThan(markup.indexOf('aria-label="Run with agent:'))
+    })
   })
 })

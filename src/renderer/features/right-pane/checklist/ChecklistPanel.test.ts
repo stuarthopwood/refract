@@ -81,7 +81,7 @@ describe('ChecklistPanel', () => {
     seed({ checklist, loaded: true })
     const html = render()
     expect(html.match(/<ol[ >]/g)).toHaveLength(1)
-    expect(html).toContain('<ol aria-label="Ship it">')
+    expect(html).toMatch(/<ol aria-label="Ship it"[ >]/)
     expect(html.match(/<li[ >]/g)).toHaveLength(3)
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b', 'c'])
   })
@@ -313,13 +313,13 @@ describe('ChecklistList time headings', () => {
   it('complete_steps_follow_the_groups_under_a_plain_labelled_list_without_a_heading', () => {
     const html = list([makeItem({ id: 'soon', timeBox: { kind: 'due', at: at(17, 0) } }), makeItem({ id: 'done', status: 'complete' })])
     expect(headings(html)).toEqual(['Today'])
-    expect(html).toContain('<ol aria-label="Complete">')
+    expect(html).toMatch(/<ol aria-label="Complete"[ >]/)
   })
 
   it('a_list_with_no_timed_step_is_the_plain_list_with_no_heading', () => {
     const html = list([makeItem({ id: 'a' }), makeItem({ id: 'b' })])
     expect(headings(html)).toEqual([])
-    expect(html).toContain('<ol aria-label="Ship it">')
+    expect(html).toMatch(/<ol aria-label="Ship it"[ >]/)
   })
 })
 

@@ -1,4 +1,4 @@
-import { BracesIcon, MessageSquareTextIcon, PencilLineIcon, PlayIcon } from 'lucide-react'
+import { BracesIcon, FastForwardIcon, MessageSquareTextIcon, PencilLineIcon, PlayIcon } from 'lucide-react'
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Button } from '@/components/ui/button'
@@ -148,6 +148,32 @@ export function ChecklistItemControlsView({
           ),
           ...metaEnd
         ]}
+        trailing={
+          runWithAgent ? (
+            // One element for idle, in-flight and working, so focus stays on it when the agent takes the item.
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
+                  type="button"
+                  variant="ghost"
+                  size="xs-compact"
+                  aria-disabled={runBlocked}
+                  aria-label={runWithAgentName(item)}
+                  aria-describedby={runBlocked && reason !== null ? hintId : undefined}
+                  loading={busy}
+                  onClick={() => {
+                    if (!runBlocked) onRunWithAgent()
+                  }}
+                >
+                  <PlayIcon aria-hidden />
+                  {RUN_WITH_AGENT_LABEL}
+                </Button>
+              </TooltipTrigger>
+              {reason !== null && <TooltipContent>{reason}</TooltipContent>}
+            </Tooltip>
+          ) : undefined
+        }
       >
         <>
           {actionsStart}
@@ -181,29 +207,6 @@ export function ChecklistItemControlsView({
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
           )}
-          {runWithAgent && (
-            // One element for idle, in-flight and working, so focus stays on it when the agent takes the item.
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
-                  type="button"
-                  variant="ghost"
-                  size="xs-compact"
-                  aria-disabled={runBlocked}
-                  aria-label={runWithAgentName(item)}
-                  aria-describedby={runBlocked && reason !== null ? hintId : undefined}
-                  loading={busy}
-                  onClick={() => {
-                    if (!runBlocked) onRunWithAgent()
-                  }}
-                >
-                  {RUN_WITH_AGENT_LABEL}
-                </Button>
-              </TooltipTrigger>
-              {reason !== null && <TooltipContent>{reason}</TooltipContent>}
-            </Tooltip>
-          )}
           {runNow && (
             <Button
               type="button"
@@ -218,7 +221,7 @@ export function ChecklistItemControlsView({
                 if (!runNowBlocked) onRunNow?.()
               }}
             >
-              <PlayIcon aria-hidden />
+              <FastForwardIcon aria-hidden />
               Run now
             </Button>
           )}

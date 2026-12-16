@@ -51,10 +51,12 @@ interface ChecklistListProps {
   onTick: (itemId: string) => void
   /** The clock's `now` for the sort, from `useOrderingNow`, so it changes only when a step moves to another time group. */
   now: number
+  /** Rows drop their card surface inside an enclosing card (the Subagents card), so no card sits in a card. */
+  flat?: boolean
 }
 
 /** The active checklist's rows for the chosen view in dependency order under their time headings, keyed by item id so a row keeps its focus and state across updates. */
-export function ChecklistList({ sessionId, checklist, view, agentRunning, userName, userAvatarUrl, pending, refusals, now, onTick }: ChecklistListProps) {
+export function ChecklistList({ sessionId, checklist, view, agentRunning, userName, userAvatarUrl, pending, refusals, now, onTick, flat = false }: ChecklistListProps) {
   const sessions = useSessionsStore((state) => state.sessions)
   // Memoised so a refusal elsewhere never re-sorts the list, and `now` moves only when a step changes time group; the graph draws its own layers.
   const sections = useMemo(() => (view === 'graph' ? [] : listSections(checklist.items, view, now)), [checklist.items, view, now])
@@ -106,6 +108,7 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
       pending={pending[item.id] === true}
       refusal={refusals[item.id]}
       onTick={onTick}
+      flat={flat}
     />
   )
   return (
@@ -113,13 +116,13 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
     <div ref={listRef} key={checklist.id} onFocus={focusKeeper.onFocus} onBlur={focusKeeper.onBlur}>
       {sections.map((section) => (
         <div key={section.heading ?? 'plain'}>
-          {section.heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{section.heading}</h4>}
-          <ol aria-label={section.heading ?? (sections.length === 1 ? checklist.title : 'Complete')}>
+          {section.heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-accent-secondary">{section.heading}</h4>}
+          <ol aria-label={section.heading ?? (sections.length === 1 ? checklist.title : 'Complete')} className={flat ? undefined : 'px-2 pt-2'}>
             {section.segments.map((segment) =>
               segment.kind === 'row' ? (
                 renderRow(segment.item)
               ) : (
-                <li key={`group-${segment.ids[0]}`} className="border-b border-divider last:border-b-0">
+                <li key={`group-${segment.ids[0]}`} className={flat ? 'border-b border-divider last:border-b-0' : 'mb-2 last:mb-0'}>
                   <ParallelBracket list ids={segment.ids}>
                     {segment.items.map(renderRow)}
                   </ParallelBracket>

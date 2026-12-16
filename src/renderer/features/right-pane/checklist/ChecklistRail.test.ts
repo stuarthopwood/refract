@@ -53,17 +53,33 @@ describe('ChecklistRail narrow widths', () => {
     expect(classesOf(render(['time', 'deps']), 'checklist-rail')).toContain('flex-wrap')
   })
 
-  it('the_actions_keep_their_size_and_sit_right_aligned_on_whichever_line_they_land', () => {
-    // Mutation: drop shrink-0 and the actions are squeezed; drop ml-auto and a wrapped actions line hugs the left edge.
+  it('the_tools_keep_their_size_and_sit_left_aligned_on_whichever_line_they_land', () => {
+    // Mutation: drop shrink-0 and the tools are squeezed; right-align them and a wrapped line drifts away from the metadata.
     const classes = classesOf(render(['time']), 'checklist-rail-actions')
     expect(classes).toContain('shrink-0')
-    expect(classes.some((name) => name === 'ml-auto' || name === 'ms-auto')).toBe(true)
+    expect(classes).toContain('justify-start')
+    expect(classes).not.toContain('justify-end')
   })
 
-  it('the_actions_wrap_inside_the_rail_when_they_are_wider_than_the_pane', () => {
-    // Mutation: drop flex-wrap or max-w-full and Schedule + deps + Needs a value + Run with agent scroll sideways at 240px.
+  it('the_tools_wrap_inside_the_rail_when_they_are_wider_than_the_pane', () => {
+    // Mutation: drop flex-wrap or max-w-full and Schedule + deps + Needs a value + Run now scroll sideways at 240px.
     const classes = classesOf(render(['time']), 'checklist-rail-actions')
-    expect(classes).toEqual(expect.arrayContaining(['flex-wrap', 'max-w-full', 'justify-end']))
+    expect(classes).toEqual(expect.arrayContaining(['flex-wrap', 'max-w-full']))
+  })
+
+  it('the_trailing_run_action_sits_alone_in_its_own_right_aligned_slot_after_the_tools', () => {
+    // Mutation: put the run action inside the tools cluster, or drop ms-auto so it hugs the left edge.
+    const html = renderToStaticMarkup(createElement(ChecklistRail, { metadata: [span('time')], trailing: span('RUN'), children: span('TOOLS') }))
+    const classes = classesOf(html, 'checklist-rail-run')
+    expect(classes.some((name) => name === 'ml-auto' || name === 'ms-auto')).toBe(true)
+    expect(classes).toContain('shrink-0')
+    expect(html.indexOf('>TOOLS<')).toBeLessThan(html.indexOf('>RUN<'))
+    expect(/data-slot="checklist-rail-actions"[^>]*>(.*?)<div[^>]*data-slot="checklist-rail-run"/s.exec(html)?.[1]).not.toContain('>RUN<')
+    expect(/data-slot="checklist-rail-run"[^>]*>(.*)$/s.exec(html)?.[1]).not.toContain('>TOOLS<')
+  })
+
+  it('without_a_run_action_there_is_no_empty_right_slot', () => {
+    expect(render(['time'])).not.toContain('checklist-rail-run')
   })
 
   it('the_metadata_cannot_shrink_below_its_widest_unbreakable_entry', () => {

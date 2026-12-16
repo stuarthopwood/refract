@@ -2,6 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { ScheduleButton, TimeChipView } from './TimeChip'
 import type { DrawerTrigger } from './row-drawers'
@@ -90,12 +91,23 @@ describe('TimeChipView', () => {
 })
 
 describe('ScheduleButton', () => {
-  it('is_muted_and_keeps_its_name_and_drawer_state', () => {
+  const renderButton = (text: string): string =>
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ScheduleButton, { item: makeItem({ id: 'a', text }), trigger })))
+
+  it('is_a_muted_icon_button_that_keeps_its_name_and_drawer_state', () => {
     // Mutation: restore the full-strength ghost variant, or drop the drawer wiring.
-    const html = renderToStaticMarkup(createElement(ScheduleButton, { item: makeItem({ id: 'a', text: 'Write' }), trigger }))
+    const html = renderButton('Write')
     expect(html).toContain('data-variant="ghost-muted"')
     expect(html).toContain('aria-label="Schedule for Write"')
     expect(html).toContain('id="chip-a"')
     expect(html).toContain('aria-expanded="false"')
+  })
+
+  it('shows_a_calendar_plus_icon_and_no_visible_word', () => {
+    // Mutation: put the "Schedule" text back, or use the armed calendar-clock icon for an unscheduled step.
+    const html = renderButton('Write')
+    expect(html).toContain('lucide-calendar-plus')
+    expect(html).not.toContain('lucide-calendar-clock')
+    expect(markupText(html).trim()).toBe('')
   })
 })

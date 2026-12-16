@@ -42,6 +42,8 @@ interface ChecklistRowProps {
   /** The Manager name for the item's `assignee` in a Director tree; absent when the step has none. */
   assigneeName?: string
   onTick: (itemId: string) => void
+  /** Inside an enclosing card (the Subagents card) the row stays a divided flat row, so no card sits in a card. */
+  flat?: boolean
 }
 
 const PLAIN_TEXT = 'whitespace-pre-wrap break-words'
@@ -52,7 +54,7 @@ function showHighlight(sessionId: string, itemId: string): void {
 }
 
 /** One checklist item: tick, text, status with icon and word, who completed it, its value, and why a tick was refused. */
-function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, isNext, userName, userAvatarUrl, agentName, assigneeName, onTick }: ChecklistRowProps) {
+function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending, refusal, isNext, userName, userAvatarUrl, agentName, assigneeName, onTick, flat = false }: ChecklistRowProps) {
   const id = useId()
   const numberId = `${id}-number`
   const textId = `${id}-text`
@@ -101,7 +103,14 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
         if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
       }}
       // The top padding is always the label's height, so the label never covers the first line and marking a row never moves its neighbours; the ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
-      className={cn('relative flex flex-col gap-1 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', INSET_FOCUS_RING_CLASS, isNext && 'bg-checklist-next-bg', highlight !== undefined && 'ring-2 ring-inset ring-ring')}
+      className={cn(
+        'relative flex flex-col gap-1 px-2 pb-2 pt-4 text-sm',
+        flat ? 'border-b border-divider last:border-b-0' : 'mb-2 rounded-lg last:mb-0 forced-colors:border forced-colors:border-[CanvasText]',
+        INSET_FOCUS_RING_CLASS,
+        // Next's own fill replaces the card fill; the word "Next" stays, so the fill is never the only signal.
+        isNext ? 'bg-checklist-next-bg' : !flat && 'bg-chat-card-bg',
+        highlight !== undefined && 'ring-2 ring-inset ring-ring'
+      )}
     >
       {highlight !== undefined && (
         <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-accent-text forced-colors:text-[CanvasText]">
@@ -221,6 +230,7 @@ export const ChecklistRow = memo(
     a.checklistId === b.checklistId &&
     a.agentRunning === b.agentRunning &&
     a.isNext === b.isNext &&
+    a.flat === b.flat &&
     a.userName === b.userName &&
     a.userAvatarUrl === b.userAvatarUrl &&
     a.agentName === b.agentName &&
