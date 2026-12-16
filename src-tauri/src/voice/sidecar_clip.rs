@@ -75,7 +75,9 @@ pub(super) fn on_chunk(shared: &Mutex<Shared>, id: u64, seq: u32, pcm: &str) {
         Err("a recording chunk was too large")
     } else {
         match BASE64.decode(pcm) {
-            Ok(bytes) if bytes.len() % 2 != 0 => Err("the recording was not whole samples"),
+            Ok(bytes) if !bytes.len().is_multiple_of(2) => {
+                Err("the recording was not whole samples")
+            }
             Ok(bytes) if wait.pcm.len() + bytes.len() > MAX_CLIP_BYTES => {
                 Err("the recording is too long")
             }

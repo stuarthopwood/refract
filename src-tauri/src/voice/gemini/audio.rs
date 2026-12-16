@@ -23,7 +23,7 @@ impl AudioClip {
         if pcm.len() > MAX_DECODED_BYTES {
             return Err(GeminiError::AudioTooLarge);
         }
-        if !SAMPLE_RATES.contains(&sample_rate) || pcm.is_empty() || pcm.len() % 2 != 0 {
+        if !SAMPLE_RATES.contains(&sample_rate) || pcm.is_empty() || !pcm.len().is_multiple_of(2) {
             return Err(GeminiError::UnreadableAudio);
         }
         if pcm.len() / 2 > sample_rate as usize * MAX_SECONDS {
