@@ -79,12 +79,12 @@ A vertical stack of radio buttons wastes height in a narrow pane.
 
 ### R9. Calm colour
 
-Colour marks attention and state, and nothing else.
+Colour marks attention and state, with one exception: the structural-label colour `--accent-secondary`, which marks no state.
 
 - **State** uses the state roles through the shared `StateIcon`: working, idle, needs you, stopped and unread response. Every state also has its own icon, so colour is never the only signal. See "State colour roles" in [Product look and feel](product-look-and-feel.md).
 - **Selected** uses the persistent selected indicator, the 2px square `--active-indicator` bar, never an `--accent-text` colour on the title. `--accent-text` is for links and primary fills, never a state ([Tokens and theming](foundations-tokens-theming.md)).
 - **Error and overdue** use `text-severity-error`.
-- **Structural labels** may use `--accent-secondary` (`text-accent-secondary`): it is the one allowed structural-label colour and never marks state. The Next chip stays on `--accent-text`. Colour only, so the label's size, weight and position still follow R1, R2 and R8.
+- **Structural labels** may use `--accent-secondary` (`text-accent-secondary`) only in the four placements in [Tokens and theming](foundations-tokens-theming.md#secondary-accent-token-2979-spec-007-fr-024). It never marks state. The Next chip stays on `--accent-text`. Colour only, so the label's size, weight and position still follow R1, R2 and R8.
 - **Text weight** steps down: `text-foreground` for the primary title, `text-chat-foreground` for chat prose, and `text-muted-foreground` for times, branches and separators. A finished row is quiet, not struck through.
 
 ### R10. Readable units, explicit ownership, quiet empties

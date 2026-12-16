@@ -86,20 +86,24 @@ every theme by `scripts/theme-contrast-pairs.mjs`; Dark (high contrast) uses bri
 
 **Use it as `text-accent-secondary`, and `currentColor`/`fill-current` for a glyph inside that text.** No other utility is documented or allowed.
 
-**Never used for:** a fill, border or stripe (row accent stripes are R6), a link, button, hover, focus ring or selection, state (layout rule R9), error, overdue, or chat role cards (`--agent-message`).
+**Never used for:** a fill, border or stripe (row accent stripes are R6), a link, button, hover, focus ring or selection, state (layout rule R9), error, overdue, or chat role colours (`--role-default`, `--role-smol`, `--role-slow`, `--role-plan`, and `--agent-message`, which stays on chat role cards). The role colours are not gated against the token, so a palette can still exist in every theme; the rule is a documented never-use.
 
-**The composer mode marker is an identity label, not a state.** It always carries its own word or glyph, so the colour only tints it.
+**The composer mode marker is an identity label, not a state.** It always carries its own word or glyph, so the colour only tints it. A heading that sits next to the Next chip (`--accent-text`) differs from it by more than colour, for example its size, weight or position.
 
-| Use | Slot | Rule |
-|---|---|---|
-| Session-tree child glyph (#2981) | The glyph that marks a child Session row | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
-| Code and table language labels in chat (#2983) | The language label in the code block header and table header | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
-| Checklist section titles (#2980) | The section title in the checklist | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
-| Director or mode marker in the composer pill (#2982) | The marker beside the mode name in the composer pill | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+**Only these four placements.**
 
-**Limits in every theme:** at least 4.5:1 as text on `--background` and `--card` (7:1 in Dark (high contrast) and Light (high contrast)), at least 3:1 as non-text, and OKLCH chroma at least 0.05. Distinctness is by hue (circular OKLCH): at least 60 degrees from `--severity-error`, and at least 30 degrees from `--severity-success`, `--severity-warning`, `--severity-info` and `--state-working`. Luminance contrast against the status colours is not required: they sit above 4.5:1 on the same surfaces, so hue carries the difference. `pnpm check:theme-contrast` enforces all of it.
+| Use | Slot | Surfaces it sits on | Rule |
+|---|---|---|---|
+| Session-tree child glyph (#2981) | The glyph that marks a child Session row (`SessionRowTree`) | The Session list (`--sidebar`), and the row on hover (`--session-row-hover-bg`) and when selected (`--session-row-selected-bg`) | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+| Code block language label in chat (#2983) | The label in `CodeBlockHeader` (`CodeBlock.tsx`); tables have no language label and no use | The code block header (`--color-code-block` over `--background`) | #2983 repoints the label's class or `--md-code-label` and decides which. Colour only |
+| Checklist section labels (#2980) | The `StepCard` heading, the list section labels and the graph group labels all use it, so they match | The right pane (`--sidebar-right`) | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+| Working-mode marker in the composer pill (#2982) | An opt-in marker on `ModePill` for the working mode only; never `ApprovalModePill` or `GoalPrewalkMenu` | The page (`--background`), the opaque composer fill in the high-contrast themes (`--composer-background`), and the pill on hover (`--composer-control-hover-bg`) | Opt-in, so a `ModePill` without it is unchanged. It always carries its own word or glyph. Colour only |
 
-**Colour-vision caveat.** The hue check covers normal colour vision only. Under protanopia and deuteranopia the token and `--severity-error` can look near-identical (OKLab deltaE as low as 0.04), so a consumer never relies on the token to tell a label from an error; keep text, shape or name. The checker reports the minimum protan and deutan deltaE for information only.
+**Selected and disabled rows keep the token** unless a surface fails the limits below in some theme. A selected-row surface that fails uses `text-muted-foreground` for the glyph in that state, and the theme is not retuned for it.
+
+**Limits in every theme:** at least 4.5:1 as text (7:1 in Dark (high contrast) and Light (high contrast)) on `--background`, `--card` and each surface in the table above, at least 3:1 as non-text, and OKLCH chroma at least 0.05. Distinctness is by hue (circular OKLCH): at least 60 degrees from `--severity-error`, and at least 30 degrees from `--severity-success`, `--severity-warning`, `--severity-info`, `--state-working`, `--pr-merged` and `--accent-text`, so a label never reads as a state, a merged pull request or a link. Luminance contrast against the status colours is not required: they sit above 4.5:1 on the same surfaces, so hue carries the difference. `pnpm check:theme-contrast` enforces all of it.
+
+**Colour-vision caveat.** The hue check covers normal colour vision only. Under protanopia and deuteranopia the token and `--severity-error` can look near-identical (OKLab deltaE as low as about 0.06), so a consumer never relies on the token to tell a label from an error; keep text, shape or name. The checker reports the minimum protan and deutan deltaE for information only.
 
 ### Reserved hues
 
@@ -118,7 +122,7 @@ Each categorical colour that carries meaning, so a new one is checked against th
 | Per theme: 101 (Cyber Amber 233) | Chat role: slow | `--role-slow` |
 | Per theme: 131 (Cyber Amber 262) | Chat role: plan | `--role-plan` |
 | Per-theme accent | Links and primary fills, never a state | `--accent-text`, `--primary` |
-| Per-theme secondary accent | Structural labels only (#2979); distinct by hue from error (60 degrees) and the other status hues (30 degrees), never a state | `--accent-secondary` |
+| Per-theme secondary accent | Structural labels in four placements only (#2979); distinct by hue from error (60 degrees) and the other status hues, `--pr-merged` and `--accent-text` (30 degrees), never a state | `--accent-secondary` |
 
 ## Theme files
 

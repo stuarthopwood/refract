@@ -1369,3 +1369,31 @@ ship on the same branch as T057-T058 (token and allowlist).
 - [ ] T063 Mark the #2979 row in `docs/PLAN.md` in progress, then done on merge, per the plan
   convention (partial). In progress since 2026-12-16 (branch `feat/2979-accent-secondary`).
 
+Review round 2 (2026-12-16): gate every consumer surface, widen the hue gate, and fix the four
+placements to the decided set.
+
+- [X] T064 Add `--pr-merged` and `--accent-text` (30 degrees) to `HUE_GAP_TOKENS` in
+  `scripts/accent-secondary-contrast.mjs`, retune any theme that fails, and cover it in
+  `scripts/accent-secondary-contrast.test.mjs`, per FR-024 (missing).
+- [X] T065 Add `--accent-secondary` text pairs on every consumer surface (Session list, session
+  row hover and selected, right pane, code block header, composer pill; 4.5:1, 7:1 in the
+  high-contrast themes) to `scripts/theme-contrast-pairs.mjs` with tests, per FR-024 (missing).
+- [X] T066 Reword layout rule R9 so it allows the one structural-label colour, and point its
+  `--accent-secondary` bullet at the four placements in `foundations-tokens-theming.md`, per
+  FR-024 (missing).
+- [ ] T067 Rewrite the placement table in `docs/design/foundations-tokens-theming.md` with a
+  Surface column: chat is the code block language label only (`CodeBlockHeader`, #2983 decides
+  the class or `--md-code-label`), composer is an opt-in `ModePill` marker for the working mode
+  only, checklist covers the `StepCard` heading, list section labels and graph group labels; add
+  the chat role colours as never-uses, the "differ by more than colour" rule beside the Next
+  chip, the `--pr-merged` and `--accent-text` hue gaps, the selected and disabled row rule, and
+  the CVD figure (about 0.06), then align `accessibility.md` and `components.md`, per FR-024
+  (missing).
+- [X] T068 Update spec.md: the Clarifications 2026-12-16 round 2 entry, the use and limits
+  Q&As, acceptance scenario 7 and FR-024 (only `text-accent-secondary`, full never-use list, new
+  hue tokens and surfaces, CVD figure), per FR-024 (missing).
+- [X] T069 Correct the #2979 row in `docs/PLAN.md` to the round-2 wording (hue distance, not a
+  luminance ratio from error), per the plan convention (partial).
+- [ ] T070 Run `pnpm check:theme-contrast`, `pnpm check:file-size` and the theme-contrast tests
+  green on the final branch head (missing).
+

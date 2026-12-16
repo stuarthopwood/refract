@@ -266,7 +266,7 @@ A list row (session row, project row, subagent row) is an unboxed row under the 
 
 ## Secondary accent label colour (#2979)
 
-`--accent-secondary` reaches the screen only as `text-accent-secondary` on the shared part each consumer already uses, never hand-styled: the group heading of `StepCard` (checklist section titles, #2980), the child glyph in `SessionRowTree` (#2981), `ModePill` (the Director or mode marker, #2982) and `CodeBlockHeader` in `CodeBlock.tsx` (language labels, #2983). A consumer adds a prop or slot to the shared part rather than a copy. Rules: [Tokens and theming](foundations-tokens-theming.md#secondary-accent-token-2979-spec-007-fr-024).
+`--accent-secondary` reaches the screen only as `text-accent-secondary` on the shared part each consumer already uses, never hand-styled, and only in four placements: the checklist section labels (`StepCard`'s heading, the list section labels and the graph group labels, #2980), the child glyph in `SessionRowTree` (#2981), an opt-in marker on `ModePill` for the working mode only, never `ApprovalModePill` or `GoalPrewalkMenu` (#2982), and the code block language label in `CodeBlockHeader` in `CodeBlock.tsx` (#2983, which repoints the label's class or `--md-code-label`; tables have no language label). A consumer adds a prop or slot to the shared part rather than a copy. Rules and surfaces: [Tokens and theming](foundations-tokens-theming.md#secondary-accent-token-2979-spec-007-fr-024).
 
 ## Tool icon and the collapsed line's icon tooltip
 
