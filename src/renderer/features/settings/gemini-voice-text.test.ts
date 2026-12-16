@@ -20,7 +20,7 @@ describe('geminiErrorText for Live codes', () => {
   test('Given Local Live is unavailable, Then the copy says so and points at a Gemini key in Voice settings', () => {
     expect(geminiErrorText({ code: 'live_local_unavailable', message: 'backend words' } as never)).toBe("Local Live isn't available yet. Add a Gemini key in Voice settings.")
   })
-  it('words_live_agent_gone', () => {
+  test('Given the Personal Agent stopped, Then the copy says Live ended', () => {
     expect(geminiErrorText({ code: 'live_agent_gone', message: 'backend words' } as never)).toBe('Live conversation ended because the Personal Agent stopped.')
   })
 
