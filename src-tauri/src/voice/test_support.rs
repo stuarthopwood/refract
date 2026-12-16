@@ -113,7 +113,7 @@ impl CloudUsage for FakeCloudUsage {
 /// A fake recorder, and the same one as the `Arc<dyn CloudUsage>` the voice side takes.
 pub(crate) fn counting_usage() -> (Arc<FakeCloudUsage>, Arc<dyn CloudUsage>) {
     let fake = Arc::new(FakeCloudUsage::default());
-    let sink: Arc<dyn CloudUsage> = Arc::clone(&fake);
+    let sink: Arc<dyn CloudUsage> = fake.clone();
     (fake, sink)
 }
 
