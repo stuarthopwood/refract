@@ -435,7 +435,7 @@ async fn usage_metadata_is_reported_once_when_the_session_ends() {
 }
 
 #[tokio::test]
-async fn the_sink_hears_the_start_each_usage_frame_and_a_clean_end_never_abandons() {
+async fn the_sink_hears_the_start_and_each_usage_frame_and_the_abandon_hook_runs_once_after_the_record() {
     let rig = rig_with(vec![FakeTransport::new()], None, true);
     ready(&rig).await;
     let frame = json!({ "usageMetadata": { "totalTokenCount": 7, "promptTokensDetails": [

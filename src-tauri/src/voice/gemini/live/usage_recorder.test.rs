@@ -182,16 +182,24 @@ fn a_poisoned_lock_does_not_stop_the_abandon_from_closing_the_row() {
     })
     .join();
     sink.abandoned();
-    assert_eq!(rows.calls().len(), 2);
+    assert_eq!(
+        rows.calls()[1..],
+        [Call::Finish(1, 0.0, VoiceCounts::default(), RowEndReason::Error)]
+    );
 }
 
 #[test]
-fn the_rows_never_hold_a_key_or_transcript_text() {
+fn the_only_text_a_row_receives_is_the_model_label_never_the_session_id_or_transcript() {
     let (sink, rows) = sink();
     sink.started("gemini-live-test");
     sink.progress(progress(1.0, counts(1, 1)));
     sink.record(record(EndReason::User)).unwrap();
-    let written = format!("{:?}", rows.calls());
-    assert!(!written.contains("AIza"));
-    assert!(!written.contains("transcript"));
+    assert_eq!(
+        rows.calls(),
+        [
+            Call::Start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-live-test".to_owned()),
+            Call::Update(1, 1.0, counts(1, 1)),
+            Call::Finish(1, 3.5, counts(1, 1), RowEndReason::Normal),
+        ]
+    );
 }

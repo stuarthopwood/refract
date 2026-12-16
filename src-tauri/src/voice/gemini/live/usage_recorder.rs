@@ -71,7 +71,8 @@ impl<R: VoiceRows> RecorderSink<R> {
     }
 
     fn close(&self, audio_seconds: Option<f64>, reason: RowEndReason) {
-        if let Some(open) = self.open().take() {
+        let open = self.open().take();
+        if let Some(open) = open {
             self.rows.finish(
                 open.row,
                 audio_seconds.unwrap_or(open.latest.audio_seconds),
