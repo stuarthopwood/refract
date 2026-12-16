@@ -222,7 +222,6 @@ fn audio_unavailable(error: LiveAudioError) -> IpcError {
         LiveAudioError::SidecarTooOld { .. } => {
             "The speech engine is out of date. Restart Refract to update it.".to_owned()
         }
-        LiveAudioError::Unresponsive => "The speech engine did not respond.".to_owned(),
         LiveAudioError::Unreachable(reason) => {
             format!("The speech engine could not be reached: {reason}")
         }

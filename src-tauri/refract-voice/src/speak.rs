@@ -128,7 +128,7 @@ impl Speech {
         })
     }
 
-    /// The device the speaker plays on, shared so version 4 `playPcm` audio uses it too.
+    /// The device the speaker plays on, shared so Live's `livePlay` audio uses it too.
     pub fn output(&self) -> Arc<dyn Output> {
         Arc::clone(&self.output)
     }

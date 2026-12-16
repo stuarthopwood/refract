@@ -18,10 +18,8 @@ pub struct AudioError;
 /// Why the speech sidecar cannot serve as the Live audio device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveAudioError {
-    /// The sidecar speaks a protocol older than streaming audio needs; `found` is its version when it said.
-    SidecarTooOld { found: Option<u32> },
-    /// The sidecar did not answer the version check in time.
-    Unresponsive,
+    /// The sidecar predates the Live commands; `required` is the protocol version they need.
+    SidecarTooOld { required: u32 },
     /// The sidecar could not be reached to ask.
     Unreachable(String),
 }

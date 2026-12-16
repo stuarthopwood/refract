@@ -810,7 +810,7 @@ fn replies_are_written_in_the_version_of_the_command_they_answer() {
     h.next_reply();
     let wire = String::from_utf8(h.output.0.lock().unwrap().clone()).unwrap();
     assert!(
-        wire.lines().last().unwrap().starts_with("{\"v\":4,"),
+        wire.lines().last().unwrap().starts_with("{\"v\":3,"),
         "{wire}"
     );
 }

@@ -346,6 +346,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 );
             }
             Command::Start { device_id, .. } => self.start(id, device_id.as_deref())?,
+            Command::Stop { .. } if self.live.capturing() => self.live_stop()?,
             Command::Stop { .. } => return self.stop(id),
             // Only a live recording is cancelled; a take already stopped still delivers its transcript.
             Command::Cancel { .. } => {

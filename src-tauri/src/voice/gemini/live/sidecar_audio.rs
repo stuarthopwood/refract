@@ -1,7 +1,7 @@
 // Live audio through the speech sidecar: it owns the microphone and the speaker, so Gemini Live
 // shares the device handling dictation and spoken replies already use. The session loop regroups
 // capture into 40 ms frames and reply audio into playback blocks, so this layer forwards bytes as they come.
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -11,28 +11,37 @@ use refract_voice::protocol::Command;
 use tokio::io::AsyncWrite;
 use tokio::sync::{mpsc, watch, Mutex as AsyncMutex};
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use super::audio::{AudioError, LiveAudio, LiveAudioError};
 use super::clock::BoxFuture;
+use refract_voice::PROTOCOL_VERSION;
 use crate::voice::error::VoiceError;
 use crate::voice::sidecar::{SidecarClient, SidecarEvent};
 
-/// The first sidecar protocol version that can stream capture and take raw playback.
-pub const MIN_STREAMING_VERSION: u32 = 4;
-
-const HELLO_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a sidecar gets to refuse the probe; an older one answers at once, a current one stays silent.
+const PROBE_WINDOW: Duration = Duration::from_millis(250);
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Sample rate of the reply audio Gemini sends.
+const PLAY_RATE: u32 = 24_000;
+const SAMPLE_BYTES: u64 = 2;
+
+/// Playback the app lets pile up in the sidecar; under its own cap so a refusal stays exceptional.
+const LOCAL_PLAY_CAP: Duration = Duration::from_secs(4);
 
 /// What the Live audio layer asks the sidecar to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveCommand {
-    Hello,
-    CaptureStream,
-    CaptureStreamStop,
-    /// Base64 PCM16 at 24 kHz mono.
-    PlayPcm(String),
-    PlayStop,
+    /// Starts streaming the microphone.
+    CaptureStart,
+    /// Ends the capture; answered by `audioEnd`.
+    CaptureStop,
+    /// Base64 PCM16 at 24 kHz mono, numbered so a refusal names the block.
+    Play { seq: u32, pcm: String },
+    /// Clears everything queued for playback.
+    FlushPlayback,
 }
 
 /// The sidecar's command pipe as the Live audio layer sees it; the id returned is the sidecar command's.
@@ -43,11 +52,15 @@ pub trait SidecarPort: Send + Sync {
 impl<W: AsyncWrite + Unpin + Send + 'static> SidecarPort for SidecarClient<W> {
     fn send(&self, command: LiveCommand) -> BoxFuture<'_, Result<u64, VoiceError>> {
         Box::pin(self.send_live(move |id| match command {
-            LiveCommand::Hello => Command::Hello,
-            LiveCommand::CaptureStream => Command::CaptureStream { id },
-            LiveCommand::CaptureStreamStop => Command::CaptureStreamStop { id },
-            LiveCommand::PlayPcm(pcm) => Command::PlayPcm { id, pcm },
-            LiveCommand::PlayStop => Command::PlayStop { id },
+            LiveCommand::CaptureStart => Command::LiveCaptureStart { id },
+            LiveCommand::CaptureStop => Command::Stop { id },
+            LiveCommand::Play { seq, pcm } => Command::LivePlay {
+                id,
+                seq,
+                sample_rate: PLAY_RATE,
+                pcm,
+            },
+            LiveCommand::FlushPlayback => Command::PlayAudioFlush { id },
         }))
     }
 }
@@ -67,10 +80,8 @@ impl LiveRoute {
     pub fn deliver(&self, event: &SidecarEvent) {
         let live = matches!(
             event,
-            SidecarEvent::Hello { .. }
-                | SidecarEvent::CaptureStreaming { .. }
-                | SidecarEvent::CaptureChunk { .. }
-                | SidecarEvent::CaptureStreamStopped { .. }
+            SidecarEvent::AudioChunk { .. }
+                | SidecarEvent::AudioEnd { .. }
                 | SidecarEvent::Error { .. }
                 | SidecarEvent::Exited
         );
@@ -123,7 +134,7 @@ enum Item {
 }
 
 struct Shared {
-    /// Held while `captureStream` is sent, so an early error or chunk never beats the id being stored.
+    /// Held while `liveCaptureStart` is sent, so an early error or chunk never beats the id being stored.
     capture_id: AsyncMutex<Option<u64>>,
     phase: watch::Sender<Phase>,
     last_error: Mutex<Option<VoiceError>>,
@@ -143,26 +154,21 @@ pub struct SidecarAudio {
     shared: Arc<Shared>,
     chunks: AsyncMutex<mpsc::UnboundedReceiver<Item>>,
     pump: JoinHandle<()>,
+    play_seq: AtomicU32,
+    /// When the audio sent so far will have finished playing; `None` while nothing is queued.
+    playing_until: Mutex<Option<Instant>>,
 }
 
 impl SidecarAudio {
-    /// Asks the sidecar its protocol version and subscribes to its Live events.
+    /// Checks the sidecar understands the Live commands and subscribes to its Live events.
     pub async fn connect(
         port: Arc<dyn SidecarPort>,
         route: Arc<LiveRoute>,
     ) -> Result<SidecarAudio, LiveAudioError> {
         let mut events = route.subscribe();
-        let handshake = tokio::time::timeout(HELLO_TIMEOUT, handshake(&*port, &mut events)).await;
-        match handshake {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => {
-                route.unsubscribe();
-                return Err(error);
-            }
-            Err(_) => {
-                route.unsubscribe();
-                return Err(LiveAudioError::Unresponsive);
-            }
+        if let Err(error) = probe(&*port, &mut events).await {
+            route.unsubscribe();
+            return Err(error);
         }
         let (phase, _) = watch::channel(Phase::Idle);
         let shared = Arc::new(Shared {
@@ -179,6 +185,8 @@ impl SidecarAudio {
             shared,
             chunks: AsyncMutex::new(chunk_receiver),
             pump,
+            play_seq: AtomicU32::new(0),
+            playing_until: Mutex::new(None),
         })
     }
 
@@ -196,6 +204,32 @@ impl SidecarAudio {
         let reached = tokio::time::timeout(timeout, phase.wait_for(|p| done(*p))).await;
         reached.ok().and_then(Result::ok).map(|p| *p)
     }
+
+    /// Books `bytes` of playback and returns how long to wait first so the queue stays under the cap.
+    fn reserve_playback(&self, bytes: usize) -> Duration {
+        let length = Duration::from_micros(
+            bytes as u64 / SAMPLE_BYTES * 1_000_000 / u64::from(PLAY_RATE),
+        );
+        let now = Instant::now();
+        let mut until = lock(&self.playing_until);
+        let queued = until.map_or(Duration::ZERO, |t| t.saturating_duration_since(now));
+        // A block longer than the cap still goes out when nothing else is queued.
+        let wait = if queued.is_zero() {
+            Duration::ZERO
+        } else {
+            (queued + length).saturating_sub(LOCAL_PLAY_CAP)
+        };
+        *until = Some(now + queued + length);
+        wait
+    }
+
+    /// Clears the sidecar's playback queue and the local estimate of it.
+    async fn flush_now(&self) {
+        *lock(&self.playing_until) = None;
+        if let Err(error) = self.port.send(LiveCommand::FlushPlayback).await {
+            log::warn!("voice live playAudioFlush failed: {error}");
+        }
+    }
 }
 
 impl Drop for SidecarAudio {
@@ -205,40 +239,39 @@ impl Drop for SidecarAudio {
     }
 }
 
-async fn handshake(
+/// Sends a harmless playback flush: a sidecar that predates the Live commands rejects the envelope
+/// version before it reads the command, and a current one stays silent.
+async fn probe(
     port: &dyn SidecarPort,
     events: &mut mpsc::UnboundedReceiver<SidecarEvent>,
 ) -> Result<(), LiveAudioError> {
-    let hello_id = port
-        .send(LiveCommand::Hello)
+    let probe_id = port
+        .send(LiveCommand::FlushPlayback)
         .await
         .map_err(|err| LiveAudioError::Unreachable(err.to_string()))?;
-    while let Some(event) = events.recv().await {
-        match event {
-            SidecarEvent::Hello { version } if version >= MIN_STREAMING_VERSION => return Ok(()),
-            SidecarEvent::Hello { version } => {
-                return Err(LiveAudioError::SidecarTooOld {
-                    found: Some(version),
-                })
-            }
-            // A sidecar that predates `hello` rejects the envelope version before it reads the command.
-            SidecarEvent::Error { id, error }
-                if (id.is_none() || id == Some(hello_id))
-                    && error.to_string().contains("unsupported protocol version") =>
-            {
-                return Err(LiveAudioError::SidecarTooOld { found: None });
-            }
-            SidecarEvent::Exited => {
-                return Err(LiveAudioError::Unreachable(
-                    "the speech sidecar stopped".to_owned(),
-                ))
-            }
-            _ => {}
+    let window = tokio::time::sleep(PROBE_WINDOW);
+    tokio::pin!(window);
+    loop {
+        tokio::select! {
+            () = &mut window => return Ok(()),
+            event = events.recv() => match event {
+                Some(SidecarEvent::Error { id, error })
+                    if (id.is_none() || id == Some(probe_id))
+                        && error.to_string().contains("unsupported protocol version") =>
+                {
+                    return Err(LiveAudioError::SidecarTooOld {
+                        required: PROTOCOL_VERSION,
+                    });
+                }
+                Some(SidecarEvent::Exited) | None => {
+                    return Err(LiveAudioError::Unreachable(
+                        "the speech sidecar stopped".to_owned(),
+                    ));
+                }
+                Some(_) => {}
+            },
         }
     }
-    Err(LiveAudioError::Unreachable(
-        "the speech sidecar stopped".to_owned(),
-    ))
 }
 
 fn end_capture(
@@ -261,18 +294,7 @@ async fn demux(
 ) {
     while let Some(event) = events.recv().await {
         match event {
-            SidecarEvent::CaptureStreaming { id } => {
-                if *shared.capture_id.lock().await == Some(id) {
-                    shared.phase.send_if_modified(|phase| {
-                        let starting = *phase == Phase::Starting;
-                        if starting {
-                            *phase = Phase::Streaming;
-                        }
-                        starting
-                    });
-                }
-            }
-            SidecarEvent::CaptureChunk { id, pcm, .. } => {
+            SidecarEvent::AudioChunk { id, pcm, .. } => {
                 if *shared.capture_id.lock().await != Some(id) || !shared.phase.borrow().is_active()
                 {
                     continue;
@@ -280,6 +302,13 @@ async fn demux(
                 match STANDARD.decode(pcm) {
                     Ok(bytes) => {
                         let _ = chunks.send(Item::Chunk(bytes));
+                        shared.phase.send_if_modified(|phase| {
+                            let starting = *phase == Phase::Starting;
+                            if starting {
+                                *phase = Phase::Streaming;
+                            }
+                            starting
+                        });
                     }
                     Err(_) => end_capture(
                         &shared,
@@ -291,8 +320,10 @@ async fn demux(
                     ),
                 }
             }
-            SidecarEvent::CaptureStreamStopped { .. } => {
-                end_capture(&shared, &chunks, Phase::Stopped, None);
+            SidecarEvent::AudioEnd { id } => {
+                if *shared.capture_id.lock().await == Some(id) {
+                    end_capture(&shared, &chunks, Phase::Stopped, None);
+                }
             }
             SidecarEvent::Error { id, error } => {
                 let current = *shared.capture_id.lock().await;
@@ -300,7 +331,8 @@ async fn demux(
                 if capturing && (id.is_none() || id == current) {
                     end_capture(&shared, &chunks, Phase::Failed, Some(error));
                 } else if id.is_some() && id != current {
-                    // Only playback commands share this pipe, so a foreign id is a playback failure.
+                    // Only playback commands share this pipe, so a foreign id is a playback failure;
+                    // a `busy` refusal of a block lands here too and fails the next `play`.
                     shared.record(error);
                     shared.play_failed.store(true, Ordering::Relaxed);
                 }
@@ -332,7 +364,7 @@ impl LiveAudio for SidecarAudio {
             self.shared.phase.send_replace(Phase::Starting);
             {
                 let mut capture_id = self.shared.capture_id.lock().await;
-                match self.port.send(LiveCommand::CaptureStream).await {
+                match self.port.send(LiveCommand::CaptureStart).await {
                     Ok(id) => *capture_id = Some(id),
                     Err(error) => {
                         self.shared.record(error);
@@ -341,6 +373,7 @@ impl LiveAudio for SidecarAudio {
                     }
                 }
             }
+            // The sidecar sends no acknowledgement: the first chunk or an error answers the start.
             match self.wait_for(START_TIMEOUT, |p| p != Phase::Starting).await {
                 Some(Phase::Streaming) => Ok(()),
                 Some(_) => Err(AudioError),
@@ -382,11 +415,17 @@ impl LiveAudio for SidecarAudio {
             if pcm.is_empty() {
                 return Ok(());
             }
-            match self
-                .port
-                .send(LiveCommand::PlayPcm(STANDARD.encode(&pcm)))
-                .await
-            {
+            // Gemini sends audio faster than it plays; waiting here keeps the sidecar's queue under
+            // its cap, so the refusal it sends past the cap is a real fault rather than normal flow.
+            let wait = self.reserve_playback(pcm.len());
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+            let command = LiveCommand::Play {
+                seq: self.play_seq.fetch_add(1, Ordering::Relaxed),
+                pcm: STANDARD.encode(&pcm),
+            };
+            match self.port.send(command).await {
                 Ok(_) => Ok(()),
                 Err(error) => {
                     self.shared.record(error);
@@ -397,20 +436,14 @@ impl LiveAudio for SidecarAudio {
     }
 
     fn flush_playback(&self) -> BoxFuture<'_, ()> {
-        Box::pin(async move {
-            if let Err(error) = self.port.send(LiveCommand::PlayStop).await {
-                log::warn!("voice live playStop failed: {error}");
-            }
-        })
+        Box::pin(async move { self.flush_now().await })
     }
 
     fn stop(&self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
-            if let Err(error) = self.port.send(LiveCommand::PlayStop).await {
-                log::warn!("voice live playStop failed: {error}");
-            }
+            self.flush_now().await;
             if self.phase().is_active() {
-                match self.port.send(LiveCommand::CaptureStreamStop).await {
+                match self.port.send(LiveCommand::CaptureStop).await {
                     Ok(_) => {
                         let stopped = self.wait_for(STOP_TIMEOUT, |p| !p.is_active()).await;
                         if stopped.is_none() {

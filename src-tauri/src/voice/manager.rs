@@ -505,10 +505,8 @@ impl<S: Spawner> Inner<S> {
                 | SidecarEvent::Transcript { .. }
                 | SidecarEvent::SpeakStarted { .. }
                 | SidecarEvent::SpeakDone { .. }
-                | SidecarEvent::Hello { .. }
-                | SidecarEvent::CaptureStreaming { .. }
-                | SidecarEvent::CaptureChunk { .. }
-                | SidecarEvent::CaptureStreamStopped { .. }
+                | SidecarEvent::AudioChunk { .. }
+                | SidecarEvent::AudioEnd { .. }
                 | SidecarEvent::Error { .. } => {}
             }
         }

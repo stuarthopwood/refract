@@ -262,7 +262,7 @@ fn every_error_code_uses_its_snake_case_name() {
 #[test]
 fn unknown_version_is_rejected_as_internal() {
     for line in [
-        r#"{"v":5,"type":"stop","id":1}"#,
+        r#"{"v":4,"type":"stop","id":1}"#,
         r#"{"v":0,"type":"stop","id":1}"#,
         r#"{"v":"1","type":"stop","id":1}"#,
         r#"{"type":"stop","id":1}"#,
@@ -366,96 +366,101 @@ fn command_id_accessor_returns_each_variants_id() {
 }
 
 #[test]
-fn every_live_audio_message_round_trips() {
-    round_trip_command(Command::Hello);
-    round_trip_command(Command::CaptureStream { id: 11 });
-    round_trip_command(Command::CaptureStreamStop { id: 12 });
-    round_trip_command(Command::PlayPcm {
-        id: 13,
-        pcm: "AAABAA==".to_owned(),
+fn live_commands_and_audio_events_round_trip() {
+    round_trip_command(Command::LiveCaptureStart { id: 11 });
+    round_trip_command(Command::LivePlay {
+        id: 12,
+        seq: 3,
+        sample_rate: 24_000,
+        pcm: encode_pcm16(&[1, -2]),
     });
-    round_trip_command(Command::PlayStop { id: 14 });
-    round_trip_event(Event::Hello { version: 4 });
-    round_trip_event(Event::CaptureStreaming { id: 11 });
-    round_trip_event(Event::CaptureChunk {
-        id: 11,
-        seq: 7,
-        pcm: "AAABAA==".to_owned(),
+    round_trip_command(Command::PlayAudioFlush { id: 13 });
+    round_trip_event(Event::AudioChunk {
+        id: 5,
+        seq: 0,
+        pcm: encode_pcm16(&[7]),
     });
-    round_trip_event(Event::CaptureStreamStopped { id: 12 });
+    round_trip_event(Event::AudioEnd {
+        id: 5,
+        seconds: 1.5,
+    });
 }
 
 #[test]
-fn live_audio_wire_shape_matches_the_contract() {
-    let value = |line: String| serde_json::from_str::<Value>(&line).unwrap();
+fn live_wire_shape_matches_the_contract() {
+    let value = |line: String| serde_json::from_str::<serde_json::Value>(&line).unwrap();
     assert_eq!(
-        value(encode_line(&Command::Hello).unwrap()),
-        json!({"v": 4, "type": "hello"})
-    );
-    assert_eq!(
-        value(encode_line(&Command::CaptureStream { id: 1 }).unwrap()),
-        json!({"v": 4, "type": "captureStream", "id": 1})
-    );
-    assert_eq!(
-        value(encode_line(&Command::CaptureStreamStop { id: 2 }).unwrap()),
-        json!({"v": 4, "type": "captureStreamStop", "id": 2})
+        value(encode_line(&Command::LiveCaptureStart { id: 1 }).unwrap()),
+        json!({"v": 3, "type": "liveCaptureStart", "id": 1})
     );
     assert_eq!(
         value(
-            encode_line(&Command::PlayPcm {
-                id: 3,
+            encode_line(&Command::LivePlay {
+                id: 2,
+                seq: 4,
+                sample_rate: 24_000,
                 pcm: "AA==".to_owned()
             })
             .unwrap()
         ),
-        json!({"v": 4, "type": "playPcm", "id": 3, "pcm": "AA=="})
+        json!({"v": 3, "type": "livePlay", "id": 2, "seq": 4, "sampleRate": 24000, "pcm": "AA=="})
     );
     assert_eq!(
-        value(encode_line(&Command::PlayStop { id: 4 }).unwrap()),
-        json!({"v": 4, "type": "playStop", "id": 4})
-    );
-    assert_eq!(
-        value(encode_line(&Event::Hello { version: 4 }).unwrap()),
-        json!({"v": 4, "type": "hello", "version": 4})
-    );
-    assert_eq!(
-        value(encode_line(&Event::CaptureStreaming { id: 1 }).unwrap()),
-        json!({"v": 4, "type": "captureStreaming", "id": 1})
+        value(encode_line(&Command::PlayAudioFlush { id: 3 }).unwrap()),
+        json!({"v": 3, "type": "playAudioFlush", "id": 3})
     );
     assert_eq!(
         value(
-            encode_line(&Event::CaptureChunk {
+            encode_line(&Event::AudioChunk {
                 id: 1,
                 seq: 5,
                 pcm: "AA==".to_owned()
             })
             .unwrap()
         ),
-        json!({"v": 4, "type": "captureChunk", "id": 1, "seq": 5, "pcm": "AA=="})
+        json!({"v": 3, "type": "audioChunk", "id": 1, "seq": 5, "pcm": "AA=="})
     );
     assert_eq!(
-        value(encode_line(&Event::CaptureStreamStopped { id: 2 }).unwrap()),
-        json!({"v": 4, "type": "captureStreamStopped", "id": 2})
+        value(
+            encode_line(&Event::AudioEnd {
+                id: 1,
+                seconds: 1.5
+            })
+            .unwrap()
+        ),
+        json!({"v": 3, "type": "audioEnd", "id": 1, "seconds": 1.5})
     );
 }
 
 #[test]
-fn hello_decodes_from_a_bare_line_and_ignores_extra_fields() {
-    assert_eq!(
-        decode_line::<Command>(r#"{"v":4,"type":"hello"}"#).unwrap(),
-        Command::Hello
-    );
-    assert_eq!(
-        decode_line::<Command>(r#"{"v":4,"type":"hello","extra":1}"#).unwrap(),
-        Command::Hello
-    );
+fn version_three_messages_decode_and_a_full_chunk_fits_one_line() {
+    let (version, _) =
+        decode_versioned::<Command>(r#"{"v":3,"type":"speakStop","id":1}"#).unwrap();
+    assert_eq!(version, 3);
+    let samples = vec![i16::MAX; AUDIO_CHUNK_BYTES / 2];
+    let line = encode_line_at(
+        &Event::AudioChunk {
+            id: 1,
+            seq: 0,
+            pcm: encode_pcm16(&samples),
+        },
+        3,
+    )
+    .unwrap();
+    assert_eq!(line.matches('\n').count(), 1);
 }
 
 #[test]
-fn version_five_is_still_refused() {
-    let err = decode_line::<Command>(r#"{"v":5,"type":"hello"}"#).unwrap_err();
-    assert!(
-        matches!(err, ProtocolError::UnsupportedVersion { .. }),
-        "{err:?}"
-    );
+fn pcm16_helpers_round_trip_little_endian_samples() {
+    let samples = [0, 1, -1, i16::MAX, i16::MIN, 0x1234];
+    assert_eq!(decode_pcm16(&encode_pcm16(&samples)).unwrap(), samples);
+    assert_eq!(encode_pcm16(&[0x0102]), "AgE=");
+    assert_eq!(decode_pcm16("").unwrap(), Vec::<i16>::new());
+}
+
+#[test]
+fn pcm16_decoding_refuses_bad_base64_and_half_samples() {
+    assert!(decode_pcm16("not base64!").is_err());
+    // Three bytes: a whole sample and half of another.
+    assert!(decode_pcm16("AQID").is_err());
 }

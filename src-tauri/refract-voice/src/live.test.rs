@@ -1,6 +1,6 @@
+use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::channel;
-use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::sync::Condvar;
 
 use super::*;
 use crate::capture::CaptureError;
@@ -12,6 +12,7 @@ use crate::session::Settings;
 #[derive(Default)]
 struct FakeCapture {
     pending: Vec<f32>,
+    tail: Vec<f32>,
     starts: usize,
     stops: usize,
     start_error: Option<CaptureError>,
@@ -36,7 +37,7 @@ impl Capture for FakeCapture {
 
     fn stop(&mut self) -> Vec<f32> {
         self.stops += 1;
-        Vec::new()
+        std::mem::take(&mut self.tail)
     }
 
     fn devices(&mut self) -> Result<Vec<DeviceInfo>, CaptureError> {
@@ -85,22 +86,19 @@ fn wait_until(mut done: impl FnMut() -> bool) {
     }
 }
 
-fn chunk_seqs(events: &[Event]) -> Vec<u64> {
+fn chunk_seqs(events: &[Event]) -> Vec<u32> {
     events
         .iter()
         .filter_map(|e| match e {
-            Event::CaptureChunk { seq, .. } => Some(*seq),
+            Event::AudioChunk { seq, .. } => Some(*seq),
             _ => None,
         })
         .collect()
 }
 
-#[test]
-fn hello_answers_with_the_protocol_version_in_version_four_framing() {
-    let mut s = session(FakeCapture::default());
-    s.live_command(Command::Hello).unwrap();
-    let wire = String::from_utf8(s.out.clone()).unwrap();
-    assert_eq!(wire, "{\"v\":4,\"type\":\"hello\",\"version\":4}\n");
+/// `seconds` of silence at `rate`, as the base64 PCM16 a `livePlay` carries.
+fn silence(rate: u32, seconds: f64) -> String {
+    encode_pcm16(&vec![0; (f64::from(rate) * seconds) as usize])
 }
 
 #[test]
@@ -114,7 +112,7 @@ fn chunks_are_forty_milliseconds_and_their_seq_counts_up() {
     let first = live.pump(&mut capture, t0 + CHUNK_INTERVAL);
     assert_eq!(chunk_seqs(&first), vec![0, 1]);
     for event in &first {
-        let Event::CaptureChunk { id, pcm, .. } = event else {
+        let Event::AudioChunk { id, pcm, .. } = event else {
             panic!("{event:?}")
         };
         assert_eq!(*id, 7);
@@ -140,62 +138,52 @@ fn nothing_is_drained_before_the_interval_has_passed() {
 }
 
 #[test]
-fn samples_are_encoded_as_little_endian_pcm16() {
-    let bytes = STANDARD
-        .decode(encode_pcm16(&[0.5, -1.0, 2.0, 0.0]))
-        .unwrap();
-    assert_eq!(bytes, [0x00, 0x40, 0x01, 0x80, 0xff, 0x7f, 0x00, 0x00]);
+fn captured_samples_are_clamped_into_little_endian_pcm16() {
+    let mut live = Live::default();
+    let mut capture = FakeCapture {
+        tail: vec![0.5, -1.0, 2.0, 0.0],
+        ..FakeCapture::default()
+    };
+    live.start(1, &mut capture, Instant::now()).unwrap();
+    let events = live.stop(&mut capture);
+    let Event::AudioChunk { pcm, .. } = &events[0] else {
+        panic!("{events:?}")
+    };
+    assert_eq!(decode_pcm16(pcm).unwrap(), vec![16384, -32767, 32767, 0]);
 }
 
 #[test]
-fn decoded_pcm16_round_trips_within_one_step() {
-    let samples = [0.25, -0.75, 0.0, 0.999];
-    let decoded = decode_pcm16(&encode_pcm16(&samples)).unwrap();
-    for (a, b) in samples.iter().zip(&decoded) {
-        assert!((a - b).abs() < 1.0 / 16384.0, "{a} vs {b}");
-    }
-}
-
-#[test]
-fn undecodable_playback_audio_is_refused() {
-    assert!(decode_pcm16("not base64!").is_err());
-    // Three bytes are not whole 16-bit samples.
-    assert!(decode_pcm16(&STANDARD.encode([1, 2, 3])).is_err());
-}
-
-#[test]
-fn stop_releases_the_device_once_and_answers_with_stopped() {
+fn stop_flushes_the_tail_ends_with_audio_end_and_releases_the_device_once() {
     let mut live = Live::default();
     let mut capture = FakeCapture::default();
     live.start(3, &mut capture, Instant::now()).unwrap();
+    capture.tail = vec![0.0; CHUNK_SAMPLES / 2];
     assert!(live.capturing());
 
+    let events = live.stop(&mut capture);
+    assert_eq!(chunk_seqs(&events), vec![0]);
     assert_eq!(
-        live.stop(3, &mut capture),
-        Event::CaptureStreamStopped { id: 3 }
+        events.last(),
+        Some(&Event::AudioEnd {
+            id: 3,
+            seconds: (CHUNK_SAMPLES / 2) as f64 / f64::from(TARGET_RATE),
+        })
     );
     assert_eq!(capture.stops, 1);
     assert!(!live.capturing());
     assert_eq!(live.next_pump(), None);
 
-    // A repeated stop is still answered but the device is not released a second time.
-    assert_eq!(
-        live.stop(3, &mut capture),
-        Event::CaptureStreamStopped { id: 3 }
-    );
+    // A repeated stop has nothing left to answer and must not release the device again.
+    assert!(live.stop(&mut capture).is_empty());
     assert_eq!(capture.stops, 1);
 }
 
 #[test]
 fn a_stop_with_no_stream_leaves_a_dictation_recording_alone() {
-    let mut s = session(FakeCapture::default());
-    s.capture.starts = 1;
-    s.recording = Some(crate::session::Recording::new(1));
-    s.live_command(Command::CaptureStreamStop { id: 9 })
-        .unwrap();
-    assert_eq!(s.capture.stops, 0);
-    assert!(s.recording.is_some());
-    assert_eq!(written(&s), vec![Event::CaptureStreamStopped { id: 9 }]);
+    let mut live = Live::default();
+    let mut capture = FakeCapture::default();
+    assert!(live.stop(&mut capture).is_empty());
+    assert_eq!(capture.stops, 0);
 }
 
 #[test]
@@ -220,28 +208,32 @@ fn a_device_that_goes_away_ends_the_stream_with_one_error() {
 }
 
 #[test]
-fn capture_stream_is_refused_while_the_microphone_is_in_use() {
+fn live_capture_is_refused_while_the_microphone_is_in_use() {
     let mut s = session(FakeCapture::default());
-    s.live_command(Command::CaptureStream { id: 1 }).unwrap();
-    s.live_command(Command::CaptureStream { id: 2 }).unwrap();
+    s.live_command(Command::LiveCaptureStart { id: 1 }).unwrap();
+    s.live_command(Command::LiveCaptureStart { id: 2 }).unwrap();
+    s.recording = Some(crate::session::Recording::new(1));
+    s.live_stop().unwrap();
+    s.live_command(Command::LiveCaptureStart { id: 3 }).unwrap();
     let events = written(&s);
-    assert_eq!(events[0], Event::CaptureStreaming { id: 1 });
-    assert!(
-        matches!(
-            &events[1],
-            Event::Error {
-                id: Some(2),
-                code: ErrorCode::Busy,
-                ..
-            }
-        ),
-        "{events:?}"
-    );
+    for (event, id) in events
+        .iter()
+        .filter(|e| matches!(e, Event::Error { .. }))
+        .zip([2, 3])
+    {
+        assert!(
+            matches!(
+                event,
+                Event::Error { id: Some(got), code: ErrorCode::Busy, .. } if *got == id
+            ),
+            "{events:?}"
+        );
+    }
     assert_eq!(s.capture.starts, 1);
 }
 
 #[test]
-fn a_capture_stream_that_cannot_open_reports_the_device_error() {
+fn a_live_capture_that_cannot_open_reports_the_device_error() {
     let capture = FakeCapture {
         start_error: Some(CaptureError {
             code: ErrorCode::MicUnavailable,
@@ -250,7 +242,7 @@ fn a_capture_stream_that_cannot_open_reports_the_device_error() {
         ..FakeCapture::default()
     };
     let mut s = session(capture);
-    s.live_command(Command::CaptureStream { id: 5 }).unwrap();
+    s.live_command(Command::LiveCaptureStart { id: 5 }).unwrap();
     assert_eq!(
         written(&s),
         vec![Event::Error {
@@ -263,20 +255,33 @@ fn a_capture_stream_that_cannot_open_reports_the_device_error() {
 }
 
 #[test]
-fn the_loop_wakes_for_the_next_chunk_while_streaming() {
+fn the_loop_wakes_for_the_next_chunk_while_capturing_and_stop_ends_the_stream() {
     let mut s = session(FakeCapture::default());
     assert!(!s.polling());
-    s.live_command(Command::CaptureStream { id: 1 }).unwrap();
+    s.live_command(Command::LiveCaptureStart { id: 1 }).unwrap();
     assert!(s.polling());
     assert_eq!(Some(s.next_wake()), s.live.next_pump());
+
+    s.live_stop().unwrap();
+    assert!(!s.polling());
+    assert_eq!(
+        written(&s),
+        vec![Event::AudioEnd {
+            id: 1,
+            seconds: 0.0
+        }]
+    );
+    assert_eq!(s.capture.stops, 1);
 }
 
 #[test]
-fn play_pcm_without_an_audio_output_is_an_error() {
+fn live_play_without_an_audio_output_is_an_error() {
     let mut s = session(FakeCapture::default());
-    s.live_command(Command::PlayPcm {
+    s.live_command(Command::LivePlay {
         id: 6,
-        pcm: encode_pcm16(&[0.0]),
+        seq: 0,
+        sample_rate: 24_000,
+        pcm: encode_pcm16(&[0]),
     })
     .unwrap();
     assert!(
@@ -294,10 +299,50 @@ fn play_pcm_without_an_audio_output_is_an_error() {
 }
 
 #[test]
-fn play_pcm_opens_the_device_at_24_khz_and_pushes_the_samples() {
+fn live_play_is_busy_during_dictation_but_allowed_while_a_live_capture_runs() {
+    let play = |id| Command::LivePlay {
+        id,
+        seq: 0,
+        sample_rate: 24_000,
+        pcm: encode_pcm16(&[0]),
+    };
+
+    // Outside Live the recording rule is unchanged.
+    let mut dictation = session(FakeCapture::default());
+    dictation.recording = Some(crate::session::Recording::new(1));
+    dictation.live_command(play(1)).unwrap();
+    assert!(matches!(
+        written(&dictation).as_slice(),
+        [Event::Error {
+            id: Some(1),
+            code: ErrorCode::Busy,
+            ..
+        }]
+    ));
+
+    // While Live captures, play passes the busy gate (it then fails only for lack of a speaker)
+    // and the capture carries on.
+    let mut duplex = session(FakeCapture::default());
+    duplex
+        .live_command(Command::LiveCaptureStart { id: 2 })
+        .unwrap();
+    duplex.live_command(play(3)).unwrap();
+    assert!(matches!(
+        written(&duplex).as_slice(),
+        [Event::Error {
+            id: Some(3),
+            code: ErrorCode::AudioOutputUnavailable,
+            ..
+        }]
+    ));
+    assert!(duplex.live.capturing());
+}
+
+#[test]
+fn live_play_opens_the_device_at_the_given_rate_and_pushes_the_samples() {
     let output = Arc::new(FakeOutput::default());
     let mut live = Live::default();
-    live.play(&encode_pcm16(&[0.5, -0.5]), Some(output.clone()))
+    live.play(0, 24_000, &encode_pcm16(&[16384, -16384]), Some(output.clone()))
         .unwrap();
     wait_until(|| {
         output
@@ -307,10 +352,17 @@ fn play_pcm_opens_the_device_at_24_khz_and_pushes_the_samples() {
     });
     let events = output.events();
     assert_eq!(events[0], FakeEvent::Open(24_000));
-    let FakeEvent::Chunk(samples) = &events[1] else {
-        panic!("{events:?}")
-    };
-    assert_eq!(samples.len(), 2);
+    assert_eq!(events[1], FakeEvent::Chunk(vec![0.5, -0.5]));
+}
+
+#[test]
+fn undecodable_playback_audio_is_refused() {
+    let output = Arc::new(FakeOutput::default());
+    let mut live = Live::default();
+    let err = live
+        .play(0, 24_000, "not base64!", Some(output))
+        .unwrap_err();
+    assert_eq!(err.0, ErrorCode::Internal);
 }
 
 #[test]
@@ -320,15 +372,17 @@ fn a_device_that_will_not_open_fails_the_command() {
         "busy",
     )));
     let mut live = Live::default();
-    let err = live.play(&encode_pcm16(&[0.0]), Some(output)).unwrap_err();
+    let err = live
+        .play(0, 24_000, &encode_pcm16(&[0]), Some(output))
+        .unwrap_err();
     assert_eq!(err, (ErrorCode::AudioOutputUnavailable, "busy".to_owned()));
 }
 
 #[test]
-fn play_stop_clears_the_output() {
+fn flush_clears_the_output() {
     let output = Arc::new(FakeOutput::default());
     let mut live = Live::default();
-    live.play(&encode_pcm16(&[0.1]), Some(output.clone()))
+    live.play(0, 24_000, &encode_pcm16(&[1000]), Some(output.clone()))
         .unwrap();
     wait_until(|| {
         output
@@ -336,7 +390,7 @@ fn play_stop_clears_the_output() {
             .iter()
             .any(|e| matches!(e, FakeEvent::Chunk(_)))
     });
-    live.play_stop();
+    live.flush();
     assert_eq!(output.events().last(), Some(&FakeEvent::Clear));
 }
 
@@ -379,30 +433,86 @@ impl Output for GatedOutput {
 }
 
 #[test]
-fn play_stop_drops_audio_queued_behind_a_blocked_push() {
+fn flush_drops_audio_queued_behind_a_blocked_push() {
     let output = Arc::new(GatedOutput::default());
     let mut live = Live::default();
-    live.play(&encode_pcm16(&[0.0; 3]), Some(output.clone()))
+    live.play(0, 24_000, &encode_pcm16(&[0; 3]), Some(output.clone()))
         .unwrap();
     wait_until(|| output.state.lock().unwrap().entered);
-    live.play(&encode_pcm16(&[0.0; 5]), Some(output.clone()))
+    live.play(1, 24_000, &encode_pcm16(&[0; 5]), Some(output.clone()))
         .unwrap();
 
-    live.play_stop();
+    live.flush();
     // Dropping joins the playback thread, so every block it will ever push has been pushed.
     drop(live);
     assert_eq!(output.state.lock().unwrap().pushed, vec![3]);
 }
 
 #[test]
-fn audio_played_after_a_stop_is_not_dropped() {
+fn audio_played_after_a_flush_is_not_dropped() {
     let output = Arc::new(FakeOutput::default());
     let mut live = Live::default();
-    live.play(&encode_pcm16(&[0.0]), Some(output.clone()))
+    live.play(0, 24_000, &encode_pcm16(&[0]), Some(output.clone()))
         .unwrap();
-    live.play_stop();
-    live.play(&encode_pcm16(&[0.0; 4]), Some(output.clone()))
+    live.flush();
+    live.play(1, 24_000, &encode_pcm16(&[0; 4]), Some(output.clone()))
         .unwrap();
-    // Dropping the player stops it, which would skip a block still queued.
     wait_until(|| output.events().contains(&FakeEvent::Chunk(vec![0.0; 4])));
+}
+
+#[test]
+fn a_full_playback_buffer_answers_busy_until_a_flush_makes_room() {
+    // The gated output never drains, so queued audio stays counted.
+    let output = Arc::new(GatedOutput::default());
+    let mut live = Live::default();
+    live.play(0, 24_000, &silence(24_000, 3.0), Some(output.clone()))
+        .unwrap();
+    live.play(1, 24_000, &silence(24_000, 1.5), Some(output.clone()))
+        .unwrap();
+
+    let err = live
+        .play(2, 24_000, &silence(24_000, 1.0), Some(output.clone()))
+        .unwrap_err();
+    assert_eq!(err.0, ErrorCode::Busy);
+    assert!(err.1.contains('2'), "{err:?}");
+
+    live.flush();
+    live.play(3, 24_000, &silence(24_000, 1.0), Some(output.clone()))
+        .unwrap();
+}
+
+#[test]
+fn a_single_block_longer_than_the_cap_is_taken_when_nothing_waits() {
+    let output = Arc::new(GatedOutput::default());
+    let mut live = Live::default();
+    live.play(0, 24_000, &silence(24_000, 6.0), Some(output.clone()))
+        .unwrap();
+    let err = live
+        .play(1, 24_000, &silence(24_000, 0.5), Some(output))
+        .unwrap_err();
+    assert_eq!(err.0, ErrorCode::Busy);
+}
+
+#[test]
+fn a_busy_live_play_reaches_the_session_as_an_error_carrying_the_play_id() {
+    let output: Arc<dyn Output> = Arc::new(GatedOutput::default());
+    let mut s = session(FakeCapture::default());
+    s.live
+        .play(0, 24_000, &silence(24_000, 4.0), Some(Arc::clone(&output)))
+        .unwrap();
+    let Err((code, message)) = s
+        .live
+        .play(1, 24_000, &silence(24_000, 2.0), Some(output))
+    else {
+        panic!("expected backpressure")
+    };
+    s.error(Some(9), code, message).unwrap();
+    assert!(matches!(
+        written(&s).as_slice(),
+        [Event::Error {
+            id: Some(9),
+            code: ErrorCode::Busy,
+            ..
+        }]
+    ));
 }

@@ -241,10 +241,8 @@ impl SpeechState {
             }
             SidecarEvent::Ready { .. }
             | SidecarEvent::Transcript { .. }
-            | SidecarEvent::Hello { .. }
-            | SidecarEvent::CaptureStreaming { .. }
-            | SidecarEvent::CaptureChunk { .. }
-            | SidecarEvent::CaptureStreamStopped { .. } => {}
+            | SidecarEvent::AudioChunk { .. }
+            | SidecarEvent::AudioEnd { .. } => {}
         }
         applied
     }
