@@ -1,4 +1,4 @@
-import type { CustomVoice, CustomVoiceStatus, GeminiVoice } from '../../../shared/model'
+import type { CustomVoice, CustomVoiceStatus, GeminiVoice } from '../../../shared/gemini-voice'
 
 const NO_LONGER_AVAILABLE = ' (no longer available)'
 

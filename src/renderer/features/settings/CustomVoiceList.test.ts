@@ -4,7 +4,7 @@ import { Children, isValidElement, type ReactElement, type ReactNode } from 'rea
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button'
-import type { CustomVoice } from '../../../shared/model'
+import type { CustomVoice } from '../../../shared/gemini-voice'
 
 const stand = vi.hoisted(() => ({ buttons: new Map<string, unknown>() }))
 vi.mock('react', async (importOriginal) => ({

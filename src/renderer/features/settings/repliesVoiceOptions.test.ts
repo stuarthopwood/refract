@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CustomVoice, GeminiVoice } from '../../../shared/model'
+import type { CustomVoice, GeminiVoice } from '../../../shared/gemini-voice'
 import { nextFocusAfterRemove, repliesVoiceOptions, voiceStatusText } from './repliesVoiceOptions'
 
 const prebuilt: GeminiVoice[] = [

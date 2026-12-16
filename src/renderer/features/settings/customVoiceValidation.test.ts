@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CustomVoice } from '../../../shared/model'
+import type { CustomVoice } from '../../../shared/gemini-voice'
 import { MAX_CUSTOM_VOICES, validateCustomVoice } from './customVoiceValidation'
 
 const saved: CustomVoice[] = [{ id: 'voice_abc123', displayName: 'Mum', status: 'checked' }]

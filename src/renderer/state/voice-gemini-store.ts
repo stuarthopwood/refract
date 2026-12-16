@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { IpcError, Result } from '../../shared/ipc'
-import type { GeminiModelList, GeminiThinkingLevel, GeminiVoice, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
+import type { GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
+import type { GeminiVoice } from '../../shared/gemini-voice'
 import { useSettingsStore } from './settings-store'
 import { voiceApi } from './voice-store'
 

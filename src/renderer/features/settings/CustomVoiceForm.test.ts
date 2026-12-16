@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InlineStatus } from '@/components/InlineStatus'
 import { ValidatedTextField } from '@/components/ValidatedTextField'
 import { Button } from '@/components/ui/button'
-import type { CustomVoice } from '../../../shared/model'
+import type { CustomVoice } from '../../../shared/gemini-voice'
 
 const stand = vi.hoisted(() => {
   const state = { slots: [] as unknown[], cursor: 0 }

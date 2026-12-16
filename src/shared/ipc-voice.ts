@@ -1,7 +1,8 @@
 // Voice channels: push-to-talk (#2500, specs/148-voice-push-to-talk-2500/contracts/voice-ipc.md) and spoken replies (#2502, specs/149-voice-spoken-replies-2502/contracts/voice-ipc-v2.md).
 
 import type { Result, Unsubscribe } from './ipc'
-import type { GeminiModelList, GeminiThinkingLevel, GeminiVoice, GeminiVoiceErrorEvent, Settings, VoiceMode, VoiceProvider } from './model'
+import type { GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from './model'
+import type { GeminiVoice, GeminiVoiceErrorEvent } from './gemini-voice'
 
 export const IPC_VOICE_REQUESTS = {
   GET_STATUS: 'voice.getStatus',

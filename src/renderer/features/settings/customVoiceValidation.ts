@@ -1,4 +1,4 @@
-import type { CustomVoice } from '../../../shared/model'
+import type { CustomVoice } from '../../../shared/gemini-voice'
 
 /** Mirrors FR-V2: the most custom voices Refract stores, and the longest display name. */
 export const MAX_CUSTOM_VOICES = 20
