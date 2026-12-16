@@ -1,0 +1,34 @@
+# Contract: Gemini Live IPC (#2504)
+
+Extends [spec 150's voice-ipc-v3.md](../../150-voice-live-conversation-2504/contracts/voice-ipc-v3.md) and [spec 155's gemini-voice-ipc.md](../../155-gemini-voice-provider-2931/contracts/gemini-voice-ipc.md). Everything there is unchanged. One object argument, errors as `IpcError { code, message }`, camelCase JSON, `:` in event names.
+
+## Widened requests
+
+| Name | Change |
+| --- | --- |
+| `voice.liveStart` | `{ sessionId: string; localOnce?: boolean }`. Routes through `resolve_provider(Live, localOnce)`: `gemini` opens a Gemini Live session, `local` is spec 150. Checks run in spec 150's order first; then `gemini_missing_key` (saved provider Gemini, no key, `localOnce` false). Gemini connection errors arrive as events, not as the request result. |
+| `voice.liveStop` | unchanged; ends either path |
+| `settings.setVoiceLiveVoice` | `{ voice: string }` -> full `Settings`; `^[A-Za-z0-9_-]{1,64}$` else `invalid-argument`; default `Orus`; custom `voice_...` IDs are refused with `invalid-argument` (out of scope) |
+
+## Events
+
+| Name | Payload |
+| --- | --- |
+| `voice:liveState` | spec 150's payload plus `provider: 'local' \| 'gemini'`; Gemini adds states `connecting`, `reconnecting` and `thinking-tool` (waiting on `ask_personal_agent`); `reason` of `ended` widens to `idle-timeout \| limit \| error` |
+| `voice:liveError` | `{ sessionId; code: GeminiErrorCode \| 'gemini_voice_rejected'; message; canUseLocal: true }` |
+| `voice:liveNotice` | `{ sessionId; kind: 'idle-timeout' \| 'limit'; message }` (rendered as a chat notice) |
+| `voice:turnAdded` | `{ sessionId; turn: { id; liveSessionId; role: 'user' \| 'model'; text; at } }` |
+
+## Voice turns
+
+Stored by `store/voice_turns.rs`, read with the Personal Agent transcript and merged by `at` then arrival order. Never written to the OMP session file. Text is never logged.
+
+## Gemini wire (sent by Rust only)
+
+Setup keys, per spec FR-003; audio in `audio/pcm;rate=16000`, audio out `audio/pcm;rate=24000` base64 in `inlineData`; `toolResponse.functionResponses[{ id, name: "ask_personal_agent", response: { result } | { error } }]`.
+
+## Security invariants (tested)
+
+1. No event, error, log line or fixture contains the key or persona text.
+2. No `LiveTransport` is created without `resolve_provider` returning `gemini`.
+3. `tauri.conf.json` `connect-src` and `capabilities/` have no diff.
