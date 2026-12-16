@@ -18,7 +18,6 @@ interface ToolResultEvent {
 }
 
 interface BeforeAgentStartEvent {
-  systemPrompt: string[];
   reason?: string;
 }
 
@@ -31,10 +30,13 @@ type Handler<E> = (event: E, ctx: SessionContext) => unknown;
 interface HookApi {
   on(event: 'session_start', handler: Handler<unknown>): void;
   on(event: 'before_agent_start', handler: Handler<BeforeAgentStartEvent>): void;
+  on(event: 'agent_start', handler: Handler<unknown>): void;
   on(event: 'tool_result', handler: Handler<ToolResultEvent>): void;
   on(event: 'session_stop', handler: Handler<SessionStopEvent>): void;
   on(event: 'session_shutdown', handler: Handler<unknown>): void;
 }
+
+const BRIEF_MESSAGE_TYPE = 'impeccable-design';
 
 const sessionOf = (ctx: SessionContext) => ({
   sessionId: ctx.sessionManager.getSessionId(),
@@ -42,12 +44,14 @@ const sessionOf = (ctx: SessionContext) => ({
   transcriptPath: ctx.sessionManager.getSessionFile?.() ?? '',
 });
 
+// Factories are rebound to subagent sessions, which never fire session_stop: the design pass is main-Session only.
+const isSubagent = (ctx: SessionContext) => ctx.agent?.kind === 'sub';
+
 export default function impeccableDesignHook(pi: HookApi) {
   const hook = createDesignHook();
 
   pi.on('session_start', async (_event, ctx) => {
-    // Factories are rebound to subagent sessions; the design brief is for the main Session only.
-    if (ctx.agent?.kind === 'sub') return;
+    if (isSubagent(ctx)) return;
     try {
       await hook.sessionStart(sessionOf(ctx));
     } catch {
@@ -55,19 +59,30 @@ export default function impeccableDesignHook(pi: HookApi) {
     }
   });
 
-  // session_start cannot inject context, so the SessionStart text rides in on the first prompt.
+  // session_start cannot inject context, so the brief rides in on the first prompt as a transcript message that
+  // persists for the Session. It is only peeked here: OMP may prepare the same prompt again before accepting one.
   pi.on('before_agent_start', (event, ctx) => {
     try {
-      if (ctx.agent?.kind === 'sub' || event.reason === 'revive') return undefined;
-      const content = hook.takeStartContext(ctx.sessionManager.getSessionId());
-      return content ? { systemPrompt: [...event.systemPrompt, content] } : undefined;
+      if (isSubagent(ctx) || event.reason === 'revive') return undefined;
+      const content = hook.peekStartContext(ctx.sessionManager.getSessionId());
+      return content ? { message: { customType: BRIEF_MESSAGE_TYPE, content, display: false, attribution: 'agent' } } : undefined;
     } catch {
       return undefined;
     }
   });
 
+  // The agent loop only starts for the accepted attempt, so the brief is delivered and can be dropped.
+  pi.on('agent_start', (_event, ctx) => {
+    try {
+      if (!isSubagent(ctx)) hook.clearStartContext(ctx.sessionManager.getSessionId());
+    } catch {
+      // Nothing to clear if the session is already gone.
+    }
+  });
+
   pi.on('tool_result', async (event, ctx) => {
     try {
+      if (isSubagent(ctx)) return undefined;
       const additionalContext = await hook.postEdit(sessionOf(ctx), event);
       return additionalContext ? { additionalContext } : undefined;
     } catch {
