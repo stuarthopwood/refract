@@ -48,51 +48,55 @@ describe('Markdown borderless blocks', () => {
   const tokensOf = (markup: string, tag: string) => markup.match(new RegExp(`<${tag}[^>]*class="([^"]*)"`))![1]!.replaceAll('&amp;', '&').split(' ')
   const tableWrapper = (markup: string) => markup.match(/<div[^>]*class="([^"]*)"[^>]*role="region"/)![1]!.split(' ')
 
-  it('gives a fenced code block no border of its own, embedded or not', () => {
-    for (const embedded of [false, true]) {
-      const tokens = blockTokens(html(FENCES, { embedded }))
-      expect(tokens).not.toContain('border')
-      expect(tokens).not.toContain('border-border')
-    }
+  it('gives a transcript code block no border, and an embedded one a divider hairline in the host fill', () => {
+    const free = blockTokens(html(FENCES, {}))
+    expect(free).not.toContain('border')
+    expect(free).toContain('bg-chat-card-bg')
+    const embedded = blockTokens(html(FENCES, { embedded: true }))
+    expect(embedded).toContain('border')
+    expect(embedded).toContain('border-divider')
+    expect(embedded).not.toContain('bg-surface-3')
+    expect(embedded).not.toContain('bg-chat-card-bg')
   })
 
-  it('fills a fenced code block like the other chat cards, and lighter inside an Ask card', () => {
-    expect(blockTokens(html(FENCES, {}))).toContain('bg-chat-card-bg')
-    expect(blockTokens(html(FENCES, { embedded: true }))).toContain('bg-surface-3')
-  })
-
-  it('gives a mermaid fence the embedded code block too', () => {
+  it('gives an embedded mermaid fence the divider hairline, not a fill', () => {
     const tokens = blockTokens(html(MERMAID, { embedded: true, streaming: true }))
+    expect(tokens).toContain('border-divider')
     expect(tokens).not.toContain('border-border')
-    expect(tokens).toContain('bg-surface-3')
-    expect(tokens).toContain('forced-colors:border')
+    expect(tokens).not.toContain('bg-surface-3')
   })
 
   it('draws a table with no outer border, the card fill, and a scroll region for wide content', () => {
     const wrapper = tableWrapper(html(TABLE, {}))
     expect(wrapper).not.toContain('border')
-    expect(wrapper).not.toContain('border-border')
     expect(wrapper).toContain('bg-chat-card-bg')
     expect(wrapper).toContain('overflow-x-auto')
     expect(wrapper).toContain('forced-colors:border')
   })
 
-  it('uses the surface-3 fill for a table inside an Ask card', () => {
+  it('gives a table inside a card the divider hairline and no fill of its own', () => {
     const wrapper = tableWrapper(html(TABLE, { embedded: true }))
-    expect(wrapper).toContain('bg-surface-3')
+    expect(wrapper).toContain('border')
+    expect(wrapper).toContain('border-divider')
+    expect(wrapper).not.toContain('bg-surface-3')
     expect(wrapper).not.toContain('bg-chat-card-bg')
   })
 
-  it('separates body rows with faint dividers and puts no border on the cells', () => {
+  it('separates body rows with faint dividers and puts no border on the cells or the header', () => {
     const markup = html(TABLE, {})
     const table = tokensOf(markup, 'table')
     expect(table).toContain('[&_tbody_tr+tr]:border-t')
     expect(table).toContain('[&_tbody_tr+tr]:border-divider')
     for (const cell of ['th', 'td']) {
       const tokens = tokensOf(markup, cell)
-      expect(tokens).not.toContain('border')
-      expect(tokens).not.toContain('border-border')
-      expect(tokens).not.toContain('border-divider')
+      expect(tokens.filter((token) => token.startsWith('border'))).toEqual([])
+    }
+  })
+
+  it('keeps the cell borders of a GitHub-style table, used by issue, pull request and file previews', () => {
+    const markup = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(Markdown, { id: 'm1', text: TABLE, githubStyle: true })))
+    for (const cell of ['th', 'td']) {
+      expect(tokensOf(markup, cell)).toEqual(expect.arrayContaining(['border', 'border-divider']))
     }
   })
 })

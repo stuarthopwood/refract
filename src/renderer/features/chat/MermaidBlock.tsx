@@ -13,6 +13,7 @@ import { withResolvedTokens } from '@/lib/resolveCssColour'
 import { cn } from '@/lib/utils'
 import { buildMermaidThemeVariables, getMermaidThemeCSS } from '../../../shared/mermaidTheme'
 import { CodeBlock } from './CodeBlock'
+import { chatBlockFill } from './chatBlockFill'
 import { copyLinkText } from './linkClipboard'
 import { svgToPngBase64 } from './mermaidImage'
 import { TranscriptMenu } from './TranscriptMenu'
@@ -82,13 +83,13 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
     title: string | null
     desc: string | null
   } | null>(null)
-  const [error, setError] = React.useState<string | null>(null)
+  const [error, setError] = React.useState<string | undefined>()
   const reactId = React.useId().replace(/:/g, '-')
   const sourceId = `mermaid-source-${reactId}`
   const descId = `mermaid-desc-${reactId}`
 
   React.useEffect(() => {
-    setError(null)
+    setError(undefined)
     // Draw only once streaming stops (an in-progress fence is incomplete, not invalid). Keep the
     // last-good `result` mounted across re-renders so focus never drops to <body> from Show-source.
     if (streaming) {
@@ -208,7 +209,7 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
         role="img"
         aria-label={accessibleName}
         aria-describedby={describedBy}
-        className={cn('max-w-full rounded-lg p-2 forced-colors:border', embedded ? 'bg-surface-3' : 'bg-chat-card-bg')}
+        className={cn('max-w-full rounded-lg p-2', chatBlockFill(embedded))}
       />
       {result.desc && (
         <span id={descId} className="sr-only">

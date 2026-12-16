@@ -2,7 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { Card } from './card'
+import { Card, FORCED_COLORS_OUTLINE_CLASS } from './card'
 
 const rootTag = (props: { edge?: 'subtle' | 'strong' | 'none' }): string => {
   const html = renderToStaticMarkup(createElement(Card, props))
@@ -35,8 +35,7 @@ describe('Card edge', () => {
     const root = rootTag({ edge: 'none' })
     expect(root).toContain('data-edge="none"')
     expect(root.split(/[ "]/)).toContain('ring-0')
-    expect(root).toContain('forced-colors:outline-1')
-    expect(root).toContain('forced-colors:outline-[CanvasText]')
+    for (const token of FORCED_COLORS_OUTLINE_CLASS.split(' ')) expect(root.split(/[ "]/)).toContain(token)
     expect(root).not.toContain('ring-elevated-edge')
     expect(root).not.toContain('ring-border')
   })

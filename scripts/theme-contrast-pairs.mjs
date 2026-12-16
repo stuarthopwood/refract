@@ -12,7 +12,7 @@ import { DARK_HC_PAIRS } from './dark-hc-contrast-pairs.mjs'
 import { HIGH_CONTRAST_THEMES, STANDARD_THEMES } from './theme-groups.mjs'
 
 // Where `text-accent-secondary` renders: the page and card, the Session row (resting, hover, selected), the checklist
-// StepCard on the right pane, the code block header (on the shared chat card fill, or on `--surface-3` inside an Ask card), and the composer mode pill
+// StepCard on the right pane, the code block header (on whichever card fill hosts the block: the shared chat card fill, the approval card, the Ask card's `--card` or a dialog's `--popover`), and the composer mode pill
 // (resting on the page, or on the opaque composer fill in the high-contrast presets; hover and open on the control wash).
 // `--composer-background` is `transparent` in every other preset, which has no colour to measure.
 const ACCENT_SECONDARY_TEXT_SURFACES = [
@@ -23,29 +23,26 @@ const ACCENT_SECONDARY_TEXT_SURFACES = [
   { bg: 'session-row-selected-bg' },
   { bg: 'sidebar-right' },
   { bg: 'chat-card-bg', on: 'background' },
-  { bg: 'surface-3' },
+  { bg: 'approval-card-bg', on: 'background' },
+  { bg: 'popover' },
   { bg: 'composer-background', onlyHighContrast: true },
   { bg: 'composer-control-hover-bg' }
 ]
 
 // The `css-variables` syntax theme's token colours, painted on the code block fill (the Shiki themes are measured in shikiTokenContrastRows).
 const CODE_SYNTAX_FG = ['syntax-keyword', 'syntax-function', 'syntax-string', 'syntax-constant', 'syntax-parameter', 'syntax-punctuation', 'syntax-comment']
-// Light presets whose syntax tokens fall short on the opaque Ask-card step `--surface-3` (#2983): printed, not counted, until the tokens are retuned.
-const SURFACE_3_SYNTAX_SHORTFALL = ['light', 'light-warm-paper', 'light-high-contrast']
-
-function syntaxRowsOn(bg, on) {
-  const rows = []
-  for (const fg of CODE_SYNTAX_FG) {
-    for (const [min, themes] of [[4.5, STANDARD_THEMES], [7, HIGH_CONTRAST_THEMES]]) {
-      if (bg !== 'surface-3') {
-        rows.push({ fg, bg, ...on, min, onlyThemes: themes })
-        continue
-      }
-      rows.push({ fg, bg, ...on, min, onlyThemes: themes.filter((t) => !SURFACE_3_SYNTAX_SHORTFALL.includes(t)) })
-      rows.push({ fg, bg, ...on, min, informationalThemes: themes.filter((t) => SURFACE_3_SYNTAX_SHORTFALL.includes(t)) })
-    }
-  }
-  return rows
+// A code or table block keeps its host's fill (embedded blocks are transparent), so every card fill that can host one is gated.
+const BLOCK_HOST_FILLS = [
+  { bg: 'chat-card-bg', on: 'background' },
+  { bg: 'approval-card-bg', on: 'background' },
+  { bg: 'card' },
+  { bg: 'popover' }
+]
+function syntaxRowsOn({ bg, on }) {
+  return CODE_SYNTAX_FG.flatMap((fg) => [
+    { fg, bg, ...(on && { on }), min: 4.5, onlyThemes: STANDARD_THEMES },
+    { fg, bg, ...(on && { on }), min: 7, onlyThemes: HIGH_CONTRAST_THEMES }
+  ])
 }
 
 export const PAIRS = [
@@ -332,14 +329,17 @@ export const PAIRS = [
   { fg: 'approval-card-border', bg: 'approval-card-bg', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   // The standard-theme ring is the 10%-foreground `--elevated-edge`, a decorative card edge (about 1.2:1 against the card even when opaque); the card text carries the content.
   { fg: 'approval-card-border', bg: 'approval-card-bg', on: 'background', min: 3, informationalThemes: STANDARD_THEMES },
-  // #2983: a code block paints the shared `--chat-card-bg` (over the page), or `--surface-3` inside an Ask card; the header label is `text-accent-secondary` (gated above) and the controls are `text-muted-foreground`.
-  ...['chat-card-bg', 'surface-3'].flatMap((bg) => {
-    const on = bg === 'chat-card-bg' ? { on: 'background' } : {}
+  // A chat code or table block paints `--chat-card-bg` (over the page) unless it is embedded in a card, where it is transparent and shows that card's fill; the header label is `text-accent-secondary` (gated above) and the controls are `text-muted-foreground`.
+  ...BLOCK_HOST_FILLS.flatMap((host) => {
+    const { bg } = host
+    const on = host.on ? { on: host.on } : {}
     return [
       { fg: 'code-block-fg', bg, ...on, min: 4.5 },
       { fg: 'code-block-fg', bg, ...on, min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
       { fg: 'muted-foreground', bg, ...on, min: 4.5 },
-      ...syntaxRowsOn(bg, on)
+      { fg: 'md-table-header-fg', bg, ...on, min: 4.5 },
+      { fg: 'md-table-header-fg', bg, ...on, min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
+      ...syntaxRowsOn(host)
     ]
   }),
   { fg: 'composer-control-fg', bg: 'background', min: 4.5 },
@@ -552,14 +552,16 @@ export async function shikiTokenContrastRows(themes, themeMetadata) {
     const syntaxTheme = themeMetadata[themeId]?.syntaxTheme
     const card = props['card']
     if (syntaxTheme === 'css-variables') continue // #456: tokens checked in markdown-token-contrast.mjs
-    if (!syntaxTheme || !card || !props['chat-card-bg'] || !props['surface-3'] || !props['background']) {
+    if (!syntaxTheme || !card || !props['chat-card-bg'] || !props['approval-card-bg'] || !props['popover'] || !props['background']) {
       rows.push({ themeId, fg: 'shiki token colour', bg: 'card', min: 4.5, ratio: null, pass: false, note: `'${themeId}' has no syntaxTheme (themes.ts) or --card token (globals.css)` })
       continue
     }
-    // The block paints the shared `--chat-card-bg` over the page, or opaque `--surface-3` inside an Ask card.
+    // The block paints the shared `--chat-card-bg` over the page, or is transparent over the card it is embedded in.
     const fills = [
       { name: 'chat-card-bg on background', linear: resolvedLinear(props['chat-card-bg'], props['background']) },
-      { name: 'surface-3', linear: resolvedLinear(props['surface-3'], props['background']) },
+      { name: 'approval-card-bg on background', linear: resolvedLinear(props['approval-card-bg'], props['background']) },
+      { name: 'card', linear: resolvedLinear(card, props['background']) },
+      { name: 'popover', linear: resolvedLinear(props['popover'], props['background']) },
     ]
     for (const fill of fills) {
       const fillLum = relativeLuminance(fill.linear)

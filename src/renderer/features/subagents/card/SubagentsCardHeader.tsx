@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import type * as React from 'react'
 import { ProgressStrip } from '@/components/ProgressStrip'
+import { FORCED_COLORS_OUTLINE_CLASS } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { CollapsedLine } from '../../chat/CollapsedLine'
 import { formatElapsed } from '../../chat/formatElapsed'
@@ -138,7 +139,7 @@ export function SubagentsCardHeader({
       metaClassName="min-w-0 shrink"
       open={open}
       onOpenChange={onOpenChange}
-      className={cn('rounded-lg bg-chat-card-bg forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]', className)}
+      className={cn('rounded-lg bg-chat-card-bg', FORCED_COLORS_OUTLINE_CLASS, className)}
       triggerClassName="group-hover/line:bg-row-hover-bg"
       contentClassName={contentClassName}
       triggerAriaLabel={formatHeaderTriggerLabel(headerStats, status, durationMs)}

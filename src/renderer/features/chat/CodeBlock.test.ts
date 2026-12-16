@@ -17,26 +17,23 @@ function outerTokens(embedded: boolean): string[] {
 }
 
 describe('CodeBlock borderless card', () => {
-  it.each([false, true])('draws no outer border of its own (embedded=%s)', (embedded) => {
-    const tokens = outerTokens(embedded)
+  it('draws no outer border outside a card, on the shared chat card fill', () => {
+    const tokens = outerTokens(false)
     expect(tokens).not.toContain('border')
-    expect(tokens).not.toContain('border-border')
+    expect(tokens).toContain('bg-chat-card-bg')
+    expect(tokens).toContain('forced-colors:border')
   })
 
-  it('shares the chat card fill outside an Ask card', () => {
-    const tokens = outerTokens(false)
-    expect(tokens).toContain('bg-chat-card-bg')
+  it('keeps the host fill and takes a divider hairline inside a card', () => {
+    const tokens = outerTokens(true)
+    expect(tokens).toContain('border')
+    expect(tokens).toContain('border-divider')
+    expect(tokens).not.toContain('bg-chat-card-bg')
     expect(tokens).not.toContain('bg-surface-3')
   })
 
-  it('takes the lighter surface-3 step inside an Ask card so it stays visible', () => {
-    const tokens = outerTokens(true)
-    expect(tokens).toContain('bg-surface-3')
-    expect(tokens).not.toContain('bg-chat-card-bg')
-  })
-
-  it.each([false, true])('keeps a visible edge in forced colours, where the fill is dropped (embedded=%s)', (embedded) => {
-    expect(outerTokens(embedded)).toContain('forced-colors:border')
+  it.each([false, true])('shares one radius with the other blocks (embedded=%s)', (embedded) => {
+    expect(outerTokens(embedded)).toContain('rounded-lg')
   })
 
   it.each([false, true])('has no rule under the header and no separate header fill (embedded=%s)', (embedded) => {
@@ -44,6 +41,14 @@ describe('CodeBlock borderless card', () => {
     const header = html.match(/<div class="([^"]*)"><span class="truncate[^"]*">text<\/span>/)![1]!.split(' ')
     expect(header).not.toContain('border-b')
     expect(header).not.toContain('bg-code-block')
+    expect(header).toContain('pl-4')
+  })
+
+  it('rules the line-number gutter with the divider, not the control edge', () => {
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodeBlock, { code: 'a\nb', lang: 'ts', lineNumbers: true })))
+    const gutter = html.match(/<pre[^>]*class="([^"]*border-r[^"]*)"/)![1]!.split(' ')
+    expect(gutter).toContain('border-divider')
+    expect(gutter).not.toContain('border-border')
   })
 
   it('paints the language label with the secondary accent', () => {

@@ -2,6 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { FORCED_COLORS_OUTLINE_CLASS } from '@/components/ui/card'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SubagentRowStatus } from '../subagentStatus'
 import { stageSegmentLabels, stagesDoneText, SubagentsCardHeader, type StageLabelSource } from './SubagentsCardHeader'
@@ -114,7 +115,7 @@ describe('SubagentsCardHeader', () => {
     const html = render()
     expect(html).not.toContain('ring-divider')
     expect(html).not.toMatch(/(^|[\s"])ring-1(\s|")/)
-    expect(html).toContain('forced-colors:outline-1')
+    for (const token of FORCED_COLORS_OUTLINE_CLASS.split(' ')) expect(html).toContain(token)
   })
 })
 

@@ -1,13 +1,16 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+// Forced colours drops the ring and fill, so a borderless card gets a system-colour outline.
+export const FORCED_COLORS_OUTLINE_CLASS = "forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]"
+
 // `strong` swaps the 10% `--elevated-edge` hairline for `--border`, the 3:1 control edge (WCAG 1.4.11),
 // for cards that stand alone on the page and have no other cue to their extent (Settings groups).
 const CARD_EDGE_CLASS = {
   subtle: "ring-elevated-edge",
   strong: "ring-border",
-  // Borderless: the caller supplies a fill that reads against its surround. Forced colours drops the ring and fill, so it gets a system-colour outline.
-  none: "ring-0 forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]",
+  // Borderless: the caller supplies a fill that reads against its surround.
+  none: `ring-0 ${FORCED_COLORS_OUTLINE_CLASS}`,
 } as const
 
 function Card({

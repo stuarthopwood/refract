@@ -13,6 +13,7 @@ import { useSyntaxTheme } from '@/state'
 import { copyLinkText } from './linkClipboard'
 import { getHighlighter, highlightToHtml } from './shikiHighlighter'
 import { TranscriptKebab, TranscriptMenu } from './TranscriptMenu'
+import { chatBlockFill } from './chatBlockFill'
 
 interface CodeBlockHeaderProps {
   label: string
@@ -30,7 +31,7 @@ interface CodeBlockHeaderProps {
 // the clipboard, and its label names the language so blocks are distinguishable to a screen reader.
 function CodeBlockHeader({ label, copyText, hideCopy, wrap, items }: CodeBlockHeaderProps) {
   return (
-    <div className="flex items-center justify-between gap-2 px-2 py-1 font-code text-xs text-muted-foreground">
+    <div className="flex items-center justify-between gap-2 py-1 pl-4 pr-2 font-code text-xs text-muted-foreground">
       <span className="truncate text-accent-secondary">{label}</span>
       <div className="flex items-center gap-1">
         {wrap && (
@@ -86,7 +87,7 @@ export interface CodeBlockProps {
   streaming?: boolean
   // Set by a caller that collapses the block (the 200-line cap); adds Expand/Collapse to the menu.
   expandable?: { expanded: boolean; onToggle: () => void }
-  // A block nested inside a card (an Ask card) that is itself borderless: it takes the lighter `bg-surface-3` step so it stays visible.
+  // A block nested inside a card (Ask, approval, tool dialog): it keeps the host's fill and takes a divider hairline instead.
   embedded?: boolean
 }
 
@@ -150,7 +151,7 @@ export function CodeBlock({
   const gutter = showLineNumbers ? (
     <pre
       aria-hidden
-      className="m-0 select-none border-r border-border py-4 pl-4 pr-2 text-right leading-chat text-muted-foreground tabular-nums"
+      className="m-0 select-none border-r border-divider py-4 pl-4 pr-2 text-right leading-chat text-muted-foreground tabular-nums"
     >
       {Array.from({ length: lineCount }, (_, i) => i + 1).join('\n')}
     </pre>
@@ -201,7 +202,7 @@ export function CodeBlock({
   return (
     <TranscriptMenu
       disabled={menuDisabled}
-      className={cn('not-prose max-w-none overflow-hidden rounded-lg text-xs forced-colors:border', embedded ? 'bg-surface-3' : 'bg-chat-card-bg')}
+      className={cn('not-prose max-w-none overflow-hidden rounded-lg text-xs', chatBlockFill(embedded))}
       items={items}
     >
       <CodeBlockHeader

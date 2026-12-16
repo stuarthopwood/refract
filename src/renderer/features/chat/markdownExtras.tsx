@@ -3,6 +3,7 @@ import type { ExtraProps } from 'react-markdown'
 import { CircleAlert, Info, Lightbulb, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { INSET_FOCUS_OUTLINE_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
+import { chatBlockFill } from './chatBlockFill'
 
 // Per-render options for the shared `Markdown`, read by the module-level renderers below through
 // context so the `components` map keeps stable function identities (see Markdown.tsx's comment on
@@ -93,10 +94,9 @@ export function MarkdownTable({ className, node: _node, ...props }: React.Compon
       </div>
     )
   }
-  // Borderless like the other chat cards: the fill gives the extent and `forced-colors:border` keeps an edge in Windows contrast themes.
-  // Row dividers sit between body rows only, so the header carries no rule.
+  // Borderless like the other chat cards (an embedded one takes the divider hairline); row dividers sit between body rows only.
   return (
-    <div className={cn('overflow-x-auto rounded-md forced-colors:border', embedded ? 'bg-surface-3' : 'bg-chat-card-bg', focusRing)} {...scrollRegion}>
+    <div className={cn('overflow-x-auto rounded-lg', chatBlockFill(embedded), focusRing)} {...scrollRegion}>
       <table className={cn('w-full border-collapse text-left [&_tbody_tr+tr]:border-t [&_tbody_tr+tr]:border-divider', className)} {...props} />
     </div>
   )

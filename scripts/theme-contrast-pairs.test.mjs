@@ -111,7 +111,7 @@ describe('accent-secondary pair rows', () => {
   });
 
   it('gates_the_label_text_on_every_surface_a_consumer_paints_it_on', () => {
-    const surfaces = ['background', 'card', 'sidebar', 'session-row-hover-bg', 'session-row-selected-bg', 'sidebar-right', 'chat-card-bg', 'surface-3', 'composer-control-hover-bg'];
+    const surfaces = ['background', 'card', 'sidebar', 'session-row-hover-bg', 'session-row-selected-bg', 'sidebar-right', 'chat-card-bg', 'approval-card-bg', 'popover', 'composer-control-hover-bg'];
     const textBgs = new Set(rows.filter((row) => row.min === 4.5 || row.min === 7).map((row) => row.bg));
     expect([...textBgs].sort()).toEqual([...surfaces, 'composer-background'].sort());
     for (const bg of surfaces) {
@@ -120,8 +120,8 @@ describe('accent-secondary pair rows', () => {
     }
   });
 
-  it('composites_the_translucent_chat_card_fill_over_the_page', () => {
-    for (const pair of rows.filter((row) => row.bg === 'chat-card-bg')) expect(pair.on).toBe('background');
+  it('composites_the_translucent_chat_card_fills_over_the_page', () => {
+    for (const pair of rows.filter((row) => row.bg === 'chat-card-bg' || row.bg === 'approval-card-bg')) expect(pair.on).toBe('background');
   });
 
   it('measures_the_composer_fill_only_where_it_is_opaque_so_the_high_contrast_presets_alone', () => {
