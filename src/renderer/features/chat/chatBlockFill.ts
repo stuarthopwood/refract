@@ -1,16 +1,16 @@
 import { cn } from '@/lib/utils'
 
 /**
- * Where a code, table or Mermaid block sits. `framed` is the outlined look of the issue, pull-request, document and
- * file-preview surfaces; `chat` is borderless on the chat card fill; `chat-embedded` keeps a card host's fill and
+ * Where a code, table or Mermaid block sits. `framed` is the default outlined look (issue, pull-request, document and
+ * file-preview surfaces); `chat` is borderless on the chat card fill; `chat-embedded` keeps a card host's fill and
  * adds a divider hairline.
  */
 export type BlockSurface = 'framed' | 'chat' | 'chat-embedded'
 
-/** `framed` wins over `embedded`: a framed block draws its own outline wherever it sits. */
-export function blockSurface(framed?: boolean, embedded?: boolean): BlockSurface {
-  if (framed) return 'framed'
-  return embedded ? 'chat-embedded' : 'chat'
+/** `embedded` implies a chat surface; without `chat` or `embedded` a block is framed. */
+export function blockSurface(chat?: boolean, embedded?: boolean): BlockSurface {
+  if (embedded) return 'chat-embedded'
+  return chat ? 'chat' : 'framed'
 }
 
 /** The outer classes of a block; `framedFill` is the extra fill the outlined look gives this block kind. */

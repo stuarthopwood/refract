@@ -218,7 +218,7 @@ export function FilePreviewPane({
         ) : (
           // `kind: 'text'` (every other preview kind is handled above).
           <div className="flex flex-col gap-2">
-            <CodeBlock code={preview.content ?? ''} lang={guessLangFromPath(preview.path)} wrap={wrap} hideWrap lineNumbers framed />
+            <CodeBlock code={preview.content ?? ''} lang={guessLangFromPath(preview.path)} wrap={wrap} hideWrap lineNumbers />
           </div>
         )}
       </div>

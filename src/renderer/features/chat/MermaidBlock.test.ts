@@ -18,28 +18,33 @@ vi.mock('@/state', () => ({ useSyntaxTheme: () => 'github-dark', useThemeKey: ()
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { MermaidBlock } from './MermaidBlock'
 
-function imgTokens(embedded: boolean): string[] {
-  const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MermaidBlock, { code: 'graph TD; A-->B', streaming: false, embedded })))
+function imgTokens(props: { chat?: boolean; embedded?: boolean }): string[] {
+  const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MermaidBlock, { code: 'graph TD; A-->B', streaming: false, ...props })))
   return html.match(/<img[^>]*class="([^"]*)"/)![1]!.split(' ')
 }
 
-describe('MermaidBlock borderless card', () => {
-  it('draws no border outside a card, on the shared chat card fill', () => {
-    const tokens = imgTokens(false)
+describe('MermaidBlock surfaces', () => {
+  it('keeps the outline on the shared fill when no surface is chosen', () => {
+    const tokens = imgTokens({})
+    expect(tokens).toEqual(expect.arrayContaining(['border', 'border-border', 'bg-chat-card-bg', 'rounded-lg', 'p-2']))
+  })
+
+  it('draws no border on the shared chat card fill with chat', () => {
+    const tokens = imgTokens({ chat: true })
     expect(tokens).not.toContain('border')
     expect(tokens).toContain('bg-chat-card-bg')
     expect(tokens).toContain('forced-colors:border')
   })
 
   it('keeps the host fill and takes a divider hairline inside a card', () => {
-    const tokens = imgTokens(true)
+    const tokens = imgTokens({ embedded: true })
     expect(tokens).toContain('border')
     expect(tokens).toContain('border-divider')
     expect(tokens).not.toContain('bg-chat-card-bg')
     expect(tokens).not.toContain('bg-surface-3')
   })
 
-  it.each([false, true])('shares the block radius (embedded=%s)', (embedded) => {
-    expect(imgTokens(embedded)).toContain('rounded-lg')
+  it.each([{}, { chat: true }, { embedded: true }])('shares the block radius (%o)', (props) => {
+    expect(imgTokens(props)).toContain('rounded-lg')
   })
 })

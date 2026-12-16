@@ -77,16 +77,16 @@ async function diagramPng(svg: string): Promise<string> {
 export function MermaidBlock({
   code,
   streaming,
-  framed = false,
+  chat = false,
   embedded = false
 }: {
   code: string
   streaming: boolean
-  // See `framed` and `embedded` on CodeBlock's props.
-  framed?: boolean
+  // See `chat` and `embedded` on CodeBlock's props.
+  chat?: boolean
   embedded?: boolean
 }) {
-  const surface = blockSurface(framed, embedded)
+  const surface = blockSurface(chat, embedded)
   const themeKey = useThemeKey()
   const [showSource, setShowSource] = React.useState(false)
   const [result, setResult] = React.useState<{
@@ -160,7 +160,7 @@ export function MermaidBlock({
   }, [code, themeKey, streaming, reactId])
 
   if (streaming) {
-    return <CodeBlock code={code} lang="mermaid" streaming framed={framed} embedded={embedded} />
+    return <CodeBlock code={code} lang="mermaid" streaming chat={chat} embedded={embedded} />
   }
   if (error) {
     return (
@@ -168,12 +168,12 @@ export function MermaidBlock({
         <InlineStatus tone="notice" density="compact" className="p-0">
           Diagram failed to render: {error}
         </InlineStatus>
-        <CodeBlock code={code} lang="mermaid" framed={framed} embedded={embedded} />
+        <CodeBlock code={code} lang="mermaid" chat={chat} embedded={embedded} />
       </div>
     )
   }
   if (!result) {
-    return <CodeBlock code={code} lang="mermaid" framed={framed} embedded={embedded} />
+    return <CodeBlock code={code} lang="mermaid" chat={chat} embedded={embedded} />
   }
 
   const { svg } = result
@@ -246,7 +246,7 @@ export function MermaidBlock({
         contentId={sourceId}
         label={showSource ? `Hide source for ${accessibleName}` : `Show source for ${accessibleName}`}
       >
-        <CodeBlock code={code} lang="mermaid" framed={framed} embedded={embedded} />
+        <CodeBlock code={code} lang="mermaid" chat={chat} embedded={embedded} />
       </InlineDisclosure>
     </TranscriptMenu>
   )

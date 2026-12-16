@@ -32,6 +32,7 @@ export function CappedCodeBlock({ code, lang, hideCopy = false, embedded = false
         copyText={code}
         wrap={lang === null}
         hideCopy={hideCopy}
+        chat
         embedded={embedded}
         expandable={truncated ? { expanded: false, onToggle: () => setShowAll(true) } : undefined}
       />
@@ -127,7 +128,7 @@ function RenderableSection({ section, embedded }: { section: Section; embedded: 
         <CappedCodeBlock code={section.code} lang={null} hideCopy embedded={embedded} />
       ) : (
         <div className="overflow-x-auto rounded-md p-2">
-          <Markdown text={section.code} id={`tool-dialog-${section.label}`} embedded={embedded} />
+          <Markdown text={section.code} id={`tool-dialog-${section.label}`} chat embedded={embedded} />
         </div>
       )}
     </div>

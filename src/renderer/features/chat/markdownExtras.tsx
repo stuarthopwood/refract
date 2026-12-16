@@ -15,8 +15,8 @@ export interface MarkdownOptions {
   resolveImage?: (url: string) => Promise<string | null>
   // See `inert` on Markdown's props.
   inert?: boolean
-  // See `framed` and `embedded` on Markdown's props.
-  framed?: boolean
+  // See `chat` and `embedded` on Markdown's props.
+  chat?: boolean
   embedded?: boolean
   // See `repositoryId` on Markdown's props.
   repositoryId?: string
@@ -85,7 +85,7 @@ export function MarkdownBlockquote({ className, children, node: _node, ...props 
 // The scroll wrapper is keyboard-focusable so a wide table can be scrolled without a pointer, which needs a role and a name
 // for the focus stop to be announced. Inert text lives inside a button, where a focus stop would nest interactive content.
 export function MarkdownTable({ className, node: _node, ...props }: React.ComponentProps<'table'> & ExtraProps) {
-  const { githubStyle, inert, framed, embedded } = React.useContext(MarkdownOptionsContext)
+  const { githubStyle, inert, chat, embedded } = React.useContext(MarkdownOptionsContext)
   const scrollRegion = inert ? {} : { tabIndex: 0, role: 'region', 'aria-label': 'Scrollable table' }
   const focusRing = inert ? '' : INSET_FOCUS_OUTLINE_CLASS
   if (githubStyle) {
@@ -96,7 +96,7 @@ export function MarkdownTable({ className, node: _node, ...props }: React.Compon
     )
   }
   // Chat tables are borderless like the other chat cards (an embedded one takes the divider hairline), with row dividers between body rows only.
-  const surface = blockSurface(framed, embedded)
+  const surface = blockSurface(chat, embedded)
   const isFramed = surface === 'framed'
   return (
     <div className={cn('overflow-x-auto', isFramed ? 'rounded-md' : 'rounded-lg', chatBlockFill(surface), focusRing)} {...scrollRegion}>
@@ -106,7 +106,8 @@ export function MarkdownTable({ className, node: _node, ...props }: React.Compon
 }
 
 export function MarkdownTh({ className, node: _node, ...props }: React.ComponentProps<'th'> & ExtraProps) {
-  const { githubStyle, framed } = React.useContext(MarkdownOptionsContext)
+  const { githubStyle, chat, embedded } = React.useContext(MarkdownOptionsContext)
+  const framed = blockSurface(chat, embedded) === 'framed'
   return (
     <th
       className={cn(
@@ -123,7 +124,8 @@ export function MarkdownTh({ className, node: _node, ...props }: React.Component
 }
 
 export function MarkdownTd({ className, node: _node, ...props }: React.ComponentProps<'td'> & ExtraProps) {
-  const { githubStyle, framed } = React.useContext(MarkdownOptionsContext)
+  const { githubStyle, chat, embedded } = React.useContext(MarkdownOptionsContext)
+  const framed = blockSurface(chat, embedded) === 'framed'
   return <td className={cn(githubStyle ? 'border border-divider px-4 py-2 align-top' : framed ? 'border border-border px-4 py-2 align-top' : 'px-4 py-2 align-top', className)} {...props} />
 }
 

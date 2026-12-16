@@ -38,18 +38,18 @@ describe('Markdown footnotes', () => {
   })
 })
 
-describe('Markdown borderless blocks', () => {
+describe('Markdown chat blocks', () => {
   const FENCES = ['```ts', 'const a = 1', '```'].join('\n')
   const MERMAID = ['```mermaid', 'graph TD', '  A-->B', '```'].join('\n')
   const TABLE = ['| Name | Value |', '| --- | --- |', '| a | 1 |', '| b | 2 |'].join('\n')
-  const html = (text: string, props: { embedded?: boolean; streaming?: boolean }) =>
+  const html = (text: string, props: { chat?: boolean; embedded?: boolean; streaming?: boolean }) =>
     renderToStaticMarkup(createElement(TooltipProvider, null, createElement(Markdown, { id: 'm1', text, ...props })))
   const blockTokens = (markup: string) => markup.match(/<div[^>]*class="([^"]*not-prose[^"]*)"/)![1]!.split(' ')
   const tokensOf = (markup: string, tag: string) => markup.match(new RegExp(`<${tag}[^>]*class="([^"]*)"`))![1]!.replaceAll('&amp;', '&').split(' ')
   const tableWrapper = (markup: string) => markup.match(/<div[^>]*class="([^"]*)"[^>]*role="region"/)![1]!.split(' ')
 
   it('gives a transcript code block no border, and an embedded one a divider hairline in the host fill', () => {
-    const free = blockTokens(html(FENCES, {}))
+    const free = blockTokens(html(FENCES, { chat: true }))
     expect(free).not.toContain('border')
     expect(free).toContain('bg-chat-card-bg')
     const embedded = blockTokens(html(FENCES, { embedded: true }))
@@ -67,7 +67,7 @@ describe('Markdown borderless blocks', () => {
   })
 
   it('draws a table with no outer border, the card fill, and a scroll region for wide content', () => {
-    const wrapper = tableWrapper(html(TABLE, {}))
+    const wrapper = tableWrapper(html(TABLE, { chat: true }))
     expect(wrapper).not.toContain('border')
     expect(wrapper).toContain('bg-chat-card-bg')
     expect(wrapper).toContain('overflow-x-auto')
@@ -83,7 +83,7 @@ describe('Markdown borderless blocks', () => {
   })
 
   it('separates body rows with faint dividers and puts no border on the cells or the header', () => {
-    const markup = html(TABLE, {})
+    const markup = html(TABLE, { chat: true })
     const table = tokensOf(markup, 'table')
     expect(table).toContain('[&_tbody_tr+tr]:border-t')
     expect(table).toContain('[&_tbody_tr+tr]:border-divider')

@@ -9,14 +9,14 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { CodeBlock } from './CodeBlock'
 
 function render(embedded: boolean): string {
-  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodeBlock, { code: 'const a = 1', lang: 'ts', embedded })))
+  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodeBlock, { code: 'const a = 1', lang: 'ts', chat: true, embedded })))
 }
 
 function outerTokens(embedded: boolean): string[] {
   return render(embedded).match(/<div[^>]*class="([^"]*not-prose[^"]*)"/)![1]!.split(' ')
 }
 
-describe('CodeBlock borderless card', () => {
+describe('CodeBlock chat card', () => {
   it('draws no outer border outside a card, on the shared chat card fill', () => {
     const tokens = outerTokens(false)
     expect(tokens).not.toContain('border')
@@ -45,7 +45,7 @@ describe('CodeBlock borderless card', () => {
   })
 
   it('rules the line-number gutter with the divider, not the control edge', () => {
-    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodeBlock, { code: 'a\nb', lang: 'ts', lineNumbers: true })))
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodeBlock, { code: 'a\nb', lang: 'ts', lineNumbers: true, chat: true })))
     const gutter = html.match(/<pre[^>]*class="([^"]*border-r[^"]*)"/)![1]!.split(' ')
     expect(gutter).toContain('border-divider')
     expect(gutter).not.toContain('border-border')

@@ -36,7 +36,7 @@ export function MarkdownBody({ sessionId, tabId, path, text, hash, showSource, o
   return (
     <div className="flex flex-col gap-2">
       {failed ? <InlineStatus tone="error">Couldn't load the editor, so this file is read-only. Switch tabs and back to retry.</InlineStatus> : <InlineStatus tone="loading">Loading editor</InlineStatus>}
-      <Markdown text={text} id={path} framed />
+      <Markdown text={text} id={path} />
     </div>
   )
 }

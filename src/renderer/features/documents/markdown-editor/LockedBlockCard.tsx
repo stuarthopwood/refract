@@ -18,7 +18,7 @@ export function LockedBlockCard({ kind, text, onEdit }: LockedBlockCardProps) {
           Edit in Source
         </Button>
       </div>
-      {kind === 'mermaid' && <MermaidBlock code={text} streaming={false} framed />}
+      {kind === 'mermaid' && <MermaidBlock code={text} streaming={false} embedded />}
       {kind === 'footnote' && <p className="mt-1 break-words font-code text-muted-foreground">{text}</p>}
     </div>
   )

@@ -96,10 +96,10 @@ export interface CodeBlockProps {
   streaming?: boolean
   // Set by a caller that collapses the block (the 200-line cap); adds Expand/Collapse to the menu.
   expandable?: { expanded: boolean; onToggle: () => void }
-  // Chat blocks are borderless on the chat card fill; `embedded` (a block on a translucent card host such as Ask,
-  // approval, the tool dialog or an advisory) keeps the host's fill with a divider hairline. `framed` is the outlined
-  // look of the issue, pull-request, document and file-preview surfaces and wins over `embedded`.
-  framed?: boolean
+  // Chat blocks pass `chat`: borderless on the chat card fill. `embedded` (a block on a translucent card host such as
+  // Ask, approval, the tool dialog or an advisory) keeps the host's fill with a divider hairline and implies `chat`.
+  // Omitted gives the outlined look of the issue, pull-request, document and file-preview surfaces.
+  chat?: boolean
   embedded?: boolean
 }
 
@@ -114,7 +114,7 @@ export function CodeBlock({
   hideWrap = false,
   streaming = false,
   expandable,
-  framed: framedProp = false,
+  chat = false,
   embedded = false
 }: CodeBlockProps) {
   const syntaxTheme = useSyntaxTheme()
@@ -148,7 +148,7 @@ export function CodeBlock({
     }
   }, [code, lang, syntaxTheme])
 
-  const surface = blockSurface(framedProp, embedded)
+  const surface = blockSurface(chat, embedded)
   const framed = surface === 'framed'
   const label = html ? lang! : 'text'
   const fullText = copyText ?? code
