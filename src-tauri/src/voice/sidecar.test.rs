@@ -324,6 +324,53 @@ async fn stop_clip_collects_chunks_in_order_until_the_end() {
     assert_eq!(clip.seconds, 1.5);
 }
 
+#[tokio::test]
+async fn a_chunk_and_an_end_with_no_pending_clip_reach_the_consumer_in_order() {
+    let (_client, mut events, mut fake) = connect();
+    fake.send(chunk(77, 0, &[1, 2])).await;
+    fake.send(Event::AudioEnd {
+        id: 77,
+        seconds: 1.0,
+    })
+    .await;
+
+    assert_eq!(
+        within(events.recv()).await,
+        Some(SidecarEvent::AudioChunk {
+            id: 77,
+            seq: 0,
+            pcm: encode_pcm16(&[1, 2])
+        })
+    );
+    assert_eq!(
+        within(events.recv()).await,
+        Some(SidecarEvent::AudioEnd { id: 77 })
+    );
+}
+
+#[tokio::test]
+async fn the_chunks_and_end_a_pending_clip_owns_are_not_forwarded_to_the_consumer() {
+    let (client, mut events, mut fake) = connect();
+    let script = async {
+        let Command::Stop { id } = fake.command().await else {
+            panic!("expected stop");
+        };
+        fake.send(chunk(id, 0, &[1, 2])).await;
+        fake.send(chunk(id, 1, &[3])).await;
+        fake.send(Event::AudioEnd { id, seconds: 1.0 }).await;
+        // Events reach the consumer in wire order, so a forwarded chunk would precede this one.
+        fake.send(Event::Ready { id: 9, load_ms: 1 }).await;
+    };
+
+    let (clip, ()) = within(async { tokio::join!(client.stop_clip(), script) }).await;
+
+    assert_eq!(clip.unwrap().pcm, [1, 0, 2, 0, 3, 0]);
+    assert_eq!(
+        within(events.recv()).await,
+        Some(SidecarEvent::Ready { id: 9, load_ms: 1 })
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_clip_that_never_ends_fails_after_the_timeout_and_leaves_no_waiter() {
     let (client, _events, mut fake) = connect();
