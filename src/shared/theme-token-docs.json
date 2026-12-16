@@ -7,6 +7,10 @@
     "layer": "semantic",
     "description": "Text and icons drawn on the accent fill."
   },
+  "accent-secondary": {
+    "layer": "semantic",
+    "description": "Secondary accent for structural labels only: the session-tree child glyph, code and table language labels in chat, checklist section titles and the composer mode marker. Never state, error, focus or selection."
+  },
   "accent-text": {
     "layer": "semantic",
     "description": "Accent colour used for text and links on the page background."
