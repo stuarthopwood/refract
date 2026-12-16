@@ -10,6 +10,8 @@ interface MetaRailProps {
   text?: string | null
   /** The segment that never clips, such as "2 subagents · 1 lane". */
   counts?: string | null
+  /** A decorative icon before the counts; it shows only while counts do, and the accessible text stays the counts. */
+  countsIcon?: ReactNode
   /** What follows the dot, such as the branch; it truncates itself. */
   trailing?: ReactNode
   /** Set on the counts when present, otherwise on the text, so a test or probe reads that part. */
@@ -19,7 +21,7 @@ interface MetaRailProps {
 }
 
 /** The one-line rail: shrinking text, then non-shrinking counts, then a truncating trailing slot. */
-export function MetaRail({ text, counts, trailing, testId, className }: MetaRailProps) {
+export function MetaRail({ text, counts, countsIcon, trailing, testId, className }: MetaRailProps) {
   const hasText = Boolean(text)
   const hasCounts = Boolean(counts)
   const hasTrailing = Boolean(trailing)
@@ -39,6 +41,11 @@ export function MetaRail({ text, counts, trailing, testId, className }: MetaRail
       )}
       {hasCounts && (
         <span data-testid={testId} className="shrink-0 whitespace-nowrap tabular-nums">
+          {countsIcon && (
+            <span aria-hidden className="mr-1 inline-block size-3 shrink-0 align-[-0.125em] [&>svg]:size-3">
+              {countsIcon}
+            </span>
+          )}
           {counts}
         </span>
       )}

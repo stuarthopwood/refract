@@ -32,12 +32,12 @@ const kind = (over: Partial<SessionSummary> = {}, opts: { activity?: string | nu
 describe('lineTwoKind', () => {
   it('collapses an idle Session with no branch to one line', () => {
     expect(kind()).toBe('none')
-    expect(rowKeepsTwoLines('none', false)).toBe(false)
+    expect(rowKeepsTwoLines('none')).toBe(false)
   })
 
   it('keeps the branch line for a Session that has a branch', () => {
     expect(kind({ branch: 'feat/x' })).toBe('branch')
-    expect(rowKeepsTwoLines('branch', false)).toBe(true)
+    expect(rowKeepsTwoLines('branch')).toBe(true)
   })
 
   it('keeps the line of a branchless tree parent, which carries the child count', () => {
@@ -47,7 +47,7 @@ describe('lineTwoKind', () => {
   it('keeps the branch line for a branchless row that has a metadata rail', () => {
     const withRail = (over: Partial<SessionSummary> = {}) => lineTwoKind(session(over), null, false, false, null, true)
     expect(withRail()).toBe('branch')
-    expect(rowKeepsTwoLines(withRail(), false)).toBe(true)
+    expect(rowKeepsTwoLines(withRail())).toBe(true)
   })
 
   it('lets the activity, error, progress, delete and archived lines outrank the rail', () => {
@@ -70,7 +70,7 @@ describe('lineTwoKind', () => {
   it('shows Delete incomplete ahead of deleting, because the marked row is listed as deleting too', () => {
     const withResidue = lineTwoKind(session(), null, true, false, ['worktree'])
     expect(withResidue).toBe('delete-incomplete')
-    expect(rowKeepsTwoLines(withResidue, false)).toBe(true)
+    expect(rowKeepsTwoLines(withResidue)).toBe(true)
     expect(lineTwoKind(session(), null, true, false, [])).toBe('deleting')
     expect(lineTwoKind(session(), null, true, false, null)).toBe('deleting')
   })
@@ -93,13 +93,9 @@ describe('lineTwoKind', () => {
     expect(kind({ status: 'working' })).toBe('none')
   })
 
-  it('keeps the two-line height when a from line is drawn', () => {
-    expect(rowKeepsTwoLines('none', true)).toBe(true)
-  })
-
   it('keeps line two for a branchless Project Session, so only the Personal Agent row collapses (#2152)', () => {
     expect(kind({ kind: 'project' })).toBe('branch')
-    expect(rowKeepsTwoLines('branch', false)).toBe(true)
+    expect(rowKeepsTwoLines('branch')).toBe(true)
     expect(kind({ kind: 'project', branch: 'feat/x' })).toBe('branch')
   })
 
