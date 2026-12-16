@@ -19,18 +19,22 @@ export interface OptionSelectProps {
   /** Muted hint beside an option's name in the list; the trigger still shows the name only. */
   optionDescription?(option: string): string | undefined
   onChange(value: string | null): void
+  /** Keeps the trigger focusable and described but stops it opening, for a control that is off until another setting changes (`aria-disabled`, never `disabled`). */
+  ariaDisabled?: boolean
+  /** Ids of the notes that explain the control. */
+  describedBy?: string
   className?: string
 }
 
-export function OptionSelect({ label, anyLabel, value, options, groups, optionLabel, optionDescription, onChange, className }: OptionSelectProps) {
+export function OptionSelect({ label, anyLabel, value, options, groups, optionLabel, optionDescription, onChange, ariaDisabled, describedBy, className }: OptionSelectProps) {
   const renderItem = (option: string) => (
     <SelectItem key={option} value={option} description={optionDescription?.(option)}>
       {optionLabel ? optionLabel(option) : option}
     </SelectItem>
   )
   return (
-    <Select value={value ?? ANY} onValueChange={(next) => onChange(next === ANY ? null : next)}>
-      <SelectTrigger aria-label={label} className={className ?? 'min-w-0 max-w-44'}>
+    <Select value={value ?? ANY} onValueChange={(next) => onChange(next === ANY ? null : next)} {...(ariaDisabled ? { open: false } : {})}>
+      <SelectTrigger aria-label={label} aria-disabled={ariaDisabled || undefined} aria-describedby={describedBy} className={className ?? 'min-w-0 max-w-44'}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

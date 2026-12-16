@@ -8,6 +8,10 @@ export const GEMINI_TERMS_URL = 'https://aistudio.google.com/docs/terms'
 /** The label of the link to Google's explanation of how it uses the data. */
 export const GEMINI_DATA_LINK_LABEL = 'How Google uses this data'
 
+/** Google's guide to replicating a voice, and its table of API quota tiers; both open through ExternalLink. */
+export const GEMINI_VOICE_GUIDE_URL = 'https://aistudio.google.com/docs/voice-replication'
+export const GEMINI_QUOTA_TIERS_URL = 'https://ai.google.dev/gemini-api/docs/rate-limits'
+
 /** Why the Gemini option is disabled while no key is saved. */
 export const GEMINI_NO_KEY_REASON = 'Add a Gemini API key first.'
 
