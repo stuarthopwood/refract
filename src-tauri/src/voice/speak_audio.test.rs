@@ -84,7 +84,9 @@ async fn an_outdated_sidecar_fails_the_reply_once_and_sends_no_audio() {
         infer_ms: 1,
     })
     .await;
-    h.send_to_latest(Inject::Raw(r#"{"v":2,"type":"level","rms":0.1}"#.to_owned()));
+    h.send_to_latest(Inject::Raw(
+        r#"{"v":2,"type":"level","rms":0.1}"#.to_owned(),
+    ));
     settle().await;
 
     let refused = h.say_audio("s", 0, &clip(10)).await;

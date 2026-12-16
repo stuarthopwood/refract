@@ -40,10 +40,7 @@ impl CustomVoiceId {
         let suffix = raw
             .strip_prefix(CUSTOM_PREFIX)
             .ok_or(VoiceIdError::Malformed)?;
-        if suffix.is_empty()
-            || suffix.len() > MAX_SUFFIX_CHARS
-            || !suffix.chars().all(is_id_char)
-        {
+        if suffix.is_empty() || suffix.len() > MAX_SUFFIX_CHARS || !suffix.chars().all(is_id_char) {
             return Err(VoiceIdError::Malformed);
         }
         Ok(Self(raw.to_owned()))

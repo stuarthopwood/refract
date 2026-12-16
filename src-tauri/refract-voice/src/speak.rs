@@ -163,11 +163,7 @@ impl Speech {
     pub fn speak(&self, id: u64, reply_id: String, index: u32, text: String) {
         let refusal = {
             let mut state = self.shared.lock();
-            let queued = state
-                .jobs
-                .iter()
-                .filter(|job| job.is_sentence())
-                .count();
+            let queued = state.jobs.iter().filter(|job| job.is_sentence()).count();
             if !state.loaded {
                 Some((ErrorCode::TtsModelMissing, "the speech model is not loaded"))
             } else if queued >= MAX_QUEUED {
@@ -560,7 +556,11 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
             }
             let end = (offset + if offset == 0 { lead } else { step }).min(clip.pcm.len());
             buffer.clear();
-            buffer.extend(clip.pcm[offset..end].iter().map(|&s| f32::from(s) / 32_768.0));
+            buffer.extend(
+                clip.pcm[offset..end]
+                    .iter()
+                    .map(|&s| f32::from(s) / 32_768.0),
+            );
             self.output.push(&buffer)?;
             if first_audio_ms.is_none() {
                 let elapsed = elapsed_ms(started);

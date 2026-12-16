@@ -19,7 +19,10 @@ fn chunks_join_in_order_into_one_sentence() {
     assert_eq!(assembler.push(chunk(1, false, vec![3])), Ok(None));
     let done = assembler.push(chunk(2, true, vec![4])).unwrap().unwrap();
     assert_eq!(done.pcm, [1, 2, 3, 4]);
-    assert_eq!((done.reply_id.as_str(), done.index, done.sample_rate), ("r", 0, 1_000));
+    assert_eq!(
+        (done.reply_id.as_str(), done.index, done.sample_rate),
+        ("r", 0, 1_000)
+    );
     assert_eq!(assembler.pending(), None);
 }
 

@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use crate::events::{VOICE_DOWNLOAD_PROGRESS, VOICE_SPEAK_ERROR, VOICE_SPEAK_STATE};
 
 use super::clip::ClipInfo;
+use super::cloud_speak::CloudSpeaker;
 use super::download::Progress;
 use super::download_tts::{self, TtsDownloadError};
 use super::events::{SpeakEvent, SpeakSink};
@@ -26,7 +27,6 @@ use super::service::{
     RemovingGuard, ServiceError, SlotGuard, VoiceService, VoiceStatus,
 };
 use super::spawn::ClosureSpawner;
-use super::cloud_speak::CloudSpeaker;
 use super::speak::{KindLookup, SpeakManager};
 use super::{reference_clip_path, tts_model_dir};
 

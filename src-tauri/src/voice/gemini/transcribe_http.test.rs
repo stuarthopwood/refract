@@ -29,6 +29,9 @@ fn the_request_posts_the_body_as_json_and_never_puts_the_key_in_it() {
 
     assert_eq!(request.method(), reqwest::Method::POST);
     let body = request.body().and_then(|body| body.as_bytes()).unwrap();
-    assert_eq!(serde_json::from_slice::<Value>(body).unwrap(), json!({ "contents": [] }));
+    assert_eq!(
+        serde_json::from_slice::<Value>(body).unwrap(),
+        json!({ "contents": [] })
+    );
     assert!(!String::from_utf8_lossy(body).contains(SECRET));
 }

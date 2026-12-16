@@ -43,7 +43,9 @@ fn an_audio_take_stops_keeping_samples_after_the_cap() {
 #[test]
 fn clip_chunks_are_ordered_bounded_and_rejoin_to_the_clip() {
     let mut recording = Recording::new(1, CaptureMode::Audio);
-    let samples: Vec<f32> = (0..30_000).map(|i| (i % 100) as f32 / 100.0 - 0.5).collect();
+    let samples: Vec<f32> = (0..30_000)
+        .map(|i| (i % 100) as f32 / 100.0 - 0.5)
+        .collect();
     recording.absorb(&samples);
 
     let chunks = chunks_of(&recording.clip_events(4));
@@ -52,7 +54,9 @@ fn clip_chunks_are_ordered_bounded_and_rejoin_to_the_clip() {
         chunks.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(),
         [0, 1, 2]
     );
-    assert!(chunks.iter().all(|(_, pcm)| pcm.len() * 2 <= AUDIO_CHUNK_BYTES));
+    assert!(chunks
+        .iter()
+        .all(|(_, pcm)| pcm.len() * 2 <= AUDIO_CHUNK_BYTES));
     let rejoined: Vec<i16> = chunks.into_iter().flat_map(|(_, pcm)| pcm).collect();
     let expected: Vec<i16> = samples.iter().map(|s| to_pcm16(*s)).collect();
     assert_eq!(rejoined, expected);

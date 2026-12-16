@@ -35,5 +35,9 @@ fn a_single_voice_request_names_the_id_in_the_path_and_never_the_key() {
         "https://generativelanguage.googleapis.com/v1beta/voices/voice_abc-1"
     );
     assert!(!request.url().to_string().contains(SECRET));
-    assert!(request.headers().get("x-goog-api-key").unwrap().is_sensitive());
+    assert!(request
+        .headers()
+        .get("x-goog-api-key")
+        .unwrap()
+        .is_sensitive());
 }

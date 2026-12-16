@@ -3,12 +3,12 @@
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
+pub mod audio;
 pub mod client;
 pub mod errors;
 pub mod key_store;
 pub mod models;
 pub mod resolve;
-pub mod audio;
 pub mod speech;
 pub mod transcribe;
 pub mod transcribe_http;

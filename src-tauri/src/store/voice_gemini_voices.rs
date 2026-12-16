@@ -150,7 +150,10 @@ impl SettingsStore {
     /// Replies voice returns Replies to the default.
     pub async fn remove_custom_voice(&mut self, id: &str) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
-        next.voice.gemini.custom_voices.retain(|voice| voice.id != id);
+        next.voice
+            .gemini
+            .custom_voices
+            .retain(|voice| voice.id != id);
         if next.voice.gemini.replies_voice.as_deref() == Some(id) {
             next.voice.gemini.replies_voice = None;
         }

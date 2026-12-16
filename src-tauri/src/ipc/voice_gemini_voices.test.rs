@@ -200,7 +200,13 @@ async fn a_malformed_or_voicekey_id_is_refused_before_any_transport_is_built() {
         assert_eq!(err.code, "invalid-argument", "{bad}");
         assert_eq!(built, 0, "{bad}");
     }
-    let (voicekey, _) = add(&state, "voicekey_abc123", "Name", Fake::knowing(&[], &calls)).await;
+    let (voicekey, _) = add(
+        &state,
+        "voicekey_abc123",
+        "Name",
+        Fake::knowing(&[], &calls),
+    )
+    .await;
     assert!(voicekey.unwrap_err().message.contains("voicekey_"));
     let (malformed, _) = add(&state, "abc", "Name", Fake::knowing(&[], &calls)).await;
     assert!(malformed.unwrap_err().message.contains("voice_"));
@@ -242,7 +248,13 @@ async fn with_no_key_a_voice_is_stored_not_checked_and_nothing_is_called() {
     let state = make_state().await;
     let calls = counter();
 
-    let (result, built) = add(&state, "voice_offline", "Offline", Fake::knowing(&[], &calls)).await;
+    let (result, built) = add(
+        &state,
+        "voice_offline",
+        "Offline",
+        Fake::knowing(&[], &calls),
+    )
+    .await;
 
     result.unwrap();
     assert_eq!(built, 0);
@@ -271,7 +283,10 @@ async fn a_typed_failure_while_adding_is_reported_and_stores_nothing() {
 async fn removing_the_selected_voice_clears_the_replies_choice_and_removal_is_idempotent() {
     let state = make_state().await;
     for id in ["voice_a", "voice_b"] {
-        add(&state, id, id, Fake::knowing(&[], &counter())).await.0.unwrap();
+        add(&state, id, id, Fake::knowing(&[], &counter()))
+            .await
+            .0
+            .unwrap();
     }
     settings_set_voice_replies_gemini_voice(state.clone(), vec![json!({ "voiceId": "voice_a" })])
         .await
@@ -295,7 +310,10 @@ async fn removing_the_selected_voice_clears_the_replies_choice_and_removal_is_id
 #[tokio::test]
 async fn checking_with_no_key_is_missing_key_and_changes_nothing() {
     let state = make_state().await;
-    add(&state, "voice_a", "A", Fake::knowing(&[], &counter())).await.0.unwrap();
+    add(&state, "voice_a", "A", Fake::knowing(&[], &counter()))
+        .await
+        .0
+        .unwrap();
     let built = counter();
 
     let err = check_custom_voices_with(&state, factory(Fake::knowing(&[], &counter()), &built))
@@ -311,7 +329,10 @@ async fn checking_with_no_key_is_missing_key_and_changes_nothing() {
 async fn checking_marks_found_voices_checked_and_unknown_ones_unavailable_and_skips_the_rest() {
     let state = make_state().await;
     for id in ["voice_found", "voice_lost", "voice_done"] {
-        add(&state, id, id, Fake::knowing(&[], &counter())).await.0.unwrap();
+        add(&state, id, id, Fake::knowing(&[], &counter()))
+            .await
+            .0
+            .unwrap();
     }
     store_secret(&state);
     let seeded = counter();
@@ -347,7 +368,10 @@ async fn checking_marks_found_voices_checked_and_unknown_ones_unavailable_and_sk
 async fn a_typed_failure_while_checking_leaves_every_status_unchanged() {
     let state = make_state().await;
     for id in ["voice_a", "voice_b"] {
-        add(&state, id, id, Fake::knowing(&[], &counter())).await.0.unwrap();
+        add(&state, id, id, Fake::knowing(&[], &counter()))
+            .await
+            .0
+            .unwrap();
     }
     store_secret(&state);
 
@@ -365,7 +389,10 @@ async fn a_typed_failure_while_checking_leaves_every_status_unchanged() {
 #[tokio::test]
 async fn the_replies_voice_accepts_a_prebuilt_name_a_stored_id_or_null_and_refuses_the_rest() {
     let state = make_state().await;
-    add(&state, "voice_mine", "Mine", Fake::knowing(&[], &counter())).await.0.unwrap();
+    add(&state, "voice_mine", "Mine", Fake::knowing(&[], &counter()))
+        .await
+        .0
+        .unwrap();
     let set = |voice_id: Value| {
         settings_set_voice_replies_gemini_voice(state.clone(), vec![json!({ "voiceId": voice_id })])
     };
@@ -384,9 +411,17 @@ async fn the_replies_voice_accepts_a_prebuilt_name_a_stored_id_or_null_and_refus
         json!("bad name"),
         json!(7),
     ] {
-        assert_eq!(set(bad.clone()).await.unwrap_err().code, "invalid-argument", "{bad}");
+        assert_eq!(
+            set(bad.clone()).await.unwrap_err().code,
+            "invalid-argument",
+            "{bad}"
+        );
     }
-    assert!(set(json!(null)).await.unwrap().get("voiceRepliesGeminiVoice").is_none());
+    assert!(set(json!(null))
+        .await
+        .unwrap()
+        .get("voiceRepliesGeminiVoice")
+        .is_none());
     assert!(
         settings_set_voice_replies_gemini_voice(state, vec![json!({})])
             .await
@@ -463,7 +498,11 @@ async fn every_command_is_registered_and_the_keyless_paths_answer_over_the_envel
 
     for channel in ["voice.gemini.listVoices", "voice.gemini.checkCustomVoices"] {
         let envelope = d.dispatch(channel, state.clone(), vec![json!({})]).await;
-        assert_eq!(envelope["error"]["code"], json!("gemini_missing_key"), "{channel}");
+        assert_eq!(
+            envelope["error"]["code"],
+            json!("gemini_missing_key"),
+            "{channel}"
+        );
     }
     let removed = d
         .dispatch(

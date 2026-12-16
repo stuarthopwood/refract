@@ -436,8 +436,7 @@ fn a_local_start_keeps_its_version_one_wire_form_and_audio_capture_is_explicit()
             capture: CaptureMode::Transcribe,
         }
     );
-    let audio: Command =
-        decode_line(r#"{"v":3,"type":"start","id":2,"capture":"audio"}"#).unwrap();
+    let audio: Command = decode_line(r#"{"v":3,"type":"start","id":2,"capture":"audio"}"#).unwrap();
     assert!(matches!(
         audio,
         Command::Start {
@@ -449,8 +448,7 @@ fn a_local_start_keeps_its_version_one_wire_form_and_audio_capture_is_explicit()
 
 #[test]
 fn version_three_messages_decode_and_a_full_chunk_fits_one_line() {
-    let (version, _) =
-        decode_versioned::<Command>(r#"{"v":3,"type":"speakStop","id":1}"#).unwrap();
+    let (version, _) = decode_versioned::<Command>(r#"{"v":3,"type":"speakStop","id":1}"#).unwrap();
     assert_eq!(version, 3);
     let samples = vec![i16::MAX; AUDIO_CHUNK_BYTES / 2];
     let line = encode_line_at(

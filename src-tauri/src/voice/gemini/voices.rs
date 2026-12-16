@@ -94,7 +94,11 @@ impl<T: VoicesTransport> GeminiVoices<T> {
                 .await
                 .map_err(|failure| map_failure(&failure, self.key.expose()))?;
             voices.extend(page.voices.into_iter().filter_map(|raw| {
-                let id = raw.id.as_deref().filter(|id| is_prebuilt_name(id))?.to_owned();
+                let id = raw
+                    .id
+                    .as_deref()
+                    .filter(|id| is_prebuilt_name(id))?
+                    .to_owned();
                 Some(info(raw, id))
             }));
             match page.next_page_token.filter(|next| !next.is_empty()) {

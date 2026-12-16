@@ -88,9 +88,15 @@ fn dictation_and_replies_prefer_their_flagship_even_when_it_is_not_first() {
         raw("models/gemini-3.8-flash-tts", &["generateContent"]),
     ];
     let dictation = models_for_mode(VoiceMode::Dictation, &models);
-    assert_eq!(dictation.default_model_id.as_deref(), Some("gemini-transcribe-1"));
+    assert_eq!(
+        dictation.default_model_id.as_deref(),
+        Some("gemini-transcribe-1")
+    );
     let replies = models_for_mode(VoiceMode::Replies, &models);
-    assert_eq!(replies.default_model_id.as_deref(), Some("gemini-3.8-flash-tts"));
+    assert_eq!(
+        replies.default_model_id.as_deref(),
+        Some("gemini-3.8-flash-tts")
+    );
 }
 
 #[test]
@@ -99,7 +105,13 @@ fn dictation_and_replies_fall_back_to_the_first_listed_model_without_the_flagshi
         VoiceMode::Dictation,
         &[raw("models/gemini-2.5-flash", &["generateContent"])],
     );
-    assert_eq!(dictation.default_model_id.as_deref(), Some("gemini-2.5-flash"));
+    assert_eq!(
+        dictation.default_model_id.as_deref(),
+        Some("gemini-2.5-flash")
+    );
     let replies = models_for_mode(VoiceMode::Replies, &sample());
-    assert_eq!(replies.default_model_id.as_deref(), Some("gemini-2.5-flash-tts"));
+    assert_eq!(
+        replies.default_model_id.as_deref(),
+        Some("gemini-2.5-flash-tts")
+    );
 }
