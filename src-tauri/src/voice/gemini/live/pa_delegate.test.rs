@@ -268,3 +268,111 @@ fn only_a_stopped_session_error_maps_to_gone() {
     );
     assert!(matches!(into_pa(busy), PaError::Failed(_)));
 }
+
+/// Holds every turn open until the test releases a reply, so overlapping turns are observable.
+#[derive(Default)]
+struct GatedAgent {
+    sent: Mutex<Vec<String>>,
+    awaiting: std::sync::atomic::AtomicUsize,
+    release: tokio::sync::Semaphore,
+}
+
+impl PaSend for GatedAgent {
+    fn send(&self, text: String) -> BoxFuture<'_, Result<Sent, PaError>> {
+        Box::pin(async move {
+            let mut sent = self.sent.lock().unwrap();
+            sent.push(text);
+            let n = sent.len() as u64;
+            Ok(Sent {
+                generation: n,
+                item_id: format!("item-{n}"),
+            })
+        })
+    }
+
+    fn await_reply(&self, since_generation: u64) -> BoxFuture<'_, Result<String, PaError>> {
+        Box::pin(async move {
+            self.awaiting
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.release.acquire().await.unwrap().forget();
+            let text = self.sent.lock().unwrap()[since_generation as usize - 1].clone();
+            Ok(format!("reply to {text}"))
+        })
+    }
+}
+
+async fn settle() {
+    for _ in 0..5 {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn asks_to_different_agents_are_in_flight_at_the_same_time() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let first = Arc::new(GatedAgent::default());
+    let second = Arc::new(GatedAgent::default());
+    let first_delegate = Arc::new(PersonalAgentDelegate::new(first.clone()));
+    let second_delegate = Arc::new(PersonalAgentDelegate::new(second.clone()));
+    let a = tokio::spawn(async move { first_delegate.ask("one".into(), noop()).await });
+    let b = tokio::spawn(async move { second_delegate.ask("two".into(), noop()).await });
+    settle().await;
+
+    assert_eq!(first.awaiting.load(SeqCst), 1);
+    assert_eq!(second.awaiting.load(SeqCst), 1);
+
+    first.release.add_permits(1);
+    second.release.add_permits(1);
+    assert_eq!(a.await.unwrap(), Ok("reply to one".to_owned()));
+    assert_eq!(b.await.unwrap(), Ok("reply to two".to_owned()));
+}
+
+#[tokio::test]
+async fn a_call_cancelled_while_waiting_on_the_agent_lock_never_sends_and_the_holder_completes() {
+    use crate::voice::gemini::live::clock::FakeClock;
+    use crate::voice::gemini::live::delegate::ToolRunner;
+    use crate::voice::gemini::live::wire::FunctionCall;
+
+    let agent = Arc::new(GatedAgent::default());
+    let runner = ToolRunner::new(
+        Arc::new(PersonalAgentDelegate::new(agent.clone())),
+        Arc::new(FakeClock::new()),
+        false,
+    );
+    let call = |id: &str, request: &str| FunctionCall {
+        id: id.to_owned(),
+        name: "ask_personal_agent".to_owned(),
+        args: serde_json::json!({ "request": request }),
+    };
+    let holder = tokio::spawn(runner.start(call("c1", "first"), noop()));
+    settle().await;
+    let waiter = tokio::spawn(runner.start(call("c2", "second"), noop()));
+    settle().await;
+    assert_eq!(*agent.sent.lock().unwrap(), vec!["first"]);
+
+    runner.cancel(&["c2".to_owned()]);
+    let cancelled = waiter.await.unwrap().response;
+    assert_eq!(cancelled.id, "c2");
+    assert!(cancelled.response["error"]
+        .as_str()
+        .unwrap()
+        .contains("cancelled"));
+    assert_eq!(*agent.sent.lock().unwrap(), vec!["first"]);
+
+    agent.release.add_permits(1);
+    let done = holder.await.unwrap().response;
+    assert_eq!(done.id, "c1");
+    assert!(done.response["output"]
+        .as_str()
+        .unwrap()
+        .contains("reply to first"));
+
+    let next = tokio::spawn(runner.start(call("c3", "third"), noop()));
+    settle().await;
+    agent.release.add_permits(1);
+    assert!(next.await.unwrap().response.response["output"]
+        .as_str()
+        .unwrap()
+        .contains("reply to third"));
+    assert_eq!(*agent.sent.lock().unwrap(), vec!["first", "third"]);
+}

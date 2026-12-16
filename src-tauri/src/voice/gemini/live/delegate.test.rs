@@ -310,3 +310,132 @@ async fn a_call_cancelled_while_queued_never_sends() {
         assert!(done.response.response["error"].is_string());
     }
 }
+
+/// Sends each request to one of several agents, by the number at the end of the request.
+struct Router {
+    agents: Vec<Arc<dyn Delegate>>,
+}
+
+impl Delegate for Router {
+    fn ask(
+        &self,
+        request: String,
+        on_sent: OnSent,
+    ) -> BoxFuture<'_, Result<String, DelegateError>> {
+        let n: usize = request.trim_start_matches('r').parse().unwrap();
+        self.agents[n % self.agents.len()].ask(request, on_sent)
+    }
+}
+
+#[derive(Default)]
+struct Load {
+    running: std::sync::atomic::AtomicUsize,
+    max_running: std::sync::atomic::AtomicUsize,
+    started: Mutex<Vec<String>>,
+}
+
+/// Answers only when the shared gate hands out a permit, and counts how many are in flight.
+struct GatedAgent {
+    name: &'static str,
+    gate: Arc<Semaphore>,
+    load: Arc<Load>,
+}
+
+impl Delegate for GatedAgent {
+    fn ask(
+        &self,
+        request: String,
+        _on_sent: OnSent,
+    ) -> BoxFuture<'_, Result<String, DelegateError>> {
+        use std::sync::atomic::Ordering::SeqCst;
+        Box::pin(async move {
+            let now = self.load.running.fetch_add(1, SeqCst) + 1;
+            self.load.max_running.fetch_max(now, SeqCst);
+            self.load.started.lock().unwrap().push(request.clone());
+            self.gate.acquire().await.unwrap().forget();
+            self.load.running.fetch_sub(1, SeqCst);
+            Ok(format!("{} answered {request}", self.name))
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_cap_of_three_holds_across_agents_and_the_fourth_call_is_answered_once() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let gate = Arc::new(Semaphore::new(0));
+    let load = Arc::new(Load::default());
+    let agent = |name| -> Arc<dyn Delegate> {
+        Arc::new(GatedAgent {
+            name,
+            gate: gate.clone(),
+            load: load.clone(),
+        })
+    };
+    let router = Router {
+        agents: vec![agent("alpha"), agent("beta")],
+    };
+    let runner = ToolRunner::new(Arc::new(router), Arc::new(FakeClock::new()), true);
+    let tasks: Vec<_> = (1..=4)
+        .map(|n| tokio::spawn(runner.start(ask(&format!("c{n}"), &format!("r{n}")), noop())))
+        .collect();
+    settle().await;
+    assert_eq!(load.started.lock().unwrap().len(), 3);
+    assert!(!load.started.lock().unwrap().contains(&"r4".to_owned()));
+
+    gate.add_permits(1);
+    settle().await;
+    assert_eq!(load.started.lock().unwrap().len(), 4);
+
+    gate.add_permits(3);
+    let mut outputs = Vec::new();
+    for task in tasks {
+        let done = task.await.unwrap();
+        outputs.push((
+            done.response.id,
+            done.response.response["output"].to_string(),
+        ));
+    }
+
+    let ids: Vec<_> = outputs.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["c1", "c2", "c3", "c4"]);
+    assert!(outputs[0].1.contains("beta answered r1"));
+    assert!(outputs[1].1.contains("alpha answered r2"));
+    assert!(outputs[3].1.contains("alpha answered r4"));
+    assert_eq!(load.max_running.load(SeqCst), 3);
+    assert_eq!(runner.pending(), 0);
+}
+
+#[tokio::test]
+async fn a_call_cancelled_while_queued_on_the_cap_never_sends_and_does_not_take_a_freed_slot() {
+    let alpha = Arc::new(FakeDelegate::new(Behaviour::Hang));
+    let beta = Arc::new(FakeDelegate::new(Behaviour::Hang));
+    let router = Router {
+        agents: vec![alpha.clone() as Arc<dyn Delegate>, beta.clone()],
+    };
+    let runner = ToolRunner::new(Arc::new(router), Arc::new(FakeClock::new()), true);
+    let sent = || alpha.requests.lock().unwrap().len() + beta.requests.lock().unwrap().len();
+    let tasks: Vec<_> = (1..=4)
+        .map(|n| tokio::spawn(runner.start(ask(&format!("c{n}"), &format!("r{n}")), noop())))
+        .collect();
+    settle().await;
+    assert_eq!(sent(), 3);
+
+    runner.cancel(&["c4".to_owned()]);
+    runner.cancel(&["c1".to_owned()]);
+    settle().await;
+
+    assert_eq!(sent(), 3);
+    let all: Vec<_> = [&alpha, &beta]
+        .iter()
+        .flat_map(|agent| agent.requests.lock().unwrap().clone())
+        .collect();
+    assert!(!all.contains(&"r4".to_owned()));
+    runner.cancel(&["c2".to_owned(), "c3".to_owned()]);
+    for task in tasks {
+        let done = task.await.unwrap();
+        assert!(done.response.response["error"]
+            .as_str()
+            .unwrap()
+            .contains("cancelled"));
+    }
+}
