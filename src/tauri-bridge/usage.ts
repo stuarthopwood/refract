@@ -29,6 +29,10 @@ export function usageBridge(
       request(IPC_USAGE_REQUESTS.USAGE_CALLS, filters, sort, page, ...tz(tzOffsetMinutes)),
     frustration: (filters, tzOffsetMinutes) =>
       request(IPC_USAGE_REQUESTS.USAGE_FRUSTRATION, filters, ...tz(tzOffsetMinutes)),
+    voiceSummary: (range, tzOffsetMinutes) =>
+      request(IPC_USAGE_REQUESTS.USAGE_VOICE_SUMMARY, range, ...tz(tzOffsetMinutes)),
+    voiceByDay: (range, tzOffsetMinutes) =>
+      request(IPC_USAGE_REQUESTS.USAGE_VOICE_BY_DAY, range, ...tz(tzOffsetMinutes)),
     budget: () => request(IPC_USAGE_REQUESTS.USAGE_BUDGET),
     projects: () => request(IPC_USAGE_REQUESTS.USAGE_PROJECTS),
     getPrefs: () => request(IPC_USAGE_REQUESTS.USAGE_GET_PREFS),

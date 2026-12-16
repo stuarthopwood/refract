@@ -15,6 +15,8 @@ use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEv
 use super::sidecar::{SidecarClient, SidecarEvent};
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
 use super::speak::SpeechState;
+use super::usage_sink::LocalUsage;
+use crate::usage::voice_recorder::VoiceMode;
 
 /// A shorter hold is a key brushed by accident, not speech.
 pub const MIN_RECORDING: Duration = Duration::from_millis(300);
@@ -90,6 +92,7 @@ pub(super) struct Inner<S: Spawner> {
     spawner: S,
     sink: Arc<dyn EventSink>,
     pub(super) speak_sink: OnceLock<Arc<dyn SpeakSink>>,
+    pub(super) usage: OnceLock<Arc<dyn LocalUsage>>,
     model_dir: PathBuf,
     state: Mutex<State<S::Writer>>,
 }
@@ -120,6 +123,7 @@ impl<S: Spawner> VoiceManager<S> {
                 spawner,
                 sink,
                 speak_sink: OnceLock::new(),
+                usage: OnceLock::new(),
                 model_dir,
                 state: Mutex::new(state),
             }),
@@ -413,12 +417,15 @@ impl<S: Spawner> Inner<S> {
                     kind: Outcome::Empty,
                 });
             }
-            Ok(transcript) => self.emit(VoiceEvent::Transcript {
-                session_id,
-                text: transcript.text,
-                audio_ms: transcript.audio_ms,
-                infer_ms: transcript.infer_ms,
-            }),
+            Ok(transcript) => {
+                self.record_local(VoiceMode::Dictation, transcript.audio_ms);
+                self.emit(VoiceEvent::Transcript {
+                    session_id,
+                    text: transcript.text,
+                    audio_ms: transcript.audio_ms,
+                    infer_ms: transcript.infer_ms,
+                });
+            }
             Err(error) => self.emit(VoiceEvent::Error {
                 session_id: Some(session_id),
                 error,

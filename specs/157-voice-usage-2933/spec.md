@@ -33,8 +33,8 @@ The user opens Usage and sees a Voice section with three cards in the order Live
 
 1. Given a model with a price-table row for the date of use, Then cost equals the worked example in [research.md](research.md) to within 1e-9 USD.
 2. Given an unknown model, Then tokens and minutes show and cost is `NULL` and renders "Unknown", never 0.
-3. Given a total that mixes known and unknown rows, Then it reads `est. $0.04 + unknown`.
-4. Every cost label says "Est." or "est."; a footnote with `ExternalLink` names the pricing source (https://aistudio.google.com/docs/pricing) and the effective-date rule.
+3. Given a total that mixes known and unknown rows, Then it reads `Est. $0.04 + unknown`.
+4. Every cost label says "Est."; a footnote with `ExternalLink` names the pricing source (https://aistudio.google.com/docs/pricing) and the effective-date rule.
 5. Given a use before and after 2027-01-01 of a model with a price change, Then each is priced with the rate in force on its own date.
 
 ### US4 - Recording is complete and crash-safe (P1)
@@ -103,8 +103,8 @@ Merge-order coordination is FR-012 and [contracts/voice-usage-recorder.md](contr
 7. A `ScreenSection` "Voice" sits after the token mix chart and before the frustration card, also under the page's empty branches; file `src/renderer/features/usage/UsageVoiceSection.tsx`.
 8. Three `StatCard`s (Live, Dictation, Spoken replies): value minutes, caption audio tokens and estimated cost, new optional `detail` prop with Gemini and local minutes.
 9. `StackedBarChart` of minutes by day stacked by model, Local its own series, with a `SortableTable` alternative; voice follows only the date range, and a note says so.
-10. Unknown cost shows "Unknown"; mixed total `est. $0.04 + unknown`; every cost label says "Est." or "est."; footnote with `ExternalLink`.
-11. Section empty state: "No voice usage in this range. It appears here after you use Live, Dictation or Spoken replies." A mode with no use shows `0 min` and "No use in this range".
+10. Unknown cost shows "Unknown"; mixed total `Est. $0.04 + unknown`; every cost label says "Est."; footnote with `ExternalLink`.
+11. Section empty state: "No voice usage in this range. It appears here after you use Live, Dictation or Spoken replies." A mode with no use shows `0 min` and "No use in this range". A used local-only mode card shows no caption, and a failure of either the voice summary or the by-day query shows "Voice usage could not be loaded." in the Voice section and does not raise the page-level banner.
 12. The section uses the page's existing polite live region (no second one); the table is the chart's text alternative; units are text in `tabular-nums`; `format.ts` gains `formatMinutes`.
 13. Rows hold only counts, model names, durations, mode, provider and end reason; the CSP is unchanged.
 

@@ -54,6 +54,7 @@ pub enum SidecarEvent {
         reply_id: String,
         index: u32,
         reason: SpeakDoneReason,
+        audio_ms: u64,
     },
     /// The sidecar's output ended; every later request fails with `internal`.
     Exited,
@@ -292,6 +293,7 @@ fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender
                 reply_id,
                 index,
                 reason,
+                audio_ms,
             });
         }
         Event::Ready { id, load_ms } => match waiter(id) {
