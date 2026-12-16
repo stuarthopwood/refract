@@ -158,3 +158,38 @@ fn the_model_validator_wants_a_bare_id() {
         assert!(validate_model(bad).is_err(), "{bad:?}");
     }
 }
+
+#[tokio::test]
+async fn the_live_voice_defaults_to_orus_and_survives_a_reopen() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(store.get().voice.gemini.live_voice, "Orus");
+
+    store.set_voice_live_voice("Kore".into()).await.unwrap();
+    assert_eq!(disk(&dir).await[VOICE_KEY], json!("Kore"));
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(reopened.get().voice.gemini.live_voice, "Kore");
+    assert!(!reopened.get().extra.contains_key(VOICE_KEY));
+}
+
+#[test]
+fn a_stored_voice_that_is_not_a_stock_voice_reads_as_orus() {
+    for bad in [json!("voice_1tonhl8ik79n"), json!("Nobody"), json!(4), json!("")] {
+        let read = parse(&object(json!({ VOICE_KEY: bad })));
+        assert_eq!(read.live_voice, "Orus", "{bad}");
+    }
+}
+
+#[test]
+fn the_voice_validator_accepts_stock_voices_and_names_paid_tier_3_for_custom_ones() {
+    for stock in STOCK_LIVE_VOICES {
+        assert!(validate_live_voice(stock).is_ok(), "{stock}");
+    }
+    assert!(STOCK_LIVE_VOICES.contains(&DEFAULT_LIVE_VOICE));
+
+    let custom = validate_live_voice("voice_1tonhl8ik79n").unwrap_err();
+    assert!(custom.contains("gemini_voice_rejected") && custom.contains("Paid Tier 3"));
+    for bad in ["", "has space", "orus", "a/b", &"x".repeat(65)] {
+        assert!(validate_live_voice(bad).is_err(), "{bad:?}");
+    }
+}
