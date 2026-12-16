@@ -58,15 +58,18 @@ fn service(state: &AppState) -> Arc<UsageService> {
         .clone()
 }
 
-/// The service the voice recorders write through. Voice runs only after launch has created it; the
-/// detached fallback keeps a write from panicking and has its own worker, which only voice ops use.
+/// The service the voice recorders write through: the app's one service. Voice runs only after
+/// launch has created it; if it were ever first, this detached one (no events, no Projects) is
+/// the one every later caller shares, so `usage.db` never gets a second writer thread.
 pub(crate) fn usage_service() -> Arc<UsageService> {
-    SERVICE.get().cloned().unwrap_or_else(|| {
-        Arc::new(UsageService::new(
-            Arc::new(|_: &UsageStatus| {}),
-            Arc::new(ProjectIndex::default),
-        ))
-    })
+    SERVICE
+        .get_or_init(|| {
+            Arc::new(UsageService::new(
+                Arc::new(|_: &UsageStatus| {}),
+                Arc::new(ProjectIndex::default),
+            ))
+        })
+        .clone()
 }
 
 /// Called on each finished message. A no-op until the service exists (created at launch).
