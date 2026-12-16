@@ -549,7 +549,10 @@ async fn live_idle_replies_are_all_kept_and_none_loses_its_place() {
 
     rig.say("keep", 1, "one").await.unwrap();
 
-    assert_eq!(rig.speaker.replies.lock().unwrap().len(), MAX_REPLIES + 9);
+    assert_eq!(
+        rig.speaker.replies.lock().unwrap().live.len(),
+        MAX_REPLIES + 9
+    );
     assert!(started.elapsed() < TURN_TIMEOUT);
     let kept: Vec<u32> = rig
         .player
@@ -571,9 +574,32 @@ async fn a_stopped_idle_reply_is_forgotten_to_make_room() {
 
     rig.say("fresh", 0, "x").await.unwrap();
 
-    let replies = rig.speaker.replies.lock().unwrap();
-    assert_eq!(replies.len(), MAX_REPLIES);
-    assert!(replies.iter().all(|reply| reply.id != "other-0"));
+    let state = rig.speaker.replies.lock().unwrap();
+    assert_eq!(state.live.len(), MAX_REPLIES);
+    assert!(state.live.iter().all(|reply| reply.id != "other-0"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sentence_for_an_evicted_stopped_reply_is_not_spoken() {
+    let rig = Rig::new();
+    rig.speaker.stop_reply("a");
+    for n in 0..=MAX_REPLIES {
+        rig.speaker.stop_reply(&format!("other-{n}"));
+    }
+    assert!(rig
+        .speaker
+        .replies
+        .lock()
+        .unwrap()
+        .live
+        .iter()
+        .all(|reply| reply.id != "a"));
+
+    rig.say("a", 0, "late").await.unwrap();
+
+    assert!(rig.synth.started_texts().is_empty());
+    assert!(rig.player.played().is_empty());
+    assert!(!rig.speaker.stop_reply("a"));
 }
 
 #[tokio::test]

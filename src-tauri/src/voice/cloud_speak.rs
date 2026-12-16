@@ -25,6 +25,8 @@ use super::speak::SpeakManager;
 pub const DEFAULT_REPLIES_VOICE: &str = "Kore";
 /// The one sentence the audition button speaks.
 pub const AUDITION_SAMPLE: &str = "This is how your replies will sound.";
+/// Evicted stopped reply IDs remembered, so a late sentence is not spoken as a new reply.
+const MAX_FORGOTTEN: usize = 128;
 /// Replies remembered at once; a stopped idle one is forgotten first, as a reply is short-lived.
 const MAX_REPLIES: usize = 32;
 /// Synthesis requests one reply may have in flight at once.
@@ -283,10 +285,17 @@ impl<T: SpeechTransport> SpeechTransport for Arc<T> {
     }
 }
 
+/// Replies in flight, plus the IDs of recently evicted stopped ones.
+#[derive(Default)]
+struct Replies {
+    live: VecDeque<Arc<Reply>>,
+    forgotten: VecDeque<String>,
+}
+
 /// The Gemini spoken-reply pipeline's state: which replies are in flight and which were stopped.
 #[derive(Default)]
 pub struct CloudSpeaker {
-    replies: Mutex<VecDeque<Arc<Reply>>>,
+    replies: Mutex<Replies>,
     transport: Mutex<Option<Arc<ReqwestSpeechTransport>>>,
     audition_busy: Arc<AtomicBool>,
 }
@@ -320,23 +329,39 @@ impl CloudSpeaker {
     }
 
     /// Finds or creates the reply and holds it. A full list forgets only a stopped reply with no
-    /// sentence being spoken; a live one is never reset to its first sentence, so the list may
-    /// outgrow `MAX_REPLIES` until the next stop.
+    /// sentence being spoken, and remembers its ID so a late sentence cannot revive it; a live
+    /// reply is never reset to its first sentence, so the list may outgrow `MAX_REPLIES` until
+    /// the next stop.
     fn enter(&self, reply_id: &str) -> Active {
-        let mut replies = self.replies.lock().unwrap_or_else(PoisonError::into_inner);
-        let reply = match replies.iter().find(|reply| reply.id == reply_id) {
-            Some(found) => Arc::clone(found),
+        let mut state = self.replies.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = state
+            .live
+            .iter()
+            .find(|reply| reply.id == reply_id)
+            .cloned();
+        let reply = match found {
+            Some(found) => found,
+            None if state.forgotten.iter().any(|id| id == reply_id) => {
+                let reply = Arc::new(Reply::new(reply_id));
+                reply.kill();
+                reply
+            }
             None => {
-                if replies.len() >= MAX_REPLIES {
-                    let evict = replies.iter().position(|reply| {
+                if state.live.len() >= MAX_REPLIES {
+                    let evict = state.live.iter().position(|reply| {
                         reply.active.load(Ordering::Acquire) == 0 && reply.is_dead()
                     });
                     if let Some(evict) = evict {
-                        replies.remove(evict);
+                        if let Some(gone) = state.live.remove(evict) {
+                            if state.forgotten.len() >= MAX_FORGOTTEN {
+                                state.forgotten.pop_front();
+                            }
+                            state.forgotten.push_back(gone.id.clone());
+                        }
                     }
                 }
                 let reply = Arc::new(Reply::new(reply_id));
-                replies.push_back(Arc::clone(&reply));
+                state.live.push_back(Arc::clone(&reply));
                 reply
             }
         };
@@ -353,8 +378,8 @@ impl CloudSpeaker {
 
     /// Stops every reply in flight (barge-in, or the stop button).
     pub fn stop_all(&self) {
-        let replies = self.replies.lock().unwrap_or_else(PoisonError::into_inner);
-        for reply in replies.iter() {
+        let state = self.replies.lock().unwrap_or_else(PoisonError::into_inner);
+        for reply in state.live.iter() {
             reply.kill();
         }
     }
