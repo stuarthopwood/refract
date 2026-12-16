@@ -11,7 +11,6 @@ pub(crate) mod checklist;
 // The Goal and Prewalk emitters, kept out of this file to hold the line cap; `pub(crate)` for the test capture.
 pub(crate) mod goal;
 mod handoff;
-pub use crate::events_voice::*;
 #[cfg(test)]
 pub(crate) mod list_changed;
 
