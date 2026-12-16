@@ -82,13 +82,24 @@ every theme by `scripts/theme-contrast-pairs.mjs`; Dark (high contrast) uses bri
 
 ### Secondary accent token (#2979, spec 007 FR-024)
 
-`--accent-secondary` (Tailwind `accent-secondary`: `text-accent-secondary`, `bg-accent-secondary`, `border-accent-secondary`) is a per-theme label colour defined in every built-in theme and allowed in custom themes (`src/shared/theme-tokens.json`). A custom theme that omits it takes its `base` preset's value (spec 078). In forced-colours mode it is `CanvasText`, so a label keeps its text, shape or name and never relies on colour.
+`--accent-secondary` is a per-theme label colour defined in every built-in theme and allowed in custom themes (`src/shared/theme-tokens.json`). A custom theme that omits it takes its `base` preset's value (spec 078). In forced-colours mode it is `CanvasText`, so a label keeps its text, shape or name and never relies on colour.
 
-**Allowed uses, exactly four:** the session-tree child glyph (#2981), code and table language labels in chat (#2983), checklist section titles (#2980), and the Director or mode marker in the composer pill (#2982).
+**Use it as `text-accent-secondary`, and `currentColor`/`fill-current` for a glyph inside that text.** No other utility is documented or allowed.
 
-**Never used for:** state (layout rule R9), errors, overdue, the focus ring, row accent stripes (R6), or selection.
+**Never used for:** a fill, border or stripe (row accent stripes are R6), a link, button, hover, focus ring or selection, state (layout rule R9), error, overdue, or chat role cards (`--agent-message`).
 
-**Limits in every theme:** at least 4.5:1 as text on `--background` and `--card` (7:1 in Dark (high contrast) and Light (high contrast)), at least 3:1 as non-text, an OKLCH hue at least 60 degrees (circular) from `--severity-error`, and OKLCH chroma at least 0.05. Luminance contrast against error is not required: both sit above 4.5:1 on the same surfaces, so hue carries the difference. `pnpm check:theme-contrast` enforces all of it.
+**The composer mode marker is an identity label, not a state.** It always carries its own word or glyph, so the colour only tints it.
+
+| Use | Slot | Rule |
+|---|---|---|
+| Session-tree child glyph (#2981) | The glyph that marks a child Session row | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+| Code and table language labels in chat (#2983) | The language label in the code block header and table header | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+| Checklist section titles (#2980) | The section title in the checklist | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+| Director or mode marker in the composer pill (#2982) | The marker beside the mode name in the composer pill | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+
+**Limits in every theme:** at least 4.5:1 as text on `--background` and `--card` (7:1 in Dark (high contrast) and Light (high contrast)), at least 3:1 as non-text, and OKLCH chroma at least 0.05. Distinctness is by hue (circular OKLCH): at least 60 degrees from `--severity-error`, and at least 30 degrees from `--severity-success`, `--severity-warning`, `--severity-info` and `--state-working`. Luminance contrast against the status colours is not required: they sit above 4.5:1 on the same surfaces, so hue carries the difference. `pnpm check:theme-contrast` enforces all of it.
+
+**Colour-vision caveat.** The hue check covers normal colour vision only. Under protanopia and deuteranopia the token and `--severity-error` can look near-identical (OKLab deltaE as low as 0.04), so a consumer never relies on the token to tell a label from an error; keep text, shape or name. The checker reports the minimum protan and deutan deltaE for information only.
 
 ### Reserved hues
 
@@ -107,7 +118,7 @@ Each categorical colour that carries meaning, so a new one is checked against th
 | Per theme: 101 (Cyber Amber 233) | Chat role: slow | `--role-slow` |
 | Per theme: 131 (Cyber Amber 262) | Chat role: plan | `--role-plan` |
 | Per-theme accent | Links and primary fills, never a state | `--accent-text`, `--primary` |
-| Per-theme secondary accent | Structural labels only (#2979); distinct from error by hue, never a state | `--accent-secondary` |
+| Per-theme secondary accent | Structural labels only (#2979); distinct by hue from error (60 degrees) and the other status hues (30 degrees), never a state | `--accent-secondary` |
 
 ## Theme files
 

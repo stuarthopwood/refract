@@ -1355,12 +1355,13 @@ ship on the same branch as T057-T058 (token and allowlist).
 - [X] T058 Add `--accent-secondary` to `src/shared/theme-tokens.json` and
   `src/shared/theme-token-docs.json`, then regenerate `src/shared/theme.schema.json`
   (`pnpm theme-schema`) so a custom theme may set it per FR-024 (missing).
-- [ ] T059 Add `--accent-secondary` text pairs (background, card; 4.5:1, 7:1 in the high-contrast
+- [X] T059 Add `--accent-secondary` text pairs (background, card; 4.5:1, 7:1 in the high-contrast
   themes) and a non-text 3:1 pair to `scripts/theme-contrast-pairs.mjs`, per FR-024 (missing).
-- [ ] T060 Add an OKLCH hue-difference (at least 60 degrees, circular) and chroma (at least 0.05)
-  check against `--severity-error` to `scripts/check-theme-contrast.mjs`, with its test in
-  `scripts/theme-contrast-pairs.test.mjs`, per FR-024 (missing).
-- [ ] T061 Test that a custom theme omitting `--accent-secondary` takes its base preset's value
+- [X] T060 Add an OKLCH hue-difference (at least 60 degrees from error, 30 from the other status
+  hues, circular) and chroma (at least 0.05) check in `scripts/accent-secondary-contrast.mjs`,
+  wired into `scripts/check-theme-contrast.mjs`, with its test in
+  `scripts/accent-secondary-contrast.test.mjs`, per FR-024 (missing).
+- [X] T061 Test that a custom theme omitting `--accent-secondary` takes its base preset's value
   per FR-024 and the Clarifications 2026-12-16 fallback (spec 078) (missing).
 - [X] T062 Document the token in `docs/design/foundations-tokens-theming.md` (name, CSS variable,
   Tailwind utilities, the four allowed uses, never-uses, the distinctness rule) and list the new

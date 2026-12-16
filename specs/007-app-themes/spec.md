@@ -310,9 +310,10 @@ active theme and that text and state icons stay readable and tellable apart thro
    scrollbar thumbs) meet at least 3:1, matching WCAG AA.
 7. **Given** any built-in theme, **When** `--accent-secondary` is measured, **Then** it is at
    least 4.5:1 on `--background` and `--card` (7:1 in the two high-contrast themes), at least
-   60 degrees of OKLCH hue and 0.05 chroma away from `--severity-error`, and a custom theme
-   that omits it takes its base preset's value; in forced-colours mode a label using it
-   renders in `CanvasText` (FR-024).
+   60 degrees of OKLCH hue from `--severity-error`, at least 30 degrees from
+   `--severity-success`, `--severity-warning`, `--severity-info` and `--state-working`, and at
+   least 0.05 chroma; a custom theme that omits it takes its base preset's value; in
+   forced-colours mode a label using it renders in `CanvasText` (FR-024).
 
 ---
 
@@ -454,11 +455,15 @@ side panel and confirm both show the same theme.
   glyph, code and table language labels in chat, checklist section titles, and the composer's
   Director/mode marker), and `src/shared/theme-tokens.json` MUST list it so a custom theme may
   set it. In every theme it MUST be at least 4.5:1 on `--background` and on `--card` (7:1 in
-  Dark (high contrast) and Light (high contrast)), at least 3:1 as non-text, at least 60 degrees
-  of OKLCH hue from `--severity-error` and at least 0.05 OKLCH chroma. It MUST NOT mark state,
-  errors, overdue, the focus ring, row accent stripes or selection. A custom theme that omits it
-  MUST take its base preset's value. In forced-colours mode a label using it MUST render in
-  `CanvasText`.
+  Dark (high contrast) and Light (high contrast)), at least 3:1 as non-text, at least 0.05
+  OKLCH chroma, at least 60 degrees of OKLCH hue from `--severity-error` and at least 30
+  degrees from `--severity-success`, `--severity-warning`, `--severity-info` and
+  `--state-working`. The hue check covers normal colour vision only: under protanopia and
+  deuteranopia the token and `--severity-error` can look near-identical (OKLab deltaE as low as
+  0.04), so a consumer MUST NOT rely on the token to tell a label from an error and MUST keep
+  text, shape or name. It MUST NOT mark state, errors, overdue, the focus ring, row accent
+  stripes or selection. A custom theme that omits it MUST take its base preset's value. In
+  forced-colours mode a label using it MUST render in `CanvasText`.
 
 ### Key Entities
 
