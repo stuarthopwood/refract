@@ -127,6 +127,7 @@ mod fake {
         fail_play: bool,
         hold_open: bool,
         hang_stop: bool,
+        hold_play: bool,
         capturing: bool,
         played: Vec<Vec<u8>>,
         flushes: usize,
@@ -138,6 +139,7 @@ mod fake {
     pub struct FakeAudio {
         state: Arc<Mutex<State>>,
         wake: Arc<Notify>,
+        release_play: Arc<Notify>,
     }
 
     impl FakeAudio {
@@ -170,6 +172,17 @@ mod fake {
         /// Makes `stop` record the call and then never finish.
         pub fn hang_stop(&self) {
             self.state.lock().unwrap().hang_stop = true;
+        }
+
+        /// Makes `play` wait, like a device that never drains, until `release_play`.
+        pub fn hold_play(&self) {
+            self.state.lock().unwrap().hold_play = true;
+        }
+
+        /// Lets held and later `play` calls through.
+        pub fn release_play(&self) {
+            self.state.lock().unwrap().hold_play = false;
+            self.release_play.notify_waiters();
         }
 
         /// Whether the microphone is open.
@@ -228,6 +241,13 @@ mod fake {
 
         fn play(&self, pcm: Vec<u8>) -> BoxFuture<'_, Result<(), AudioError>> {
             Box::pin(async move {
+                loop {
+                    let released = self.release_play.notified();
+                    if !self.state.lock().unwrap().hold_play {
+                        break;
+                    }
+                    released.await;
+                }
                 let mut state = self.state.lock().unwrap();
                 if state.fail_play {
                     return Err(AudioError);

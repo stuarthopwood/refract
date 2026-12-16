@@ -565,3 +565,5 @@ mod calls;
 mod playback;
 #[path = "session_resume.test.rs"]
 mod resume;
+#[path = "session_finish.test.rs"]
+mod finish;

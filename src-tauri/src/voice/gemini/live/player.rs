@@ -146,3 +146,7 @@ impl Drop for Player {
         self.task.abort();
     }
 }
+
+#[cfg(test)]
+#[path = "player.test.rs"]
+mod tests;
