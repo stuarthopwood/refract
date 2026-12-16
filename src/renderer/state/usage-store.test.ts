@@ -240,15 +240,15 @@ describe('usage voice (#2933)', () => {
     await vi.waitFor(() => expect(voiceSummary).toHaveBeenLastCalledWith({ range: '30d' }, expect.any(Number)))
   })
 
-  it('keeps the previous voice figures when a voice query fails and reports the error', async () => {
+  it('clears the voice figures when a voice query fails, so the section shows its error state, and reports the error', async () => {
     await useUsageStore.getState().refresh()
     voiceSummary.mockResolvedValue(failed)
     voiceByDay.mockResolvedValue(failed)
 
     await useUsageStore.getState().refresh()
 
-    expect(useUsageStore.getState().voice).toEqual(summaryValue)
-    expect(useUsageStore.getState().voiceByDay).toEqual(dayRows)
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
     expect(useUsageStore.getState().error).toBe('x')
   })
 })

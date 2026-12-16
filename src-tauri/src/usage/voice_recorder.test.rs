@@ -74,7 +74,7 @@ fn flush(rec: &VoiceUsageRecorder, db: &Path) {
     while std::time::Instant::now() < deadline {
         if let Ok(conn) = schema::open_db(db) {
             let found: Result<i64, _> =
-                conn.query_row("SELECT id FROM voice_usage WHERE id = ?1", [id], |r| {
+                conn.query_row("SELECT id FROM voice_usage WHERE id = ?1", [id.id], |r| {
                     r.get(0)
                 });
             if found.is_ok() {
@@ -159,8 +159,21 @@ fn record_writes_one_priced_row_each_for_live_dictation_and_replies() {
     for (cost, want) in costs.iter().zip([0.24, 0.003375, 0.0901]) {
         assert!((cost - want).abs() < 1e-9, "{cost} vs {want}");
     }
+    let seen: Vec<_> = got
+        .iter()
+        .map(|r| (r.provider.as_str(), r.model.as_str(), r.audio_seconds))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("gemini", "gemini-4-live", 120.0),
+            ("gemini", "gemini-transcribe-1", 60.0),
+            ("gemini", "gemini-3.8-flash-tts", 400.0),
+        ]
+    );
     assert_eq!(got[0].counts, [30_000, 12_000, 2_000, 1_000]);
-    assert_eq!(got[0].audio_seconds, 120.0);
+    assert_eq!(got[1].counts, [1_500, 0, 0, 200]);
+    assert_eq!(got[2].counts, [0, 10_000, 200, 0]);
     assert!(got
         .iter()
         .all(|r| r.price_date.is_some() && r.end_reason == "normal"));
@@ -478,6 +491,44 @@ fn a_long_model_label_is_stored_capped() {
     let got = rows(&db);
     assert_eq!(got[0].model, "x".repeat(MAX_MODEL_CHARS));
     assert_eq!(got[1].model, "é".repeat(MAX_MODEL_CHARS));
+}
+
+#[test]
+fn a_reissued_row_id_never_lets_a_later_session_overwrite_the_earlier_row() {
+    let db = scratch_dir("rec-reissued-id").join("usage.db");
+    let rec = recorder(&db, FakeClock::at("2026-12-20"));
+    let first = rec.start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-4-live");
+    rec.update(first, 10.0, counts(1_000, 500, 100, 50));
+    flush(&rec, &db);
+    let before = rows(&db);
+
+    // A restarted process can hand out the same id for a session that opens at another time.
+    let reissued = RowId {
+        id: first.id,
+        started_at_ms: first.started_at_ms + 60_000,
+    };
+    rec.service.voice(VoiceUsageOp::Start {
+        row: reissued,
+        mode: VoiceMode::Dictation,
+        provider: VoiceProvider::Local,
+        model: "collider".to_string(),
+    });
+    rec.update(reissued, 99.0, counts(7, 8, 9, 10));
+    rec.finish(reissued, 99.0, counts(7, 8, 9, 10), EndReason::Normal);
+    flush(&rec, &db);
+
+    let after = rows(&db);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].model, before[0].model);
+    assert_eq!(after[0].provider, "gemini");
+    assert_eq!(after[0].counts, [1_000, 500, 100, 50]);
+    assert_eq!(after[0].audio_seconds, 10.0);
+    assert_eq!(after[0].cost, before[0].cost);
+    assert_eq!(after[0].end_reason, "error");
+
+    rec.finish(first, 11.0, counts(1_000, 500, 100, 50), EndReason::Normal);
+    flush(&rec, &db);
+    assert_eq!(rows(&db)[0].end_reason, "normal");
 }
 
 #[test]

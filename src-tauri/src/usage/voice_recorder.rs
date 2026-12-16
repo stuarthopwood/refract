@@ -13,8 +13,13 @@ use super::voice_prices::estimate_cost;
 /// The `voice_usage.model` column holds a label, not free text; longer values are cut.
 const MAX_MODEL_CHARS: usize = 64;
 
-/// A `voice_usage` row id, made by the caller of `start`.
-pub type RowId = i64;
+/// Names one `voice_usage` row, made by the caller of `start`. A later launch can reissue the
+/// same `id`, so writes also match on the start time: they never touch a row they did not open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RowId {
+    id: i64,
+    started_at_ms: i64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceMode {
@@ -104,26 +109,24 @@ impl Clock for SystemClock {
 /// One write for the `usage-ingest` thread.
 pub enum VoiceUsageOp {
     Start {
-        id: RowId,
-        started_at_ms: i64,
+        row: RowId,
         mode: VoiceMode,
         provider: VoiceProvider,
         model: String,
     },
     Update {
-        id: RowId,
+        row: RowId,
         audio_seconds: f64,
         counts: VoiceCounts,
     },
     Finish {
-        id: RowId,
+        row: RowId,
         audio_seconds: f64,
         counts: VoiceCounts,
         reason: EndReason,
     },
     Record {
-        id: RowId,
-        started_at_ms: i64,
+        row: RowId,
         mode: VoiceMode,
         provider: VoiceProvider,
         model: String,
@@ -149,31 +152,29 @@ impl VoiceUsageRecorder {
     /// once. The id is made here, so the caller never waits on the writer, which may be busy
     /// with a scan.
     pub fn start(&self, mode: VoiceMode, provider: VoiceProvider, model: &str) -> RowId {
-        let started_at_ms = self.clock.now_ms();
-        let id = next_row_id(started_at_ms);
+        let row = self.new_row();
         self.service.voice(VoiceUsageOp::Start {
-            id,
-            started_at_ms,
+            row,
             mode,
             provider,
             model: capped_model(model),
         });
-        id
+        row
     }
 
     /// Upserts the latest cumulative counts and seconds; recomputes cost.
-    pub fn update(&self, id: RowId, audio_seconds: f64, counts: VoiceCounts) {
+    pub fn update(&self, row: RowId, audio_seconds: f64, counts: VoiceCounts) {
         self.service.voice(VoiceUsageOp::Update {
-            id,
+            row,
             audio_seconds,
             counts,
         });
     }
 
     /// Sets the end reason and the final seconds; recomputes cost.
-    pub fn finish(&self, id: RowId, audio_seconds: f64, counts: VoiceCounts, reason: EndReason) {
+    pub fn finish(&self, row: RowId, audio_seconds: f64, counts: VoiceCounts, reason: EndReason) {
         self.service.voice(VoiceUsageOp::Finish {
-            id,
+            row,
             audio_seconds,
             counts,
             reason,
@@ -190,10 +191,8 @@ impl VoiceUsageRecorder {
         counts: VoiceCounts,
         reason: EndReason,
     ) {
-        let started_at_ms = self.clock.now_ms();
         self.service.voice(VoiceUsageOp::Record {
-            id: next_row_id(started_at_ms),
-            started_at_ms,
+            row: self.new_row(),
             mode,
             provider,
             model: capped_model(model),
@@ -202,6 +201,14 @@ impl VoiceUsageRecorder {
             reason,
         });
     }
+
+    fn new_row(&self) -> RowId {
+        let started_at_ms = self.clock.now_ms();
+        RowId {
+            id: next_row_id(started_at_ms),
+            started_at_ms,
+        }
+    }
 }
 
 /// Process-wide so every recorder handle, and each clone, draws from one sequence.
@@ -209,7 +216,7 @@ static LAST_ROW_ID: AtomicI64 = AtomicI64::new(0);
 
 /// A row id no other `start` in this process shares: the clock in microseconds, or one past the
 /// previous id when several sessions open in the same millisecond or the clock steps back.
-fn next_row_id(now_ms: i64) -> RowId {
+fn next_row_id(now_ms: i64) -> i64 {
     let floor = now_ms.saturating_mul(1000);
     let previous = LAST_ROW_ID
         .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
@@ -256,15 +263,13 @@ fn as_seconds(s: f64) -> f64 {
 pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
     let result = match op {
         VoiceUsageOp::Start {
-            id,
-            started_at_ms,
+            row,
             mode,
             provider,
             model,
         } => insert_row(
             conn,
-            id,
-            started_at_ms,
+            row,
             mode,
             provider,
             &model,
@@ -273,19 +278,18 @@ pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
             EndReason::Error,
         ),
         VoiceUsageOp::Update {
-            id,
+            row,
             audio_seconds,
             counts,
-        } => write_counts(conn, id, audio_seconds, counts, None),
+        } => write_counts(conn, row, audio_seconds, counts, None),
         VoiceUsageOp::Finish {
-            id,
+            row,
             audio_seconds,
             counts,
             reason,
-        } => write_counts(conn, id, audio_seconds, counts, Some(reason)),
+        } => write_counts(conn, row, audio_seconds, counts, Some(reason)),
         VoiceUsageOp::Record {
-            id,
-            started_at_ms,
+            row,
             mode,
             provider,
             model,
@@ -294,8 +298,7 @@ pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
             reason,
         } => insert_row(
             conn,
-            id,
-            started_at_ms,
+            row,
             mode,
             provider,
             &model,
@@ -312,8 +315,7 @@ pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
 #[allow(clippy::too_many_arguments)]
 fn insert_row(
     conn: &Connection,
-    id: RowId,
-    started_at_ms: i64,
+    row: RowId,
     mode: VoiceMode,
     provider: VoiceProvider,
     model: &str,
@@ -321,15 +323,15 @@ fn insert_row(
     counts: VoiceCounts,
     reason: EndReason,
 ) -> rusqlite::Result<()> {
-    let (cost, price_date) = cost_for(provider, model, started_at_ms, counts);
+    let (cost, price_date) = cost_for(provider, model, row.started_at_ms, counts);
     conn.execute(
         "INSERT INTO voice_usage (id, started_at_ms, mode, provider, model, audio_seconds, \
          input_audio_tokens, output_audio_tokens, input_text_tokens, output_text_tokens, \
          est_cost_usd, price_date, end_reason) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
-            id,
-            started_at_ms,
+            row.id,
+            row.started_at_ms,
             mode.as_str(),
             provider.as_str(),
             model,
@@ -347,36 +349,44 @@ fn insert_row(
 }
 
 /// Replaces the counts (they are cumulative) and re-prices from the row's own model and start
-/// date; `reason` is left alone when `None`.
+/// date; `reason` is left alone when `None`. The row is matched on id and `started_at_ms`, so a
+/// session never touches a row another launch wrote under the same id.
 fn write_counts(
     conn: &Connection,
-    id: RowId,
+    row: RowId,
     audio_seconds: f64,
     counts: VoiceCounts,
     reason: Option<EndReason>,
 ) -> rusqlite::Result<()> {
-    let row: Option<(String, String, i64)> = conn
+    let found: Option<(VoiceProvider, String)> = conn
         .query_row(
-            "SELECT provider, model, started_at_ms FROM voice_usage WHERE id = ?1",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            "SELECT provider, model FROM voice_usage WHERE id = ?1 AND started_at_ms = ?2",
+            params![row.id, row.started_at_ms],
+            |r| {
+                let provider: String = r.get(0)?;
+                let provider = VoiceProvider::from_db(&provider).ok_or_else(|| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        "provider outside the table's CHECK".into(),
+                    )
+                })?;
+                Ok((provider, r.get(1)?))
+            },
         )
         .optional()?;
-    let Some((provider, model, started_at_ms)) = row else {
+    let Some((provider, model)) = found else {
         return Ok(());
     };
-    let Some(provider) = VoiceProvider::from_db(&provider) else {
-        log::warn!("voice usage row {id} has unknown provider {provider:?}");
-        return Ok(());
-    };
-    let (cost, price_date) = cost_for(provider, &model, started_at_ms, counts);
+    let (cost, price_date) = cost_for(provider, &model, row.started_at_ms, counts);
     conn.execute(
-        "UPDATE voice_usage SET audio_seconds = ?2, input_audio_tokens = ?3, \
-         output_audio_tokens = ?4, input_text_tokens = ?5, output_text_tokens = ?6, \
-         est_cost_usd = ?7, price_date = ?8, end_reason = COALESCE(?9, end_reason) \
-         WHERE id = ?1",
+        "UPDATE voice_usage SET audio_seconds = ?3, input_audio_tokens = ?4, \
+         output_audio_tokens = ?5, input_text_tokens = ?6, output_text_tokens = ?7, \
+         est_cost_usd = ?8, price_date = ?9, end_reason = COALESCE(?10, end_reason) \
+         WHERE id = ?1 AND started_at_ms = ?2",
         params![
-            id,
+            row.id,
+            row.started_at_ms,
             as_seconds(audio_seconds),
             as_count(counts.input_audio),
             as_count(counts.output_audio),

@@ -31,6 +31,7 @@ Rules:
 - `start` never waits on the writer. It makes the row id itself (clock in microseconds, or one past the previous id; the same sequence numbers `record`) and queues the insert with that id, so a session opened during a scan or while `usage.db` is unavailable still returns a usable id. An op for a row that was never written is a no-op.
 - The recorder writes through the app's one `UsageService` (`usage::shared()`, set when launch creates it). Where no service exists yet, local voice recording skips the write and logs a warning; no detached service is made.
 - `update` and `finish` price by the row's own model and start date, not by the date they run.
+- `RowId` is an opaque `Copy` handle (`pub struct RowId`, private fields: row id and `started_at_ms`), not an `i64`. Callers keep it from `start` and pass it back to `update`/`finish`; they never build one or read its parts. `update` and `finish` match the row on both fields, so a session never writes into a row another launch stored under a reissued id.
 - A model longer than 64 characters is cut to 64 on a character boundary.
 
 ## Merge-order rule (pairwise, never stubbed)

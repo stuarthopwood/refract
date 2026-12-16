@@ -14,7 +14,7 @@ import { formatVoiceDay, voiceDayChart } from './voiceSeries'
 const EMPTY_TEXT = 'No voice usage in this range. It appears here after you use Live, Dictation or Spoken replies.'
 
 const MODE_LABELS: Record<VoiceMode, string> = { live: 'Live', dictation: 'Dictation', replies: 'Spoken replies' }
-const MODES = Object.keys(MODE_LABELS) as VoiceMode[]
+const MODES = ['live', 'dictation', 'replies'] as const satisfies readonly VoiceMode[]
 
 type Sort = { key: string; dir: 'asc' | 'desc' }
 
@@ -95,7 +95,6 @@ export function UsageVoiceSection({ voice, byDay, filters, loading }: UsageVoice
             rowKey={(r) => `${r.day}\u0000${r.mode}\u0000${r.provider}\u0000${r.model}`}
             sort={sort}
             onSortChange={setSort}
-            emptyText="No voice usage in this range."
           />
           <p className="text-xs text-muted-foreground">
             Costs are estimates from Google's published Gemini prices, using the rate in force on the day of use. Local voice is free.

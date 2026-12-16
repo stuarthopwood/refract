@@ -229,8 +229,8 @@ export const useUsageStore = create<UsageState>((set, get) => ({
           [...models.map((row) => row.reasoning), filters.reasoning]
         )
       },
-      voice: voice.ok ? voice.value : state.voice,
-      voiceByDay: voiceByDay.ok ? voiceByDay.value : state.voiceByDay
+      voice: voice.ok ? voice.value : null,
+      voiceByDay: voiceByDay.ok ? voiceByDay.value : []
     }))
   }
 }))
