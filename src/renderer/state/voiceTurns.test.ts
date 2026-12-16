@@ -6,7 +6,7 @@ import { mergeVoiceTurns, voiceTurnItem } from './voiceTurns'
 const turn = (id: string, role: VoiceTurn['role'], at: number, text = id): VoiceTurn => ({ id, liveSessionId: 'live-1', role, text, at })
 const user = (id: string, at: number): TranscriptItem => ({ kind: 'user', id, text: id, at })
 const reply = (id: string): TranscriptItem => ({ kind: 'assistant-text', id, text: id, streaming: false })
-const ids = (items: TranscriptItem[]): string[] => items.map((item) => item.id)
+const ids = (items: { id: string }[]): string[] => items.map((item) => item.id)
 
 describe('voiceTurnItem', () => {
   it('Given a user and a model turn, Then they become voice-user and voice-agent items with a prefixed id', () => {

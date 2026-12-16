@@ -125,7 +125,6 @@ export interface Settings {
   voiceLiveProvider?: VoiceProvider; voiceDictationProvider?: VoiceProvider; voiceRepliesProvider?: VoiceProvider; // absent reads as Local.
   voiceLiveModel?: string; voiceDictationModel?: string; voiceRepliesModel?: string; // absent reads as the flagship.
   voiceLiveThinkingLevel?: GeminiThinkingLevel; voicePersona?: string; // absent reads as minimal and the built-in persona.
-  voiceLiveVoice?: string; // the Gemini Live voice name; absent reads as Orus.
 }
 /** The three voice features that each choose Local or Gemini. */
 export type VoiceMode = 'live' | 'dictation' | 'replies';
@@ -478,9 +477,6 @@ export type TranscriptItem =
   | { kind: 'request'; id: string; requestId: string; resolved?: 'approved' | 'denied' | 'answered' | 'cancelled' }
   | { kind: 'notice'; id: string; level: 'info' | 'warning' | 'error'; text: string; source?: NoticeSource }
   | { kind: 'turn-error'; id: string; text: string }
-  /** A spoken Live turn from the voice-turn store, never from the OMP session file. */
-  | { kind: 'voice-user'; id: string; text: string; at: number }
-  | { kind: 'voice-agent'; id: string; text: string; at: number }
   | {
       kind: 'skill-prompt';
       id: string;

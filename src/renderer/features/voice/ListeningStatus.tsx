@@ -51,23 +51,28 @@ interface VoiceMessageAlertProps {
   handoffTo: React.RefObject<HTMLElement | null>
   /** A failure is destructive; a wait (speech paused while recording) is not. */
   destructive?: boolean
+  /** A `status` alert is announced through the composer's polite region instead, so it does not read twice. */
+  status?: boolean
+  /** Further ghost buttons after the main action. */
+  children?: React.ReactNode
 }
 
-/** The inline message under the composer controls, shared by dictation and spoken-reply errors. */
-export function VoiceMessageAlert({ message, action, actionLabel, onAction, handoffTo, destructive = true }: VoiceMessageAlertProps) {
+/** The inline message under the composer controls, shared by dictation, spoken-reply and Live errors. */
+export function VoiceMessageAlert({ message, action, actionLabel, onAction, handoffTo, destructive = true, status = false, children }: VoiceMessageAlertProps) {
   return (
-    <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full">
+    <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full" {...(status ? { role: 'status', 'aria-live': 'off' as const } : {})}>
       <OctagonXIcon aria-hidden />
       <AlertDescription>{message}</AlertDescription>
-      {action && (
+      {(action || children) && (
         <AlertActions>
           {action === 'retry' ? (
             <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
-          ) : (
+          ) : action === 'button' ? (
             <Button size="sm" variant="ghost" onClick={onAction}>
               {actionLabel}
             </Button>
-          )}
+          ) : null}
+          {children}
         </AlertActions>
       )}
     </Alert>

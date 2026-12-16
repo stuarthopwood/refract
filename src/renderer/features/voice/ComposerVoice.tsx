@@ -3,8 +3,11 @@ import { isMotionReduced } from '@/lib/reducedMotion'
 import { useSessionsStore } from '@/state/sessions-store'
 import { useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
+import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
+import { geminiErrorText } from '../settings/gemini-voice-text'
 import { chordDisplay } from './voiceChord'
+import { liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
 import { MicButton } from './MicButton'
 import { createSpeechAnnouncer, speakMessageFor } from './speakMessages'
@@ -36,12 +39,14 @@ export interface ComposerVoiceViewProps {
   onErrorAction: () => void
   /** Set on a Personal Agent composer while spoken replies are on; independent of dictation. */
   speech?: SpeakingStatusProps
+  /** Set on a Personal Agent composer while voice is on: Start/End, the engine in force and the Live failure. */
+  live?: LiveControlsProps
 }
 
 /** Renders nothing while voice is off, so a Session without it keeps its footer unchanged. */
 export function ComposerVoiceView(props: ComposerVoiceViewProps) {
   const errorHandoff = React.useRef<HTMLElement | null>(null)
-  if (!props.enabled && !props.speech) return null
+  if (!props.enabled && !props.speech && !props.live) return null
   return (
     <>
       {props.enabled && (
@@ -53,6 +58,7 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
         </>
       )}
       {props.speech && <SpeakingStatus {...props.speech} />}
+      {props.live && <LiveControls {...props.live} />}
     </>
   )
 }
@@ -100,6 +106,9 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const personal = useSessionsStore((s) => s.sessions.find((session) => session.id === sessionId)?.kind === 'personal')
   const focused = useSplitStore((s) => frontSessionIdOf(s) === sessionId)
   const [announcement, announce, announceDownload, announceAgain] = useAnnouncer()
+  const live = useVoiceStore((s) => s.live)
+  const liveError = useVoiceStore((s) => s.liveError)
+  const [localOnce, setLocalOnce] = React.useState(false)
 
   const phase = recording?.sessionId === sessionId ? recording.phase : null
   const startedAt = recording?.sessionId === sessionId ? recording.startedAt : 0
@@ -154,8 +163,26 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
     if (line !== null) announceAgain(line)
   }, [speechOn, speaking, stopRequests, replyCapped, sessionId, announceAgain])
 
+  const liveOn = personal && enabled
+  const liveView = liveViewOf(live, liveError, sessionId, localOnce)
+  // The start announcement names the engine once per run; a reconnect inside the run is not a new start.
+  const engineAtStart = React.useRef(liveView.engineText)
+  engineAtStart.current = liveView.engineText
+  React.useEffect(() => {
+    if (liveView.active && engineAtStart.current) announceAgain(engineAtStart.current)
+  }, [liveView.active, announceAgain])
+  // Keyed on the store's error object, so the same failure twice in a row is heard twice.
+  const failureHere = liveError?.sessionId === sessionId ? liveError : null
+  React.useEffect(() => {
+    if (failureHere) announceAgain(geminiErrorText(failureHere))
+  }, [failureHere, announceAgain])
+
   const showMic = enabled && available
   if (!available || (!enabled && !speechOn)) return null
+  const startLive = () => {
+    setLocalOnce(false)
+    void useVoiceStore.getState().startLive(sessionId)
+  }
   const errorCode = focused && lastError ? lastError.code : null
   const onErrorAction = () => {
     const store = useVoiceStore.getState()
@@ -171,6 +198,22 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
     else if (action === 'choose-clip') void store.pickReplyClip().then(() => store.clearSpeakError())
     else store.clearSpeakError()
   }
+  const liveControls: LiveControlsProps | undefined = liveOn
+    ? {
+        ...liveView,
+        onStart: startLive,
+        onEnd: () => void useVoiceStore.getState().stopLive(),
+        onRetry: startLive,
+        onUseLocal: async () => {
+          // Set before the start so the first state event already names it "Local (this session)".
+          setLocalOnce(true)
+          const started = await useVoiceStore.getState().startLive(sessionId, true)
+          if (!started) setLocalOnce(false)
+          return started
+        },
+        onOpenSettings: () => useViewStore.getState().openSettings('voice')
+      }
+    : undefined
   return (
     <>
       <ComposerVoiceView
@@ -196,6 +239,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
               }
             : undefined
         }
+        live={liveControls}
       />
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}

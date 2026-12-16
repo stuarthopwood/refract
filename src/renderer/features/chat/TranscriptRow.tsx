@@ -6,6 +6,7 @@ import { Markdown } from './Markdown'
 import { AgentMessageRow, AgentSteerRow } from './AgentMessageRow'
 import { AdvisoryRow, AdvisoryRunRow } from './AdvisoryRow'
 import { isAdvisoryRun, type AdvisoryGroupedTranscriptItem } from './groupAdvisoryItems'
+import type { VoiceTurnItem } from '../../../shared/voiceLive'
 import { isAgentSteerGroup, isToolGroup, isThoughtRun } from './groupToolItems'
 import { ThoughtRunRow } from './ThoughtRunRow'
 import { MidTurnProseRow } from './MidTurnProseRow'
@@ -26,7 +27,7 @@ export type ToolItem = Extract<TranscriptItem, { kind: 'tool' }>
 export const NO_PENDING: PendingRequest[] = []
 
 export interface TranscriptRowProps {
-  item: AdvisoryGroupedTranscriptItem
+  item: AdvisoryGroupedTranscriptItem | VoiceTurnItem
   sessionId: string | null
   pending: PendingRequest[]
   userName: string | undefined; hideTime?: boolean // #555 amendment: hides a user row's own time under a directly-above TimeGapDivider (see UserMessageRowProps)
@@ -103,7 +104,13 @@ function TranscriptRowImpl({ receivedAt, ...rest }: TranscriptRowProps) {
 // docs/DESIGN.md "Chat"). A `request` item looks itself up in the pending-requests store: still
 // pending -> RequestCard; an answered/cancelled question is superseded by the matching `ask`
 // tool item once it resolves (T072/T073); a decided approval keeps its one-line summary.
-function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUrl, resolvedAsk, askRequestId, hideTime, shimmer, onAdvisoryReveal, onQueuedAnnounce }: Omit<TranscriptRowProps, 'receivedAt'>) {
+function isVoiceTurn(item: TranscriptRowProps['item']): item is VoiceTurnItem {
+  return item.kind === 'voice-user' || item.kind === 'voice-agent'
+}
+
+function TranscriptRowContent({ item: rowItem, sessionId, pending, userName, userAvatarUrl, resolvedAsk, askRequestId, hideTime, shimmer, onAdvisoryReveal, onQueuedAnnounce }: Omit<TranscriptRowProps, 'receivedAt'>) {
+  if (isVoiceTurn(rowItem)) return <NoticeRow level="info" text={rowItem.text} context={rowItem.kind} />
+  const item = rowItem
   if (isAdvisoryRun(item)) return <AdvisoryRunRow group={item} sessionId={sessionId ?? undefined} onReveal={onAdvisoryReveal} onQueuedAnnounce={onQueuedAnnounce} />
   // A Stage is drawn once, by the per-turn Subagents card; its in-flow group only carries the screen-reader announcement.
   if (isStageGroup(item)) return null
@@ -161,10 +168,6 @@ function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUr
 
     case 'notice':
       return <NoticeRow level={item.level} text={item.text} source={item.source} commandOutput={item.id.startsWith(COMMAND_OUTPUT_NOTICE_PREFIX)} sessionId={sessionId} itemId={item.id} />
-
-    case 'voice-user':
-    case 'voice-agent':
-      return <NoticeRow level="info" text={item.text} context={item.kind} />
 
     case 'turn-error':
       return <TurnErrorRow item={item} sessionId={sessionId} />

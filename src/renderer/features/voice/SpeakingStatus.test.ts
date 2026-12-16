@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ComposerVoiceView, type ComposerVoiceViewProps } from './ComposerVoice'
-import { composerOf, SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
+import { composerOf, liveEngineText, LiveEngineStatus, SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
 
 // A closed Radix tooltip renders no content, so the label is asserted through aria-label.
 vi.mock('@/components/ui/tooltip', () => {
@@ -81,6 +81,24 @@ describe('composerOf', () => {
     expect(composerOf({ closest: () => pane([node(['aria-label'])]) } as unknown as Element)).toBeNull()
     expect(composerOf({ closest: () => null } as unknown as Element)).toBeNull()
     expect(composerOf(null)).toBeNull()
+  })
+})
+
+describe('liveEngineText', () => {
+  test('Given each engine, Then the line names it as unboxed " · " metadata', () => {
+    expect(liveEngineText('gemini', false)).toBe('Microphone on · Gemini')
+    expect(liveEngineText('local', false)).toBe('Microphone on · Local')
+  })
+
+  test('Given a one-off local start, Then it reads Local (this session); a Gemini run ignores the flag', () => {
+    expect(liveEngineText('local', true)).toBe('Microphone on · Local (this session)')
+    expect(liveEngineText('gemini', true)).toBe('Microphone on · Gemini')
+  })
+
+  test('Given the engine line, Then it renders with the mic icon and no alert box', () => {
+    const html = renderToStaticMarkup(createElement(LiveEngineStatus, { text: liveEngineText('gemini', false) }))
+    expect(html).toContain('data-voice-status="live"')
+    expect(html).not.toContain('role=')
   })
 })
 

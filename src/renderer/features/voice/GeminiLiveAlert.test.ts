@@ -1,0 +1,49 @@
+// The repo has no DOM, so the alert renders to a string.
+import { createElement, createRef } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, test } from 'vitest'
+import { GeminiLiveAlert, type GeminiLiveFailure } from './GeminiLiveAlert'
+
+const noop = () => undefined
+const failure = (code: string, canUseLocal = true): GeminiLiveFailure => ({ code, message: 'backend words', canUseLocal })
+const render = (value: GeminiLiveFailure): string =>
+  renderToStaticMarkup(createElement(GeminiLiveAlert, { failure: value, onRetry: noop, onUseLocal: noop, onOpenSettings: noop, handoffTo: createRef<HTMLElement>() }))
+const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => (match[1] ?? '').replace(/<[^>]*>/g, ''))
+
+describe('GeminiLiveAlert actions per code', () => {
+  test.each(['gemini_offline', 'gemini_rate_limited'])('Given %s, Then Retry and Use local this time show', (code) => {
+    expect(buttons(render(failure(code)))).toEqual(['Retry', 'Use local this time'])
+  })
+
+  test.each(['gemini_missing_key', 'gemini_invalid_key', 'gemini_voice_rejected'])('Given %s, Then Use local this time and Open Voice settings show', (code) => {
+    expect(buttons(render(failure(code)))).toEqual(['Use local this time', 'Open Voice settings'])
+  })
+
+  test('Given Local Live is unavailable, Then only Open Voice settings shows', () => {
+    expect(buttons(render(failure('live_local_unavailable')))).toEqual(['Open Voice settings'])
+  })
+
+  test.each(['gemini_offline', 'gemini_missing_key', 'gemini_voice_rejected'])('Given %s while local cannot start, Then Use local this time is hidden', (code) => {
+    expect(render(failure(code, false))).not.toContain('Use local this time')
+  })
+
+  test('Given a refused start with an unlisted code, Then the backend message and Retry show', () => {
+    const html = render(failure('recording-active'))
+    expect(html).toContain('backend words')
+    expect(buttons(html)).toEqual(['Retry'])
+  })
+})
+
+describe('GeminiLiveAlert announcement', () => {
+  test('Given a failure, Then it is a quiet status region that takes no focus, with the copy as its message', () => {
+    const html = render(failure('gemini_voice_rejected'))
+    expect(html).toContain('role="status"')
+    expect(html).toContain('aria-live="off"')
+    expect(html).not.toContain('autofocus')
+    expect(html).toContain('Paid Tier 3')
+  })
+
+  test('Given a failure, Then it spans the composer row under Start and End', () => {
+    expect(render(failure('gemini_offline'))).toContain('basis-full')
+  })
+})

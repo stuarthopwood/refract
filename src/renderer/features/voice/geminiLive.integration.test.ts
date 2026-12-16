@@ -1,0 +1,198 @@
+// No DOM here: the store runs against a fake bridge and the composer markup renders to a string, with the props ComposerVoice derives from the store.
+// Named .test.ts, not .tsx, because vitest.config.ts only includes `src/**/*.test.ts`.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useVoiceStore } from '@/state/voice-store'
+import type { LiveErrorCode, VoiceApi, VoiceLiveError, VoiceLiveState } from '../../../shared/ipc-voice'
+import { ComposerVoiceView } from './ComposerVoice'
+import { focusEndOrComposer, liveViewOf } from './LiveControls'
+
+const SESSION = 'p1'
+const ok = { ok: true as const, value: undefined }
+const noop = () => undefined
+
+interface FakeBridge {
+  api: Pick<VoiceApi, 'liveStart' | 'liveStop'>
+  /** Every Live request in order, e.g. `liveStart`, `liveStart:localOnce`, `liveStop`. */
+  calls: string[]
+  /** The next `liveStart` is refused with this code. */
+  refuseNextStart(code: string): void
+}
+
+function fakeBridge(): FakeBridge {
+  const calls: string[] = []
+  let refusal: string | null = null
+  const api = {
+    liveStart: async (_sessionId: string, options?: { localOnce?: boolean }) => {
+      calls.push(options?.localOnce ? 'liveStart:localOnce' : 'liveStart')
+      if (!refusal) return ok
+      const code = refusal
+      refusal = null
+      return { ok: false as const, error: { code, message: `backend ${code}` } } as never
+    },
+    liveStop: async () => {
+      calls.push('liveStop')
+      return ok
+    }
+  }
+  return { api, calls, refuseNextStart: (code) => (refusal = code) }
+}
+
+const failure = (code: LiveErrorCode, canUseLocal: boolean): VoiceLiveError => ({ sessionId: SESSION, code, message: 'backend words', canUseLocal })
+const liveState = (patch: Partial<VoiceLiveState> = {}): VoiceLiveState => ({ sessionId: SESSION, state: 'listening', provider: 'gemini', ...patch })
+
+function renderLive(sessionId = SESSION, localOnce = false): string {
+  const { live, liveError } = useVoiceStore.getState()
+  const view = liveViewOf(live, liveError, sessionId, localOnce)
+  const props = { ...view, onStart: noop, onEnd: noop, onRetry: noop, onUseLocal: async () => true, onOpenSettings: noop }
+  const composer = createElement(ComposerVoiceView, {
+    enabled: false,
+    chord: [],
+    phase: null,
+    elapsedMs: 0,
+    motionReduced: false,
+    errorCode: null,
+    downloadPercent: null,
+    onStart: noop,
+    onStop: noop,
+    onCancel: noop,
+    onErrorAction: noop,
+    live: props
+  })
+  return renderToStaticMarkup(createElement(TooltipProvider, null, composer))
+}
+
+const buttonLabels = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => (match[1] ?? '').replace(/<[^>]*>/g, '').trim())
+const alertLabels = (html: string): string[] => buttonLabels(html).filter((label) => label !== '')
+
+describe('Gemini Live composer with a fake bridge (#2504)', () => {
+  let bridge: FakeBridge
+
+  beforeEach(() => {
+    bridge = fakeBridge()
+    vi.stubGlobal('window', { refract: { voice: bridge.api } })
+    useVoiceStore.setState({ live: null, liveError: null, liveNotice: null })
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('Given no Live conversation, Then Start shows and no engine line does', () => {
+    const html = renderLive()
+    expect(html).toContain('aria-label="Start Live conversation"')
+    expect(html).not.toContain('Microphone on')
+  })
+
+  it('Given Start is pressed, Then liveStart reaches the bridge once with no options', async () => {
+    await expect(useVoiceStore.getState().startLive(SESSION)).resolves.toBe(true)
+    expect(bridge.calls).toEqual(['liveStart'])
+  })
+
+  it('Given a Gemini run, Then End and "Microphone on · Gemini" show', () => {
+    useVoiceStore.getState().applyLiveState(liveState())
+    const html = renderLive()
+    expect(html).toContain('aria-label="End Live conversation"')
+    expect(html).toContain('Microphone on · Gemini')
+  })
+
+  it('Given a local run, Then the engine reads Local, and "Local (this session)" after a one-off start', () => {
+    useVoiceStore.getState().applyLiveState(liveState({ provider: 'local' }))
+    expect(renderLive()).toContain('Microphone on · Local<')
+    expect(renderLive(SESSION, true)).toContain('Microphone on · Local (this session)')
+  })
+
+  it('Given a run in another Session, Then this composer shows Start', () => {
+    useVoiceStore.getState().applyLiveState(liveState({ sessionId: 'other' }))
+    expect(renderLive()).toContain('aria-label="Start Live conversation"')
+  })
+
+  it('Given a run that ended, Then Start shows again', () => {
+    useVoiceStore.getState().applyLiveState(liveState({ state: 'ended', reason: 'user' }))
+    expect(renderLive()).toContain('aria-label="Start Live conversation"')
+  })
+
+  it('Given Use local this time, Then liveStart carries localOnce', async () => {
+    await useVoiceStore.getState().startLive(SESSION, true)
+    expect(bridge.calls).toEqual(['liveStart:localOnce'])
+  })
+
+  it.each([
+    ['gemini_offline', true, ['Retry', 'Use local this time']],
+    ['gemini_rate_limited', true, ['Retry', 'Use local this time']],
+    ['gemini_missing_key', true, ['Use local this time', 'Open Voice settings']],
+    ['gemini_invalid_key', true, ['Use local this time', 'Open Voice settings']],
+    ['gemini_voice_rejected', true, ['Use local this time', 'Open Voice settings']],
+    ['live_local_unavailable', true, ['Open Voice settings']]
+  ] as const)('Given %s with canUseLocal %s, Then the actions are %j', (code, canUseLocal, actions) => {
+    useVoiceStore.getState().applyLiveError(failure(code, canUseLocal))
+    expect(alertLabels(renderLive())).toEqual([...actions])
+  })
+
+  it.each(['gemini_offline', 'gemini_rate_limited', 'gemini_missing_key', 'gemini_invalid_key', 'gemini_voice_rejected'] as const)(
+    'Given %s and canUseLocal false, Then "Use local this time" is hidden',
+    (code) => {
+      useVoiceStore.getState().applyLiveError(failure(code, false))
+      expect(renderLive()).not.toContain('Use local this time')
+    }
+  )
+
+  it('Given the rejected voice, Then the copy names Paid Tier 3', () => {
+    useVoiceStore.getState().applyLiveError(failure('gemini_voice_rejected', true))
+    expect(renderLive()).toContain('Paid Tier 3')
+  })
+
+  it('Given a failure arriving over the bridge, Then it shows as a status that takes no focus', () => {
+    const activeElement = { focus: vi.fn() }
+    vi.stubGlobal('document', { activeElement })
+    useVoiceStore.getState().applyLiveError(failure('gemini_offline', true))
+    const html = renderLive()
+    expect(html).toContain('role="status"')
+    expect(html).not.toContain('autofocus')
+    expect(activeElement.focus).not.toHaveBeenCalled()
+  })
+
+  it('Given a start refused with live_local_unavailable, Then only Open Voice settings shows, with no local option', async () => {
+    bridge.refuseNextStart('live_local_unavailable')
+    await expect(useVoiceStore.getState().startLive(SESSION, true)).resolves.toBe(false)
+    const html = renderLive()
+    expect(alertLabels(html)).toEqual(['Open Voice settings'])
+    expect(html).toContain("Local Live isn&#x27;t available yet. Add a Gemini key in Voice settings.")
+  })
+
+  it('Given a failure in another Session, Then this composer shows no alert', () => {
+    useVoiceStore.getState().applyLiveError({ ...failure('gemini_offline', true), sessionId: 'other' })
+    expect(renderLive()).not.toContain('role="status"')
+  })
+
+  it('Given a new start, Then the last failure clears', async () => {
+    useVoiceStore.getState().applyLiveError(failure('gemini_offline', true))
+    await useVoiceStore.getState().startLive(SESSION)
+    expect(renderLive()).not.toContain('role="status"')
+  })
+
+  it('Given End is pressed, Then liveStop reaches the bridge', async () => {
+    await useVoiceStore.getState().stopLive()
+    expect(bridge.calls).toEqual(['liveStop'])
+  })
+})
+
+describe('focusEndOrComposer', () => {
+  it('Given End exists, Then End takes focus', () => {
+    const end = { focus: vi.fn() }
+    const composer = { focus: vi.fn() }
+    expect(focusEndOrComposer(end, composer)).toBe(true)
+    expect(end.focus).toHaveBeenCalledOnce()
+    expect(composer.focus).not.toHaveBeenCalled()
+  })
+
+  it('Given no End, Then the composer takes focus', () => {
+    const composer = { focus: vi.fn() }
+    expect(focusEndOrComposer(null, composer)).toBe(true)
+    expect(composer.focus).toHaveBeenCalledOnce()
+  })
+
+  it('Given neither, Then nothing is focused', () => {
+    expect(focusEndOrComposer(null, null)).toBe(false)
+  })
+})
