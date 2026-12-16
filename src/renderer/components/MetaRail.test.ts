@@ -74,10 +74,14 @@ describe('MetaRail', () => {
   describe('countsIcon', () => {
     const icon = createElement('svg', { 'data-testid': 'lead-icon' })
 
-    it('draws the same markup as before when no icon is given', () => {
+    // Captured from MetaRail on origin/main, before `countsIcon` existed.
+    const BEFORE_COUNTS_ICON =
+      '<span class="flex min-w-0 items-baseline text-xs"><span class="flex min-w-0 shrink-[999] items-baseline overflow-hidden tabular-nums"><span class="block min-w-0 truncate" data-state="closed" data-slot="tooltip-trigger">Priya</span><span aria-hidden="true" class="shrink-0 px-1">·</span></span><span data-testid="lead" class="shrink-0 whitespace-nowrap tabular-nums">2 lanes</span><span aria-hidden="true" class="shrink-0 px-1">·</span><span class="min-w-0 truncate max-w-[45%]">feat/x</span></span>'
+
+    it('draws exactly the markup the rail drew before the icon existed when no icon is given', () => {
       const props = { text: 'Priya', counts: '2 lanes', trailing: 'feat/x', testId: 'lead' }
-      expect(draw({ ...props, countsIcon: undefined })).toBe(draw(props))
-      expect(draw(props)).not.toContain('<svg')
+      expect(draw(props)).toBe(BEFORE_COUNTS_ICON)
+      expect(draw({ ...props, countsIcon: undefined })).toBe(BEFORE_COUNTS_ICON)
     })
 
     it('puts the icon before the counts inside the counts segment, hidden from assistive tech, with the text unchanged', () => {

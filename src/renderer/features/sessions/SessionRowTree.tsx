@@ -141,13 +141,15 @@ export function TreeLineTwo({
   const roll = rollUp(tree.node)
   const rollShowing = rollUpWins && rollUpHasAttention(roll, !tree.open)
   const railShowing = !rollShowing && rail !== null
+  // The icon names the tree's child count, so it stays off a rail that also counts something else (subagents).
+  const countIsTreeCount = !railShowing || rail.subagents === null
   return (
     <MetaRail
       testId="session-tree-count"
       className={cn('pl-6', metaFg)}
       text={rollShowing ? rollUpLabel(roll, true) : railShowing ? rail.text : null}
       counts={rollShowing ? null : railShowing ? rail.counts : rollUpLabel(roll, false)}
-      countsIcon={<ListTreeIcon />}
+      countsIcon={countIsTreeCount ? <ListTreeIcon /> : undefined}
       trailing={rollShowing ? null : slot}
     />
   )

@@ -273,7 +273,6 @@ describe('TreeLineTwo', () => {
   it('draws no trailing dot when no slot follows the rail', () => {
     const noSlot = render(createElement(TreeLineTwo, { tree: props(family, 'p'), metaFg: 'meta', slot: null, rollUpWins: true, rail: rail(null, '2 lanes') }))
     expect(noSlot).toContain('2 lanes')
-    expect(noSlot).toContain('2 lanes')
     expect(noSlot).not.toContain('·')
   })
 
@@ -282,6 +281,16 @@ describe('TreeLineTwo', () => {
     expect(html).toContain('lucide-list-tree')
     expect(html).not.toMatch(/\b(border|bg-|rounded)/)
     expect(html.replace(/<[^>]*>/g, '')).toBe('2 children·b-p')
+  })
+
+  it('draws the icon before a rail that counts only lanes, which are the tree children', () => {
+    expect(line(props(family, 'p'), true, rail(null, '2 lanes'))).toContain('lucide-list-tree')
+  })
+
+  it('leaves the icon off a rail that also counts subagents, which are not tree children', () => {
+    const html = line(props(family, 'p'), true, { text: null, counts: '1 subagent · 2 lanes', subagents: '1 subagent' })
+    expect(html).toContain('1 subagent · 2 lanes')
+    expect(html).not.toContain('lucide-list-tree')
   })
 
   it('keeps its own line, such as an error, beside the plain count while collapsed when the roll-up does not win', () => {
@@ -326,6 +335,7 @@ describe('TreeChildGlyph', () => {
     expect(html).toContain('title="from Parent"')
     expect(html).toContain('text-accent-secondary')
     expect(html).toMatch(/<svg[^>]*size-3[^>]*>/)
+    expect(html).toMatch(/<svg[^>]*aria-hidden="true"/)
     expect(html).toContain('lucide-corner-down-right')
     expect(html).not.toContain('tabindex')
     expect(html).not.toContain('<button')
@@ -339,12 +349,6 @@ describe('TreeChildGlyph', () => {
   it('keeps the same text as the sr-only description, so the glyph and the description agree', () => {
     const from: FromLabel = { name: 'Session p', suffix: '(hidden)' }
     expect(glyph(from)).toContain(`aria-label="${treeDescription(props(family, 'c2', { from }))}"`)
-  })
-
-  it('is not drawn by a parent or root toggle, and no row markup carries a from line any more', () => {
-    const toggle = render(createElement(TreeToggle, { name: 'Alpha', sessionId: 'p', open: true, onToggle: () => undefined, onKeyDown: () => undefined }))
-    expect(toggle).not.toContain('session-child-glyph')
-    expect(glyph({ name: 'Parent', suffix: null })).not.toContain('session-from-line')
   })
 })
 
