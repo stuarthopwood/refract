@@ -3,11 +3,14 @@ import type { VoiceLiveNotice } from '../../../shared/ipc-voice'
 
 export type LiveNoticeItem = Extract<TranscriptItem, { kind: 'notice' }>
 
+/** Id prefix of the ended notice, which the transcript row reads to stay quiet. */
+export const LIVE_ENDED_ID_PREFIX = 'live-ended:'
+
 /** The chat notice for a Live conversation the backend ended: info for an idle close, a warning for a limit; it carries no action. */
 export function liveEndedNotice(notice: VoiceLiveNotice, at: number): LiveNoticeItem {
   return {
     kind: 'notice',
-    id: `live-ended:${notice.sessionId}:${at}`,
+    id: `${LIVE_ENDED_ID_PREFIX}${notice.sessionId}:${at}`,
     level: notice.kind === 'limit' ? 'warning' : 'info',
     text: `Live conversation ended: ${notice.message}`
   }

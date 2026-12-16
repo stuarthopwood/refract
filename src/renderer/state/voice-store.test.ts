@@ -254,10 +254,20 @@ describe('starting and stopping Live', () => {
     expect(useVoiceStore.getState().liveError).toEqual({ sessionId: 's1', code: 'gemini_missing_key', message: 'No key', canUseLocal: false })
   })
 
-  it('stops through the bridge and records a refused stop as the last error', async () => {
-    const { api } = stubVoice({ liveStop: vi.fn(async () => ({ ok: false as const, error: { code: 'internal', message: 'boom' } })) as never })
+  it('records a refused stop as the Live failure of the running Session, not the dictation error', async () => {
+    const { api, handlers } = stubVoice({ liveStop: vi.fn(async () => ({ ok: false as const, error: { code: 'internal', message: 'boom' } })) as never })
+    initVoiceSubscription()
+    handlers.liveState({ sessionId: 's1', state: 'listening', provider: 'gemini' } as never)
     await useVoiceStore.getState().stopLive()
     expect(api.liveStop).toHaveBeenCalledTimes(1)
+    expect(useVoiceStore.getState().liveError).toEqual({ sessionId: 's1', code: 'internal', message: 'boom', canUseLocal: false })
+    expect(useVoiceStore.getState().lastError).toBeNull()
+  })
+
+  it('clearLiveError drops the Live failure and leaves the dictation error alone', () => {
+    useVoiceStore.setState({ liveError: liveError as never, lastError: { code: 'internal', message: 'x' } })
+    useVoiceStore.getState().clearLiveError()
+    expect(useVoiceStore.getState().liveError).toBeNull()
     expect(useVoiceStore.getState().lastError?.code).toBe('internal')
   })
 })

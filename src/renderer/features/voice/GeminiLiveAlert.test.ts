@@ -23,6 +23,13 @@ describe('GeminiLiveAlert actions per code', () => {
     expect(buttons(render(failure('live_local_unavailable')))).toEqual(['Open Voice settings'])
   })
 
+  // Deliberate: the agent ending the run leaves nothing to retry or reconfigure, so the alert is the message alone.
+  test('Given live_agent_gone, Then the alert renders no actions', () => {
+    const html = render(failure('live_agent_gone'))
+    expect(buttons(html)).toEqual([])
+    expect(html).toContain('role="status"')
+  })
+
   test.each(['gemini_offline', 'gemini_missing_key', 'gemini_voice_rejected'])('Given %s while local cannot start, Then Use local this time is hidden', (code) => {
     expect(render(failure(code, false))).not.toContain('Use local this time')
   })

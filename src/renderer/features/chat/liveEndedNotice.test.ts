@@ -32,6 +32,18 @@ describe('liveEndedNotice', () => {
     expect(html).toContain('Live conversation ended: Time limit reached.')
     expect(html).not.toContain('<button')
   })
+
+  it('Given the ended row in the transcript, Then it is a quiet live region so only the composer announces', () => {
+    const item = liveEndedNotice({ sessionId: 's1', kind: 'idle-timeout', message: 'Stopped after silence.' }, 5)
+    const html = renderToStaticMarkup(createElement(NoticeRow, { level: item.level, text: item.text, itemId: item.id }))
+    expect(html).toContain('aria-live="off"')
+  })
+
+  it('Given a dropped-audio row, Then it is left as a normal row', () => {
+    const item = liveNoticeItem({ sessionId: 's1', kind: 'playback-dropped', message: '' }, 7)
+    const html = renderToStaticMarkup(createElement(NoticeRow, { level: item.level, text: item.text, itemId: item.id }))
+    expect(html).not.toContain('aria-live')
+  })
 })
 
 describe('liveNoticeItem', () => {

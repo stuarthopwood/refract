@@ -318,7 +318,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
     stopLive: async () => {
       const result = await voiceApi()?.liveStop()
-      if (result && !result.ok) set({ lastError: result.error, lastErrorModel: null })
+      // Live's own failure slot, so the Live alert shows it; `lastError` is the dictation alert's.
+      if (result && !result.ok) set({ liveError: { sessionId: get().live?.sessionId ?? '', code: result.error.code, message: result.error.message, canUseLocal: false } })
     },
     clearLiveError: () => set({ liveError: null }),
     applyLiveState: (payload) => {

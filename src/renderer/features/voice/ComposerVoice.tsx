@@ -7,7 +7,7 @@ import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { geminiErrorText } from '../settings/gemini-voice-text'
 import { chordDisplay } from './voiceChord'
-import { liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
+import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
 import { MicButton } from './MicButton'
 import { createSpeechAnnouncer, speakMessageFor } from './speakMessages'
@@ -109,6 +109,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const [announcement, announce, announceDownload, announceAgain] = useAnnouncer()
   const live = useVoiceStore((s) => s.live)
   const liveError = useVoiceStore((s) => s.liveError)
+  const liveNotices = useVoiceStore((s) => s.liveNotices[sessionId])
   const [localOnce, setLocalOnce] = React.useState(false)
 
   const phase = recording?.sessionId === sessionId ? recording.phase : null
@@ -172,17 +173,21 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   React.useEffect(() => {
     if (liveView.active && engineAtStart.current) announceAgain(engineAtStart.current)
   }, [liveView.active, announceAgain])
-  // Once when a run ends (true to false), so a reader who cannot see the End button hears the conversation stop.
-  const wasActive = React.useRef(liveView.active)
-  React.useEffect(() => {
-    if (wasActive.current && !liveView.active) announceAgain(ANNOUNCE_LIVE_ENDED)
-    wasActive.current = liveView.active
-  }, [liveView.active, announceAgain])
   // Keyed on the store's error object, so the same failure twice in a row is heard twice.
   const failureHere = liveError?.sessionId === sessionId ? liveError : null
   React.useEffect(() => {
     if (failureHere) announceAgain(geminiErrorText(failureHere))
   }, [failureHere, announceAgain])
+  // Once when a run ends (true to false), so a reader who cannot see the End button hears the conversation stop. A failure
+  // already spoke for itself, and an idle or limit close reads its own notice instead of the generic line.
+  const endedHere = live?.sessionId === sessionId && live.state === 'ended' ? live : null
+  const endLine = React.useRef<string | null>(null)
+  endLine.current = liveEndAnnouncement(failureHere !== null, endedHere, liveNotices, ANNOUNCE_LIVE_ENDED)
+  const wasActive = React.useRef(liveView.active)
+  React.useEffect(() => {
+    if (wasActive.current && !liveView.active && endLine.current !== null) announceAgain(endLine.current)
+    wasActive.current = liveView.active
+  }, [liveView.active, announceAgain])
 
   const showMic = enabled && available
   if (!available || (!enabled && !speechOn)) return null

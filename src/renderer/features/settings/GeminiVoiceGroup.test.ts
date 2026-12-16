@@ -30,7 +30,8 @@ const mocks = vi.hoisted(() => ({
   setThinkingLevel: vi.fn(),
   setLiveVoice: vi.fn(),
   liveError: null as { code: string; message: string } | null,
-  useLocalThisTime: vi.fn()
+  useLocalThisTime: vi.fn(),
+  clearLiveError: vi.fn()
 }))
 
 vi.mock('@/state', () => ({
@@ -41,7 +42,7 @@ vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
   useVoiceGeminiStore: (select: (state: object) => unknown) => select(mocks.gemini)
 }))
 vi.mock('@/state/voice-store', () => ({
-  useVoiceStore: (select: (state: object) => unknown) => select({ liveError: mocks.liveError })
+  useVoiceStore: (select: (state: object) => unknown) => select({ liveError: mocks.liveError, clearLiveError: mocks.clearLiveError })
 }))
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -433,6 +434,14 @@ describe('Live voice row (#2504, FR-U01, T330)', () => {
     voicePicker().onChange('Puck')
     voicePicker().onChange(null)
     expect(mocks.setLiveVoice.mock.calls).toEqual([['Puck'], ['Orus']])
+  })
+
+  it('clears_a_stale_Live_refusal_when_the_voice_changes', () => {
+    render({ liveError: { code: 'gemini_voice_rejected', message: 'Gemini does not accept that voice.' } })
+    expect(mocks.clearLiveError).not.toHaveBeenCalled()
+    voicePicker().onChange('Puck')
+    expect(mocks.clearLiveError).toHaveBeenCalledOnce()
+    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Puck')
   })
 
   it('shows_a_refused_voice_save_inline_on_its_row', () => {

@@ -68,6 +68,7 @@ function GeminiLiveVoiceRow({ enabled }: { enabled: boolean }) {
   const saveError = useVoiceGeminiStore((state) => state.settingsErrors.liveVoice)
   const setLiveVoice = useVoiceGeminiStore((state) => state.setLiveVoice)
   const liveError = useVoiceStore((state) => state.liveError)
+  const clearLiveError = useVoiceStore((state) => state.clearLiveError)
   const rejection = liveError?.code === 'gemini_voice_rejected' ? liveError.message : undefined
   const errorText = saveError ? geminiErrorText(saveError) : rejection
   const voice = saved ?? DEFAULT_LIVE_VOICE
@@ -99,7 +100,11 @@ function GeminiLiveVoiceRow({ enabled }: { enabled: boolean }) {
         anyLabel={`${DEFAULT_LIVE_VOICE} (default)`}
         value={voice === DEFAULT_LIVE_VOICE ? null : voice}
         options={liveVoiceOptions(saved)}
-        onChange={(next) => void setLiveVoice(next ?? DEFAULT_LIVE_VOICE)}
+        onChange={(next) => {
+          // A new choice answers a "voice rejected" refusal, so the stale message goes.
+          clearLiveError()
+          void setLiveVoice(next ?? DEFAULT_LIVE_VOICE)
+        }}
         disabled={!enabled}
         describedBy={enabled ? 'gemini-live-voice-description' : 'gemini-live-voice-description gemini-live-voice-note'}
       />

@@ -46,7 +46,7 @@ function StopSpeakingButton({ onStop }: { onStop: () => void }) {
     }
   }, [])
   return (
-    <IconButton ref={ref} label="Stop speaking" onClick={onStop}>
+    <IconButton ref={ref} label="Stop speaking" size="icon-xs" className="border-composer-control-border" onClick={onStop}>
       <SquareIcon />
     </IconButton>
   )

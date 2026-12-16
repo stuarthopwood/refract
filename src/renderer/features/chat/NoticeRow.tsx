@@ -10,6 +10,7 @@ import { DefaultModeNoticeRow } from './DefaultModeNoticeRow'
 import { PrewalkNoticeRow } from './PrewalkNoticeRow'
 import { UsageNoticeCard } from './UsageNoticeCard'
 import { CONTEXT_PRESENTATION, isVoiceTurnKind, type PresentationKind } from './contextLinePresentation'
+import { LIVE_ENDED_ID_PREFIX } from './liveEndedNotice'
 
 type NoticeLevel = Extract<TranscriptItem, { kind: 'notice' }>['level']
 
@@ -68,16 +69,18 @@ function LongSummary({ text }: { text: string }) {
 }
 
 // A muted one-line notice; a long one expands to the full text, capped at about 12 lines.
-export function NoticeRow({ level, text: rawText, source, commandOutput = false, context, sessionId, itemId }: NoticeRowProps) {
+function NoticeRowBody({ level, text: rawText, source, commandOutput = false, context, sessionId, itemId }: NoticeRowProps) {
   // Guards against a malformed producer sending a non-string, which would crash the pane on `.length`.
   const text = typeof rawText === 'string' ? rawText : JSON.stringify(rawText)
   const usage = React.useMemo(() => (commandOutput ? parseUsageOutput(text) : null), [commandOutput, text])
   const markdownId = React.useId()
   const fromExtension = level === 'info' && source === 'extension'
   const Icon = context ? CONTEXT_PRESENTATION[context].icon : fromExtension ? BotIcon : NOTICE_ICON[level]
-  const toneClass = fromExtension ? EXTENSION_INFO_CLASS : context && isVoiceTurnKind(context) ? 'text-foreground' : NOTICE_CLASS[level]
+  const voiceTurn = context !== undefined && isVoiceTurnKind(context)
+  const toneClass = fromExtension ? EXTENSION_INFO_CLASS : voiceTurn ? 'text-chat-foreground' : NOTICE_CLASS[level]
   const expandableToneClass = fromExtension ? cn(toneClass, EXTENSION_HOVER_CLASS) : toneClass
-  const isLong = text.length > LONG_NOTICE_CHARS || text.includes('\n')
+  // A spoken turn is the user's or the agent's own words: always shown whole, never summarised behind an expander.
+  const isLong = !voiceTurn && (text.length > LONG_NOTICE_CHARS || text.includes('\n'))
   const icon = (
     <>
       <Icon className={cn('size-4 shrink-0', toneClass)} />
@@ -128,7 +131,13 @@ export function NoticeRow({ level, text: rawText, source, commandOutput = false,
       summaryClassName={expandableToneClass}
       contentClassName={LABEL_COLUMN_CONTENT_CLASS}
     >
-      <div tabIndex={0} role="region" aria-label="Notice text" className={cn('max-h-60 overflow-y-auto text-xs leading-chat whitespace-pre-wrap [overflow-wrap:anywhere]', fromExtension ? EXTENSION_INFO_CLASS : context && isVoiceTurnKind(context) ? toneClass : 'text-notice-info-fg')}>{text}</div>
+      <div tabIndex={0} role="region" aria-label="Notice text" className={cn('max-h-60 overflow-y-auto text-xs leading-chat whitespace-pre-wrap [overflow-wrap:anywhere]', fromExtension ? EXTENSION_INFO_CLASS : 'text-notice-info-fg')}>{text}</div>
     </CollapsedLine>
   )
+}
+
+// The composer's live region already announces the end of a Live conversation, so its transcript row stays quiet.
+export function NoticeRow(props: NoticeRowProps) {
+  const row = <NoticeRowBody {...props} />
+  return props.itemId?.startsWith(LIVE_ENDED_ID_PREFIX) ? <div aria-live="off">{row}</div> : row
 }

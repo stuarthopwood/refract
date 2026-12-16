@@ -7,7 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useVoiceStore } from '@/state/voice-store'
 import type { LiveErrorCode, VoiceApi, VoiceLiveError, VoiceLiveState } from '../../../shared/ipc-voice'
 import { ComposerVoiceView } from './ComposerVoice'
-import { focusEndOrComposer, liveViewOf } from './LiveControls'
+import { focusEndOrComposer, focusEndStep, liveEndAnnouncement, liveViewOf } from './LiveControls'
 
 const SESSION = 'p1'
 const ok = { ok: true as const, value: undefined }
@@ -189,5 +189,51 @@ describe('focusEndOrComposer', () => {
 
   it('Given neither, Then nothing is focused', () => {
     expect(focusEndOrComposer(null, null)).toBe(false)
+  })
+})
+
+describe('liveEndAnnouncement', () => {
+  const ended = (reason: NonNullable<VoiceLiveState['reason']>): VoiceLiveState => liveState({ state: 'ended', reason })
+  const entry = (kind: 'idle-timeout' | 'limit' | 'playback-dropped', message: string) => ({ notice: { sessionId: SESSION, kind, message }, at: 1 })
+
+  it('Given a failure before the end, Then the generic line is skipped so the failure stays the last thing heard', () => {
+    expect(liveEndAnnouncement(true, ended('error'), undefined, 'Live conversation ended')).toBeNull()
+  })
+
+  it.each([
+    ['idle-timeout', 'The conversation ended after a long silence.'],
+    ['limit', 'The Gemini Live session reached its limit.']
+  ] as const)('Given a %s close, Then the notice text is announced, not the generic line', (reason, message) => {
+    expect(liveEndAnnouncement(false, ended(reason), [entry(reason, message)], 'Live conversation ended')).toBe(`Live conversation ended: ${message}`)
+  })
+
+  it('Given an idle close with an older limit notice only, Then the generic line is used', () => {
+    expect(liveEndAnnouncement(false, ended('idle-timeout'), [entry('limit', 'old')], 'Live conversation ended')).toBe('Live conversation ended')
+  })
+
+  it('Given a user close with a leftover notice, Then the generic line is used', () => {
+    expect(liveEndAnnouncement(false, ended('user'), [entry('limit', 'old')], 'Live conversation ended')).toBe('Live conversation ended')
+  })
+})
+
+describe('focusEndStep', () => {
+  it('Given a pending focus and End now showing, Then End takes focus once and the flag is spent', () => {
+    expect(focusEndStep(true, true, false, false)).toEqual({ focus: true, pending: false })
+  })
+
+  it('Given a pending focus and the run not yet active, Then it keeps waiting', () => {
+    expect(focusEndStep(true, false, false, false)).toEqual({ focus: false, pending: true })
+  })
+
+  it('Given a pending focus and the run ended before End took focus, Then the flag is dropped so the next Start does not refocus End', () => {
+    expect(focusEndStep(true, false, true, false)).toEqual({ focus: false, pending: false })
+  })
+
+  it('Given a pending focus and a failure, Then the flag is dropped', () => {
+    expect(focusEndStep(true, false, false, true)).toEqual({ focus: false, pending: false })
+  })
+
+  it('Given no pending focus, Then nothing is focused', () => {
+    expect(focusEndStep(false, true, false, false)).toEqual({ focus: false, pending: false })
   })
 })
