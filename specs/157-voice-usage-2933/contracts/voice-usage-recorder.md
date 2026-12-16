@@ -28,3 +28,10 @@ Rules:
 - Unknown model: cost `NULL`.
 - Callers pass no transcript, audio, voice ID or key; the API cannot carry them.
 - Tests use `FakeClock` and fake `serde_json` usage metadata.
+
+## Merge-order rule (pairwise, never stubbed)
+
+- Dictation and Spoken replies on Gemini (pair #2933 + #2932): whichever of those two merges second wires the `voice_recorder` calls for #2932's path.
+- Live (pair #2933 + #2504): whichever of those two merges second wires the calls for #2504's path.
+- #2932 and #2504 never wire each other's paths. If #2933 merges before both, each wires its own path; if #2933 merges after one, #2933 wires that one's path in its PR.
+- Nobody stubs or no-ops the call.
