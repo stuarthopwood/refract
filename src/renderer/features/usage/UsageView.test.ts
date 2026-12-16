@@ -49,7 +49,7 @@ vi.mock('./UsageEmptyState', () => ({ UsageEmptyState: () => null }))
 vi.mock('./AverageCards', () => ({ AverageCards: ({ loading }: { loading: boolean }) => createElement('div', { 'data-averages-loading': String(loading) }) }))
 vi.mock('./BudgetCard', () => ({ BudgetCard: () => null }))
 vi.mock('./CallLogTable', () => ({ CallLogTable: () => null }))
-vi.mock('./FrustrationCard', () => ({ FrustrationCard: () => null }))
+vi.mock('./FrustrationCard', () => ({ FrustrationCard: () => createElement('i', { 'data-frustration': 'card' }) }))
 vi.mock('./HeadlineCards', () => ({ HeadlineCards: () => null }))
 vi.mock('./SpendChart', () => ({ SpendChart: () => createElement('i', { 'data-chart': 'spend' }) }))
 vi.mock('./AgentSplitChart', () => ({
@@ -205,6 +205,23 @@ describe('UsageView voice section (#2933)', () => {
     const html = renderWith({ filters: { range: 'custom' }, summary: { calls: 0 } })
     expect(html).toContain('No usage matches these filters.')
     expect(html).toContain('data-voice')
+  })
+
+  it('mounts_voice_between_the_token_mix_chart_and_the_frustration_card', () => {
+    const html = renderWith({ jokes: true, frustration: {} })
+    const tokenMix = html.indexOf('data-chart="tokenmix"')
+    const voice = html.indexOf('data-voice')
+    const frustration = html.indexOf('data-frustration')
+    expect(tokenMix).toBeGreaterThan(-1)
+    expect(frustration).toBeGreaterThan(-1)
+    expect(tokenMix).toBeLessThan(voice)
+    expect(voice).toBeLessThan(frustration)
+  })
+
+  it('keeps_exactly_one_polite_live_region_on_the_page', () => {
+    const html = renderWith({ refreshing: true })
+    expect(html.match(/aria-live="polite"/g)).toHaveLength(1)
+    expect(html.match(/role="status"/g)).toHaveLength(1)
   })
 })
 
