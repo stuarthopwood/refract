@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 export const COMPOSER_TEXT_CLASS = 'font-ui text-readout md:text-readout leading-normal tracking-normal'
 
 /** Box-model-matching classes for every inert composer mirror (see `CommandPillOverlay.tsx` for why each one). */
-export const COMPOSER_MIRROR_CLASS = `pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-2 py-2 pr-20 text-foreground [scrollbar-gutter:stable] ${COMPOSER_TEXT_CLASS}`
+export const COMPOSER_MIRROR_CLASS = `pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-2 py-2 text-foreground [scrollbar-gutter:stable] ${COMPOSER_TEXT_CLASS}`
 
 /** The composer's selection highlight: a translucent accent tint with a dedicated text colour,
  * and the OS `Highlight` pair in forced colours (`CommandPillOverlay.tsx` has the history). */
@@ -74,11 +74,23 @@ export function ComposerActions({ children }: { children: ReactNode }) {
   return <div className="absolute right-2 top-1/2 z-[3] flex -translate-y-1/2 items-center gap-2">{children}</div>
 }
 
-/** The bottom row inside the box. `rule` draws a divider (the `--divider` tone at 60%) across the top of the row; opt-in, so a footer without it keeps its classes. The alpha is a `color-mix` value because colour utilities may not carry `/60` (#579); forced colours get an explicit `CanvasText` border, as `MENU_SEPARATOR_CLASS` does. */
-export function ComposerFooter({ children, className, rule }: { children: ReactNode; className?: string; rule?: boolean }) {
+/** The bottom row inside the box. `rule` draws a divider (the `--divider` tone at 60%) across the top of the row; opt-in, so a footer without it keeps its classes. The alpha is a `color-mix` value because colour utilities may not carry `/60` (#579); forced colours get an explicit `CanvasText` border, as `MENU_SEPARATOR_CLASS` does.
+ * `end` opts into two clusters: `children` fill the left one, which wraps and truncates (`min-w-0`), and `end` fills a right one that never shrinks and holds the buttons (Pull, Attach, Voice, Send/Stop). DOM order is visual order, so focus follows it. Without `end` the children sit directly in the row. */
+export function ComposerFooter({ children, end, className, rule }: { children: ReactNode; end?: ReactNode; className?: string; rule?: boolean }) {
   return (
     <div data-composer-row className={cn('flex flex-wrap items-center gap-2 px-2 pb-2', rule && 'border-t border-[color-mix(in_oklab,var(--divider)_60%,transparent)] pt-1 forced-colors:border-[CanvasText]', className)}>
-      {children}
+      {end === undefined ? (
+        children
+      ) : (
+        <>
+          <div data-composer-cluster="start" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {children}
+          </div>
+          <div data-composer-cluster="end" className="ml-auto flex shrink-0 items-center gap-2">
+            {end}
+          </div>
+        </>
+      )}
     </div>
   )
 }

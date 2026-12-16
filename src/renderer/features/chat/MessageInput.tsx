@@ -9,7 +9,6 @@ import { SlashIcon, TypeIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   COMPOSER_TEXT_CLASS,
-  ComposerActions,
   ComposerBox,
   ComposerField,
   ComposerFooter,
@@ -61,7 +60,7 @@ import {
 import { useComposerClearanceCallbackRef } from './composerHeightVar'
 import { appendFileAttachmentText, FILE_ATTACHMENTS_MARKER } from './anyFileAttachments'
 import { hasSendableContent, imageDisplayNames, isImageOnlyDraft, isImageOnlyQueued, SECOND_IMAGE_ONLY_REFUSAL } from './imageOnlySend'
-import { ComposerBranchLabel } from './ComposerBranchLabel'
+import { ComposerBranchLabel, ComposerPullButton } from './ComposerBranchLabel'
 import { remainingAttachmentSlots } from './attachDroppedPaths'
 import { removeAttachment } from './removeAttachment'
 import { stopAndRestore } from './restoreQueue'
@@ -838,6 +837,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
             onBlur={indent.resetFocusMode}
             disabled={disabled}
             placeholder={placeholder}
+            actionCount={0}
             // The disabled placeholder carries the stop reason, so `ComposerTextarea` brightens it under the dim.
             className={textareaClass}
           />
@@ -845,7 +845,7 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
             <div
               aria-hidden="true"
               className={cn(
-                'pointer-events-none absolute inset-0 flex items-start gap-2 overflow-hidden px-2 py-2 pr-20 text-composer-placeholder forced-colors:text-[GrayText]',
+                'pointer-events-none absolute inset-0 flex items-start gap-2 overflow-hidden px-2 py-2 text-composer-placeholder forced-colors:text-[GrayText]',
                 COMPOSER_TEXT_CLASS
               )}
             >
@@ -882,43 +882,47 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
           <div id={ghostHintId} role="status" aria-live="polite" className="sr-only">
             {announcedSuggestion ? `Suggestion: "${announcedSuggestion}". Tab to accept, Escape to dismiss.` : ''}
           </div>
-          <ComposerActions>
-            {isWorking && (
-              <ComposerStopButton
-                label="Stop"
-                keyShortcuts="Control+Shift+X"
-                tooltip={
-                  <KbdGroup>
-                    <Kbd>Ctrl</Kbd>
-                    <Kbd>Shift</Kbd>
-                    <Kbd>X</Kbd>
-                  </KbdGroup>
-                }
-                onClick={() => void handleStop()}
-                onFocus={() => { stopHadFocusRef.current = true }}
-                onBlur={() => { stopHadFocusRef.current = false }}
-              />
-            )}
-            <ComposerSendButton
-              blocked={disabled || deleting || starting || sending || pendingAttachmentReads > 0 || !hasSendableContent(text, attachments)}
-              busy={sending}
-              dimWhenBlocked={!disabled}
-              keyShortcuts={enterQueuedFollowUp.applies ? undefined : 'Enter'}
-              onSend={() => void sendFromComposer(sessionId)}
-              tooltip={
-                // The button is aria-disabled when blank and Radix wires the tooltip into aria-describedby, so it must not describe an impossible action.
-                enterQueuedFollowUp.applies ? 'Send' : <Kbd>Enter</Kbd>
-              }
-            />
-          </ComposerActions>
         </ComposerField>
-        <ComposerFooter>
+        <ComposerFooter
+          rule
+          end={
+            <>
+              <ComposerPullButton sessionId={sessionId} />
+              <AttachButton sessionId={sessionId} disabled={disabled} />
+              <ComposerVoice sessionId={sessionId} />
+              {isWorking && (
+                <ComposerStopButton
+                  label="Stop"
+                  keyShortcuts="Control+Shift+X"
+                  tooltip={
+                    <KbdGroup>
+                      <Kbd>Ctrl</Kbd>
+                      <Kbd>Shift</Kbd>
+                      <Kbd>X</Kbd>
+                    </KbdGroup>
+                  }
+                  onClick={() => void handleStop()}
+                  onFocus={() => { stopHadFocusRef.current = true }}
+                  onBlur={() => { stopHadFocusRef.current = false }}
+                />
+              )}
+              <ComposerSendButton
+                blocked={disabled || deleting || starting || sending || pendingAttachmentReads > 0 || !hasSendableContent(text, attachments)}
+                busy={sending}
+                keyShortcuts={enterQueuedFollowUp.applies ? undefined : 'Enter'}
+                onSend={() => void sendFromComposer(sessionId)}
+                tooltip={
+                  // The button is aria-disabled when blank and Radix wires the tooltip into aria-describedby, so it must not describe an impossible action.
+                  enterQueuedFollowUp.applies ? 'Send' : <Kbd>Enter</Kbd>
+                }
+              />
+            </>
+          }
+        >
           <ComposerModePills sessionId={sessionId} />
           <ModelPicker sessionId={sessionId} />
           <ReasoningPicker sessionId={sessionId} />
           <ComposerBranchLabel sessionId={sessionId} />
-          <AttachButton sessionId={sessionId} disabled={disabled} />
-          <ComposerVoice sessionId={sessionId} />
           <ComposerIndentHint id={indentHintId} tabMovesFocus={indent.tabMovesFocus} />
         </ComposerFooter>
       </ComposerBox>
