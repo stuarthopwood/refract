@@ -22,6 +22,22 @@ export function runSteps(steps, { decision, env, incremental, run, log = console
   return { results, failedAt };
 }
 
+// Wraps `run` so the shared cargo target is checked before every rust-tier step; a guard error fails that step like any other.
+export function guardRustSteps(run, guard) {
+  return (step, env) => {
+    if (step.tier !== 'rust') {
+      return run(step, env);
+    }
+    const start = Date.now();
+    try {
+      guard();
+    } catch (err) {
+      return { ok: false, durationMs: Date.now() - start, detail: err.message };
+    }
+    return run(step, env);
+  };
+}
+
 // Null unless a rust-tier step ran (a failed one still grew the target). `measure(capBytes)` may stop walking once the
 // total passes the cap, so an over-cap answer is a lower bound and is reported as such.
 export function targetSizeLine(steps, results, { measure, capBytes, formatBytes }) {

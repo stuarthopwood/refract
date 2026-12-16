@@ -59,12 +59,12 @@ Matches the repo pattern in `scripts/ci-local-run.mjs` and `scripts/ci-local-tie
 ### D6. Cargo commands
 
 - `cargo metadata --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml` prints JSON with `packages[].{name,id}` and `workspace_members[]`. With `--no-deps`, `packages` holds only workspace members, but filtering by `workspace_members` keeps the contract explicit and survives a future `cargo` change [INFERENCE].
-- `cargo clean -p <name> --manifest-path src-tauri/Cargo.toml` removes that package's artefacts for the dev profile (no `--release`).
+- `cargo clean -p <name> --manifest-path src-tauri/Cargo.toml` removes that package's artefacts for the dev profile; adding `--release` removes the release profile's. The helper runs both, dev first.
 - The helper runs these with `CARGO_TARGET_DIR` set explicitly to its `targetDir` argument and `cwd` the repo root, not inherited.
 
 ## Known limit
 
-`pnpm voice:build` without `--debug` builds the release profile into the shared target. The guard cleans only the dev profile, so a release artefact built by another worktree can still be reused. `release-local` uses its own target and is out of scope; no script puts a release build in the shared target apart from `voice:build` without `--debug`, and `ci:local` uses `--debug`. Recorded as a limit rather than guarded, because adding `--release` to every clean would delete caches no script will rebuild [INFERENCE].
+`pnpm voice:build` without `--debug` builds the release profile into the shared target, so the guard cleans both profiles per workspace crate (decision amended 2026-12-16). Only `refract-tauri` and `refract-voice` are cleaned in release; third-party release artefacts stay cached. `release-local` uses its own target and is out of scope.
 
 ## Not verified
 

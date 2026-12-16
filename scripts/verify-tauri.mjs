@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getFreePort, waitForCdpTarget, CdpSession, stopLauncher, launchViaJobObject, isTargetOwningPort } from './verify-tauri-cdp.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
+import { ensureFreshRefractCrates } from './cargo-target-guard.mjs';
 import { addRepository } from './verify-tauri-session-list-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -96,6 +97,7 @@ const TAURI_CLI_ENTRY = path.join(REPO_ROOT, 'node_modules', '@tauri-apps', 'cli
 
 // `tauri build --debug --no-bundle`, never `cargo run`, so Vite's shared port 5174 is untouched (#946).
 function buildTauriDebugNoBundle() {
+  ensureFreshRefractCrates({ repoRoot: REPO_ROOT, targetDir: path.resolve(process.env.CARGO_TARGET_DIR) });
   // Another lane's running exe can hold `debug/refract-tauri.exe`, making cargo's rename fail with
   // "Access is denied"; retried rather than treated as this run's failure.
   const maxAttempts = 3;

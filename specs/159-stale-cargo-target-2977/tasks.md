@@ -23,10 +23,10 @@ Tests first, in `scripts/cargo-target-guard.test.mjs`:
 
 Then the implementations:
 
-- [ ] T005 [IMPL] Implement `parseMarker` in `scripts/cargo-target-guard.mjs` (turns T001 green).
-- [ ] T006 [IMPL] Implement `currentIdentity` (turns T002 green).
-- [ ] T007 [IMPL] Implement `workspaceMembers` (turns T003 green).
-- [ ] T008 [IMPL] Implement `planClean` (turns T004 green).
+- [x] T005 [IMPL] Implement `parseMarker` in `scripts/cargo-target-guard.mjs` (turns T001 green).
+- [x] T006 [IMPL] Implement `currentIdentity` (turns T002 green).
+- [x] T007 [IMPL] Implement `workspaceMembers` (turns T003 green).
+- [x] T008 [IMPL] Implement `planClean` (turns T004 green).
 
 **Checkpoint**: all four pure-function suites pass; commit and push.
 
@@ -35,28 +35,28 @@ Then the implementations:
 **Independent test**: marker names another worktree or tree; the helper cleans exactly the workspace crates, then writes the marker for this worktree.
 
 - [ ] T009 [US1] [TEST] `ensureFreshRefractCrates` mismatch path with an in-memory `fs`, a fake `run` that records calls, and a fake `log`: different worktree, different tree, and a missing marker each run `cargo metadata` once, then `cargo clean -p <crate> --manifest-path src-tauri/Cargo.toml` once per member in order, each with `CARGO_TARGET_DIR` equal to `targetDir` and `cwd` equal to `repoRoot`; the marker is written once, after the last clean, with the current identity, via a temp file then rename; exactly one log line matches FR-011 for the mismatch case, and the `build marker missing` and `build marker unreadable` wordings for a missing file and a corrupt file; the lock file is gone afterwards (FR-005, FR-006, FR-008, FR-009, FR-011).
-- [ ] T013 [US1] [IMPL] Implement `ensureFreshRefractCrates` without the lock wait first (acquire, read marker, match early return, metadata, clean loop, atomic write, release in `finally`), in `scripts/cargo-target-guard.mjs` (turns T009 green).
+- [x] T013 [US1] [IMPL] Implement `ensureFreshRefractCrates` without the lock wait first (acquire, read marker, match early return, metadata, clean loop, atomic write, release in `finally`), in `scripts/cargo-target-guard.mjs` (turns T009 green).
 
 ## Phase 4: User Story 2 - repeat runs stay fast (P1)
 
 **Independent test**: matching marker means no cargo process, no write, no log.
 
 - [ ] T010 [US2] [TEST] Matching marker: `run` receives no `cargo` call (only the two git calls), `fs` sees no marker write, `log` is not called, the return value is `{ cleaned: false, crates: [] }`, and a second consecutive call after a cleaning first call is also silent (FR-004; SC-007).
-- [ ] T014 [US2] [IMPL] Confirm the early return of T013 satisfies T010; fix only if red.
+- [x] T014 [US2] [IMPL] Confirm the early return of T013 satisfies T010; fix only if red.
 
 ## Phase 5: User Story 3 - concurrent starts (P1)
 
 **Independent test**: held lock waits, stale lock is replaced and logged, long wait fails.
 
 - [ ] T011 [P] [US3] [TEST] Lock behaviour with a fake clock and fake `sleep` that advances it: (a) lock held for 3 seconds then released by the fake `sleep` hook, the call proceeds and cleans once; (b) a lock 16 minutes old is replaced, one extra log line says so, and the lock is released afterwards; (c) a fresh lock that is never released makes the call throw after 10 minutes of fake time with an error containing the lock path and the age, and no `cargo` call is made; (d) the lock exists while `cargo clean` runs and is gone after a successful run and after a throwing run (FR-010; SC-004, SC-005).
-- [ ] T015 [US3] [IMPL] Implement the lock acquire and wait loop, stale replacement and default `sleep` (`Atomics.wait` on a `SharedArrayBuffer`) in `scripts/cargo-target-guard.mjs` (turns T011 green).
+- [x] T015 [US3] [IMPL] Implement the lock acquire and wait loop, stale replacement and default `sleep` (`Atomics.wait` on a `SharedArrayBuffer`) in `scripts/cargo-target-guard.mjs` (turns T011 green).
 
 ## Phase 6: User Story 4 - failures are loud and recoverable (P2)
 
 **Independent test**: git failure, clean failure, empty member list.
 
 - [ ] T012 [P] [US4] [TEST] Failure paths: (a) a failing `git` throws before the lock file is created and `run` records no `cargo` call; (b) the second `cargo clean` fails: the call throws with the crate name and exit status, the marker file's bytes are unchanged (assert with a pre-existing marker and with none), and the lock is released; (c) a metadata result with no members throws and writes no marker; (d) a successful run after (b) cleans again (FR-009, FR-012; SC-002, SC-004).
-- [ ] T016 [US4] [IMPL] Implement the failure paths and error messages in `scripts/cargo-target-guard.mjs` (turns T012 green).
+- [x] T016 [US4] [IMPL] Implement the failure paths and error messages in `scripts/cargo-target-guard.mjs` (turns T012 green).
 
 **Checkpoint**: whole `scripts/cargo-target-guard.test.mjs` suite green; commit and push.
 
@@ -65,16 +65,16 @@ Then the implementations:
 **Independent test**: the guard wraps rust-tier steps only; read-only verify scripts are untouched.
 
 - [ ] T017 [US5] [TEST] In `scripts/ci-local-run.test.mjs`: a new pure `guardRustSteps(run, guard)` returns a `run` that calls `guard()` before `run(step, env)` for a step with `tier === 'rust'`, does not call it for any other step, returns `{ ok: false, durationMs, detail }` with the guard's error message and does not call the inner `run` when `guard` throws, and passes the inner result through unchanged otherwise (FR-013).
-- [ ] T018 [US5] [IMPL] Add and export `guardRustSteps` in `scripts/ci-local-run.mjs` (turns T017 green), and use it in `scripts/ci-local.mjs` at the `runSteps` call (line ~116): `run: guardRustSteps(runStep, () => ensureFreshRefractCrates({ repoRoot, targetDir: path.resolve(process.env.CARGO_TARGET_DIR) }))`. Do not edit `requireSharedCargoTarget` in `scripts/verify-tauri-scratch-helpers.mjs`.
-- [ ] T019 [P] [US5] [IMPL] In `scripts/verify-tauri.mjs`, call `ensureFreshRefractCrates({ repoRoot: REPO_ROOT, targetDir: path.resolve(process.env.CARGO_TARGET_DIR) })` as the first statement of `buildTauriDebugNoBundle` (line 98), before the retry loop.
-- [ ] T020 [P] [US5] [IMPL] In `scripts/fetch-voice-binaries.mjs`, call the same helper in `buildSidecar` before the `cargo build` (line ~104), only when `process.env.CARGO_TARGET_DIR` is set.
-- [ ] T021 [P] [US5] [IMPL] Add `scripts/cargo-target-guard.mjs` to `RUST_FILES` in `scripts/ci-local-tier.mjs` (beside `scripts/cargo-cache-helpers.mjs`) and the row `'scripts/cargo-target-guard.mjs'` to the Rust-input table in `scripts/ci-local-tier.test.mjs` (write the test row first and see it fail) (FR-014).
+- [x] T018 [US5] [IMPL] Add and export `guardRustSteps` in `scripts/ci-local-run.mjs` (turns T017 green), and use it in `scripts/ci-local.mjs` at the `runSteps` call (line ~116): `run: guardRustSteps(runStep, () => ensureFreshRefractCrates({ repoRoot, targetDir: path.resolve(process.env.CARGO_TARGET_DIR) }))`. Do not edit `requireSharedCargoTarget` in `scripts/verify-tauri-scratch-helpers.mjs`.
+- [x] T019 [P] [US5] [IMPL] In `scripts/verify-tauri.mjs`, call `ensureFreshRefractCrates({ repoRoot: REPO_ROOT, targetDir: path.resolve(process.env.CARGO_TARGET_DIR) })` as the first statement of `buildTauriDebugNoBundle` (line 98), before the retry loop.
+- [x] T020 [P] [US5] [IMPL] In `scripts/fetch-voice-binaries.mjs`, call the same helper in `buildSidecar` before the `cargo build` (line ~104), only when `process.env.CARGO_TARGET_DIR` is set.
+- [x] T021 [P] [US5] [IMPL] Add `scripts/cargo-target-guard.mjs` to `RUST_FILES` in `scripts/ci-local-tier.mjs` (beside `scripts/cargo-cache-helpers.mjs`) and the row `'scripts/cargo-target-guard.mjs'` to the Rust-input table in `scripts/ci-local-tier.test.mjs` (write the test row first and see it fail) (FR-014).
 
 ## Phase 8: Polish and verification
 
-- [ ] T022 [IMPL] Check the new and edited files: under 600 lines, comments "why" only, one-line doc comment on every export (FR-016); run `pnpm check:file-size` and `pnpm check:comment-density`.
-- [ ] T023 [DOC] Add a section "Stale artefacts in the shared cargo target" to `docs/rust-build.md` after "Speech sidecar before any cargo command": what the marker is, when it cleans, the one-line log, the residual race, and that read-only `verify:tauri` scripts never clean. Google developer docs style (FR-015).
-- [ ] T024 [VERIFY] Run `pnpm exec vitest run scripts/cargo-target-guard.test.mjs scripts/ci-local-run.test.mjs scripts/ci-local-tier.test.mjs scripts/ci-local.test.mjs` (SC-001 to SC-005).
+- [x] T022 [IMPL] Check the new and edited files: under 600 lines, comments "why" only, one-line doc comment on every export (FR-016); run `pnpm check:file-size` and `pnpm check:comment-density`.
+- [x] T023 [DOC] Add a section "Stale artefacts in the shared cargo target" to `docs/rust-build.md` after "Speech sidecar before any cargo command": what the marker is, when it cleans, the one-line log, the residual race, and that read-only `verify:tauri` scripts never clean. Google developer docs style (FR-015).
+- [x] T024 [VERIFY] Run `pnpm exec vitest run scripts/cargo-target-guard.test.mjs scripts/ci-local-run.test.mjs scripts/ci-local-tier.test.mjs scripts/ci-local.test.mjs` (SC-001 to SC-005).
 - [ ] T025 [VERIFY] Two-worktree proof: follow [quickstart.md](quickstart.md) Parts A and B on a scratch target; record expected-versus-actual in the PR description (SC-006, SC-007).
 - [ ] T026 [VERIFY] Run `pnpm ci:local --full` with the shared `CARGO_TARGET_DIR` after taking a build slot (SC-008).
 
