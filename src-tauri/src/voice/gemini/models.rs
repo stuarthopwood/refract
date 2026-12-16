@@ -32,7 +32,11 @@ pub struct GeminiModelList {
 }
 
 /// The preferred flagship per mode; a mode with no listed preference takes the first model.
-const FLAGSHIPS: [(VoiceMode, &str); 1] = [(VoiceMode::Live, "gemini-4-live")];
+const FLAGSHIPS: [(VoiceMode, &str); 3] = [
+    (VoiceMode::Live, "gemini-4-live"),
+    (VoiceMode::Dictation, "gemini-transcribe-1"),
+    (VoiceMode::Replies, "gemini-3.8-flash-tts"),
+];
 
 /// Ids that are not general text transcription models.
 const NOT_DICTATION: [&str; 6] = ["tts", "embedding", "image", "live", "imagen", "veo"];

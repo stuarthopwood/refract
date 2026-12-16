@@ -111,7 +111,7 @@ pub fn build_request(
 }
 
 /// A response body delivered in chunks; a trait so tests can cut the stream part-way.
-trait BodyChunks {
+pub(super) trait BodyChunks {
     /// Appends the next chunk to `sink`; `Ok(false)` once the body has ended.
     async fn append_next(&mut self, sink: &mut Vec<u8>) -> Result<bool, TransportFailure>;
 }
@@ -130,7 +130,10 @@ impl BodyChunks for reqwest::Response {
 }
 
 /// Reads at most `max` bytes; a connection cut mid-body is a network failure, not a short body.
-async fn read_capped(body: &mut impl BodyChunks, max: usize) -> Result<Vec<u8>, TransportFailure> {
+pub(super) async fn read_capped(
+    body: &mut impl BodyChunks,
+    max: usize,
+) -> Result<Vec<u8>, TransportFailure> {
     let mut bytes = Vec::new();
     while body.append_next(&mut bytes).await? {
         if bytes.len() >= max {

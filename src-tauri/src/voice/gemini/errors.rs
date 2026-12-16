@@ -54,6 +54,25 @@ pub fn map_failure(failure: &TransportFailure, key: &str) -> GeminiError {
     }
 }
 
+/// Like `map_failure`, but a refusal naming the voice on a request for a custom voice is the tier
+/// error, so the cause is not hidden behind a generic one.
+pub fn map_speech_failure(
+    failure: &TransportFailure,
+    key: &str,
+    custom_voice: bool,
+) -> GeminiError {
+    if let TransportFailure::Http { status, body } = failure {
+        if custom_voice
+            && matches!(*status, 400 | 403 | 404)
+            && !body.contains("API_KEY_INVALID")
+            && body.to_ascii_lowercase().contains("voice")
+        {
+            return GeminiError::CustomVoiceUnavailable;
+        }
+    }
+    map_failure(failure, key)
+}
+
 #[cfg(test)]
 #[path = "errors.test.rs"]
 mod tests;
