@@ -6,6 +6,7 @@ pub mod delegate;
 pub mod errors;
 pub mod keepalive;
 pub mod resume;
+pub mod pa_delegate;
 pub mod session;
 pub mod setup;
 pub mod transport;
