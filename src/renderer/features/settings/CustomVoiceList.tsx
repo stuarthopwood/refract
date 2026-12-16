@@ -40,7 +40,7 @@ export function CustomVoiceList({ voices, disabled, describedBy, onRemove, focus
       ) : (
         <ul aria-labelledby={LABEL_ID} className="flex flex-col divide-y divide-divider">
           {voices.map((voice) => (
-            <li key={voice.id} className="flex flex-col gap-0.5 py-2">
+            <li key={voice.id} className="flex flex-col gap-1 py-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{voice.displayName}</span>
                 <Button

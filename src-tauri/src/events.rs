@@ -549,7 +549,6 @@ pub fn emit_github_changed(app: &AppHandle, repository_id: Option<&str>, kind: &
 #[cfg(test)]
 mod tests {
     use super::*;
-
     /// Must not panic before the `setup` closure has set an `AppHandle`.
     #[tokio::test]
     async fn emit_settings_changed_does_not_panic_before_a_window_exists() {
