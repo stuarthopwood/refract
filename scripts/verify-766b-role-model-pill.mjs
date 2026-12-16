@@ -20,8 +20,8 @@ const BUILD_OUTPUT_DIR = requireSharedCargoTarget(REPO_ROOT);
 const CATALOG_FIXTURE = path.join(__dirname, 'fixtures', 'model-catalogs', 'chat-1069.json');
 const CTRL = 2;
 const SHIFT = 8;
-const PILL = `document.querySelector('[data-role-model-pill]')`;
-const PENDING_GLYPH = `document.querySelector('[data-role-model-pill] [data-pending-glyph]')`;
+const PILL = `document.querySelector('[data-composer-mode-trigger]')`;
+const PENDING_GLYPH = `document.querySelector('[data-composer-mode-trigger] [data-pending-glyph]')`;
 
 const SEEDED_MODEL_ROLES = {
   default: 'github-copilot/claude-fable-5',

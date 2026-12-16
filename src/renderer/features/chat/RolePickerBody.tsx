@@ -1,14 +1,11 @@
-// The composer's one Role·Model switcher (#766 part B). The trigger is the combined
-// `RoleModelPill`; the popover holds a row of role chips (Left/Right) above a model filter and
-// list (Up/Down). Tab moves between the two, Esc closes and returns focus to the pill. Picking a
-// role un-pins, picking a model pins; changes are accepted at any time (a working or stopped
-// Session queues them for its next turn, shown as "next" and a clock glyph on the pill).
-// Earlier gate-round history for this component lives in git (`git log -- ModelPicker.tsx`).
+// The Role section of the merged Mode · Role · Reasoning menu (#2982, from #766 part B): a row of
+// role chips (Left/Right) above a model filter and list (Up/Down). Tab moves between the two, Esc
+// closes the menu. Picking a role un-pins, picking a model pins; changes are accepted at any time (a
+// working or stopped Session queues them for its next turn, shown as "next" and a clock glyph).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { CpuIcon } from 'lucide-react'
 import { SkeletonLines } from '@/components/LoadingSkeletons'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { SearchField } from '@/components/SearchField'
 import { notify, useModelRolesStore, useSessionsStore } from '@/state'
@@ -16,45 +13,26 @@ import { ROLE_ICON, ROLE_LABEL, roleTone, type RoleChipRoleId } from '@/lib/mode
 import type { ModelCatalogEntry } from '../../../shared/model'
 import { ModelCatalogGroup } from './ModelCatalogGroup'
 import { RoleOption } from './RoleOption'
-import { RoleModelPill, useRoleModelDisplay } from './RoleModelPill'
+import { useRoleModelDisplay } from './useRoleModelDisplay'
 import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import { cancelCycle, useCyclingRole, useRoleCycleStore, useSessionRoles } from './roleCycleStore'
 import { friendlyRoleModel, resolveRoleModelName, shortModelName, shownText } from './roleModelText'
-import { OPEN_ROLE_SWITCHER_EVENT, useRoleCycleShortcut } from './useRoleCycleShortcut'
+import { useRoleCycleShortcut } from './useRoleCycleShortcut'
 import { ListboxOption } from '@/components/ui/listbox-option'
-import { usePickerOpenState } from './pickerShared'
 
 type ApplyResult = { ok: true; value: { queued?: boolean } } | { ok: false; error: Parameters<typeof notify>[0] }
 
 const roleLabelOf = (role: string) => (ROLE_LABEL as Partial<Record<string, string>>)[role] ?? role
 
-export function ModelPicker({ sessionId }: { sessionId: string }) {
-  const { session, current } = useRoleModelDisplay(sessionId)
+/** Keeps the role list and the model catalog loaded for the merged pill and wires Ctrl+R, whether or not its menu is open. */
+export function useRoleModelSync(sessionId: string): void {
+  const session = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId))
   const cycling = useCyclingRole(sessionId)
-  const roles = useSessionRoles(sessionId)
   const loadRoles = useRoleCycleStore((s) => s.loadRoles)
-  const catalog = useModelRolesStore((s) => s.catalogs.chat)
-  const catalogError = useModelRolesStore((s) => s.catalogErrors.chat)
   const loadCatalog = useModelRolesStore((s) => s.loadCatalog)
-  const announce = useChatAreaAnnouncer((s) => s.announce)
-  const [filter, setFilter] = useState('')
-  const [roleActive, setRoleActive] = useState(0)
-  const [modelActive, setModelActive] = useState(0)
-  const [applying, setApplying] = useState(false)
-  const [retrying, setRetrying] = useState(false)
-  const { open, setOpen, onOpenChange } = usePickerOpenState(false)
-  const filterInputRef = useRef<HTMLInputElement>(null)
-  const roleRowRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const outsideCloseRef = useRef(false)
-  const listRef = useRef<HTMLDivElement>(null)
-  const listboxId = useId()
-  const modelsHeadingId = useId()
-  useRoleCycleShortcut(sessionId)
-
   const pending = session?.pendingSelection
-  const pendingRole = cycling ?? pending?.role ?? null
   const hasPendingChoice = Boolean(pending?.role || pending?.model)
+  useRoleCycleShortcut(sessionId)
 
   useEffect(() => {
     void loadRoles(sessionId)
@@ -62,17 +40,43 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
   }, [sessionId, session?.currentRole, session?.pinned, pending?.role])
 
   useEffect(() => {
-    if (open || hasPendingChoice || cycling) void loadCatalog('chat', Boolean(open && catalogError))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, hasPendingChoice, cycling, loadCatalog])
+    if (hasPendingChoice || cycling) void loadCatalog('chat', false)
+  }, [hasPendingChoice, cycling, loadCatalog])
+}
+
+interface RolePickerBodyProps {
+  sessionId: string
+  /** The focusable role row, so the owner can send focus here when the menu opens for the role switcher. */
+  rowRef: RefObject<HTMLDivElement | null>
+  /** Closes the menu and returns focus to its trigger. */
+  onDone: () => void
+}
+
+export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAndReturnFocus }: RolePickerBodyProps) {
+  const { session, current } = useRoleModelDisplay(sessionId)
+  const cycling = useCyclingRole(sessionId)
+  const roles = useSessionRoles(sessionId)
+  const catalog = useModelRolesStore((s) => s.catalogs.chat)
+  const catalogError = useModelRolesStore((s) => s.catalogErrors.chat)
+  const loadCatalog = useModelRolesStore((s) => s.loadCatalog)
+  const announce = useChatAreaAnnouncer((s) => s.announce)
+  const [filter, setFilter] = useState('')
+  const [roleActive, setRoleActive] = useState(0)
+  const [modelActive, setModelActive] = useState(0)
+  const [retrying, setRetrying] = useState(false)
+  const filterInputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const listboxId = useId()
+  const modelsHeadingId = useId()
+
+  const pending = session?.pendingSelection
+  const pendingRole = cycling ?? pending?.role ?? null
+  const hasPendingChoice = Boolean(pending?.role || pending?.model)
 
   useEffect(() => {
-    function onOpenRequest(event: Event) {
-      if ((event as CustomEvent<string>).detail === sessionId) setOpen(true)
-    }
-    window.addEventListener(OPEN_ROLE_SWITCHER_EVENT, onOpenRequest)
-    return () => window.removeEventListener(OPEN_ROLE_SWITCHER_EVENT, onOpenRequest)
-  }, [sessionId, setOpen])
+    void loadCatalog('chat', Boolean(catalogError))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadCatalog])
 
   const roleItems = useMemo(
     () =>
@@ -106,43 +110,29 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
   const activeRoleItem = roleItems[roleActive]
 
   useEffect(() => {
-    if (!open) return
-    setFilter('')
-    setModelActive(0)
     const index = roleItems.findIndex((item) => item.role === (pendingRole ?? (session?.pinned ? null : session?.currentRole)))
     setRoleActive(Math.max(index, 0))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, roleItems.length])
+  }, [roleItems.length])
 
   useEffect(() => {
     setModelActive(0)
   }, [filter])
 
   useEffect(() => {
-    if (!open) return
     const raf = requestAnimationFrame(() => {
       listRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
       roleRowRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     })
     return () => cancelAnimationFrame(raf)
-  }, [open, activeModel, roleActive])
-
-  function closeAndReturnFocus() {
-    setOpen(false)
-    requestAnimationFrame(() => triggerRef.current?.focus())
-  }
+  }, [activeModel, roleActive, roleRowRef])
 
   async function apply(label: string, call: () => Promise<ApplyResult>) {
     cancelCycle(sessionId)
-    setApplying(true)
     closeAndReturnFocus()
-    try {
-      const result = await call()
-      if (!result.ok) return notify(result.error, sessionId)
-      announce(result.value.queued ? `${label} queued for next turn` : label)
-    } finally {
-      setApplying(false)
-    }
+    const result = await call()
+    if (!result.ok) return notify(result.error, sessionId)
+    announce(result.value.queued ? `${label} queued for next turn` : label)
   }
 
   const selectRole = (role: string) => apply(`${roleLabelOf(role)} role`, () => window.refract.model.applyRole(sessionId, role))
@@ -224,29 +214,7 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
 
   const nextModel = pending?.model ?? null
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <RoleModelPill ref={triggerRef} sessionId={sessionId} busy={applying} />
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        aria-label="Choose role or model"
-        className="flex max-h-[min(30rem,var(--radix-popover-content-available-height))] w-80 flex-col overflow-hidden p-0"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          outsideCloseRef.current = false
-          roleRowRef.current?.focus()
-        }}
-        onInteractOutside={() => {
-          outsideCloseRef.current = true
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          // An outside click leaves focus where the user clicked.
-          if (!outsideCloseRef.current) triggerRef.current?.focus()
-          outsideCloseRef.current = false
-        }}
-      >
+    <div className="flex w-80 max-w-full flex-col">
         <div
           ref={roleRowRef}
           role="listbox"
@@ -288,7 +256,7 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
             escapeClears={false}
           />
         </div>
-        <div ref={listRef} id={listboxId} role="listbox" aria-label="Models" className="min-h-0 flex-1 overflow-y-auto" onMouseDown={(event) => event.preventDefault()}>
+        <div ref={listRef} id={listboxId} role="listbox" aria-label="Models" className="max-h-48 overflow-y-auto" onMouseDown={(event) => event.preventDefault()}>
           {specialCount > 0 && (
             <div role="group" aria-label="Role options">
               {specials.map((kind, index) => (
@@ -328,7 +296,6 @@ export function ModelPicker({ sessionId }: { sessionId: string }) {
             onSelectModel={(entry) => void selectModel(entry)}
           />
         </div>
-      </PopoverContent>
-    </Popover>
+    </div>
   )
 }

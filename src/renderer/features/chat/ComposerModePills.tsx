@@ -5,7 +5,6 @@ import { focusComposerTarget } from './composerFocus'
 import { GoalObjectiveDialog } from './GoalObjectiveDialog'
 import { GoalPrewalkMenuView, chooseGoalPrewalk, useGoalEnded, useGoalPrewalkContext } from './GoalPrewalkMenu'
 import { currentChoice, goalPrewalkTriggerLabel } from './GoalPrewalkMenu.model'
-import { WorkingModeMenu } from './WorkingModeMenu'
 
 /** Wraps a conditional pill so that when it unmounts holding focus, focus moves to the merged mode pill or the composer instead of falling to the page. */
 function ReturnFocusOnHide({ children }: { children: ReactNode }) {
@@ -43,7 +42,7 @@ function usePillAnnouncement(presence: PillPresence, liveGoal: boolean, text: { 
 }
 
 /**
- * The composer's per-Session mode controls: the working mode, plus an Approval pill and a Goal / Prewalk pill that show only when they apply.
+ * The composer's conditional mode controls: an Approval pill and a Goal / Prewalk pill that show only when they apply.
  * Always mounted, so it owns the goal objective dialog and the announcements that must outlive a hidden pill.
  */
 export function ComposerModePills({ sessionId }: { sessionId: string }) {
@@ -59,7 +58,6 @@ export function ComposerModePills({ sessionId }: { sessionId: string }) {
 
   return (
     <>
-      <WorkingModeMenu sessionId={sessionId} />
       {visibility.goalPill && (
         <ReturnFocusOnHide>
           <GoalPrewalkMenuView

@@ -33,9 +33,9 @@ import { DraftClearedCue } from './DraftClearedCue'
 import { useTransientFlag } from '@/lib/use-transient-flag'
 import { ComposerModePills } from './ComposerModePills'
 import { ComposerStatusLine } from './ComposerStatusLine'
-import { AttachButton, ReasoningPicker } from './ComposerPickers'
+import { AttachButton } from './ComposerPickers'
+import { ComposerModeRolePill } from './ComposerModeRolePill'
 import { ComposerVoice } from '../voice/ComposerVoice'
-import { ModelPicker } from './ModelPicker'
 import { openRoleSwitcher } from './useRoleCycleShortcut'
 import { AttachmentStrip, ChipOverlaySegments } from './AttachmentStrip'
 import { CommandPillOverlay, COMPOSER_MIRROR_CLASS, useCommandPillOverlay } from './CommandPillOverlay'
@@ -919,9 +919,8 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
             </>
           }
         >
+          <ComposerModeRolePill sessionId={sessionId} />
           <ComposerModePills sessionId={sessionId} />
-          <ModelPicker sessionId={sessionId} />
-          <ReasoningPicker sessionId={sessionId} />
           <ComposerBranchLabel sessionId={sessionId} />
           <ComposerIndentHint id={indentHintId} tabMovesFocus={indent.tabMovesFocus} />
         </ComposerFooter>
