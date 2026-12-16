@@ -7,6 +7,8 @@ pub const MAX_SECONDS: usize = 60;
 pub const MAX_DECODED_BYTES: usize = 16 * 1024 * 1024;
 /// Gemini TTS answers at 24 kHz when an L16 MIME type carries no rate.
 const DEFAULT_L16_RATE: u32 = 24_000;
+/// Rates a clip may claim; anything else is a corrupt header, not audio the player can use.
+pub const SAMPLE_RATES: std::ops::RangeInclusive<u32> = 8_000..=96_000;
 
 /// Mono 16-bit little-endian PCM at `sample_rate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,12 +18,12 @@ pub struct AudioClip {
 }
 
 impl AudioClip {
-    /// A clip of 1 to 60 seconds; an odd byte count, zero rate or empty audio is unreadable.
+    /// A clip of 1 to 60 seconds at 8 to 96 kHz; an odd byte count, other rate or empty audio is unreadable.
     pub fn new(sample_rate: u32, pcm: Vec<u8>) -> Result<Self, GeminiError> {
         if pcm.len() > MAX_DECODED_BYTES {
             return Err(GeminiError::AudioTooLarge);
         }
-        if sample_rate == 0 || pcm.is_empty() || pcm.len() % 2 != 0 {
+        if !SAMPLE_RATES.contains(&sample_rate) || pcm.is_empty() || pcm.len() % 2 != 0 {
             return Err(GeminiError::UnreadableAudio);
         }
         if pcm.len() / 2 > sample_rate as usize * MAX_SECONDS {
@@ -102,7 +104,9 @@ fn decode_wav(bytes: &[u8]) -> Result<AudioClip, GeminiError> {
         let size = le_u32(&bytes[pos + 4..pos + 8]) as usize;
         let body = pos + 8;
         if id == b"fmt " {
-            let chunk = bytes.get(body..body + 16).ok_or(GeminiError::UnreadableAudio)?;
+            let chunk = bytes
+                .get(body..body + 16)
+                .ok_or(GeminiError::UnreadableAudio)?;
             format = Some((
                 le_u16(&chunk[0..2]),
                 le_u16(&chunk[2..4]),

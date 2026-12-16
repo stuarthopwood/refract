@@ -14,7 +14,8 @@ use tokio::sync::Mutex as AsyncMutex;
 const SECRET: &str = "AIzaSy-test-secret-key-0123456789";
 
 async fn make_state_with(keys: Arc<dyn KeyStore>) -> AppState {
-    let dir = crate::test_scratch::path(format!("refract-voice-speak-ipc-{}", uuid::Uuid::new_v4()));
+    let dir =
+        crate::test_scratch::path(format!("refract-voice-speak-ipc-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).expect("create temp dir");
     let registry = Arc::new(AsyncMutex::new(
         RegistryStore::open(&dir).await.expect("open registry"),
@@ -41,10 +42,7 @@ async fn make_state() -> AppState {
 }
 
 fn put_key(state: &AppState) {
-    state
-        .key_store
-        .set(&ApiKey::new(SECRET).unwrap())
-        .unwrap();
+    state.key_store.set(&ApiKey::new(SECRET).unwrap()).unwrap();
 }
 
 async fn choose(state: &AppState, provider: Option<VoiceProvider>) {
@@ -260,6 +258,58 @@ async fn a_gemini_choice_without_a_key_is_reported_as_handled_not_spoken_locally
     choose(&state, Some(VoiceProvider::Gemini)).await;
 
     assert!(speak_if_gemini(&state, false, sentence("r", 0, "Hi.")).await);
+    assert!(
+        !state.voice.cloud_speaker().stop_reply("r"),
+        "the failed start stopped the reply"
+    );
+}
+
+#[test]
+fn a_reply_that_cannot_start_reports_once_across_all_its_sentences() {
+    let speaker = CloudSpeaker::new();
+    let (events, emit) = collector();
+
+    for index in 0..3 {
+        report_start_failure(
+            &speaker,
+            &sentence("r", index, "Hi."),
+            GeminiError::MissingKey,
+            &emit,
+        );
+    }
+
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["code"], "gemini_missing_key");
+    assert_eq!(events[0]["replyId"], "r");
+}
+
+#[tokio::test]
+async fn the_sentences_after_a_failed_start_are_never_synthesised() {
+    let speaker = CloudSpeaker::new();
+    let (synth, player) = (FakeSynth::default(), FakePlayer::default());
+    let (_events, emit) = collector();
+    report_start_failure(
+        &speaker,
+        &sentence("r", 0, "Hi."),
+        GeminiError::MissingKey,
+        &emit,
+    );
+
+    for index in 0..3 {
+        run_sentence(
+            &speaker,
+            &synth,
+            &player,
+            &target(),
+            &sentence("r", index, "Hi."),
+            &emit,
+        )
+        .await;
+    }
+
+    assert!(synth.texts().is_empty());
+    assert!(player.played.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -281,7 +331,15 @@ async fn a_spoken_sentence_is_played_and_emits_no_error() {
     let (synth, player) = (FakeSynth::default(), FakePlayer::default());
     let (events, emit) = collector();
 
-    run_sentence(&speaker, &synth, &player, &target(), &sentence("r", 0, "Hello."), emit).await;
+    run_sentence(
+        &speaker,
+        &synth,
+        &player,
+        &target(),
+        &sentence("r", 0, "Hello."),
+        emit,
+    )
+    .await;
 
     assert_eq!(player.played.lock().unwrap().len(), 1);
     assert!(events.lock().unwrap().is_empty());
@@ -295,7 +353,15 @@ async fn a_failed_sentence_emits_the_error_payload_without_the_key() {
     let player = FakePlayer::default();
     let (events, emit) = collector();
 
-    run_sentence(&speaker, &synth, &player, &target(), &sentence("r1", 0, "Hello."), emit).await;
+    run_sentence(
+        &speaker,
+        &synth,
+        &player,
+        &target(),
+        &sentence("r1", 0, "Hello."),
+        emit,
+    )
+    .await;
 
     let events = events.lock().unwrap();
     assert_eq!(
@@ -317,12 +383,32 @@ async fn stopping_speech_stops_the_gemini_replies_in_flight() {
     let speaker = state.voice.cloud_speaker();
     let (synth, player) = (FakeSynth::default(), FakePlayer::default());
     let (events, emit) = collector();
-    run_sentence(speaker, &synth, &player, &target(), &sentence("r", 0, "One."), &emit).await;
+    run_sentence(
+        speaker,
+        &synth,
+        &player,
+        &target(),
+        &sentence("r", 0, "One."),
+        &emit,
+    )
+    .await;
 
     state.voice.stop_speaking().await;
-    run_sentence(speaker, &synth, &player, &target(), &sentence("r", 1, "Two."), &emit).await;
+    run_sentence(
+        speaker,
+        &synth,
+        &player,
+        &target(),
+        &sentence("r", 1, "Two."),
+        &emit,
+    )
+    .await;
 
-    assert_eq!(synth.texts(), vec!["One."], "nothing is synthesised after the stop");
+    assert_eq!(
+        synth.texts(),
+        vec!["One."],
+        "nothing is synthesised after the stop"
+    );
     assert!(events.lock().unwrap().is_empty());
 }
 
@@ -362,7 +448,16 @@ async fn an_audition_speaks_the_sample_as_the_given_reply_and_reports_failure() 
     let (events, emit) = collector();
     let second = CloudSpeaker::fresh_audition_id();
     assert_ne!(id, second);
-    run_audition(&speaker, &failing, &player, &target(), "personal", &second, emit).await;
+    run_audition(
+        &speaker,
+        &failing,
+        &player,
+        &target(),
+        "personal",
+        &second,
+        emit,
+    )
+    .await;
     let events = events.lock().unwrap();
     assert_eq!(events[0]["replyId"], second.as_str());
     assert_eq!(events[0]["code"], "gemini_offline");

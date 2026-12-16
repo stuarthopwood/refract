@@ -245,14 +245,17 @@ describe('useSpokenReplies', () => {
     expect(spoken()).toEqual(['One.'])
   })
 
-  it('Given a sentence still in flight, Then the next one waits for it, so sentences never reorder', async () => {
-    const gate = deferred()
-    speak.mockImplementationOnce(() => gate.promise)
-    reply(PERSONAL, 'a1', 'One. Two. x')
+  it('Given sentences in flight, Then at most two are outstanding and they are sent in order', async () => {
+    const first = deferred()
+    const second = deferred()
+    speak.mockImplementationOnce(() => first.promise)
+    speak.mockImplementationOnce(() => second.promise)
+    reply(PERSONAL, 'a1', 'One. Two. Three. x')
     await settle()
-    expect(spoken()).toEqual(['One.'])
-    gate.resolve(ok)
-    await vi.waitFor(() => expect(spoken()).toEqual(['One.', 'Two.']))
+    expect(spoken()).toEqual(['One.', 'Two.'])
+    second.resolve(ok)
+    await vi.waitFor(() => expect(spoken()).toEqual(['One.', 'Two.', 'Three.']))
+    first.resolve(ok)
   })
 
   it('Given a sentence still in flight, When the developer stops, Then stopSpeaking lands after it and nothing is sent after the stop', async () => {
@@ -274,7 +277,7 @@ describe('useSpokenReplies', () => {
     upsert(PERSONAL, { kind: 'user', id: 'u1', text: 'next', at: 1 })
     reply(PERSONAL, 'a1', 'One. Two. Three. x')
     await settle()
-    expect(order).toEqual(['speak:One.'])
+    expect(order).toEqual(['speak:One.', 'speak:Two.'])
     gate.resolve(ok)
     await vi.waitFor(() => expect(order).toContain('stop'))
     await settle()

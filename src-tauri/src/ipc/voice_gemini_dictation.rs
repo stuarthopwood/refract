@@ -26,48 +26,78 @@ pub(super) enum Route {
     Gemini { key: ApiKey, model: String },
 }
 
-/// `localOnce` from the request payload; absent or null is false, anything else but a boolean is refused.
-pub(super) fn local_once_arg(args: &[Value]) -> Result<bool, IpcError> {
+/// `localOnce` from a `method` request payload; absent or null is false, anything else but a
+/// boolean is refused.
+pub(super) fn local_once_flag(args: &[Value], method: &str) -> Result<bool, IpcError> {
     match args.first().and_then(|payload| payload.get("localOnce")) {
         None | Some(Value::Null) => Ok(false),
         Some(Value::Bool(flag)) => Ok(*flag),
-        Some(_) => Err(invalid_argument(
-            "voice.startRecording expects localOnce to be a boolean",
-        )),
+        Some(_) => Err(invalid_argument(format!(
+            "{method} expects localOnce to be a boolean"
+        ))),
     }
 }
 
-async fn dictation_settings(state: &AppState) -> (Option<VoiceProvider>, String) {
-    let guard = state.settings.lock().await;
-    let gemini = &guard.get().voice.gemini;
-    let model = gemini
-        .dictation_model
-        .clone()
-        .unwrap_or_else(|| DEFAULT_DICTATION_MODEL.to_owned());
-    (gemini.provider(VoiceMode::Dictation), model)
+/// `localOnce` from a `voice.startRecording` payload.
+pub(super) fn local_once_arg(args: &[Value]) -> Result<bool, IpcError> {
+    local_once_flag(args, "voice.startRecording")
 }
 
-/// Resolves the Dictation provider; the key store is read only when the choice needs it.
+/// Which side handles a voice mode once the saved choice, `localOnce` and the stored key agree.
+pub(super) enum Resolved {
+    Local,
+    Gemini(ApiKey),
+}
+
+/// Resolves the provider for `mode`; the key store is read only when the choice needs it.
+pub(super) async fn resolve_route(
+    state: &AppState,
+    mode: VoiceMode,
+    local_once: bool,
+) -> Result<Resolved, GeminiError> {
+    let saved = state
+        .settings
+        .lock()
+        .await
+        .get()
+        .voice
+        .gemini
+        .provider(mode);
+    if local_once || saved == Some(VoiceProvider::Local) {
+        return Ok(Resolved::Local);
+    }
+    let key = match stored_key(&state.key_store).await {
+        Ok(key) => key,
+        // Nothing chose Gemini, so a broken Credential Manager must not silence the local path.
+        Err(_) if saved.is_none() => return Ok(Resolved::Local),
+        Err(err) => return Err(err),
+    };
+    match resolve_provider(saved, key.is_some(), local_once)? {
+        VoiceProvider::Local => Ok(Resolved::Local),
+        VoiceProvider::Gemini => key.map(Resolved::Gemini).ok_or(GeminiError::MissingKey),
+    }
+}
+
+/// Resolves the Dictation provider and, for Gemini, the transcription model.
 pub(super) async fn dictation_route(
     state: &AppState,
     local_once: bool,
 ) -> Result<Route, GeminiError> {
-    let (saved, model) = dictation_settings(state).await;
-    if local_once || saved == Some(VoiceProvider::Local) {
+    let Resolved::Gemini(key) = resolve_route(state, VoiceMode::Dictation, local_once).await?
+    else {
         return Ok(Route::Local);
-    }
-    let key = match stored_key(&state.key_store).await {
-        Ok(key) => key,
-        // Nothing chose Gemini, so a broken Credential Manager must not silence local dictation.
-        Err(_) if saved.is_none() => return Ok(Route::Local),
-        Err(err) => return Err(err),
     };
-    match resolve_provider(saved, key.is_some(), local_once)? {
-        VoiceProvider::Local => Ok(Route::Local),
-        VoiceProvider::Gemini => key
-            .map(|key| Route::Gemini { key, model })
-            .ok_or(GeminiError::MissingKey),
-    }
+    let model = state
+        .settings
+        .lock()
+        .await
+        .get()
+        .voice
+        .gemini
+        .dictation_model
+        .clone()
+        .unwrap_or_else(|| DEFAULT_DICTATION_MODEL.to_owned());
+    Ok(Route::Gemini { key, model })
 }
 
 /// A closure that wraps each clip as a WAV and returns the transcript from `model`.

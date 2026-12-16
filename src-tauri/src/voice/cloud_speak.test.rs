@@ -16,6 +16,7 @@ struct FakeSynth {
     failures: Mutex<HashMap<String, GeminiError>>,
     started: Mutex<Vec<Started>>,
     finished: Mutex<Vec<String>>,
+    cancelled: Mutex<Vec<String>>,
 }
 
 impl FakeSynth {
@@ -53,6 +54,25 @@ impl FakeSynth {
     fn finished(&self) -> Vec<String> {
         self.finished.lock().unwrap().clone()
     }
+
+    fn cancelled(&self) -> Vec<String> {
+        self.cancelled.lock().unwrap().clone()
+    }
+}
+
+/// Logs the request's text when its future is dropped before the request finished.
+struct Cancelled<'a> {
+    log: &'a Mutex<Vec<String>>,
+    text: &'a str,
+    done: bool,
+}
+
+impl Drop for Cancelled<'_> {
+    fn drop(&mut self) {
+        if !self.done {
+            self.log.lock().unwrap().push(self.text.to_owned());
+        }
+    }
 }
 
 impl Synthesizer for FakeSynth {
@@ -62,6 +82,11 @@ impl Synthesizer for FakeSynth {
         voice: &str,
         text: &str,
     ) -> Result<SpeechAudio, GeminiError> {
+        let mut watch = Cancelled {
+            log: &self.cancelled,
+            text,
+            done: false,
+        };
         self.started
             .lock()
             .unwrap()
@@ -71,6 +96,7 @@ impl Synthesizer for FakeSynth {
             gate.notified().await;
         }
         self.finished.lock().unwrap().push(text.to_owned());
+        watch.done = true;
         if let Some(error) = self.failures.lock().unwrap().get(text).cloned() {
             return Err(error);
         }
@@ -167,14 +193,11 @@ impl Rig {
 #[tokio::test]
 async fn sentences_finished_out_of_order_still_play_in_order() {
     let rig = Rig::new();
-    let gates: Vec<_> = ["zero", "one", "two"]
-        .iter()
-        .map(|text| (*text, rig.synth.gate(text)))
-        .collect();
+    let zero = rig.synth.gate("zero");
+    let one = rig.synth.gate("one");
 
     let release = async {
-        for text in ["two", "one", "zero"] {
-            let (_, gate) = gates.iter().find(|(name, _)| *name == text).unwrap();
+        for gate in [&one, &zero] {
             gate.notify_one();
             settle().await;
         }
@@ -187,7 +210,35 @@ async fn sentences_finished_out_of_order_still_play_in_order() {
     );
 
     assert!(a.is_ok() && b.is_ok() && c.is_ok());
-    assert_eq!(rig.synth.finished(), ["two", "one", "zero"]);
+    assert_eq!(rig.synth.finished(), ["one", "two", "zero"]);
+    assert_eq!(rig.player.indices(), [0, 1, 2]);
+}
+
+#[tokio::test]
+async fn a_third_request_waits_until_one_of_the_first_two_finishes() {
+    let rig = Rig::new();
+    let zero = rig.synth.gate("zero");
+    let one = rig.synth.gate("one");
+    let two = rig.synth.gate("two");
+
+    let drive = async {
+        settle().await;
+        assert_eq!(rig.synth.started_texts(), ["zero", "one"]);
+        zero.notify_one();
+        settle().await;
+        assert_eq!(rig.synth.started_texts(), ["zero", "one", "two"]);
+        one.notify_one();
+        two.notify_one();
+        settle().await;
+    };
+    let (a, b, c, ()) = tokio::join!(
+        rig.say("r", 0, "zero"),
+        rig.say("r", 1, "one"),
+        rig.say("r", 2, "two"),
+        drive
+    );
+
+    assert!(a.is_ok() && b.is_ok() && c.is_ok());
     assert_eq!(rig.player.indices(), [0, 1, 2]);
 }
 
@@ -404,4 +455,122 @@ async fn the_key_never_reaches_the_event_payload() {
     assert!(payload.contains("gemini_rate_limited"));
     assert!(!payload.contains(KEY));
     assert!(!format!("{error:?}").contains(KEY));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sentence_dropped_before_its_turn_lets_the_later_ones_play_in_order() {
+    let rig = Rig::new();
+    let _never = rig.synth.gate("one");
+    tokio::select! {
+        biased;
+        _ = rig.say("r", 1, "one") => panic!("the held sentence cannot finish"),
+        () = settle() => {}
+    }
+
+    let (two, zero) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(rig.say("r", 2, "two"), rig.say("r", 0, "zero"))
+    })
+    .await
+    .expect("a dropped sentence must not stall the ones after it");
+
+    assert!(two.is_ok() && zero.is_ok());
+    assert_eq!(rig.player.indices(), [0, 2]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sentence_whose_predecessor_never_arrives_plays_once_the_wait_runs_out() {
+    let rig = Rig::new();
+    let started = tokio::time::Instant::now();
+
+    rig.say("r", 2, "two").await.unwrap();
+
+    assert!(started.elapsed() >= TURN_TIMEOUT);
+    assert_eq!(rig.player.indices(), [2]);
+}
+
+#[tokio::test]
+async fn a_full_reply_list_never_resets_a_reply_in_use() {
+    let rig = Rig::new();
+    let held = rig.synth.gate("hold");
+    let churn = async {
+        settle().await;
+        for n in 0..MAX_REPLIES * 2 {
+            rig.say(&format!("other-{n}"), 0, "x").await.unwrap();
+        }
+        assert!(
+            rig.speaker.stop_reply("busy"),
+            "the stop finds the live reply, not a new one"
+        );
+        assert!(!rig.speaker.stop_reply("busy"));
+        held.notify_one();
+        settle().await;
+    };
+
+    let (busy, ()) = tokio::join!(rig.say("busy", 0, "hold"), churn);
+
+    assert!(busy.is_ok());
+    assert!(rig
+        .player
+        .played()
+        .iter()
+        .all(|(reply, _, _)| reply != "busy"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_drops_the_request_in_flight_without_waiting_for_it() {
+    let rig = Rig::new();
+    let _never = rig.synth.gate("one");
+    let stop = async {
+        settle().await;
+        rig.speaker.stop_reply("r");
+        settle().await;
+    };
+
+    let (one, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(rig.say("r", 1, "one"), stop)
+    })
+    .await
+    .expect("a stop must not wait for the request");
+
+    assert!(one.is_ok());
+    assert_eq!(rig.synth.cancelled(), ["one"]);
+    assert!(rig.synth.finished().is_empty() && rig.player.played().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_ends_a_sentence_still_waiting_for_its_turn() {
+    let rig = Rig::new();
+    let started = tokio::time::Instant::now();
+    let stop = async {
+        settle().await;
+        rig.speaker.stop_reply("r");
+        settle().await;
+    };
+
+    let (two, ()) = tokio::join!(rig.say("r", 2, "two"), stop);
+
+    assert!(two.is_ok());
+    assert!(started.elapsed() < TURN_TIMEOUT);
+    assert!(rig.player.played().is_empty());
+}
+
+#[test]
+fn only_one_audition_is_claimed_at_a_time() {
+    let speaker = CloudSpeaker::new();
+
+    let first = speaker.begin_audition().expect("nothing is playing");
+    assert!(speaker.begin_audition().is_none());
+    drop(first);
+
+    assert!(speaker.begin_audition().is_some());
+}
+
+#[test]
+fn every_sentence_and_audition_shares_one_transport() {
+    let speaker = CloudSpeaker::new();
+
+    let first = speaker.transport().unwrap();
+    let second = speaker.transport().unwrap();
+
+    assert!(Arc::ptr_eq(&first, &second));
 }

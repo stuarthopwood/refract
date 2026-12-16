@@ -1,18 +1,22 @@
-//! Spoken replies Gemini voices (#2932): each sentence is synthesised, then handed to the sidecar's
-//! player in sentence order. Synthesis of later sentences overlaps the earlier ones; playback never
-//! does, and a stopped reply stops asking Gemini for more.
+//! Spoken replies on Gemini voices: each sentence is synthesised, then handed to the sidecar's
+//! player in sentence order. Synthesis of later sentences overlaps the earlier ones (two requests
+//! at a time per reply); playback never does, and a stopped reply stops asking Gemini for more.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
+use std::ops::Deref;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use serde_json::{json, Value};
-use tokio::sync::watch;
+use tokio::sync::{watch, Semaphore};
 
 use super::error::VoiceError;
 use super::gemini::audio::AudioClip;
 use super::gemini::client::GeminiClient;
-use super::gemini::speech::{SpeechAudio, SpeechTransport};
-use super::gemini::{GeminiError, VoiceMode};
+use super::gemini::errors::TransportFailure;
+use super::gemini::speech::{ReqwestSpeechTransport, SpeechAudio, SpeechResponse, SpeechTransport};
+use super::gemini::{ApiKey, GeminiError, VoiceMode};
 use super::spawn::Spawner;
 use super::speak::SpeakManager;
 
@@ -20,8 +24,13 @@ use super::speak::SpeakManager;
 pub const DEFAULT_REPLIES_VOICE: &str = "Kore";
 /// The one sentence the audition button speaks.
 pub const AUDITION_SAMPLE: &str = "This is how your replies will sound.";
-/// Replies remembered at once; the oldest is forgotten, as a reply is short-lived.
+/// Replies remembered at once; the oldest idle one is forgotten, as a reply is short-lived.
 const MAX_REPLIES: usize = 32;
+/// Synthesis requests one reply may have in flight at once.
+const MAX_IN_FLIGHT: usize = 2;
+/// How long a sentence waits for the ones before it; past it an earlier sentence that never
+/// arrived is given up on, since a single request is bounded at 60 s.
+const TURN_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// Where one sentence's text becomes audio.
 #[allow(async_fn_in_trait)]
@@ -121,34 +130,128 @@ pub fn gemini_error_payload(error: &CloudSpeakError, reply_id: &str, text: &str)
     })
 }
 
-/// A reply's turn counter: sentence `n` plays once `n` sentences before it are done.
+/// A reply's turn counter: sentence `n` plays once every sentence before it is done or has given up.
 #[derive(Default)]
 struct Turn {
     next: u32,
+    /// Sentences ahead of `next` that gave up before their turn; `next` steps over them.
+    gave_up: BTreeSet<u32>,
     dead: bool,
+}
+
+impl Turn {
+    /// Moves `next` past every sentence that has ended, and forgets the ones already passed.
+    fn step(&mut self) {
+        let next = self.next;
+        self.gave_up.retain(|index| *index >= next);
+        while self.gave_up.remove(&self.next) {
+            self.next = self.next.saturating_add(1);
+        }
+    }
 }
 
 struct Reply {
     id: String,
     turn: watch::Sender<Turn>,
+    requests: Semaphore,
+    /// Sentences currently being spoken; a reply with none may be forgotten.
+    active: AtomicUsize,
 }
 
 impl Reply {
+    fn new(id: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            turn: watch::channel(Turn::default()).0,
+            requests: Semaphore::new(MAX_IN_FLIGHT),
+            active: AtomicUsize::new(0),
+        }
+    }
+
     fn is_dead(&self) -> bool {
         self.turn.borrow().dead
     }
 
-    fn kill(&self) {
-        self.turn.send_modify(|turn| turn.dead = true);
+    /// Marks the reply stopped; `false` when it already was.
+    fn kill(&self) -> bool {
+        self.turn
+            .send_if_modified(|turn| !std::mem::replace(&mut turn.dead, true))
     }
 
+    /// Ends sentence `index`'s turn; the next one starts once every earlier sentence has ended.
     fn finish(&self, index: u32) {
-        self.turn
-            .send_modify(|turn| turn.next = turn.next.max(index + 1));
+        self.turn.send_modify(|turn| {
+            turn.gave_up.insert(index);
+            turn.step();
+        });
+    }
+
+    /// Waits for sentence `index`'s turn; `true` when the reply was stopped meanwhile. An earlier
+    /// sentence that never shows up is given up on after `TURN_TIMEOUT`.
+    async fn wait_turn(&self, index: u32) -> bool {
+        let mut turn = self.turn.subscribe();
+        let waited = tokio::time::timeout(
+            TURN_TIMEOUT,
+            turn.wait_for(|turn| turn.dead || turn.next >= index),
+        )
+        .await;
+        match waited {
+            Ok(done) => done.map_or(true, |turn| turn.dead),
+            Err(_) => {
+                self.turn.send_modify(|turn| {
+                    turn.next = turn.next.max(index);
+                    turn.step();
+                });
+                self.is_dead()
+            }
+        }
+    }
+
+    /// Resolves once the reply is stopped.
+    async fn wait_dead(&self) {
+        let mut turn = self.turn.subscribe();
+        // The sender lives in `self`, so the wait ends only when the reply is dead.
+        let _ = turn.wait_for(|turn| turn.dead).await;
+    }
+
+    /// Renders `text` with at most `MAX_IN_FLIGHT` requests of this reply at once; `None` when the
+    /// reply is stopped, which drops the request. The slot is free again before playback.
+    async fn render<Y: Synthesizer>(
+        &self,
+        synth: &Y,
+        target: &SpeechTarget,
+        text: &str,
+    ) -> Option<Result<SpeechAudio, GeminiError>> {
+        tokio::select! {
+            biased;
+            () = self.wait_dead() => None,
+            spoken = async {
+                let _slot = self.requests.acquire().await.ok()?;
+                Some(synth.render(&target.model, target.voice(), text).await)
+            } => spoken,
+        }
     }
 }
 
-/// Advances the reply's turn when dropped, so a sentence cancelled mid-play frees the next one.
+/// A reply held by a sentence being spoken; it is not forgotten while held.
+struct Active(Arc<Reply>);
+
+impl Deref for Active {
+    type Target = Reply;
+
+    fn deref(&self) -> &Reply {
+        &self.0
+    }
+}
+
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.0.active.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Ends the sentence's turn when dropped, so a sentence cancelled, failed or panicking before or
+/// during its turn still lets the later ones through, in order.
 struct FinishOnDrop<'a> {
     reply: &'a Reply,
     index: u32,
@@ -160,10 +263,33 @@ impl Drop for FinishOnDrop<'_> {
     }
 }
 
+/// Marks an audition in flight until dropped.
+pub struct AuditionGuard(Arc<AtomicBool>);
+
+impl Drop for AuditionGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Lets a transport shared between sentences be used as the transport itself.
+impl<T: SpeechTransport> SpeechTransport for Arc<T> {
+    async fn generate(
+        &self,
+        key: &ApiKey,
+        model: &str,
+        body: &Value,
+    ) -> Result<SpeechResponse, TransportFailure> {
+        (**self).generate(key, model, body).await
+    }
+}
+
 /// The Gemini spoken-reply pipeline's state: which replies are in flight and which were stopped.
 #[derive(Default)]
 pub struct CloudSpeaker {
     replies: Mutex<VecDeque<Arc<Reply>>>,
+    transport: Mutex<Option<Arc<ReqwestSpeechTransport>>>,
+    audition_busy: Arc<AtomicBool>,
 }
 
 impl CloudSpeaker {
@@ -172,26 +298,60 @@ impl CloudSpeaker {
         Self::default()
     }
 
-    fn reply(&self, reply_id: &str) -> Arc<Reply> {
+    /// The one HTTP transport every sentence and audition shares, built on first use.
+    pub fn transport(&self) -> Result<Arc<ReqwestSpeechTransport>, GeminiError> {
+        let mut slot = self
+            .transport
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(built) = slot.as_ref() {
+            return Ok(Arc::clone(built));
+        }
+        let built = Arc::new(ReqwestSpeechTransport::new()?);
+        *slot = Some(Arc::clone(&built));
+        Ok(built)
+    }
+
+    /// Claims the audition slot; `None` while another audition is still being spoken.
+    pub fn begin_audition(&self) -> Option<AuditionGuard> {
+        self.audition_busy
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| AuditionGuard(Arc::clone(&self.audition_busy)))
+    }
+
+    /// Finds or creates the reply and holds it. A full list forgets a stopped reply with no
+    /// sentence being spoken, else the oldest idle one, never one in use, so a live reply is not
+    /// reset to its first sentence.
+    fn enter(&self, reply_id: &str) -> Active {
         let mut replies = self.replies.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = replies.iter().find(|reply| reply.id == reply_id) {
-            return Arc::clone(found);
-        }
-        let reply = Arc::new(Reply {
-            id: reply_id.to_owned(),
-            turn: watch::channel(Turn::default()).0,
-        });
-        if replies.len() == MAX_REPLIES {
-            replies.pop_front();
-        }
-        replies.push_back(Arc::clone(&reply));
-        reply
+        let reply = match replies.iter().find(|reply| reply.id == reply_id) {
+            Some(found) => Arc::clone(found),
+            None => {
+                if replies.len() >= MAX_REPLIES {
+                    let idle = |reply: &Arc<Reply>| reply.active.load(Ordering::Acquire) == 0;
+                    let evict = replies
+                        .iter()
+                        .position(|reply| idle(reply) && reply.is_dead())
+                        .or_else(|| replies.iter().position(idle));
+                    if let Some(evict) = evict {
+                        replies.remove(evict);
+                    }
+                }
+                let reply = Arc::new(Reply::new(reply_id));
+                replies.push_back(Arc::clone(&reply));
+                reply
+            }
+        };
+        reply.active.fetch_add(1, Ordering::AcqRel);
+        Active(reply)
     }
 
     /// Stops one reply: its sentences still waiting are dropped and none is synthesised after.
-    /// Works for a reply not yet seen, so a late first sentence is refused too.
-    pub fn stop_reply(&self, reply_id: &str) {
-        self.reply(reply_id).kill();
+    /// Works for a reply not yet seen, so a late first sentence is refused too. `false` when the
+    /// reply was already stopped, so a caller reports its failure once.
+    pub fn stop_reply(&self, reply_id: &str) -> bool {
+        self.enter(reply_id).kill()
     }
 
     /// Stops every reply in flight (barge-in, or the stop button).
@@ -208,9 +368,10 @@ impl CloudSpeaker {
     }
 
     /// Speaks one sentence. Sentences of a reply play in index order whatever order their
-    /// synthesis finishes in; a stopped reply resolves `Ok` having synthesised and played
-    /// nothing more. A failure ends the reply (later sentences resolve `Ok` unspoken), so each
-    /// reply reports once, and sentences before it still play.
+    /// synthesis finishes in, with at most two requests in flight; a stopped reply resolves `Ok`
+    /// having synthesised and played nothing more, and its requests are dropped. A failure ends
+    /// the reply (later sentences resolve `Ok` unspoken), so each reply reports once, and
+    /// sentences before it still play.
     pub async fn speak_sentence_cloud<Y: Synthesizer, P: ClipPlayer>(
         &self,
         synth: &Y,
@@ -218,33 +379,28 @@ impl CloudSpeaker {
         target: &SpeechTarget,
         request: &SentenceRequest,
     ) -> Result<(), CloudSpeakError> {
-        let reply = self.reply(&request.reply_id);
+        let reply = self.enter(&request.reply_id);
+        let index = request.index;
+        let _finish = FinishOnDrop {
+            reply: &reply,
+            index,
+        };
         if reply.is_dead() {
             return Ok(());
         }
         let spoken = if request.text.trim().is_empty() {
             None
         } else {
-            Some(
-                synth
-                    .render(&target.model, target.voice(), &request.text)
-                    .await,
-            )
+            match reply.render(synth, target, &request.text).await {
+                Some(done) => Some(done),
+                None => return Ok(()),
+            }
         };
 
-        let mut waiter = reply.turn.subscribe();
-        let index = request.index;
-        let dead = waiter
-            .wait_for(|turn| turn.dead || turn.next >= index)
-            .await
-            .map_or(true, |turn| turn.dead);
+        let dead = reply.wait_turn(index).await;
         if dead {
             return Ok(());
         }
-        let _finish = FinishOnDrop {
-            reply: &reply,
-            index,
-        };
         match spoken {
             None => Ok(()),
             Some(Err(error)) => {
