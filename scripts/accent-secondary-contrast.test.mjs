@@ -7,7 +7,7 @@ import { themes } from './theme-tokens.mjs';
 const oklch = (L, C, h) => ({ linear: oklabToLinearSrgb(L, C * Math.cos((h * Math.PI) / 180), C * Math.sin((h * Math.PI) / 180)) });
 
 // Statuses sit at hues the accent under test is placed relative to: error 20, others spread far from the test hues.
-const STATUS_HUES = { 'severity-error': 20, 'severity-success': 145, 'severity-warning': 85, 'severity-info': 250, 'state-working': 300 };
+const STATUS_HUES = { 'severity-error': 20, 'severity-success': 145, 'severity-warning': 85, 'severity-info': 250, 'state-working': 300, 'pr-merged': 330, 'accent-text': 280 };
 const statuses = (overrides = {}) => Object.fromEntries(Object.entries(STATUS_HUES).map(([token, h]) => [token, overrides[token] ?? oklch(0.7, 0.15, h)]));
 const rowsFor = (accent, overrides) => accentSecondaryDistinctRows({ t: { 'accent-secondary': accent, ...statuses(overrides) } });
 const hueRow = (rows, token) => rows.find((row) => row.bg === `${token} (hue)`);
@@ -79,6 +79,8 @@ describe('accentSecondaryDistinctRows', () => {
 
   it('holds_every_other_status_gap_at_30_degrees', () => {
     expect(MIN_STATUS_HUE_DELTA_DEG).toBe(30);
+    expect(HUE_GAP_TOKENS).toContainEqual(['pr-merged', 30]);
+    expect(HUE_GAP_TOKENS).toContainEqual(['accent-text', 30]);
     for (const token of Object.keys(STATUS_HUES).filter((t) => t !== 'severity-error')) {
       const status = oklch(0.7, 0.15, 200);
       const near = hueRow(rowsFor(oklch(0.75, 0.12, 200 + 25), { [token]: status }), token);

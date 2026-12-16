@@ -11,6 +11,22 @@ import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { DARK_HC_PAIRS } from './dark-hc-contrast-pairs.mjs'
 import { HIGH_CONTRAST_THEMES, STANDARD_THEMES } from './theme-groups.mjs'
 
+// Where `text-accent-secondary` renders: the page and card, the Session row (resting, hover, selected), the checklist
+// StepCard on the right pane, the code block header (a translucent fill over the page), and the composer mode pill
+// (resting on the page, or on the opaque composer fill in the high-contrast presets; hover and open on the control wash).
+// `--composer-background` is `transparent` in every other preset, which has no colour to measure.
+export const ACCENT_SECONDARY_TEXT_SURFACES = [
+  { bg: 'background' },
+  { bg: 'card' },
+  { bg: 'sidebar' },
+  { bg: 'session-row-hover-bg' },
+  { bg: 'session-row-selected-bg' },
+  { bg: 'sidebar-right' },
+  { bg: 'color-code-block', on: 'background' },
+  { bg: 'composer-background', onlyHighContrast: true },
+  { bg: 'composer-control-hover-bg' }
+]
+
 export const PAIRS = [
   // #887: the ten Project colour presets on the Session list background.
   ...Array.from({ length: 10 }, (_, i) => ({ fg: `project-${i + 1}`, bg: 'sidebar', min: 4.5 })),
@@ -345,12 +361,14 @@ export const PAIRS = [
   { fg: 'destructive', bg: 'severity-error-bg', on: 'background', min: 3 }, // the error tone's icon is `text-destructive`
   // The paused tone's icon (`text-state-paused`) aliases `--muted-foreground` on its `bg-muted` frame, already gated above at 4.5.
   // Its Cancel pause button hovers to `bg-background` (`--accent` equals `--muted` and would vanish into the frame): `foreground` and `muted-foreground` on `background` are gated above at 4.5.
-  // The secondary-accent label colour: text on both page surfaces, and the non-text floor (stricter in the high-contrast presets, whose edges are 4.5:1). Distinctness from `--severity-error` is a hue check in accent-secondary-contrast.mjs.
+  // The secondary-accent label colour: text on every surface a consumer paints it on, and the non-text floor on the two page surfaces (stricter in the high-contrast presets, whose edges are 4.5:1). Distinctness from the status hues is a hue check in accent-secondary-contrast.mjs.
+  ...ACCENT_SECONDARY_TEXT_SURFACES.flatMap(({ bg, on, onlyHighContrast }) => [
+    ...(onlyHighContrast ? [] : [{ fg: 'accent-secondary', bg, ...(on && { on }), min: 4.5, onlyThemes: STANDARD_THEMES }]),
+    { fg: 'accent-secondary', bg, ...(on && { on }), min: 7, onlyThemes: HIGH_CONTRAST_THEMES }
+  ]),
   ...['background', 'card'].flatMap((bg) => [
-    { fg: 'accent-secondary', bg, min: 4.5, onlyThemes: STANDARD_THEMES },
-    { fg: 'accent-secondary', bg, min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
     { fg: 'accent-secondary', bg, min: 3, onlyThemes: STANDARD_THEMES },
-    { fg: 'accent-secondary', bg, min: 4.5, onlyThemes: HIGH_CONTRAST_THEMES },
+    { fg: 'accent-secondary', bg, min: 4.5, onlyThemes: HIGH_CONTRAST_THEMES }
   ]),
   ...DARK_HC_PAIRS,
 ]

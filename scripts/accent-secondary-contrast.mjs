@@ -14,7 +14,9 @@ export const HUE_GAP_TOKENS = [
   ['severity-success', MIN_STATUS_HUE_DELTA_DEG],
   ['severity-warning', MIN_STATUS_HUE_DELTA_DEG],
   ['severity-info', MIN_STATUS_HUE_DELTA_DEG],
-  ['state-working', MIN_STATUS_HUE_DELTA_DEG]
+  ['state-working', MIN_STATUS_HUE_DELTA_DEG],
+  ['pr-merged', MIN_STATUS_HUE_DELTA_DEG],
+  ['accent-text', MIN_STATUS_HUE_DELTA_DEG]
 ]
 
 // Machado, Oliveira & Fernandes 2009, full severity, applied to linear sRGB.
