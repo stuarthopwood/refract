@@ -1,0 +1,15 @@
+// The Gemini Live conversation: the raw `BidiGenerateContent` protocol behind small traits, so the
+// session logic runs against fakes with no network and no microphone.
+pub mod audio;
+pub mod clock;
+pub mod delegate;
+pub mod errors;
+pub mod keepalive;
+pub mod resume;
+pub mod session;
+pub mod setup;
+pub mod transport;
+pub mod turns;
+pub mod usage;
+pub mod wire;
+pub mod ws;
