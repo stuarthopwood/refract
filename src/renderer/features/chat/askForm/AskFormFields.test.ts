@@ -32,7 +32,11 @@ const SELECT: AskFormSelectField = { ...RADIO, kind: 'select', multiple: false, 
 
 function choice(field: AskFormChoiceField, error: string | null, disabled = false) {
   return renderToStaticMarkup(
-    createElement(ChoiceField, { field, value: EMPTY_CHOICE, disabled, idPrefix: 'f0', showInvalid: false, error, onChange: noop, onOtherBlur: noop })
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ChoiceField, { field, value: EMPTY_CHOICE, disabled, idPrefix: 'f0', showInvalid: false, error, onChange: noop, onOtherBlur: noop })
+    )
   )
 }
 
@@ -165,6 +169,16 @@ describe('questionLabel (#2033)', () => {
     ['only a table', '| A | B |\n| - | - |\n| 1 | 2 |', 'Question', true]
   ])('names %s', (_case, question, name, described) => {
     expect(questionLabel(question)).toEqual({ name, described })
+  })
+})
+
+describe('field heading blocks', () => {
+  it('draws a code block and a table in the question with a hairline, not the card fill', () => {
+    const html = choice({ ...RADIO, question: 'Which plan?\n\n```js\nconst a = 1\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |' }, null)
+    expect(html).toContain('<table')
+    expect(html).toContain('const a')
+    expect(html).toContain('border-divider')
+    expect(html).not.toContain('bg-chat-card-bg')
   })
 })
 

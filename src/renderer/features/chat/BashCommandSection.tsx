@@ -57,7 +57,7 @@ export function BashCommandBody({ view, code, lang }: { view: CommandView; code:
           Can't show this command as steps.
         </p>
       )}
-      <CappedCodeBlock code={code} lang={lang} hideCopy />
+      <CappedCodeBlock code={code} lang={lang} hideCopy embedded />
     </>
   )
 }

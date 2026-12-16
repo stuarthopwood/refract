@@ -21,6 +21,8 @@ describe('SettingsGroup', () => {
     expect(root).toContain('data-edge="none"')
     expect(root).toContain('ring-0')
     expect(root).toContain('bg-sidebar')
+    expect(root).toContain('forced-colors:outline-1')
+    expect(root).toContain('forced-colors:outline-[CanvasText]')
     expect(root).not.toContain('ring-border')
     expect(root).not.toMatch(/(^|[\s"])pb-0/)
   })

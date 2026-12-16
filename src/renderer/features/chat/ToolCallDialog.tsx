@@ -63,12 +63,12 @@ function ToolCallDialogBody({ item }: { item: ToolItem }) {
           item.tool === 'bash' && section.label === 'command' ? (
             <BashCommandSection key={`arg:${section.label}`} section={section} />
           ) : (
-            <SectionBlock key={`arg:${section.label}`} section={section} />
+            <SectionBlock key={`arg:${section.label}`} section={section} embedded />
           )
         )}
         <BashOutputNotes facts={outputFacts} />
         {outputBlock != null && (
-          <SectionBlock key="__output" section={{
+          <SectionBlock key="__output" embedded section={{
               label: 'Output',
               lang: outputBlock.lang,
               code: outputBlock.code,
@@ -78,7 +78,7 @@ function ToolCallDialogBody({ item }: { item: ToolItem }) {
         )}
       </TabsContent>
       <TabsContent value="json" className={panelClassName}>
-        <CappedCodeBlock code={jsonText} lang="json" />
+        <CappedCodeBlock code={jsonText} lang="json" embedded />
       </TabsContent>
     </Tabs>
   )

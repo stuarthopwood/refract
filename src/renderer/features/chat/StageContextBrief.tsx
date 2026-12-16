@@ -16,7 +16,7 @@ export function StageContextBrief({ id, context, className }: { id: string; cont
       collapsedLabel={(more) => `Show full brief (${more} more line${more === 1 ? '' : 's'})`}
       className={className}
     >
-      <Markdown id={id} text={context} className="text-xs text-muted-foreground [&_*:last-child]:mb-0" />
+      <Markdown id={id} text={context} chat embedded className="text-xs text-muted-foreground [&_*:last-child]:mb-0" />
     </ClampedContent>
   )
 }

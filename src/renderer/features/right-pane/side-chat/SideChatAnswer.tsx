@@ -14,12 +14,12 @@ interface SideChatAnswerProps {
 
 export function SideChatAnswer({ recordId, text, streaming = false, sent, blockedReason, onInject }: SideChatAnswerProps) {
   const split = splitInject(text)
-  if (!split) return <Markdown id={recordId} text={text} streaming={streaming} />
+  if (!split) return <Markdown id={recordId} text={text} streaming={streaming} chat />
   return (
     <div className="flex flex-col gap-2">
-      {split.before.trim() && <Markdown id={`${recordId}:before`} text={split.before} />}
+      {split.before.trim() && <Markdown id={`${recordId}:before`} text={split.before} chat />}
       <InjectBlock text={split.block} complete={split.closed && !streaming} sent={sent} blockedReason={blockedReason} onInject={onInject} />
-      {split.after.trim() && <Markdown id={`${recordId}:after`} text={split.after} streaming={streaming} />}
+      {split.after.trim() && <Markdown id={`${recordId}:after`} text={split.after} streaming={streaming} chat />}
     </div>
   )
 }

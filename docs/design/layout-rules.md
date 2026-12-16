@@ -62,7 +62,7 @@ A vertical stack of radio buttons wastes height in a narrow pane.
 
 - **Name tokens, never values.** Use `border-divider` and `divide-divider` for structural lines between rows, headers and sections. Use `border` (the control edge) only on controls. A theme can change both values, so no rule, test or screenshot may depend on a particular hex or alpha. See "Surface ladder and edge classes" in [Tokens and theming](foundations-tokens-theming.md).
 - **Metadata is plain text.** Show tags, worktree names, counts and times as unboxed text joined by ` · `. Reserve `bg-command-pill-bg text-command-pill-fg` for command and file tokens and for values a user supplied.
-- **One box per card.** An expansion inside a card or drawer separates itself with a `border-t border-divider` and indentation. It never sits in a second bordered box.
+- **One box per card.** An expansion inside a card or drawer separates itself with a `border-t border-divider` and indentation. It never sits in a second bordered box. Carve-out: an embedded leaf code, table or Mermaid block keeps the host fill and its 1px `border-divider` hairline; that is a soft separator, not a nested card, and it does not claim WCAG 1.4.11.
 - **No coloured accent stripes on rows.** The neutral `border-divider` Spine that hangs Stage members in the Subagents card is allowed. The persistent selected-item bar is the one accent bar ([Product look and feel](product-look-and-feel.md)).
 
 ### R7. Fixed columns and tabular numerals
@@ -131,6 +131,10 @@ Shipped by #2318; the Spine and green-done rules come from [Product chat](produc
 - **Finished stages (R9).** One row each, with no "3 done" sub-line. A finished Stage keeps the green check the Subagents rules define.
 - **Expansion (R6).** A single-agent Stage hangs its live checklist from the neutral Spine, with no second card.
 - **Telemetry (R10).** Show the human action, not shell boilerplate. Deduplicate file chips by file name, and make an expanded sub-card clickable as a whole instead of adding a "See input and output" link.
+
+### Chat blocks
+
+- **Code, table and Mermaid blocks.** Borderless on the shared chat card fill (`--chat-card-bg`). Embedded blocks keep the host's fill (`bg-transparent`) and a uniform 1px `border-divider` hairline in every theme; there is no inset token and `--surface-3` is not used (`chatBlockFill.ts`). Tables have faint row dividers and no cell borders. The embedded hosts are the Ask card and Ask form, approval details, the tool-call dialog, the Subagents StageContextBrief and ResultMarkdown, and the asked-user line, each passing `chat` and `embedded`. Ask option descriptions, the composer preview and the document editor's locked blocks pass `embedded` alone and keep their earlier look: code blocks keep the code fill with no outer border, tables stay outlined, and Mermaid keeps its earlier fill. Option descriptions do so because syntax colours miss their contrast floor on the muted and success option-row fills.
 
 ## Pre-merge layout gate
 

@@ -13,6 +13,7 @@ const REPOSITORY = { id: 'repo-1', remote: { kind: 'has', owner: 'me', repo: 'ap
 vi.mock('@/state', () => ({
   notify: vi.fn(),
   notifyPersistentError: vi.fn(),
+  useSyntaxTheme: () => 'github-dark',
   usePinnedPanelsStore: { getState: () => ({}) },
   useSessionsStore: (select: (state: unknown) => unknown) => select({ sessions: [{ id: 's1', repositoryId: 'repo-1' }] }),
   useRepositoriesStore: (select: (state: unknown) => unknown) => select({ repositories: [REPOSITORY] })
@@ -63,6 +64,16 @@ describe('AskCard option notes (#1987)', () => {
   it('shows the "Press N" hint on a refract_ask card only', () => {
     expect(renderHost(question(), true)).toContain('to add a note to selected option')
     expect(renderHost(question(), false)).not.toContain('to add a note to selected option')
+  })
+})
+
+describe('AskCard blocks inside the card', () => {
+  it('draws a code block and a table in the question body with a hairline, not the card fill', () => {
+    const html = render(question({ question: 'Pick one\n\nWhich plan?\n\n```js\nconst a = 1\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |' }))
+    expect(html).toContain('<table')
+    expect(html).toContain('const a')
+    expect(html).toContain('border-divider')
+    expect(html).not.toContain('bg-chat-card-bg')
   })
 })
 

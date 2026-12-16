@@ -107,7 +107,7 @@ function NoticeRowBody({ level, text: rawText, source, commandOutput = false, co
         contentClassName={LABEL_COLUMN_CONTENT_CLASS}
       >
         <div tabIndex={0} role="region" aria-label="Command output" className="max-h-60 overflow-y-auto [overflow-wrap:anywhere]">
-          <Markdown id={markdownId} text={text} variant="chat" />
+          <Markdown id={markdownId} text={text} variant="chat" chat />
         </div>
       </CollapsedLine>
     )
