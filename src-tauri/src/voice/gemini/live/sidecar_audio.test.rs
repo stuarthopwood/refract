@@ -259,6 +259,30 @@ async fn stop_returns_within_its_bound_when_the_sidecar_pipe_never_accepts_the_w
 }
 
 #[tokio::test(start_paused = true)]
+async fn stop_stays_bounded_when_a_play_is_stuck_in_the_single_writer() {
+    let (audio, port, _route) = capturing().await;
+    port.hold_writes();
+    let audio = Arc::new(audio);
+    let play = tokio::spawn({
+        let audio = Arc::clone(&audio);
+        async move { audio.play(vec![1, 2, 3, 4]).await }
+    });
+    settle().await;
+    let writes_before_stop = port.started.lock().unwrap().len();
+
+    let started = Instant::now();
+    tokio::time::timeout(Duration::from_secs(10), audio.stop())
+        .await
+        .unwrap();
+
+    // The stuck play still owns the writer, so neither stop command was ever begun.
+    assert_eq!(started.elapsed(), STOP_TIMEOUT);
+    assert_eq!(port.started.lock().unwrap().len(), writes_before_stop);
+    assert!(audio.last_error().is_some());
+    play.abort();
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_play_cancelled_mid_write_still_leaves_the_whole_command_in_the_pipe() {
     let (audio, port, _route) = connected().await;
     port.hold_writes();
