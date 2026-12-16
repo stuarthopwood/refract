@@ -18,7 +18,8 @@ const OFFERED: Record<LiveErrorCode, Offered> = {
   gemini_invalid_key: { local: true, settings: true },
   gemini_voice_rejected: { local: true, settings: true },
   keystore_unavailable: { settings: true },
-  live_local_unavailable: { settings: true }
+  live_local_unavailable: { settings: true },
+  live_agent_gone: {}
 }
 
 // A code outside the table is a refused start (another recording is active): the backend message and a Retry.

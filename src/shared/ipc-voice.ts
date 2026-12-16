@@ -158,7 +158,7 @@ export interface VoiceLiveState {
   fallback?: 'echo-loop' | 'no-echo-canceller'
 }
 
-export type LiveErrorCode = GeminiErrorCode | 'gemini_voice_rejected' | 'live_local_unavailable'
+export type LiveErrorCode = GeminiErrorCode | 'gemini_voice_rejected' | 'live_local_unavailable' | 'live_agent_gone'
 
 export interface VoiceLiveError {
   sessionId: string

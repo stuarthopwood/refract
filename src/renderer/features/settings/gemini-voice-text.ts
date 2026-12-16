@@ -20,7 +20,8 @@ const ERROR_TEXT: Record<LiveErrorCode, string> = {
   gemini_error: 'Gemini returned an error.',
   keystore_unavailable: 'Windows Credential Manager is unavailable.',
   gemini_voice_rejected: 'Gemini rejected the chosen voice because it needs Paid Tier 3. Pick another voice in Voice settings.',
-  live_local_unavailable: "Local Live isn't available yet. Add a Gemini key in Voice settings."
+  live_local_unavailable: "Local Live isn't available yet. Add a Gemini key in Voice settings.",
+  live_agent_gone: 'Live conversation ended because the Personal Agent stopped.'
 }
 
 /** The sentence for a typed Gemini or Live error; any other code shows the backend's own message. */

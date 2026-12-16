@@ -61,7 +61,8 @@ const LIVE_ERROR_CODES: Record<LiveErrorCode, true> = {
   gemini_error: true,
   keystore_unavailable: true,
   gemini_voice_rejected: true,
-  live_local_unavailable: true
+  live_local_unavailable: true,
+  live_agent_gone: true
 }
 
 /** A refused `voice.liveStart` can carry a code outside the Live table (another recording is active); the backend message then stands in for the text. */
