@@ -147,6 +147,12 @@ describe('Gemini dictation error action', () => {
     expect(download).toContain('Download model')
     expect(download).not.toContain('Use local')
   })
+
+  test('Given a Gemini reply error with and without a retry, Then Use local this time shows only with a retry', () => {
+    const speech = { speaking: false, motionReduced: false, errorCode: 'gemini_rate_limited', onStop: noop, onErrorAction: noop }
+    expect(render({ speech: { ...speech, canUseLocal: false } })).not.toContain('Use local this time')
+    expect(render({ speech: { ...speech, canUseLocal: true } })).toContain('Use local this time')
+  })
 })
 
 describe('Use local this time handlers', () => {

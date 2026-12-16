@@ -59,8 +59,12 @@ describe('SpeakingStatus', () => {
     expect(html).not.toContain('<button')
   })
 
+  test('Given a Gemini reply error without a retry, Then no Use local this time button shows', () => {
+    expect(render({ speaking: false, errorCode: 'gemini_rate_limited', canUseLocal: false })).not.toContain('<button')
+  })
+
   test('Given a Gemini reply error, Then the one action is Use local this time named for Spoken replies and the reply stays on screen', () => {
-    const html = render({ speaking: false, errorCode: 'gemini_rate_limited' })
+    const html = render({ speaking: false, errorCode: 'gemini_rate_limited', canUseLocal: true })
     expect(html).toContain('Gemini is rate limited or out of quota. The reply is still on screen.')
     expect(html).toContain('aria-label="Use local this time for Spoken replies"')
     expect(html).not.toContain('Retry')

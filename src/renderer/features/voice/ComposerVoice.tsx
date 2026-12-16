@@ -207,6 +207,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
                 speaking: speakingHere,
                 motionReduced: isMotionReduced(),
                 errorCode: errorHere?.code ?? null,
+                canUseLocal: errorHere?.retry !== undefined,
                 onStop: () => void useVoiceStore.getState().stopSpeaking(),
                 onErrorAction: onSpeechErrorAction
               }
