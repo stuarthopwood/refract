@@ -53,12 +53,12 @@ export function StatCard({ label, value, caption, detail, trend, visual, classNa
           </p>
         )}
         {caption && (
-          <p id={captionId} className="text-xs text-muted-foreground">
+          <p id={captionId} className="text-xs text-muted-foreground tabular-nums">
             {caption}
           </p>
         )}
         {detail && (
-          <p id={detailId} className="text-xs text-muted-foreground">
+          <p id={detailId} className="text-xs text-muted-foreground tabular-nums">
             {detail}
           </p>
         )}
