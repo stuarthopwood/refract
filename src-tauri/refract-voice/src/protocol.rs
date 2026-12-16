@@ -86,6 +86,30 @@ pub enum Command {
     SpeakStop {
         id: u64,
     },
+    /// Asks for the sidecar's protocol version (version 4); an older sidecar answers with an
+    /// `unsupported protocol version` error instead.
+    Hello,
+    /// Starts streaming the microphone as 16 kHz mono PCM16 `captureChunk` events (version 4).
+    #[serde(rename = "captureStream")]
+    CaptureStream {
+        id: u64,
+    },
+    /// Stops the stream and releases the device; answered by `captureStreamStopped` (version 4).
+    #[serde(rename = "captureStreamStop")]
+    CaptureStreamStop {
+        id: u64,
+    },
+    /// Queues base64 PCM16 24 kHz mono audio for playback (version 4).
+    #[serde(rename = "playPcm")]
+    PlayPcm {
+        id: u64,
+        pcm: String,
+    },
+    /// Drops queued playback at once, for barge-in (version 4).
+    #[serde(rename = "playStop")]
+    PlayStop {
+        id: u64,
+    },
 }
 
 impl Command {
@@ -100,7 +124,13 @@ impl Command {
             | Command::Shutdown { id }
             | Command::LoadTts { id, .. }
             | Command::Speak { id, .. }
-            | Command::SpeakStop { id } => *id,
+            | Command::SpeakStop { id }
+            | Command::CaptureStream { id }
+            | Command::CaptureStreamStop { id }
+            | Command::PlayPcm { id, .. }
+            | Command::PlayStop { id } => *id,
+            // `hello` carries no id, so nothing is echoed back.
+            Command::Hello => 0,
         }
     }
 }
@@ -155,6 +185,25 @@ pub enum Event {
         reason: SpeakDoneReason,
         audio_ms: u64,
         infer_ms: u64,
+    },
+    #[serde(rename = "hello")]
+    Hello {
+        version: u32,
+    },
+    #[serde(rename = "captureStreaming")]
+    CaptureStreaming {
+        id: u64,
+    },
+    /// `pcm` is base64 of about 40 ms of 16 kHz mono PCM16LE; `seq` counts up from 0 per stream.
+    #[serde(rename = "captureChunk")]
+    CaptureChunk {
+        id: u64,
+        seq: u64,
+        pcm: String,
+    },
+    #[serde(rename = "captureStreamStopped")]
+    CaptureStreamStopped {
+        id: u64,
     },
 }
 

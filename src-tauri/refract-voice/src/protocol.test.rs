@@ -117,7 +117,7 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "speak", "id": 4, "replyId": "r", "index": 0, "text": "t"})
+        json!({"v": 4, "type": "speak", "id": 4, "replyId": "r", "index": 0, "text": "t"})
     );
     let line = encode_line(&Command::LoadTts {
         id: 5,
@@ -128,7 +128,7 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "loadTts", "id": 5, "dir": "d", "clip": "c", "threads": 2})
+        json!({"v": 4, "type": "loadTts", "id": 5, "dir": "d", "clip": "c", "threads": 2})
     );
     let line = encode_line(&Event::SpeakDone {
         reply_id: "r".to_owned(),
@@ -140,7 +140,7 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "speakDone", "replyId": "r", "index": 1, "reason": "stopped",
+        json!({"v": 4, "type": "speakDone", "replyId": "r", "index": 1, "reason": "stopped",
                "audioMs": 5, "inferMs": 6})
     );
 }
@@ -214,7 +214,7 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 2, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
+        json!({"v": 4, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
     );
 
     let line = encode_line(&Event::Transcript {
@@ -227,7 +227,7 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 2, "type": "transcript", "id": 9, "text": "t", "audioMs": 10, "inferMs": 5})
+        json!({"v": 4, "type": "transcript", "id": 9, "text": "t", "audioMs": 10, "inferMs": 5})
     );
 }
 
@@ -262,7 +262,7 @@ fn every_error_code_uses_its_snake_case_name() {
 #[test]
 fn unknown_version_is_rejected_as_internal() {
     for line in [
-        r#"{"v":3,"type":"stop","id":1}"#,
+        r#"{"v":5,"type":"stop","id":1}"#,
         r#"{"v":0,"type":"stop","id":1}"#,
         r#"{"v":"1","type":"stop","id":1}"#,
         r#"{"type":"stop","id":1}"#,
@@ -363,4 +363,96 @@ fn command_id_accessor_returns_each_variants_id() {
         .id(),
         12
     );
+}
+
+#[test]
+fn every_live_audio_message_round_trips() {
+    round_trip_command(Command::Hello);
+    round_trip_command(Command::CaptureStream { id: 11 });
+    round_trip_command(Command::CaptureStreamStop { id: 12 });
+    round_trip_command(Command::PlayPcm {
+        id: 13,
+        pcm: "AAABAA==".to_owned(),
+    });
+    round_trip_command(Command::PlayStop { id: 14 });
+    round_trip_event(Event::Hello { version: 4 });
+    round_trip_event(Event::CaptureStreaming { id: 11 });
+    round_trip_event(Event::CaptureChunk {
+        id: 11,
+        seq: 7,
+        pcm: "AAABAA==".to_owned(),
+    });
+    round_trip_event(Event::CaptureStreamStopped { id: 12 });
+}
+
+#[test]
+fn live_audio_wire_shape_matches_the_contract() {
+    let value = |line: String| serde_json::from_str::<Value>(&line).unwrap();
+    assert_eq!(
+        value(encode_line(&Command::Hello).unwrap()),
+        json!({"v": 4, "type": "hello"})
+    );
+    assert_eq!(
+        value(encode_line(&Command::CaptureStream { id: 1 }).unwrap()),
+        json!({"v": 4, "type": "captureStream", "id": 1})
+    );
+    assert_eq!(
+        value(encode_line(&Command::CaptureStreamStop { id: 2 }).unwrap()),
+        json!({"v": 4, "type": "captureStreamStop", "id": 2})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Command::PlayPcm {
+                id: 3,
+                pcm: "AA==".to_owned()
+            })
+            .unwrap()
+        ),
+        json!({"v": 4, "type": "playPcm", "id": 3, "pcm": "AA=="})
+    );
+    assert_eq!(
+        value(encode_line(&Command::PlayStop { id: 4 }).unwrap()),
+        json!({"v": 4, "type": "playStop", "id": 4})
+    );
+    assert_eq!(
+        value(encode_line(&Event::Hello { version: 4 }).unwrap()),
+        json!({"v": 4, "type": "hello", "version": 4})
+    );
+    assert_eq!(
+        value(encode_line(&Event::CaptureStreaming { id: 1 }).unwrap()),
+        json!({"v": 4, "type": "captureStreaming", "id": 1})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Event::CaptureChunk {
+                id: 1,
+                seq: 5,
+                pcm: "AA==".to_owned()
+            })
+            .unwrap()
+        ),
+        json!({"v": 4, "type": "captureChunk", "id": 1, "seq": 5, "pcm": "AA=="})
+    );
+    assert_eq!(
+        value(encode_line(&Event::CaptureStreamStopped { id: 2 }).unwrap()),
+        json!({"v": 4, "type": "captureStreamStopped", "id": 2})
+    );
+}
+
+#[test]
+fn hello_decodes_from_a_bare_line_and_ignores_extra_fields() {
+    assert_eq!(
+        decode_line::<Command>(r#"{"v":4,"type":"hello"}"#).unwrap(),
+        Command::Hello
+    );
+    assert_eq!(
+        decode_line::<Command>(r#"{"v":4,"type":"hello","extra":1}"#).unwrap(),
+        Command::Hello
+    );
+}
+
+#[test]
+fn version_five_is_still_refused() {
+    let err = decode_line::<Command>(r#"{"v":5,"type":"hello"}"#).unwrap_err();
+    assert!(matches!(err, ProtocolError::UnsupportedVersion { .. }), "{err:?}");
 }

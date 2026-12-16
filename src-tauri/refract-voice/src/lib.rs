@@ -31,8 +31,9 @@ pub mod wav;
 #[cfg(feature = "sidecar")]
 mod worker;
 
-/// Newest version carried in a message's `v` field; bumped when the wire contract changes.
-pub const PROTOCOL_VERSION: u32 = 2;
+/// Newest version carried in a message's `v` field; bumped when the wire contract changes. Version
+/// 3 is reserved for another spec, so live audio streaming is version 4.
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// Oldest version still accepted: a version 1 peer keeps working, and is answered in version 1.
 pub const MIN_PROTOCOL_VERSION: u32 = 1;

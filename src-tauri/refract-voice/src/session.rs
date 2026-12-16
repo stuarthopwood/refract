@@ -22,6 +22,8 @@ use crate::silence::SilenceDetector;
 use crate::speak::{Emit, Note, Speech};
 use crate::worker::{worker, Job, Reply};
 use crate::PROTOCOL_VERSION;
+#[path = "live.rs"]
+mod live;
 
 /// Threads handed to the model when neither the command line nor `load` names a count.
 pub const DEFAULT_THREADS: u32 = 2;
@@ -140,6 +142,7 @@ struct Session<C, O, L> {
     /// Highest take the worker must not run segments for.
     cancelled: Arc<AtomicU64>,
     speech: Option<Speech>,
+    live: live::Live,
     next_take: u64,
     settings: Settings,
     recording: Option<Recording>,
@@ -235,6 +238,7 @@ where
         settings,
         recording: None,
         next_level: Instant::now(),
+        live: live::Live::default(),
         version: PROTOCOL_VERSION,
     };
     match speech {
@@ -248,8 +252,8 @@ where
 impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
     fn event_loop(&mut self, inbox: &Receiver<Msg>) -> io::Result<Outcome> {
         loop {
-            let received = if self.recording.is_some() {
-                let wait = self.next_level.saturating_duration_since(Instant::now());
+            let received = if self.polling() {
+                let wait = self.next_wake().saturating_duration_since(Instant::now());
                 match inbox.recv_timeout(wait) {
                     Ok(msg) => Some(msg),
                     Err(RecvTimeoutError::Timeout) => None,
@@ -270,6 +274,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 self.tick()?;
                 self.next_level = Instant::now() + self.settings.level_interval;
             }
+            self.live_pump()?;
         }
     }
 
@@ -378,6 +383,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 ..
             } => self.speech_command(id, |speech| speech.speak(id, reply_id, index, text))?,
             Command::SpeakStop { .. } => self.speech_command(id, Speech::stop)?,
+            live => self.live_command(live)?,
         }
         Ok(None)
     }
@@ -397,7 +403,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
     }
 
     fn start(&mut self, id: u64, device_id: Option<&str>) -> io::Result<()> {
-        if self.recording.is_some() {
+        if self.recording.is_some() || self.live.capturing() {
             return self.error(
                 Some(id),
                 ErrorCode::Busy,
