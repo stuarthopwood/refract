@@ -1,7 +1,6 @@
-// The Role section of the merged Mode · Role · Reasoning menu (#2982, from #766 part B): a row of
-// role chips (Left/Right) above a model filter and list (Up/Down). Tab moves between the two, Esc
-// closes the menu. Picking a role un-pins, picking a model pins; changes are accepted at any time (a
-// working or stopped Session queues them for its next turn, shown as "next" and a clock glyph).
+// Role section of the merged pill menu: role chips (Left/Right) above a model filter and list (Up/Down),
+// with Tab moving between them. Picking a role un-pins and picking a model pins; a working or stopped
+// Session queues either for its next turn.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { CpuIcon } from 'lucide-react'
@@ -18,6 +17,7 @@ import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import { cancelCycle, useCyclingRole, useRoleCycleStore, useSessionRoles } from './roleCycleStore'
 import { friendlyRoleModel, resolveRoleModelName, shortModelName, shownText } from './roleModelText'
 import { useRoleCycleShortcut } from './useRoleCycleShortcut'
+import { filterKeyAction, roleRowKeyAction } from './rolePickerKeys'
 import { ListboxOption } from '@/components/ui/listbox-option'
 
 type ApplyResult = { ok: true; value: { queued?: boolean } } | { ok: false; error: Parameters<typeof notify>[0] }
@@ -52,6 +52,7 @@ interface RolePickerBodyProps {
   onDone: () => void
 }
 
+/** The Role section body: role chips, a model filter and the model list, applying a pick to the Session. */
 export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAndReturnFocus }: RolePickerBodyProps) {
   const { session, current } = useRoleModelDisplay(sessionId)
   const cycling = useCyclingRole(sessionId)
@@ -175,38 +176,34 @@ export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAnd
   }
 
   function handleRoleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    const key = event.key
-    const handled = ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'ArrowDown', 'Enter', ' ', 'Escape', 'Tab'].includes(key)
-    if (handled) event.preventDefault()
+    const action = roleRowKeyAction(event.key)
+    if (!action) return
+    if (action === 'type' && (event.ctrlKey || event.metaKey || event.altKey)) return
+    event.preventDefault()
     // Radix's focus trap loops Tab after our handler has already moved focus.
-    if (key === 'Tab') event.stopPropagation()
-    if (key === 'ArrowLeft') moveRole(-1)
-    else if (key === 'ArrowRight') moveRole(1)
-    else if (key === 'Home') moveRole(0, 'first')
-    else if (key === 'End') moveRole(0, 'last')
-    else if (key === 'ArrowDown' || key === 'Tab') filterInputRef.current?.focus()
-    else if (key === 'Enter' || key === ' ') {
+    if (event.key === 'Tab') event.stopPropagation()
+    if (action === 'previous') moveRole(-1)
+    else if (action === 'next') moveRole(1)
+    else if (action === 'first') moveRole(0, 'first')
+    else if (action === 'last') moveRole(0, 'last')
+    else if (action === 'filter') filterInputRef.current?.focus()
+    else if (action === 'select') {
       if (activeRoleItem && !activeRoleItem.disabled) void selectRole(activeRoleItem.role)
-    } else if (key === 'Escape') closeAndReturnFocus()
-    else if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      event.preventDefault()
-      setFilter((value) => value + key)
+    } else if (action === 'close') closeAndReturnFocus()
+    else {
+      setFilter((value) => value + event.key)
       filterInputRef.current?.focus()
     }
   }
 
   function handleFilterKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      setModelActive(Math.max(0, Math.min((activeModel ?? 0) + (event.key === 'ArrowDown' ? 1 : -1), totalModelRows - 1)))
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      selectModelRow()
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      closeAndReturnFocus()
-    } else if (event.key === 'Tab') {
-      event.preventDefault()
+    const action = filterKeyAction(event.key)
+    if (!action) return
+    event.preventDefault()
+    if (action === 'up' || action === 'down') setModelActive(Math.max(0, Math.min((activeModel ?? 0) + (action === 'down' ? 1 : -1), totalModelRows - 1)))
+    else if (action === 'select') selectModelRow()
+    else if (action === 'close') closeAndReturnFocus()
+    else {
       event.stopPropagation()
       roleRowRef.current?.focus()
     }
@@ -215,87 +212,87 @@ export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAnd
   const nextModel = pending?.model ?? null
   return (
     <div className="flex w-80 max-w-full flex-col">
-        <div
-          ref={roleRowRef}
-          role="listbox"
-          tabIndex={0}
-          aria-label="Roles"
-          aria-orientation="horizontal"
-          aria-activedescendant={activeRoleItem ? roleOptionId(activeRoleItem.role) : undefined}
-          onKeyDown={handleRoleKeyDown}
-          className="flex shrink-0 flex-wrap gap-1 p-1 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-composer-focus"
-        >
-          {roleItems.length === 0 && <SkeletonLines announce label="Loading roles…" widths={['w-32']} className="px-2 py-1" />}
-          {roleItems.map((item, index) => (
-            <RoleOption
-              key={item.role}
-              id={roleOptionId(item.role)}
-              label={roleLabelOf(item.role)}
-              Icon={ROLE_ICON[item.role as RoleChipRoleId] ?? CpuIcon}
-              modelText={shortModelName(item.text)}
-              tone={roleTone(item.role)}
-              current={!session?.pinned && item.role === session?.currentRole}
-              next={item.role === pendingRole}
-              active={index === roleActive}
-              disabled={item.disabled}
-              onHover={() => !item.disabled && setRoleActive(index)}
-              onSelect={() => void selectRole(item.role)}
-            />
-          ))}
-        </div>
-        <div className="shrink-0 p-1">
-          <SearchField
-            inputRef={filterInputRef}
-            combobox={{ listboxId, activeDescendantId: activeModelDomId }}
-            value={filter}
-            onValueChange={setFilter}
-            onInputKeyDown={handleFilterKeyDown}
-            placeholder="Filter models…"
-            label="Filter models"
-            resultCount={catalog && !catalogError ? filteredCatalog.length : undefined}
-            escapeClears={false}
+      <div
+        ref={roleRowRef}
+        role="listbox"
+        tabIndex={0}
+        aria-label="Roles"
+        aria-orientation="horizontal"
+        aria-activedescendant={activeRoleItem ? roleOptionId(activeRoleItem.role) : undefined}
+        onKeyDown={handleRoleKeyDown}
+        className="flex shrink-0 flex-wrap gap-1 p-1 focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-composer-focus"
+      >
+        {roleItems.length === 0 && <SkeletonLines announce label="Loading roles…" widths={['w-32']} className="px-2 py-1" />}
+        {roleItems.map((item, index) => (
+          <RoleOption
+            key={item.role}
+            id={roleOptionId(item.role)}
+            label={roleLabelOf(item.role)}
+            Icon={ROLE_ICON[item.role as RoleChipRoleId] ?? CpuIcon}
+            modelText={shortModelName(item.text)}
+            tone={roleTone(item.role)}
+            current={!session?.pinned && item.role === session?.currentRole}
+            next={item.role === pendingRole}
+            active={index === roleActive}
+            disabled={item.disabled}
+            onHover={() => !item.disabled && setRoleActive(index)}
+            onSelect={() => void selectRole(item.role)}
           />
-        </div>
-        <div ref={listRef} id={listboxId} role="listbox" aria-label="Models" className="max-h-48 overflow-y-auto" onMouseDown={(event) => event.preventDefault()}>
-          {specialCount > 0 && (
-            <div role="group" aria-label="Role options">
-              {specials.map((kind, index) => (
-                <ListboxOption
-                  key={kind}
-                  id={optionId(index)}
-                  active={index === activeModel}
-                  onActivate={() => setModelActive(index)}
-                  onSelect={() => {
-                    if (kind === 'keep') void keepCurrent()
-                    else if (followRole) void selectRole(followRole)
-                  }}
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    {kind === 'keep'
-                      ? `Keep current (${shownText(current)})`
-                      : `Follow role (${roleLabelOf(followRole!)}${followModel ? ` → ${shortModelName(followModel)}` : ''})`}
-                  </span>
-                </ListboxOption>
-              ))}
-            </div>
-          )}
-          <ModelCatalogGroup
-            modelsHeadingId={modelsHeadingId}
-            indexOffset={specialCount}
-            catalogError={catalogError}
-            catalog={catalog}
-            filteredCatalog={filteredCatalog}
-            clampedActiveIndex={activeModel}
-            optionId={optionId}
-            retryOptionId={retryOptionId}
-            retrying={retrying}
-            currentModel={session?.lastModel ?? null}
-            nextModel={nextModel}
-            onHoverIndex={setModelActive}
-            onRetry={() => void retryCatalog()}
-            onSelectModel={(entry) => void selectModel(entry)}
-          />
-        </div>
+        ))}
+      </div>
+      <div className="shrink-0 p-1">
+        <SearchField
+          inputRef={filterInputRef}
+          combobox={{ listboxId, activeDescendantId: activeModelDomId }}
+          value={filter}
+          onValueChange={setFilter}
+          onInputKeyDown={handleFilterKeyDown}
+          placeholder="Filter models…"
+          label="Filter models"
+          resultCount={catalog && !catalogError ? filteredCatalog.length : undefined}
+          escapeClears={false}
+        />
+      </div>
+      <div ref={listRef} id={listboxId} role="listbox" aria-label="Models" className="max-h-48 overflow-y-auto" onMouseDown={(event) => event.preventDefault()}>
+        {specialCount > 0 && (
+          <div role="group" aria-label="Role options">
+            {specials.map((kind, index) => (
+              <ListboxOption
+                key={kind}
+                id={optionId(index)}
+                active={index === activeModel}
+                onActivate={() => setModelActive(index)}
+                onSelect={() => {
+                  if (kind === 'keep') void keepCurrent()
+                  else if (followRole) void selectRole(followRole)
+                }}
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {kind === 'keep'
+                    ? `Keep current (${shownText(current)})`
+                    : `Follow role (${roleLabelOf(followRole!)}${followModel ? ` → ${shortModelName(followModel)}` : ''})`}
+                </span>
+              </ListboxOption>
+            ))}
+          </div>
+        )}
+        <ModelCatalogGroup
+          modelsHeadingId={modelsHeadingId}
+          indexOffset={specialCount}
+          catalogError={catalogError}
+          catalog={catalog}
+          filteredCatalog={filteredCatalog}
+          clampedActiveIndex={activeModel}
+          optionId={optionId}
+          retryOptionId={retryOptionId}
+          retrying={retrying}
+          currentModel={session?.lastModel ?? null}
+          nextModel={nextModel}
+          onHoverIndex={setModelActive}
+          onRetry={() => void retryCatalog()}
+          onSelectModel={(entry) => void selectModel(entry)}
+        />
+      </div>
     </div>
   )
 }

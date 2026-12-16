@@ -1,9 +1,6 @@
-// Spec 019 (issue #724): the live checked-out branch of this pane's Session worktree, shown after
-// the pickers in the composer's bottom row. The value is `SessionReadout.branch`, read
-// live by the Rust readout (and refreshed by its HEAD watch, `readout_head_watch.rs`); nothing is
-// shown while it is `null` (no readable worktree). Activating it opens the Git changes panel for
-// this Session, the same explicit-activation path the Changes readout uses. Pull (#1169) is a
-// separate `ComposerPullButton`, so the row can put it in the right-hand cluster beside Send.
+// The live checked-out branch of this pane's Session worktree, shown in the composer's bottom row;
+// nothing renders while the Rust readout reports no branch. Pull is a separate `ComposerPullButton`
+// so the row can put it in the right-hand cluster beside Send.
 import type { MouseEvent } from 'react'
 import { GitBranchIcon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -38,9 +35,8 @@ export function ComposerBranchLabel({ sessionId }: { sessionId: string }) {
           data-composer-branch
           aria-label={`Branch: ${label}. Open Git changes panel`}
           aria-describedby={undefined}
-          // Spec 019 FR-006: `flex: 1 1 0` with `max-width: max-content` never forces the row to
-          // wrap on its own length and yields space before any sibling; `min-w-16` keeps a few
-          // characters visible before the row wraps it onto its own line instead.
+          // `flex: 1 1 0` with `max-width: max-content` never forces the row to wrap on its own
+          // length and yields space before any sibling; `min-w-16` keeps a few characters visible.
           className={cn(PICKER_TRIGGER_CLASS, 'min-w-16 max-w-max flex-[1_1_0%] shrink')}
           onClick={onClick}
         >

@@ -1,4 +1,4 @@
-// The composer's Attach button; the Reasoning levels live in the merged mode pill (#2982).
+// The composer's Attach button.
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaperclipIcon } from 'lucide-react'
@@ -7,7 +7,7 @@ import { attachResolvedPaths, remainingAttachmentSlots } from './attachDroppedPa
 import { notify } from '@/state'
 import { COMPOSER_DISABLED_CLASS, GHOST_FOCUS_CLASS } from './pickerShared'
 
-// Picks OS paths via the native dialog (Tauri's `File` exposes no path) and attaches them through the shared drag-and-drop core. (#926)
+// Picks OS paths via the native dialog (Tauri's `File` exposes no path) and attaches them through the shared drag-and-drop core.
 export function AttachButton({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
   async function handlePickFiles() {
     if (disabled) return

@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode, Ref } from 'react'
-import { Fragment, useId } from 'react'
+import { Fragment, useEffect, useId } from 'react'
 import { ClockIcon, PinIcon, type LucideIcon } from 'lucide-react'
 import {
   DropdownMenu,
@@ -73,7 +73,7 @@ interface ModePillProps<T extends string> {
   /** Controls the menu; omit for an uncontrolled one. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** Runs once the menu is on screen and Radix has placed its own focus, so the caller can move it; may run on re-renders, so make it idempotent. */
+  /** Runs once each time the menu opens, after Radix has placed its own focus, so the caller can move it. */
   onMenuMounted?: () => void
   /** Replaces `triggerLabel` as the trigger's tooltip, for detail the label cannot carry. */
   tooltip?: string
@@ -197,6 +197,17 @@ export function ModePillMenuBody<T extends string>({ items, value, onSelect, men
   )
 }
 
+/** Calls `onMounted` one frame after it mounts, which is after Radix's own focus placement; the frame is cancelled on unmount. */
+function OnMounted({ onMounted }: { onMounted: () => void }) {
+  useEffect(() => {
+    const raf = requestAnimationFrame(onMounted)
+    return () => cancelAnimationFrame(raf)
+    // Mount-only: the menu's content mounts afresh on every open, so this runs once per open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
+}
+
 /** Single-choice composer pill with an icon, a label and a hint per item; used by the approval, working-mode and goal/prewalk pickers. */
 export function ModePill<T extends string>({ scope, noun, items, value, pendingLabel, triggerLabel, announcement, triggerRef, onSelect, marker, menuLabel, sections, className, open, onOpenChange, onMenuMounted, tooltip, focusTarget, queued, pinned }: ModePillProps<T>) {
   const idPrefix = useId()
@@ -228,11 +239,9 @@ export function ModePill<T extends string>({ scope, noun, items, value, pendingL
       </Tip>
       <DropdownMenuContent
         align="start"
-        ref={(node: HTMLDivElement | null) => {
-          if (node && onMenuMounted) requestAnimationFrame(onMenuMounted)
-        }}
         className={sections ? 'max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto' : undefined}
       >
+        {onMenuMounted && <OnMounted onMounted={onMenuMounted} />}
         <ModePillMenuBody items={items} value={value} onSelect={onSelect} menuLabel={menuLabel} sections={sections} idPrefix={idPrefix} />
       </DropdownMenuContent>
       <span role="status" className="sr-only">{announcement ?? pendingLabel ?? ''}</span>

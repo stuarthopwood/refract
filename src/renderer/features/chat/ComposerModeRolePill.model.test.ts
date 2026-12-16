@@ -5,7 +5,7 @@ vi.hoisted(() => {
   Object.assign(globalThis, { window: { addEventListener: () => {}, removeEventListener: () => {} } })
 })
 
-import { MODE_ITEMS, modeTriggerLabel } from './WorkingModeMenu.model'
+import { MODE_ITEMS, modeTriggerLabel } from './workingModeItems.model'
 import { composerPillText, composerPillTooltip, reasoningItemHint, reasoningText, roleText } from './ComposerModeRolePill.model'
 import { roleShown, shortModelName } from './roleModelText'
 

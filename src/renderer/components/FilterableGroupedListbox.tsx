@@ -1,5 +1,5 @@
 // Shared filter field + grouped listbox (spec 054, the Clone from GitHub dialog's repository
-// list). The combobox/listbox pattern is the one ModelPicker uses (input role=combobox with
+// list). The combobox/listbox pattern is the one RolePickerBody uses (input role=combobox with
 // aria-activedescendant, options never take DOM focus); it lives here so the next grouped picker
 // extends this instead of copying it. Rows are plain text: callers pass already-safe nodes.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'

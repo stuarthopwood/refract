@@ -1,20 +1,19 @@
-// The composer's one Mode · Role · Reasoning pill (#2982): the working-mode radio group, then the Role/model picker, the Reasoning levels, and Approval and Goal / Prewalk where they apply.
+// One composer pill for working mode, role/model and Reasoning, so the row holds a single picker instead of three.
 import { useEffect, useRef, useState } from 'react'
 import { CpuIcon } from 'lucide-react'
 import { ModePill, type ModePillCustomSection, type ModePillItem, type ModePillSection } from '@/components/ModePill'
 import { formatThinkingLevelLabel, THINKING_LEVEL_LABEL, THINKING_LEVELS } from '@/lib/modelDisplay'
 import { friendlyProviderLabel } from '@/lib/providerLabels'
 import { notify, useSettingsStore } from '@/state'
-import type { ThinkingLevel } from '../../../shared/ipc-model'
 import type { WorkingMode } from '../../../shared/workingMode'
 import { useApprovalSection } from './ApprovalModePill'
 import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import { composerPillText, composerPillTooltip, LEVEL_ICON, reasoningItemHint, reasoningText, roleText } from './ComposerModeRolePill.model'
 import { useGoalPrewalkSection } from './GoalPrewalkMenu'
 import { RolePickerBody, useRoleModelSync } from './RolePickerBody'
-import { OPEN_ROLE_SWITCHER_EVENT } from './useRoleCycleShortcut'
+import { isOwnSwitcherEvent, OPEN_ROLE_SWITCHER_EVENT } from './useRoleCycleShortcut'
 import { useRoleModelDisplay } from './useRoleModelDisplay'
-import { MODE_ITEMS, modeItemsFor, modeTriggerLabel } from './WorkingModeMenu.model'
+import { MODE_ITEMS, modeItemsFor, modeTriggerLabel } from './workingModeItems.model'
 
 /** Per-Session pill folding the working mode, role (or pinned model) and Reasoning level into one control; `/role` opens it on the Role row. */
 export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
@@ -30,13 +29,17 @@ export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
 
   useEffect(() => {
     function onOpenRoleSwitcher(event: Event) {
-      if ((event as CustomEvent<string>).detail !== sessionId) return
+      if (!isOwnSwitcherEvent(event, sessionId)) return
+      if (open) {
+        roleRowRef.current?.focus()
+        return
+      }
       focusRoleOnOpen.current = true
       setOpen(true)
     }
     window.addEventListener(OPEN_ROLE_SWITCHER_EVENT, onOpenRoleSwitcher)
     return () => window.removeEventListener(OPEN_ROLE_SWITCHER_EVENT, onOpenRoleSwitcher)
-  }, [sessionId])
+  }, [sessionId, open])
 
   const currentMode = session?.workingMode ?? 'interactive'
   const pendingMode = session?.workingModePending ?? null
@@ -68,8 +71,10 @@ export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
   }
 
   async function handleReasoningSelect(next: string): Promise<void> {
-    const label = THINKING_LEVEL_LABEL[next] ?? next
-    const result = await window.refract.model.setThinkingLevel(sessionId, next as ThinkingLevel)
+    const level = THINKING_LEVELS.find((candidate) => candidate === next)
+    if (!level) return
+    const label = THINKING_LEVEL_LABEL[level] ?? level
+    const result = await window.refract.model.setThinkingLevel(sessionId, level)
     if (!result.ok) return notify(result.error, sessionId)
     if (result.value.queued) announce(`${label} queued for next turn`)
   }
@@ -110,7 +115,10 @@ export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
       sections={sections}
       onSelect={handleModeSelect}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (!next) focusRoleOnOpen.current = false
+        setOpen(next)
+      }}
       onMenuMounted={() => {
         if (!focusRoleOnOpen.current) return
         focusRoleOnOpen.current = false

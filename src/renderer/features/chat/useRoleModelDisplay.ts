@@ -20,5 +20,5 @@ export function useRoleModelDisplay(sessionId: string) {
     shown = roleShown(null, true, match?.name ?? pending.model.modelId)
   }
   const queued = Boolean(pending?.role || pending?.model)
-  return { session, current, shown, queued, nextRole, stopped: session?.status === 'stopped' }
+  return { session, current, shown, queued, stopped: session?.status === 'stopped' }
 }

@@ -74,8 +74,8 @@ export function ComposerActions({ children }: { children: ReactNode }) {
   return <div className="absolute right-2 top-1/2 z-[3] flex -translate-y-1/2 items-center gap-2">{children}</div>
 }
 
-/** The bottom row inside the box. `rule` draws a divider (the `--divider` tone at 60%) across the top of the row; opt-in, so a footer without it keeps its classes. The alpha is a `color-mix` value because colour utilities may not carry `/60` (#579); forced colours get an explicit `CanvasText` border, as `MENU_SEPARATOR_CLASS` does.
- * `end` opts into two clusters: `children` fill the left one, which wraps and truncates (`min-w-0`), and `end` fills a right one that never shrinks and holds the buttons (Pull, Attach, Voice, Send/Stop). DOM order is visual order, so focus follows it. Without `end` the children sit directly in the row. */
+/** The bottom row inside the box. `rule` draws a divider (the `--divider` tone at 60%) across the top of the row; opt-in, so a footer without it keeps its classes. The alpha is a `color-mix` value because colour utilities may not carry `/60`; forced colours get an explicit `CanvasText` border, as `MENU_SEPARATOR_CLASS` does.
+ * `end` opts into two clusters: `children` fill the left one, which wraps and truncates (`min-w-0`), and `end` fills a right one that never shrinks and holds the buttons. DOM order is visual order, so focus follows it. Without `end` the children sit directly in the row. */
 export function ComposerFooter({ children, end, className, rule }: { children: ReactNode; end?: ReactNode; className?: string; rule?: boolean }) {
   return (
     <div data-composer-row className={cn('flex flex-wrap items-center gap-2 px-2 pb-2', rule && 'border-t border-[color-mix(in_oklab,var(--divider)_60%,transparent)] pt-1 forced-colors:border-[CanvasText]', className)}>
@@ -98,8 +98,6 @@ export function ComposerFooter({ children, end, className, rule }: { children: R
 interface ComposerSendButtonProps {
   /** Renders `aria-disabled`, never native `disabled`, so the button keeps focus and its tooltip. */
   blocked: boolean
-  /** Applies the shared dimmed look while blocked; false when the field block already dims. */
-  dimWhenBlocked?: boolean
   /** Sets `aria-busy` while a send is being started or awaited. */
   busy?: boolean
   onSend: () => void
@@ -111,7 +109,7 @@ interface ComposerSendButtonProps {
 
 /** Round icon Send. Its `--send` fill overrides the default variant's `--primary`, which is
  * near-white in Dark and would read the same as Stop's inverted fill. */
-export function ComposerSendButton({ blocked, busy, dimWhenBlocked = true, onSend, tooltip, keyShortcuts, describedBy }: ComposerSendButtonProps) {
+export function ComposerSendButton({ blocked, busy, onSend, tooltip, keyShortcuts, describedBy }: ComposerSendButtonProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -121,7 +119,7 @@ export function ComposerSendButton({ blocked, busy, dimWhenBlocked = true, onSen
           size="icon-sm"
           className={cn(
             'rounded-full bg-send text-send-foreground hover:bg-[color-mix(in_oklch,var(--send),var(--background)_15%)] aria-disabled:hover:bg-send',
-            dimWhenBlocked && COMPOSER_DISABLED_OPACITY_CLASS,
+            COMPOSER_DISABLED_OPACITY_CLASS,
             COMPOSER_BUTTON_FOCUS_CLASS
           )}
           aria-label="Send message"
