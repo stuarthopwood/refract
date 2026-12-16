@@ -80,6 +80,16 @@ every theme by `scripts/theme-contrast-pairs.mjs`; Dark (high contrast) uses bri
 
 `--sidebar-right` (Tailwind `bg-sidebar-right`) is the right pane's and the icon rail's surface (spec 035, #674): in every theme block it is the oklab 50% midpoint of that theme's `--background` and `--sidebar`, `color-mix(in oklab, var(--background) 50%, var(--sidebar))`, so it sits between the chat canvas and the left sidebar. `scripts/theme-contrast-pairs.mjs` checks `foreground`, `muted-foreground` and `accent-text` on it in every theme, resolving the `color-mix` through `scripts/derived-tokens.mjs`.
 
+### Secondary accent token (#2979, spec 007 FR-024)
+
+`--accent-secondary` (Tailwind `accent-secondary`: `text-accent-secondary`, `bg-accent-secondary`, `border-accent-secondary`) is a per-theme label colour defined in every built-in theme and allowed in custom themes (`src/shared/theme-tokens.json`). A custom theme that omits it takes its `base` preset's value (spec 078). In forced-colours mode it is `CanvasText`, so a label keeps its text, shape or name and never relies on colour.
+
+**Allowed uses, exactly four:** the session-tree child glyph (#2981), code and table language labels in chat (#2983), checklist section titles (#2980), and the Director or mode marker in the composer pill (#2982).
+
+**Never used for:** state (layout rule R9), errors, overdue, the focus ring, row accent stripes (R6), or selection.
+
+**Limits in every theme:** at least 4.5:1 as text on `--background` and `--card` (7:1 in Dark (high contrast) and Light (high contrast)), at least 3:1 as non-text, an OKLCH hue at least 60 degrees (circular) from `--severity-error`, and OKLCH chroma at least 0.05. Luminance contrast against error is not required: both sit above 4.5:1 on the same surfaces, so hue carries the difference. `pnpm check:theme-contrast` enforces all of it.
+
 ### Reserved hues
 
 Each categorical colour that carries meaning, so a new one is checked against the others first.
@@ -97,6 +107,7 @@ Each categorical colour that carries meaning, so a new one is checked against th
 | Per theme: 101 (Cyber Amber 233) | Chat role: slow | `--role-slow` |
 | Per theme: 131 (Cyber Amber 262) | Chat role: plan | `--role-plan` |
 | Per-theme accent | Links and primary fills, never a state | `--accent-text`, `--primary` |
+| Per-theme secondary accent | Structural labels only (#2979); distinct from error by hue, never a state | `--accent-secondary` |
 
 ## Theme files
 

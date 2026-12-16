@@ -1344,15 +1344,15 @@ Spec.md already carries the 2026-12-16 Clarifications session and FR-024. Adds o
 checks; no consumer UI (the four consumers land in #2980-#2983). T059-T061 (checker and tests)
 ship on the same branch as T057-T058 (token and allowlist).
 
-- [ ] T056 Add acceptance scenario 7 (secondary-accent label, contrast, distinctness, forced
+- [X] T056 Add acceptance scenario 7 (secondary-accent label, contrast, distinctness, forced
   colours) to User Story 3 in `spec.md` per FR-024 (missing).
-- [ ] T057 Define `--accent-secondary` in all 25 built-in themes (`globals.css`: dark,
+- [X] T057 Define `--accent-secondary` in all 25 built-in themes (`globals.css`: dark,
   obsidian, dark-high-contrast, nordic-frost, cyber-amber; `themes/*.css`: the other 20), each
   at least 4.5:1 on `--background` and `--card` (7:1 in the two high-contrast themes), at least
   3:1 non-text, at least 60 degrees OKLCH hue from `--severity-error` and chroma at least 0.05;
   add `--color-accent-secondary` to the Tailwind `@theme inline` map; map the token to
   `CanvasText` in the forced-colours blocks per FR-024 (missing).
-- [ ] T058 Add `--accent-secondary` to `src/shared/theme-tokens.json` and
+- [X] T058 Add `--accent-secondary` to `src/shared/theme-tokens.json` and
   `src/shared/theme-token-docs.json`, then regenerate `src/shared/theme.schema.json`
   (`pnpm theme-schema`) so a custom theme may set it per FR-024 (missing).
 - [ ] T059 Add `--accent-secondary` text pairs (background, card; 4.5:1, 7:1 in the high-contrast
@@ -1362,9 +1362,9 @@ ship on the same branch as T057-T058 (token and allowlist).
   `scripts/theme-contrast-pairs.test.mjs`, per FR-024 (missing).
 - [ ] T061 Test that a custom theme omitting `--accent-secondary` takes its base preset's value
   per FR-024 and the Clarifications 2026-12-16 fallback (spec 078) (missing).
-- [ ] T062 Document the token in `docs/design/foundations-tokens-theming.md` (name, CSS variable,
+- [X] T062 Document the token in `docs/design/foundations-tokens-theming.md` (name, CSS variable,
   Tailwind utilities, the four allowed uses, never-uses, the distinctness rule) and list the new
   pairs in `docs/design/accessibility.md` per FR-024 (missing).
 - [ ] T063 Mark the #2979 row in `docs/PLAN.md` in progress, then done on merge, per the plan
-  convention (partial).
+  convention (partial). In progress since 2026-12-16 (branch `feat/2979-accent-secondary`).
 
