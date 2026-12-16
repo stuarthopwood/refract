@@ -9,7 +9,6 @@ pub mod key_store;
 pub mod models;
 pub mod resolve;
 pub mod audio;
-pub mod http;
 pub mod speech;
 pub mod transcribe;
 pub mod voice_id;
