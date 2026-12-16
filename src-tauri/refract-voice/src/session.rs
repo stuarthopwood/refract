@@ -16,8 +16,7 @@ use crate::capture::Capture;
 use crate::engine::{EngineError, Recognizer};
 use crate::input::{read_commands, Msg, MAX_LINE_BYTES};
 use crate::protocol::{
-    decode_pcm16, decode_versioned, encode_line_at, CaptureMode, Command, ErrorCode, Event,
-    ProtocolError,
+    decode_versioned, encode_line_at, CaptureMode, Command, ErrorCode, Event, ProtocolError,
 };
 use crate::resample::TARGET_RATE;
 use crate::segment::rms;
@@ -101,6 +100,8 @@ fn audio_ms(samples: usize) -> u64 {
     samples as u64 * 1000 / u64::from(TARGET_RATE)
 }
 
+#[path = "session_play.rs"]
+mod play;
 #[path = "recording.rs"]
 mod recording;
 use recording::Recording;
@@ -119,7 +120,7 @@ struct Session<C, O, L> {
     recording: Option<Recording>,
     next_level: Instant,
     /// Version of the newest command, which every reply is written in so a version 1 host never
-    /// sees a version 2 line.
+    /// sees a newer line.
     version: u32,
 }
 
@@ -347,7 +348,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 })?;
             }
             // A recording and speech never overlap, so the speaker cannot leak into the take.
-            Command::Speak { .. } if self.recording.is_some() => {
+            Command::Speak { .. } | Command::PlayAudio { .. } if self.recording.is_some() => {
                 self.error(Some(id), ErrorCode::Busy, "a recording is in progress")?
             }
             Command::Speak {
@@ -357,29 +358,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 ..
             } => self.speech_command(id, |speech| speech.speak(id, reply_id, index, text))?,
             Command::SpeakStop { .. } => self.speech_command(id, Speech::stop)?,
-            Command::PlayAudio { .. } if self.recording.is_some() => {
-                self.error(Some(id), ErrorCode::Busy, "a recording is in progress")?
-            }
-            Command::PlayAudio {
-                reply_id,
-                index,
-                sample_rate,
-                seq,
-                last,
-                pcm,
-                ..
-            } => {
-                let played = match (decode_pcm16(&pcm), self.speech.as_mut()) {
-                    (Err(message), _) => Err(message),
-                    (Ok(_), None) => Err("spoken replies are not available".to_owned()),
-                    (Ok(samples), Some(speech)) => {
-                        speech.play_audio(id, reply_id, index, sample_rate, seq, last, samples)
-                    }
-                };
-                if let Err(message) = played {
-                    self.error(Some(id), ErrorCode::Internal, message)?;
-                }
-            }
+            chunk @ Command::PlayAudio { .. } => self.play_audio(id, chunk)?,
             live => self.live_command(live)?,
         }
         Ok(None)
