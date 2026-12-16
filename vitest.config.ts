@@ -32,6 +32,7 @@ export default defineConfig({
       'scripts/theme-tokens.test.mjs',
       'scripts/theme-schema.test.mjs',
       'scripts/theme-contrast-pairs.test.mjs',
+      'scripts/accent-secondary-contrast.test.mjs',
       'scripts/theme-id-parity.test.mjs',
       'scripts/theme-groups.test.mjs',
       'scripts/token-guard-probe/ab.test.mjs',

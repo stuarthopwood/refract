@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DARK_HC_PAIRS } from './dark-hc-contrast-pairs.mjs';
 import { PAIRS } from './theme-contrast-pairs.mjs';
+import { HIGH_CONTRAST_THEMES, STANDARD_THEMES } from './theme-groups.mjs';
+import { themes } from './theme-tokens.mjs';
 
 // Written out independently of dark-hc-contrast-pairs.mjs: dropping or loosening a foreground x surface row must fail here.
 const HC_TABLE = [
@@ -89,5 +91,48 @@ describe('dark high contrast pair table', () => {
       const merged = PAIRS.find((pair) => key(pair) === key(row) && pair.onlyThemes?.join() === 'dark-high-contrast');
       expect(merged, key(row)).toBeDefined();
     }
+  });
+});
+
+describe('accent-secondary pair rows', () => {
+  const rows = PAIRS.filter((pair) => pair.fg === 'accent-secondary');
+  const minFor = (bg, theme) => rows.filter((pair) => pair.bg === bg && pair.onlyThemes.includes(theme)).map((pair) => pair.min).sort();
+
+  it('requires_4_5_text_and_3_non_text_in_every_standard_preset_on_background_and_card', () => {
+    for (const bg of ['background', 'card']) {
+      for (const theme of STANDARD_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([3, 4.5]);
+    }
+  });
+
+  it('applies_the_stricter_7_text_and_4_5_non_text_limits_in_every_high_contrast_preset', () => {
+    for (const bg of ['background', 'card']) {
+      for (const theme of HIGH_CONTRAST_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([4.5, 7]);
+    }
+  });
+
+  it('gates_the_label_text_on_every_surface_a_consumer_paints_it_on', () => {
+    const surfaces = ['background', 'card', 'sidebar', 'session-row-hover-bg', 'session-row-selected-bg', 'sidebar-right', 'color-code-block', 'composer-control-hover-bg'];
+    const textBgs = new Set(rows.filter((row) => row.min === 4.5 || row.min === 7).map((row) => row.bg));
+    expect([...textBgs].sort()).toEqual([...surfaces, 'composer-background'].sort());
+    for (const bg of surfaces) {
+      for (const theme of STANDARD_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toContain(4.5);
+      for (const theme of HIGH_CONTRAST_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toContain(7);
+    }
+  });
+
+  it('composites_the_translucent_code_block_header_over_the_page', () => {
+    for (const pair of rows.filter((row) => row.bg === 'color-code-block')) expect(pair.on).toBe('background');
+  });
+
+  it('measures_the_composer_fill_only_where_it_is_opaque_so_the_high_contrast_presets_alone', () => {
+    const composer = rows.filter((row) => row.bg === 'composer-background');
+    expect(composer.map((row) => row.min)).toEqual([7]);
+    expect(composer[0].onlyThemes).toEqual(HIGH_CONTRAST_THEMES);
+  });
+
+  it('scopes_the_standard_and_high_contrast_groups_so_together_they_cover_every_theme_exactly_once', () => {
+    const grouped = [...STANDARD_THEMES, ...HIGH_CONTRAST_THEMES];
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect([...grouped].sort()).toEqual(Object.keys(themes).sort());
   });
 });
