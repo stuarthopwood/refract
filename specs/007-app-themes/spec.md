@@ -177,6 +177,38 @@ font and code font stay with issue #4 and are out of scope here.
   solid token, `--active-indicator-foreground` (plain white in every preset, added to FR-023's
   "stays solid" exception list), replacing `text-foreground` on that one badge.
 
+### Session 2026-12-16 (#2979, grilled 2026-12-16 by Stuart, none deferred)
+
+- Q: Does the second-accent token live in this spec? -> A: Yes. This spec owns the theme tokens
+  and the accent-vs-status distinctness rules (FR-020, FR-022). Spec 078 (custom theme files)
+  already provides the fallback this relies on: a token a file omits takes its base preset's
+  value, so no new custom-theme mechanism is built.
+- Q: What is added? -> A: One token, `--accent-secondary` (Tailwind `accent-secondary`, so
+  `text-accent-secondary`, `bg-accent-secondary`, `border-accent-secondary`), defined in every
+  built-in theme and in `src/shared/theme-tokens.json`. It takes the token part of #2041; #2041
+  keeps the autocorrect highlight and the prose inputs.
+- Q: Where may it be used? -> A: Exactly four places: the session-tree child glyph (#2981), the
+  code and table language labels in chat (#2983), the checklist section titles (#2980), and the
+  Director/mode marker in the composer pill (#2982). Never for state (layout rule R9), errors,
+  overdue, the focus ring (stays achromatic), row accent stripes (R6) or selection. This issue
+  adds no consumer.
+- Q: What contrast limits? -> A: As text, 4.5:1 on `--background` and on `--card` in every theme
+  (7:1 in Dark (high contrast) and Light (high contrast), the stricter limits in
+  `docs/design/accessibility.md`), and 3:1 as non-text.
+- Q: How is "distinct from `--severity-error`" measured? -> A: **Amended the same day (Main,
+  delegated by Stuart): not as a 3:1 luminance ratio.** The token must reach 4.5:1 on the same
+  surfaces where `--severity-error` already sits at 4.5:1 or more, so both colours are pushed to
+  the same end of the luminance scale and cannot also be 3:1 apart from each other; the window
+  is empty in every theme. Distinctness is instead an OKLCH hue difference of at least 60
+  degrees from `--severity-error`, plus a chroma floor of 0.05 on the token, because the hue of
+  a near-grey means nothing. `check:theme-contrast` prints the hue difference in degrees and
+  fails under 60, and fails a token under chroma 0.05.
+- Q: What happens in a custom theme that does not set the token? -> A: It takes the `base`
+  preset's value, which passes every limit above; a custom theme that does set it is checked by
+  the applied-theme contrast warnings like any other token and never blocked.
+- Q: Forced-colours mode? -> A: The labels use system text colours (`CanvasText`), and colour
+  is never the only signal: each use keeps its text, shape or name.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Opens in a sensible default preset on first launch (Priority: P1)
@@ -324,6 +356,10 @@ side panel and confirm both show the same theme.
 - A diagram (Mermaid, spec 001 FR-043) uses colours baked into the diagram itself: it either
   follows the active theme or uses a fixed palette that stays readable against every built-in
   theme's background.
+- A custom theme omits `--accent-secondary`: it takes the `base` preset's value, so a label is
+  never unreadable or missing (FR-024, spec 078).
+- Forced-colours mode is active: a label using `--accent-secondary` renders in `CanvasText`, and
+  keeps its text, shape or name so colour is never the only signal (FR-024).
 
 ## Requirements *(mandatory)*
 
@@ -408,6 +444,16 @@ side panel and confirm both show the same theme.
   coloured-fill role) MUST stay a fully opaque literal. The dedicated high-contrast theme
   (FR-010) MUST keep every one of these tokens solid, per its existing 7:1 text target
   (FR-008, #552).
+- **FR-024** (#2979, Decided Stuart 2026-12-16): Every built-in theme MUST define
+  `--accent-secondary`, a label colour for four structural cues only (the session-tree child
+  glyph, code and table language labels in chat, checklist section titles, and the composer's
+  Director/mode marker), and `src/shared/theme-tokens.json` MUST list it so a custom theme may
+  set it. In every theme it MUST be at least 4.5:1 on `--background` and on `--card` (7:1 in
+  Dark (high contrast) and Light (high contrast)), at least 3:1 as non-text, at least 60 degrees
+  of OKLCH hue from `--severity-error` and at least 0.05 OKLCH chroma. It MUST NOT mark state,
+  errors, overdue, the focus ring, row accent stripes or selection. A custom theme that omits it
+  MUST take its base preset's value. In forced-colours mode a label using it MUST render in
+  `CanvasText`.
 
 ### Key Entities
 
