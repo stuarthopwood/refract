@@ -1,17 +1,24 @@
 import { create } from 'zustand'
 import type { IpcError, RefractApi, Result } from '../../shared/ipc'
 import type {
+  LiveErrorCode,
   SpeakErrorCode,
   TtsStatus,
   VoiceApi,
+  VoiceDelegateSent,
   VoiceDownloadProgress,
   VoiceErrorPayload,
+  VoiceLiveError,
+  VoiceLiveNotice,
+  VoiceLiveState,
   VoiceModelKind,
   VoiceOutcome,
   VoiceSpeakError,
   VoiceSpeakState,
   VoiceStatus,
-  VoiceTranscript
+  VoiceTranscript,
+  VoiceTurn,
+  VoiceTurnAdded
 } from '../../shared/ipc-voice'
 
 /** The end of one recording: exactly one of these follows every accepted start. */
@@ -44,6 +51,25 @@ const SPEAK_ERROR_CODES: Record<SpeakErrorCode, true> = {
 
 function speakErrorCodeOf(code: string): SpeakErrorCode {
   return Object.hasOwn(SPEAK_ERROR_CODES, code) ? (code as SpeakErrorCode) : 'internal'
+}
+
+const LIVE_ERROR_CODES: Record<LiveErrorCode, true> = {
+  gemini_missing_key: true,
+  gemini_invalid_key: true,
+  gemini_offline: true,
+  gemini_rate_limited: true,
+  gemini_error: true,
+  keystore_unavailable: true,
+  gemini_voice_rejected: true,
+  live_local_unavailable: true
+}
+
+/** A refused `voice.liveStart` can carry a code outside the Live table (another recording is active); the backend message then stands in for the text. */
+export type LiveFailure = Omit<VoiceLiveError, 'code'> & { code: LiveErrorCode | (string & {}) }
+
+/** True when the Live message table has text for this code. */
+export function isLiveErrorCode(code: string): code is LiveErrorCode {
+  return Object.hasOwn(LIVE_ERROR_CODES, code)
 }
 
 interface VoiceState {
@@ -94,6 +120,24 @@ interface VoiceState {
   applyTranscript(payload: VoiceTranscript): void
   applyOutcome(payload: VoiceOutcome): void
   applyError(payload: VoiceErrorPayload): void
+  /** The newest Live state event; `state: 'ended'` stays here until the next start. */
+  live: VoiceLiveState | null
+  /** The newest Live failure, event or refused start; the next start clears it. */
+  liveError: LiveFailure | null
+  liveNotice: VoiceLiveNotice | null
+  /** Spoken turns per Session, in arrival order; the transcript merges them by time. */
+  voiceTurns: Record<string, VoiceTurn[]>
+  /** Message ids `ask_personal_agent` forwarded, per Session, marked "via Gemini Live". */
+  delegatedMessages: Record<string, string[]>
+  /** Resolves `true` once the backend accepted the start; a refusal lands in `liveError`. */
+  startLive(sessionId: string, localOnce?: boolean): Promise<boolean>
+  stopLive(): Promise<void>
+  clearLiveError(): void
+  applyLiveState(payload: VoiceLiveState): void
+  applyLiveError(payload: VoiceLiveError): void
+  applyLiveNotice(payload: VoiceLiveNotice): void
+  applyTurnAdded(payload: VoiceTurnAdded): void
+  applyDelegateSent(payload: VoiceDelegateSent): void
 }
 
 /** The failure the composer's dictation alert and push-to-talk react to: a reply-voice failure (its model, or a reference clip) has its own surfaces and is never one. */
@@ -249,6 +293,42 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       // An error with no recording (a failed download, a lost device) is shown, but ends nothing.
       if (sessionId === null) return set({ lastError: error, lastErrorModel: null })
       if (claimTerminal(sessionId)) set({ lastError: error, lastErrorModel: null, terminal: { seq: ++terminalSeq, kind: 'error', sessionId, error } })
+    },
+    live: null,
+    liveError: null,
+    liveNotice: null,
+    voiceTurns: {},
+    delegatedMessages: {},
+    startLive: async (sessionId, localOnce = false) => {
+      const api = voiceApi()
+      if (!api) return false
+      set({ liveError: null, liveNotice: null })
+      const result = await api.liveStart(sessionId, localOnce ? { localOnce } : undefined)
+      if (result.ok) return true
+      set({ liveError: { sessionId, code: result.error.code, message: result.error.message, canUseLocal: false } })
+      return false
+    },
+    stopLive: async () => {
+      const result = await voiceApi()?.liveStop()
+      if (result && !result.ok) set({ lastError: result.error, lastErrorModel: null })
+    },
+    clearLiveError: () => set({ liveError: null }),
+    applyLiveState: (payload) => {
+      // A new run starts clean, so a failure or notice from the last one never lingers beside it.
+      const fresh = payload.state === 'preparing' || payload.state === 'connecting'
+      set(fresh ? { live: payload, liveError: null, liveNotice: null } : { live: payload })
+    },
+    applyLiveError: (payload) => set({ liveError: payload }),
+    applyLiveNotice: (payload) => set({ liveNotice: payload }),
+    applyTurnAdded: ({ sessionId, turn }) => {
+      const turns = get().voiceTurns[sessionId] ?? []
+      if (turns.some((known) => known.id === turn.id)) return
+      set({ voiceTurns: { ...get().voiceTurns, [sessionId]: [...turns, turn] } })
+    },
+    applyDelegateSent: ({ sessionId, messageId }) => {
+      const known = get().delegatedMessages[sessionId] ?? []
+      if (known.includes(messageId)) return
+      set({ delegatedMessages: { ...get().delegatedMessages, [sessionId]: [...known, messageId] } })
     }
   }
 })
@@ -269,7 +349,12 @@ export function initVoiceSubscription(): () => void {
     api.onOutcome((payload) => store.getState().applyOutcome(payload)),
     api.onError((payload) => store.getState().applyError(payload)),
     api.onSpeakState((payload) => store.getState().applySpeakState(payload)),
-    api.onSpeakError((payload) => store.getState().applySpeakError(payload))
+    api.onSpeakError((payload) => store.getState().applySpeakError(payload)),
+    api.onLiveState((payload) => store.getState().applyLiveState(payload)),
+    api.onLiveError((payload) => store.getState().applyLiveError(payload)),
+    api.onLiveNotice((payload) => store.getState().applyLiveNotice(payload)),
+    api.onTurnAdded((payload) => store.getState().applyTurnAdded(payload)),
+    api.onDelegateSent((payload) => store.getState().applyDelegateSent(payload))
   ]
   void api.getStatus().then((result) => {
     if (result.ok) store.getState().applyStatus(result.value)
