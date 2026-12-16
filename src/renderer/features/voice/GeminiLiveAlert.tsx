@@ -10,7 +10,8 @@ interface Offered {
   settings?: boolean
 }
 
-const OFFERED: Record<LiveErrorCode, Offered> = {
+// `internal` is a refused stop: the run is still active, so Retry (a start) would be refused too.
+const OFFERED: Record<LiveErrorCode | 'internal', Offered> = {
   gemini_offline: { retry: true, local: true },
   gemini_rate_limited: { retry: true, local: true },
   gemini_error: { retry: true, local: true },
@@ -19,7 +20,8 @@ const OFFERED: Record<LiveErrorCode, Offered> = {
   gemini_voice_rejected: { local: true, settings: true },
   keystore_unavailable: { settings: true },
   live_local_unavailable: { settings: true },
-  live_agent_gone: {}
+  live_agent_gone: {},
+  internal: {}
 }
 
 // A code outside the table is a refused start (another recording is active): the backend message and a Retry.
@@ -43,7 +45,7 @@ interface GeminiLiveAlertProps {
 
 /** The inline Live failure under Start/End; announced through the composer's region, so the alert itself stays quiet. */
 export function GeminiLiveAlert({ failure, onRetry, onUseLocal, onOpenSettings, handoffTo }: GeminiLiveAlertProps) {
-  const offered = Object.hasOwn(OFFERED, failure.code) ? OFFERED[failure.code as LiveErrorCode] : UNKNOWN
+  const offered = Object.hasOwn(OFFERED, failure.code) ? OFFERED[failure.code as keyof typeof OFFERED] : UNKNOWN
   return (
     <VoiceMessageAlert
       status

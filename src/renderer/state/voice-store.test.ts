@@ -48,7 +48,7 @@ const transcript = (sessionId: string, text = 'hello') => ({ sessionId, text, au
 beforeEach(() => {
   useVoiceStore.setState({
     available: true, status: null, progress: null, ttsProgress: null, speaking: null, speakError: null, lastError: null, terminal: null, activeSessionId: null,
-    live: null, liveError: null, liveNotices: {}, voiceTurns: {}, delegatedMessages: {}
+    live: null, liveStartedAt: null, liveError: null, liveNotices: {}, voiceTurns: {}, delegatedMessages: {}
   })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -262,6 +262,29 @@ describe('starting and stopping Live', () => {
     expect(api.liveStop).toHaveBeenCalledTimes(1)
     expect(useVoiceStore.getState().liveError).toEqual({ sessionId: 's1', code: 'internal', message: 'boom', canUseLocal: false })
     expect(useVoiceStore.getState().lastError).toBeNull()
+  })
+
+  it('shows nothing when a stop is refused with no run on screen, rather than an alert for an empty Session', async () => {
+    const { api } = stubVoice({ liveStop: vi.fn(async () => ({ ok: false as const, error: { code: 'internal', message: 'boom' } })) as never })
+    await useVoiceStore.getState().stopLive()
+    expect(api.liveStop).toHaveBeenCalledTimes(1)
+    expect(useVoiceStore.getState().liveError).toBeNull()
+  })
+
+  it('stamps a run start once, on its first non-ended state, and keeps it through the run and its end', () => {
+    vi.useFakeTimers()
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    vi.setSystemTime(1000)
+    handlers.liveState({ sessionId: 's1', state: 'preparing', provider: 'gemini' } as never)
+    vi.setSystemTime(2000)
+    handlers.liveState({ sessionId: 's1', state: 'connecting', provider: 'gemini' } as never)
+    handlers.liveState({ sessionId: 's1', state: 'ended', provider: 'gemini' } as never)
+    expect(useVoiceStore.getState().liveStartedAt).toBe(1000)
+    vi.setSystemTime(3000)
+    handlers.liveState({ sessionId: 's1', state: 'preparing', provider: 'gemini' } as never)
+    vi.useRealTimers()
+    expect(useVoiceStore.getState().liveStartedAt).toBe(3000)
   })
 
   it('clearLiveError drops the Live failure and leaves the dictation error alone', () => {

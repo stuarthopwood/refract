@@ -110,6 +110,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const live = useVoiceStore((s) => s.live)
   const liveError = useVoiceStore((s) => s.liveError)
   const liveNotices = useVoiceStore((s) => s.liveNotices[sessionId])
+  const liveStartedAt = useVoiceStore((s) => s.liveStartedAt)
   const [localOnce, setLocalOnce] = React.useState(false)
 
   const phase = recording?.sessionId === sessionId ? recording.phase : null
@@ -182,7 +183,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   // already spoke for itself, and an idle or limit close reads its own notice instead of the generic line.
   const endedHere = live?.sessionId === sessionId && live.state === 'ended' ? live : null
   const endLine = React.useRef<string | null>(null)
-  endLine.current = liveEndAnnouncement(failureHere !== null, endedHere, liveNotices, ANNOUNCE_LIVE_ENDED)
+  endLine.current = liveEndAnnouncement(failureHere !== null, endedHere, liveNotices, ANNOUNCE_LIVE_ENDED, liveStartedAt)
   const wasActive = React.useRef(liveView.active)
   React.useEffect(() => {
     if (wasActive.current && !liveView.active && endLine.current !== null) announceAgain(endLine.current)

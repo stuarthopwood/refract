@@ -34,12 +34,19 @@ export function liveViewOf(live: VoiceLiveState | null, liveError: LiveFailure |
 /**
  * What the composer says once a run ends: the notice text for an idle or limit close, else the generic line.
  * A failure returns null, because its own announcement already ran and must not be overwritten by "ended".
+ * Only a notice that arrived after the run began counts, so an earlier run's notice is never read as this one's.
  */
-export function liveEndAnnouncement(failed: boolean, ended: VoiceLiveState | null, notices: readonly { notice: VoiceLiveNotice }[] | undefined, generic: string): string | null {
+export function liveEndAnnouncement(
+  failed: boolean,
+  ended: VoiceLiveState | null,
+  notices: readonly { notice: VoiceLiveNotice; at: number }[] | undefined,
+  generic: string,
+  runStartedAt: number | null
+): string | null {
   if (failed) return null
   const reason = ended?.reason
   if (reason !== 'idle-timeout' && reason !== 'limit') return generic
-  const entry = notices?.findLast((known) => known.notice.kind === reason)
+  const entry = notices?.findLast((known) => known.notice.kind === reason && (runStartedAt === null || known.at > runStartedAt))
   return entry ? liveEndedNotice(entry.notice, 0).text : generic
 }
 
@@ -49,6 +56,13 @@ export function focusEndStep(pending: boolean, active: boolean, wasActive: boole
   if (failed || (wasActive && !active)) return { focus: false, pending: false }
   if (active) return { focus: true, pending: false }
   return { focus: false, pending: true }
+}
+
+/** Whether the focus wish should be set once "Use local this time" resolves: not when the run already came and went while it was awaited. */
+export function focusEndWish(started: boolean, active: boolean, ranSinceStart: boolean): boolean {
+  if (!started) return false
+  const step = focusEndStep(true, active, ranSinceStart, false)
+  return step.focus || step.pending
 }
 
 /** End is where the user was working when "Use local this time" removed its own button; the composer input is the fallback. Reports whether anything took focus. */
@@ -74,6 +88,8 @@ export function LiveControls({ active, engineText, failure, onStart, onEnd, onRe
   const handoff = React.useRef<HTMLElement | null>(null)
   const [focusEnd, setFocusEnd] = React.useState(false)
   const wasActive = React.useRef(active)
+  const activeNow = React.useRef(active)
+  const ranSinceUseLocal = React.useRef(false)
   React.useLayoutEffect(() => {
     handoff.current = composerOf(anchor.current)
   })
@@ -82,13 +98,17 @@ export function LiveControls({ active, engineText, failure, onStart, onEnd, onRe
   React.useEffect(() => {
     const step = focusEndStep(focusEnd, active, wasActive.current, failure !== null)
     wasActive.current = active
+    activeNow.current = active
+    if (active) ranSinceUseLocal.current = true
     if (step.focus) focusEndOrComposer(control.current, composerOf(anchor.current))
     if (step.pending !== focusEnd) setFocusEnd(step.pending)
   }, [focusEnd, active, failure])
   const useLocal = async () => {
     // The focused button goes away with the failure, so focus is parked in the composer while the start is awaited.
     composerOf(anchor.current)?.focus()
-    if (await onUseLocal()) setFocusEnd(true)
+    ranSinceUseLocal.current = false
+    const started = await onUseLocal()
+    if (focusEndWish(started, activeNow.current, ranSinceUseLocal.current)) setFocusEnd(true)
   }
   return (
     <span ref={anchor} className="contents">

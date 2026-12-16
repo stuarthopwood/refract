@@ -30,6 +30,13 @@ describe('GeminiLiveAlert actions per code', () => {
     expect(html).toContain('role="status"')
   })
 
+  // A refused End leaves the run active, so Retry (a start) would be refused again and only misleads.
+  test('Given a refused End (internal), Then the message shows with no actions', () => {
+    const html = render(failure('internal'))
+    expect(html).toContain('backend words')
+    expect(buttons(html)).toEqual([])
+  })
+
   test.each(['gemini_offline', 'gemini_missing_key', 'gemini_voice_rejected'])('Given %s while local cannot start, Then Use local this time is hidden', (code) => {
     expect(render(failure(code, false))).not.toContain('Use local this time')
   })

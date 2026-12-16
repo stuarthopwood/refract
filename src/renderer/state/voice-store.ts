@@ -123,6 +123,8 @@ interface VoiceState {
   applyError(payload: VoiceErrorPayload): void
   /** The newest Live state event; `state: 'ended'` stays here until the next start. */
   live: VoiceLiveState | null
+  /** When the current or last run began (renderer clock, the notices' clock); a notice no later than this belongs to an earlier run. */
+  liveStartedAt: number | null
   /** The newest Live failure, event or refused start; the next start clears it. */
   liveError: LiveFailure | null
   /** Live notices per Session in arrival order, each with the time it arrived; they stay as transcript rows after the run. */
@@ -303,6 +305,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (claimTerminal(sessionId)) set({ lastError: error, lastErrorModel: null, terminal: { seq: ++terminalSeq, kind: 'error', sessionId, error } })
     },
     live: null,
+    liveStartedAt: null,
     liveError: null,
     liveNotices: {},
     voiceTurns: {},
@@ -318,14 +321,22 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
     stopLive: async () => {
       const result = await voiceApi()?.liveStop()
+      if (!result || result.ok) return
+      // A refused stop with no run on screen has no Session to show the alert under.
+      const sessionId = get().live?.sessionId
+      if (!sessionId) return
       // Live's own failure slot, so the Live alert shows it; `lastError` is the dictation alert's.
-      if (result && !result.ok) set({ liveError: { sessionId: get().live?.sessionId ?? '', code: result.error.code, message: result.error.message, canUseLocal: false } })
+      set({ liveError: { sessionId, code: result.error.code, message: result.error.message, canUseLocal: false } })
     },
     clearLiveError: () => set({ liveError: null }),
     applyLiveState: (payload) => {
       // A new run starts clean, so a failure from the last one never lingers beside it.
       const fresh = payload.state === 'preparing' || payload.state === 'connecting'
-      set(fresh ? { live: payload, liveError: null } : { live: payload })
+      const before = get().live
+      const begins = payload.state !== 'ended' && (!before || before.state === 'ended' || before.sessionId !== payload.sessionId)
+      const patch: Partial<VoiceState> = fresh ? { live: payload, liveError: null } : { live: payload }
+      if (begins) patch.liveStartedAt = Date.now()
+      set(patch)
     },
     applyLiveError: (payload) => set({ liveError: payload }),
     applyLiveNotice: (notice) => {

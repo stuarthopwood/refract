@@ -7,7 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useVoiceStore } from '@/state/voice-store'
 import type { LiveErrorCode, VoiceApi, VoiceLiveError, VoiceLiveState } from '../../../shared/ipc-voice'
 import { ComposerVoiceView } from './ComposerVoice'
-import { focusEndOrComposer, focusEndStep, liveEndAnnouncement, liveViewOf } from './LiveControls'
+import { focusEndOrComposer, focusEndStep, focusEndWish, liveEndAnnouncement, liveViewOf } from './LiveControls'
 
 const SESSION = 'p1'
 const ok = { ok: true as const, value: undefined }
@@ -194,25 +194,35 @@ describe('focusEndOrComposer', () => {
 
 describe('liveEndAnnouncement', () => {
   const ended = (reason: NonNullable<VoiceLiveState['reason']>): VoiceLiveState => liveState({ state: 'ended', reason })
-  const entry = (kind: 'idle-timeout' | 'limit' | 'playback-dropped', message: string) => ({ notice: { sessionId: SESSION, kind, message }, at: 1 })
+  const entry = (kind: 'idle-timeout' | 'limit' | 'playback-dropped', message: string, at = 1) => ({ notice: { sessionId: SESSION, kind, message }, at })
 
   it('Given a failure before the end, Then the generic line is skipped so the failure stays the last thing heard', () => {
-    expect(liveEndAnnouncement(true, ended('error'), undefined, 'Live conversation ended')).toBeNull()
+    expect(liveEndAnnouncement(true, ended('error'), undefined, 'Live conversation ended', null)).toBeNull()
   })
 
   it.each([
     ['idle-timeout', 'The conversation ended after a long silence.'],
     ['limit', 'The Gemini Live session reached its limit.']
   ] as const)('Given a %s close, Then the notice text is announced, not the generic line', (reason, message) => {
-    expect(liveEndAnnouncement(false, ended(reason), [entry(reason, message)], 'Live conversation ended')).toBe(`Live conversation ended: ${message}`)
+    expect(liveEndAnnouncement(false, ended(reason), [entry(reason, message, 500)], 'Live conversation ended', 100)).toBe(`Live conversation ended: ${message}`)
   })
 
   it('Given an idle close with an older limit notice only, Then the generic line is used', () => {
-    expect(liveEndAnnouncement(false, ended('idle-timeout'), [entry('limit', 'old')], 'Live conversation ended')).toBe('Live conversation ended')
+    expect(liveEndAnnouncement(false, ended('idle-timeout'), [entry('limit', 'old')], 'Live conversation ended', null)).toBe('Live conversation ended')
   })
 
   it('Given a user close with a leftover notice, Then the generic line is used', () => {
-    expect(liveEndAnnouncement(false, ended('user'), [entry('limit', 'old')], 'Live conversation ended')).toBe('Live conversation ended')
+    expect(liveEndAnnouncement(false, ended('user'), [entry('limit', 'old')], 'Live conversation ended', null)).toBe('Live conversation ended')
+  })
+
+  it('Given a limit close whose only limit notice came from an earlier run, Then the generic line is used, not the stale notice', () => {
+    const stale = entry('limit', 'The previous run reached its limit.', 100)
+    expect(liveEndAnnouncement(false, ended('limit'), [stale], 'Live conversation ended', 200)).toBe('Live conversation ended')
+  })
+
+  it('Given limit notices from an earlier and the current run, Then the current run notice is announced', () => {
+    const notices = [entry('limit', 'previous', 100), entry('limit', 'current', 300)]
+    expect(liveEndAnnouncement(false, ended('limit'), notices, 'Live conversation ended', 200)).toBe('Live conversation ended: current')
   })
 })
 
@@ -235,5 +245,23 @@ describe('focusEndStep', () => {
 
   it('Given no pending focus, Then nothing is focused', () => {
     expect(focusEndStep(false, true, false, false)).toEqual({ focus: false, pending: false })
+  })
+})
+
+describe('focusEndWish', () => {
+  it('Given the local start was accepted and the run is still starting, Then the focus wish is set', () => {
+    expect(focusEndWish(true, false, false)).toBe(true)
+  })
+
+  it('Given the local start was accepted and End is already showing, Then the focus wish is set', () => {
+    expect(focusEndWish(true, true, true)).toBe(true)
+  })
+
+  it('Given the run came and ended before the start call resolved, Then no wish is left to refocus End on a later Start', () => {
+    expect(focusEndWish(true, false, true)).toBe(false)
+  })
+
+  it('Given the start was refused, Then no wish is set', () => {
+    expect(focusEndWish(false, false, false)).toBe(false)
   })
 })
