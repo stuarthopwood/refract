@@ -1,4 +1,4 @@
-import { BracesIcon, MessageSquareTextIcon, PencilLineIcon, PlayIcon } from 'lucide-react'
+import { BracesIcon, FastForwardIcon, MessageSquareTextIcon, PencilLineIcon, PlayIcon } from 'lucide-react'
 import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { ARIA_DISABLED_DIM_CLASS } from '@/components/ui/disabled-classes'
 import { Button } from '@/components/ui/button'
@@ -123,7 +123,6 @@ export function ChecklistItemControlsView({
   const runNowBlocked = !runNowAvailable || inFlight
   // Every blocked case says why; a send in flight is brief, so its reason is for the screen reader alone.
   const runNowHint = !runNowAvailable ? RUN_NOW_BLOCKED_HINT : inFlight ? RUN_NOW_SENDING_HINT : null
-  const runNowHintId = `checklist-item-form-${item.id}-run-now-hint`
   const hasValue = item.value !== undefined && item.value !== ''
   const valueTitle = hasValue && item.value !== undefined ? `Value: ${item.value.length > VALUE_TITLE_MAX ? `${item.value.slice(0, VALUE_TITLE_MAX)}…` : item.value}` : undefined
 
@@ -148,6 +147,32 @@ export function ChecklistItemControlsView({
           ),
           ...metaEnd
         ]}
+        trailing={
+          runWithAgent ? (
+            // One element for idle, in-flight and working, so focus stays on it when the agent takes the item.
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
+                  type="button"
+                  variant="ghost"
+                  size="xs-compact"
+                  aria-disabled={runBlocked}
+                  aria-label={runWithAgentName(item)}
+                  aria-describedby={runBlocked && reason !== null ? hintId : undefined}
+                  loading={busy}
+                  onClick={() => {
+                    if (!runBlocked) onRunWithAgent()
+                  }}
+                >
+                  <PlayIcon aria-hidden />
+                  {RUN_WITH_AGENT_LABEL}
+                </Button>
+              </TooltipTrigger>
+              {reason !== null && <TooltipContent>{reason}</TooltipContent>}
+            </Tooltip>
+          ) : undefined
+        }
       >
         <>
           {actionsStart}
@@ -181,46 +206,23 @@ export function ChecklistItemControlsView({
               <MessageSquareTextIcon aria-hidden />
             </IconButton>
           )}
-          {runWithAgent && (
-            // One element for idle, in-flight and working, so focus stays on it when the agent takes the item.
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  className={busy ? undefined : ARIA_DISABLED_DIM_CLASS}
-                  type="button"
-                  variant="ghost"
-                  size="xs-compact"
-                  aria-disabled={runBlocked}
-                  aria-label={runWithAgentName(item)}
-                  aria-describedby={runBlocked && reason !== null ? hintId : undefined}
-                  loading={busy}
-                  onClick={() => {
-                    if (!runBlocked) onRunWithAgent()
-                  }}
-                >
-                  {RUN_WITH_AGENT_LABEL}
-                </Button>
-              </TooltipTrigger>
-              {reason !== null && <TooltipContent>{reason}</TooltipContent>}
-            </Tooltip>
-          )}
           {runNow && (
-            <Button
-              type="button"
-              variant={runState === 'missed' ? 'outline' : 'ghost'}
-              size="xs-compact"
+            // Icon-only: the label names the step and fills the tooltip; the missed state keeps its outline so it never relies on colour alone.
+            <IconButton
+              variant={runState === 'missed' ? 'outline' : 'ghost-muted'}
+              size="icon-xs"
+              label={`Run now: ${item.text}`}
               // `aria-disabled`, never `disabled`, so focus stays and the reason can be read.
               aria-disabled={runNowBlocked}
-              aria-label={`Run now: ${item.text}`}
-              aria-describedby={runNowHint !== null ? runNowHintId : undefined}
+              description={runNowHint ?? undefined}
+              className={inFlight ? undefined : ARIA_DISABLED_DIM_CLASS}
               loading={inFlight}
               onClick={() => {
                 if (!runNowBlocked) onRunNow?.()
               }}
             >
-              <PlayIcon aria-hidden />
-              Run now
-            </Button>
+              <FastForwardIcon aria-hidden />
+            </IconButton>
           )}
         </>
       </ChecklistRail>
@@ -228,11 +230,6 @@ export function ChecklistItemControlsView({
       {reason !== null && (
         <p id={hintId} className={reasonVisible ? 'text-xs text-muted-foreground' : 'sr-only'}>
           {reason}
-        </p>
-      )}
-      {runNow && runNowHint !== null && (
-        <p id={runNowHintId} className={runNowAvailable ? 'sr-only' : 'text-xs text-muted-foreground'}>
-          {runNowHint}
         </p>
       )}
       <ItemNoteLine note={note} />
