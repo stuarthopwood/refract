@@ -13,7 +13,7 @@ import { useSyntaxTheme } from '@/state'
 import { copyLinkText } from './linkClipboard'
 import { getHighlighter, highlightToHtml } from './shikiHighlighter'
 import { TranscriptKebab, TranscriptMenu } from './TranscriptMenu'
-import { blockSurface, chatBlockFill, type BlockSurface } from './chatBlockFill'
+import { blockSurface, chatBlockFill, isChatSurface, type BlockSurface } from './chatBlockFill'
 
 interface CodeBlockHeaderProps {
   label: string
@@ -23,7 +23,7 @@ interface CodeBlockHeaderProps {
   wrap: { on: boolean; onChange: (on: boolean) => void } | null
   /** The menu's items, shown by the trailing kebab; null hides it. */
   items: ((kind: MenuKind) => React.ReactNode) | null
-  /** A framed block draws its header on the body's fill with a rule beneath; a chat block has neither. */
+  /** A framed block rules its header off from the body; an embedded one keeps the fill without the rule; a chat block has neither. */
   surface: BlockSurface
 }
 
@@ -32,16 +32,16 @@ interface CodeBlockHeaderProps {
 // truncated body, #524); the Copy button is always visible, hidden when empty so it never clears
 // the clipboard, and its label names the language so blocks are distinguishable to a screen reader.
 function CodeBlockHeader({ label, copyText, hideCopy, wrap, items, surface }: CodeBlockHeaderProps) {
-  const framed = surface === 'framed'
+  const onChatCard = isChatSurface(surface)
   return (
     <div
       className={cn(
         'flex items-center justify-between gap-2 py-1 font-code text-xs text-muted-foreground',
-        framed ? 'bg-code-block px-2' : 'pl-4 pr-2',
-        framed && 'border-b border-border'
+        onChatCard ? 'pl-4 pr-2' : 'bg-code-block px-2',
+        surface === 'framed' && 'border-b border-border'
       )}
     >
-      <span className={cn('truncate', framed ? 'text-md-code-label' : 'text-accent-secondary')}>{label}</span>
+      <span className={cn('truncate', onChatCard ? 'text-accent-secondary' : 'text-md-code-label')}>{label}</span>
       <div className="flex items-center gap-1">
         {wrap && (
           <Tooltip>
@@ -96,9 +96,10 @@ export interface CodeBlockProps {
   streaming?: boolean
   // Set by a caller that collapses the block (the 200-line cap); adds Expand/Collapse to the menu.
   expandable?: { expanded: boolean; onToggle: () => void }
-  // Chat blocks pass `chat`: borderless on the chat card fill. `embedded` (a block on a translucent card host such as
-  // Ask, approval, the tool dialog or an advisory) keeps the host's fill with a divider hairline and implies `chat`.
-  // Omitted gives the outlined look of the issue, pull-request, document and file-preview surfaces.
+  // Chat blocks pass `chat`: borderless on the chat card fill. With `chat`, `embedded` (a block on a translucent card host
+  // such as Ask, approval, the tool dialog or an advisory) keeps the host's fill with a divider hairline. `embedded` alone
+  // keeps the code fill with no outer border (the composer preview, document locked blocks). Omitted gives the outlined
+  // look of the issue, pull-request, document and file-preview surfaces.
   chat?: boolean
   embedded?: boolean
 }
@@ -149,7 +150,7 @@ export function CodeBlock({
   }, [code, lang, syntaxTheme])
 
   const surface = blockSurface(chat, embedded)
-  const framed = surface === 'framed'
+  const framed = !isChatSurface(surface)
   const label = html ? lang! : 'text'
   const fullText = copyText ?? code
   // Named and keyboard-reachable so a wide block is its own scrollable region.

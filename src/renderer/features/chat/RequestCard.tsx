@@ -167,7 +167,7 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
         </CardHeader>
         {request.details.length > 0 && (
           <CardContent>
-            <CodeBlock code={approvalDetailBlock.code} lang={approvalDetailBlock.lang} wrap embedded />
+            <CodeBlock code={approvalDetailBlock.code} lang={approvalDetailBlock.lang} wrap chat embedded />
           </CardContent>
         )}
         {error && (
@@ -218,7 +218,7 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
       {heading && (
         <CardHeader>
           <CardTitle id={headingTitleId}>
-            <Markdown id={`${safeRequestId}-ask-heading`} text={heading} embedded />
+            <Markdown id={`${safeRequestId}-ask-heading`} text={heading} chat embedded />
           </CardTitle>
         </CardHeader>
       )}
@@ -231,11 +231,11 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
         >
           {hasBody && (
             <div id={bodyTextId}>
-              <Markdown id={`${safeRequestId}-ask-body`} text={body} className="[&_p]:whitespace-pre-line" embedded />
+              <Markdown id={`${safeRequestId}-ask-body`} text={body} className="[&_p]:whitespace-pre-line" chat embedded />
             </div>
           )}
           {request.message && (
-            <Markdown id={`${safeRequestId}-ask-message`} text={request.message} className="text-muted-foreground" embedded />
+            <Markdown id={`${safeRequestId}-ask-message`} text={request.message} className="text-muted-foreground" chat embedded />
           )}
         </CardContent>
       )}

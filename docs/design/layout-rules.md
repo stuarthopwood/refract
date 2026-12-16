@@ -133,7 +133,7 @@ Shipped by #2318; the Spine and green-done rules come from [Product chat](produc
 
 ### Chat blocks
 
-- **Code, table and Mermaid blocks.** Borderless on the shared chat card fill (`--chat-card-bg`). Embedded blocks (inside an Ask card, the approval card or the tool-call dialog) keep the host's fill (`bg-transparent`) and a uniform 1px `border-divider` hairline in every theme; there is no inset token and `--surface-3` is not used (`chatBlockFill.ts`). Tables have faint row dividers and no cell borders.
+- **Code, table and Mermaid blocks.** Borderless on the shared chat card fill (`--chat-card-bg`). Embedded blocks keep the host's fill (`bg-transparent`) and a uniform 1px `border-divider` hairline in every theme; there is no inset token and `--surface-3` is not used (`chatBlockFill.ts`). Tables have faint row dividers and no cell borders. The embedded hosts are the Ask card, approval details, the tool-call dialog, the Subagents StageContextBrief and ResultMarkdown, Ask option descriptions and the asked-user line, each passing `chat` and `embedded`. The composer preview and the document editor's locked blocks pass `embedded` alone and keep their earlier look (the code fill, no outer border).
 
 ## Pre-merge layout gate
 

@@ -74,11 +74,26 @@ describe('chat code block', () => {
     expect(tokens).not.toContain('border-border')
   })
 
-  it('takes the divider hairline when embedded, without chat', () => {
-    const tokens = outer(html(FENCE, { embedded: true }))
+  it('takes the divider hairline when chat and embedded', () => {
+    const tokens = outer(html(FENCE, { chat: true, embedded: true }))
     expect(tokens).toContain('border')
     expect(tokens).toContain('border-divider')
+    expect(tokens).toContain('bg-transparent')
     expect(tokens).not.toContain('bg-chat-card-bg')
+  })
+
+  it('keeps the earlier no-outer-border look when embedded without chat', () => {
+    const markup = html(FENCE, { embedded: true })
+    const tokens = outer(markup)
+    expect(tokens).toContain('forced-colors:border')
+    expect(tokens).not.toContain('border')
+    expect(tokens).not.toContain('border-divider')
+    expect(classesOf(markup, /<pre[^>]*class="([^"]*)"/)).toContain('bg-code-block')
+  })
+
+  it('leaves a table outlined when embedded without chat', () => {
+    const wrapper = classesOf(html(TABLE, { embedded: true }), /<div[^>]*class="([^"]*)"[^>]*role="region"/)
+    expect(wrapper).toEqual(expect.arrayContaining(['border', 'border-border']))
   })
 })
 
@@ -87,6 +102,7 @@ describe('card host blocks', () => {
     const markup = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(StageContextBrief, { id: 'c1', context: FENCE })))
     const tokens = outer(markup)
     expect(tokens).toContain('border-divider')
+    expect(tokens).toContain('bg-transparent')
     expect(tokens).not.toContain('bg-chat-card-bg')
   })
 })

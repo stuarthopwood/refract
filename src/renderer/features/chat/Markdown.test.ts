@@ -48,20 +48,24 @@ describe('Markdown chat blocks', () => {
   const tokensOf = (markup: string, tag: string) => markup.match(new RegExp(`<${tag}[^>]*class="([^"]*)"`))![1]!.replaceAll('&amp;', '&').split(' ')
   const tableWrapper = (markup: string) => markup.match(/<div[^>]*class="([^"]*)"[^>]*role="region"/)![1]!.split(' ')
 
-  it('gives a transcript code block no border, and an embedded one a divider hairline in the host fill', () => {
+  it('gives a transcript code block no border, and a chat-embedded one a divider hairline in the host fill', () => {
     const free = blockTokens(html(FENCES, { chat: true }))
     expect(free).not.toContain('border')
     expect(free).toContain('bg-chat-card-bg')
-    const embedded = blockTokens(html(FENCES, { embedded: true }))
+    expect(free).toContain('forced-colors:border')
+    const embedded = blockTokens(html(FENCES, { chat: true, embedded: true }))
     expect(embedded).toContain('border')
     expect(embedded).toContain('border-divider')
+    expect(embedded).toContain('bg-transparent')
+    expect(embedded).toContain('forced-colors:border')
     expect(embedded).not.toContain('bg-surface-3')
     expect(embedded).not.toContain('bg-chat-card-bg')
   })
 
-  it('gives an embedded mermaid fence the divider hairline, not a fill', () => {
-    const tokens = blockTokens(html(MERMAID, { embedded: true, streaming: true }))
+  it('gives a chat-embedded mermaid fence the divider hairline, not a fill', () => {
+    const tokens = blockTokens(html(MERMAID, { chat: true, embedded: true, streaming: true }))
     expect(tokens).toContain('border-divider')
+    expect(tokens).toContain('bg-transparent')
     expect(tokens).not.toContain('border-border')
     expect(tokens).not.toContain('bg-surface-3')
   })
@@ -74,10 +78,11 @@ describe('Markdown chat blocks', () => {
     expect(wrapper).toContain('forced-colors:border')
   })
 
-  it('gives a table inside a card the divider hairline and no fill of its own', () => {
-    const wrapper = tableWrapper(html(TABLE, { embedded: true }))
+  it('gives a table inside a chat card the divider hairline and no fill of its own', () => {
+    const wrapper = tableWrapper(html(TABLE, { chat: true, embedded: true }))
     expect(wrapper).toContain('border')
     expect(wrapper).toContain('border-divider')
+    expect(wrapper).toContain('bg-transparent')
     expect(wrapper).not.toContain('bg-surface-3')
     expect(wrapper).not.toContain('bg-chat-card-bg')
   })

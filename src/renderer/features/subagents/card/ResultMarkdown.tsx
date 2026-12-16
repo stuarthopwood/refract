@@ -32,6 +32,7 @@ export function ResultMarkdown({ text, lines = 'all', interactive = false, class
       id={id}
       text={text}
       inert={!interactive}
+      chat
       embedded
       className={cn('space-y-1 text-inherit', !interactive && INERT_LINK_CLASS, CLAMP_CLASS[lines], className)}
     />

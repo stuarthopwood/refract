@@ -25,6 +25,8 @@ const ACCENT_SECONDARY_TEXT_SURFACES = [
   { bg: 'chat-card-bg', on: 'background' },
   { bg: 'approval-card-bg', on: 'background' },
   { bg: 'popover' },
+  { bg: 'state-working-tint', on: 'background' },
+  { bg: 'surface-1' },
   { bg: 'composer-background', onlyHighContrast: true },
   { bg: 'composer-control-hover-bg' }
 ]
@@ -36,7 +38,10 @@ const BLOCK_HOST_FILLS = [
   { bg: 'chat-card-bg', on: 'background' },
   { bg: 'approval-card-bg', on: 'background' },
   { bg: 'card' },
-  { bg: 'popover' }
+  { bg: 'popover' },
+  { bg: 'state-working-tint', on: 'background' },
+  { bg: 'surface-1' },
+  { bg: 'sidebar-right' }
 ]
 function syntaxRowsOn({ bg, on }) {
   return CODE_SYNTAX_FG.flatMap((fg) => [

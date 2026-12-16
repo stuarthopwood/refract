@@ -28,8 +28,19 @@ describe('CodeBlock chat card', () => {
     const tokens = outerTokens(true)
     expect(tokens).toContain('border')
     expect(tokens).toContain('border-divider')
+    expect(tokens).toContain('bg-transparent')
+    expect(tokens).toContain('forced-colors:border')
     expect(tokens).not.toContain('bg-chat-card-bg')
     expect(tokens).not.toContain('bg-surface-3')
+  })
+
+  it('keeps the earlier no-outer-border look when embedded without chat', () => {
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(CodeBlock, { code: 'const a = 1', lang: 'ts', embedded: true })))
+    const outer = html.match(/<div[^>]*class="([^"]*not-prose[^"]*)"/)![1]!.split(' ').sort()
+    expect(outer).toEqual(['forced-colors:border', 'group/transcript-menu', 'max-w-none', 'not-prose', 'overflow-hidden', 'rounded-lg', 'select-text', 'text-xs'])
+    const header = html.match(/<div class="([^"]*)"><span class="truncate[^"]*">text<\/span>/)![1]!.split(' ').sort()
+    expect(header).toEqual(['bg-code-block', 'flex', 'font-code', 'gap-2', 'items-center', 'justify-between', 'px-2', 'py-1', 'text-muted-foreground', 'text-xs'])
+    expect(html.match(/<pre[^>]*class="([^"]*)"/)![1]!.split(' ')).toEqual(expect.arrayContaining(['bg-code-block', 'p-4', 'leading-chat']))
   })
 
   it.each([false, true])('shares one radius with the other blocks (embedded=%s)', (embedded) => {

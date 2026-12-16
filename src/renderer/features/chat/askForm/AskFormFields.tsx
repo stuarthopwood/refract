@@ -22,7 +22,7 @@ function FieldHeading({ id, question, required }: { id: string; question: string
   return (
     <>
       <div id={id} className="flex flex-wrap items-baseline break-words">
-        <Markdown id={`${id}-md`} text={question} className="font-medium [&_p]:whitespace-pre-line" embedded />
+        <Markdown id={`${id}-md`} text={question} className="font-medium [&_p]:whitespace-pre-line" chat embedded />
         {required && <span className="text-sm text-muted-foreground">, required</span>}
       </div>
       {described && (

@@ -73,7 +73,7 @@ function FullAnswer({ answer, multi }: { answer: AskedUserAnswer; multi: boolean
 function FullQuestion({ question, id }: { question: AskedUserQuestion; id: string }) {
   return (
     <div data-asked-question className="space-y-1">
-      <Markdown id={id} text={question.prompt} className="font-medium" embedded />
+      <Markdown id={id} text={question.prompt} className="font-medium" chat embedded />
       {question.answers.length > 0 ? (
         <ul className="space-y-1">
           {question.answers.map((answer, index) => (

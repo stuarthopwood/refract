@@ -390,7 +390,8 @@ interface MarkdownProps {
   // Chat card text: code, table and Mermaid blocks are borderless on the chat card fill. Omitted gives the outlined look
   // of the issue, pull-request, document and file-preview surfaces.
   chat?: boolean
-  // Text inside a card that already draws its own fill: blocks keep the host's fill and take a divider hairline.
+  // With `chat`, text inside a card that already draws its own fill: blocks keep the host's fill and take a divider hairline.
+  // Without `chat`, code and Mermaid blocks keep the code fill and drop their outer border; tables stay outlined.
   embedded?: boolean
   // Pull requests view only: resolves an image URL to a `data:` URL; omitted means images stay alt-text links.
   resolveImage?: (url: string) => Promise<string | null>

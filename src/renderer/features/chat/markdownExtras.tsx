@@ -96,8 +96,9 @@ export function MarkdownTable({ className, node: _node, ...props }: React.Compon
     )
   }
   // Chat tables are borderless like the other chat cards (an embedded one takes the divider hairline), with row dividers between body rows only.
-  const surface = blockSurface(chat, embedded)
-  const isFramed = surface === 'framed'
+  // `embedded` alone never changed tables, so they stay framed.
+  const isFramed = !chat
+  const surface = isFramed ? 'framed' : blockSurface(true, embedded)
   return (
     <div className={cn('overflow-x-auto', isFramed ? 'rounded-md' : 'rounded-lg', chatBlockFill(surface), focusRing)} {...scrollRegion}>
       <table className={cn('w-full border-collapse text-left', !isFramed && '[&_tbody_tr+tr]:border-t [&_tbody_tr+tr]:border-divider', className)} {...props} />
@@ -106,8 +107,8 @@ export function MarkdownTable({ className, node: _node, ...props }: React.Compon
 }
 
 export function MarkdownTh({ className, node: _node, ...props }: React.ComponentProps<'th'> & ExtraProps) {
-  const { githubStyle, chat, embedded } = React.useContext(MarkdownOptionsContext)
-  const framed = blockSurface(chat, embedded) === 'framed'
+  const { githubStyle, chat } = React.useContext(MarkdownOptionsContext)
+  const framed = !chat
   return (
     <th
       className={cn(
@@ -124,8 +125,8 @@ export function MarkdownTh({ className, node: _node, ...props }: React.Component
 }
 
 export function MarkdownTd({ className, node: _node, ...props }: React.ComponentProps<'td'> & ExtraProps) {
-  const { githubStyle, chat, embedded } = React.useContext(MarkdownOptionsContext)
-  const framed = blockSurface(chat, embedded) === 'framed'
+  const { githubStyle, chat } = React.useContext(MarkdownOptionsContext)
+  const framed = !chat
   return <td className={cn(githubStyle ? 'border border-divider px-4 py-2 align-top' : framed ? 'border border-border px-4 py-2 align-top' : 'px-4 py-2 align-top', className)} {...props} />
 }
 

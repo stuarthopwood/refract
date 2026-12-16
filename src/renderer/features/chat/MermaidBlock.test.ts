@@ -36,15 +36,21 @@ describe('MermaidBlock surfaces', () => {
     expect(tokens).toContain('forced-colors:border')
   })
 
-  it('keeps the host fill and takes a divider hairline inside a card', () => {
-    const tokens = imgTokens({ embedded: true })
+  it('keeps the host fill and takes a divider hairline with chat inside a card', () => {
+    const tokens = imgTokens({ chat: true, embedded: true })
     expect(tokens).toContain('border')
     expect(tokens).toContain('border-divider')
+    expect(tokens).toContain('bg-transparent')
+    expect(tokens).toContain('forced-colors:border')
     expect(tokens).not.toContain('bg-chat-card-bg')
     expect(tokens).not.toContain('bg-surface-3')
   })
 
-  it.each([{}, { chat: true }, { embedded: true }])('shares the block radius (%o)', (props) => {
+  it('keeps the earlier chat-fill, no-border look when embedded without chat', () => {
+    expect(imgTokens({ embedded: true }).sort()).toEqual(['bg-chat-card-bg', 'forced-colors:border', 'max-w-full', 'p-2', 'rounded-lg'])
+  })
+
+  it.each([{}, { chat: true }, { embedded: true }, { chat: true, embedded: true }])('shares the block radius (%o)', (props) => {
     expect(imgTokens(props)).toContain('rounded-lg')
   })
 })
