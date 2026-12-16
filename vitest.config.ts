@@ -42,6 +42,8 @@ export default defineConfig({
       'scripts/ci-local.test.mjs',
       'scripts/ci-local-tier.test.mjs',
       'scripts/ci-local-run.test.mjs',
+      'scripts/impeccable-hook.test.mjs',
+      '.omp/hooks/post/impeccable-design.test.ts',
       'scripts/test-fast.test.mjs',
     ],
   },
