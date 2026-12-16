@@ -206,6 +206,20 @@ Attachments and queued-message chips inside the composer area are control afford
 
 Depth between in-flow surfaces (cards, panes, rows, the composer) comes from the surface ladder (background, then surface 1, 2, 3, each a step lighter), never a shadow. See "Elevation and shadows" and "Surface ladder and edges" in [foundations-tokens-theming.md](foundations-tokens-theming.md).
 
+## Composer row (#2982)
+
+`ComposerFooter` (`src/renderer/components/ComposerBox.tsx`) is the composer's bottom row. Its props:
+
+- `rule`: draws a subtle top rule inside the box, with a forced-colours fallback. It is off by default, so `MarkdownEditor` keeps its plain row. The main composer and Side Chat turn it on.
+- `end`: a right-hand cluster that never shrinks and sits at the right edge. `children` become the left cluster, which wraps and truncates. Put the pickers and the branch label in `children`, and Pull, Attach, Voice and Send or Stop (in that order) in `end`. DOM order is the visual order, so Tab follows what the eye sees. Without `end`, the row renders as before.
+
+`ModePill` (`src/renderer/components/ModePill.tsx`) takes two opt-in props for the merged Mode, Role and Reasoning pill:
+
+- `marker`: shows the secondary accent on the working mode only. Never use it on the Approval or Goal pills.
+- `sections`: extra menu sections after the main list. Each is either a radio group (`label`, `items`, `value`, `onSelect`) or a custom section (`label`, `render`).
+
+Icon-only buttons in the row keep an accessible name and a tooltip.
+
 ## Inline yes/no question
 
 `BinaryAskRow` (`src/renderer/components/BinaryAskRow.tsx`, ADR 0003, #2563) is the one unboxed row for a two-answer question inside the transcript, such as the Auto-prewalk suggestion's "Plan first and resend?". It is not a decision card, so it takes no box (see "Cards and boxes"); use `AskChoiceGroup` for a question with several options.
