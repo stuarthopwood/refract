@@ -329,7 +329,7 @@ describe('ChecklistList time headings', () => {
     expect(h4).toContain('text-accent-secondary')
     expect(h4).not.toContain('text-muted-foreground')
     expect(h4).not.toContain('forced-color-adjust')
-    expect(h4).toMatch(/\bpt-3\b/)
+    expect(h4).toMatch(/\bpt-4\b/)
     expect(/<ol aria-label="Today"[^>]*>/.exec(html)?.[0]).not.toMatch(/\bpt-2\b/)
     expect(/<ol aria-label="Ship it"[^>]*>/.exec(list([makeItem({ id: 'a' })]))?.[0]).toMatch(/\bpt-2\b/)
   })

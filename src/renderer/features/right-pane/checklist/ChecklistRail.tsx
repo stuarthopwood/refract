@@ -28,7 +28,7 @@ export function ChecklistRail({ metadata = [], children, trailing }: ChecklistRa
           ))}
         </div>
       )}
-      <div data-slot="checklist-rail-actions" className="flex max-w-full shrink-0 flex-wrap items-center justify-start gap-1.5">
+      <div data-slot="checklist-rail-actions" className="flex max-w-full shrink-0 flex-wrap items-center justify-start gap-2">
         {children}
       </div>
       {trailing != null && (

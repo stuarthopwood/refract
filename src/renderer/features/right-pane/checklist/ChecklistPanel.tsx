@@ -113,7 +113,7 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
     <div ref={listRef} key={checklist.id} onFocus={focusKeeper.onFocus} onBlur={focusKeeper.onBlur}>
       {sections.map((section) => (
         <div key={section.heading ?? 'plain'}>
-          {section.heading !== null && <h4 className="px-2 pb-1 pt-3 text-xs font-medium text-accent-secondary">{section.heading}</h4>}
+          {section.heading !== null && <h4 className="px-2 pb-1 pt-4 text-xs font-medium text-accent-secondary">{section.heading}</h4>}
           <ol aria-label={section.heading ?? (sections.length === 1 ? checklist.title : 'Complete')} className={section.heading === null ? 'px-2 pt-2' : 'px-2'}>
             {section.segments.map((segment) =>
               segment.kind === 'row' ? (

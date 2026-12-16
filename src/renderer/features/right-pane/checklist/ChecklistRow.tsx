@@ -100,9 +100,9 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
       }}
-      // The top padding (pt-3) is the label's height (text-xs, leading-none), so the label never covers the first line and marking a row never moves its neighbours; the bottom matches it so the card reads evenly. The ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
+      // The top padding (pt-4) clears the label (text-xs, leading-none, 12px), so the label never covers the first line and marking a row never moves its neighbours; the bottom matches it so the card reads evenly. The ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
       className={cn(
-        'relative flex flex-col gap-1 px-2 py-3 text-sm',
+        'relative flex flex-col gap-1 px-2 py-4 text-sm',
         'mb-2 rounded-lg last:mb-0 forced-colors:border forced-colors:border-[CanvasText]',
         INSET_FOCUS_RING_CLASS,
         // Next's own fill replaces the card fill; the word "Next" stays, so the fill is never the only signal.
