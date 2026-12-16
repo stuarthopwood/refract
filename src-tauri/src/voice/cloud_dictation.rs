@@ -8,6 +8,7 @@ use std::sync::Arc;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use super::cloud_usage::UsageRow;
 use super::error::VoiceError;
 use super::events::{Outcome, VoiceEvent};
 use super::gemini::errors::FailedCall;
@@ -16,6 +17,7 @@ use super::gemini::GeminiError;
 use super::manager::Inner;
 use super::sidecar::{ClipRecording, SidecarClient};
 use super::spawn::Spawner;
+use crate::usage::voice_recorder::EndReason;
 
 /// The pending transcription of one clip: the transcript, or the failed call with what it spent.
 pub type TranscribeFuture = Pin<Box<dyn Future<Output = Result<Transcript, FailedCall>> + Send>>;

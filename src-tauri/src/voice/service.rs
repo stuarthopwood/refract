@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
+use super::cloud_usage::{CloudUsage, RecorderCloudUsage};
 use super::download::{free_space_bytes, DownloadError, Downloader, Progress};
 use super::error::VoiceError;
 use super::events::{EventSink, RecordingInfo, VoiceEvent};
