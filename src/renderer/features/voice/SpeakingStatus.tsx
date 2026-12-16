@@ -57,8 +57,9 @@ export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onE
       {failure && errorCode && (
         <VoiceMessageAlert
           message={failure.message}
-          action={failure.action === null ? null : failure.action === 'retry' ? 'retry' : 'button'}
+          action={failure.action === null ? null : failure.action === 'retry' || failure.action === 'useLocal' ? failure.action : 'button'}
           actionLabel={failure.actionLabel}
+          actionAriaLabel={`${failure.actionLabel} for Spoken replies`}
           destructive={errorCode !== 'recording-active'}
           onAction={onErrorAction}
           handoffTo={errorHandoff}

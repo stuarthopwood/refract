@@ -1,9 +1,11 @@
 // The repo has no DOM, so the view renders to a string.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { ComposerVoiceView, type ComposerVoiceViewProps } from './ComposerVoice'
+import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
+import { useVoiceStore } from '@/state/voice-store'
+import { chooseLocalForDictation, chooseLocalForReplies, ComposerVoiceView, type ComposerVoiceViewProps } from './ComposerVoice'
 import { formatElapsed } from './ListeningStatus'
 import { micClickAction, micKeyAction } from './MicButton'
 import { chordDisplay } from './voiceChord'
@@ -126,5 +128,56 @@ describe('micClickAction', () => {
   test('Given a real pointer click, Then it does nothing because the pointer path already ran', () => {
     expect(micClickAction(1, false)).toBeNull()
     expect(micClickAction(2, true)).toBeNull()
+  })
+})
+
+describe('Gemini dictation error action', () => {
+  test('Given a Gemini dictation error, Then the one action is Use local this time named for Dictation', () => {
+    const html = render({ errorCode: 'gemini_offline' })
+    expect(html).toContain('Could not reach Google. Check your connection.')
+    expect(html).toContain('aria-label="Use local this time for Dictation"')
+    expect(html).not.toContain('Retry')
+  })
+
+  test('Given a non-Gemini dictation error, Then it keeps its old action and no Use local button', () => {
+    const retry = render({ errorCode: 'mic_silent' })
+    expect(retry).toContain('Retry')
+    expect(retry).not.toContain('Use local')
+    const download = render({ errorCode: 'model_missing' })
+    expect(download).toContain('Download model')
+    expect(download).not.toContain('Use local')
+  })
+})
+
+describe('Use local this time handlers', () => {
+  const composer = { focus: vi.fn() }
+  const inside = { closest: () => ({ querySelector: () => composer }) } as unknown as Element
+  const initial = { gemini: useVoiceGeminiStore.getState(), voice: useVoiceStore.getState() }
+  afterEach(() => {
+    useVoiceGeminiStore.setState(initial.gemini)
+    useVoiceStore.setState(initial.voice)
+    composer.focus.mockClear()
+  })
+
+  test('Given a failed Dictation, When Use local is pressed, Then the next recording is local once, the error clears and focus goes to the composer', () => {
+    const useLocalThisTime = vi.fn()
+    const clearError = vi.fn()
+    useVoiceGeminiStore.setState({ useLocalThisTime })
+    useVoiceStore.setState({ clearError })
+    chooseLocalForDictation(inside)
+    expect(useLocalThisTime).toHaveBeenCalledExactlyOnceWith('dictation')
+    expect(clearError).toHaveBeenCalledOnce()
+    expect(composer.focus).toHaveBeenCalledOnce()
+  })
+
+  test('Given a failed reply, When Use local is pressed, Then that reply is spoken locally once and focus goes to the composer', () => {
+    const speakLocalOnce = vi.fn().mockResolvedValue(true)
+    const useLocalThisTime = vi.fn()
+    useVoiceStore.setState({ speakLocalOnce })
+    useVoiceGeminiStore.setState({ useLocalThisTime })
+    chooseLocalForReplies(inside)
+    expect(speakLocalOnce).toHaveBeenCalledOnce()
+    expect(useLocalThisTime).not.toHaveBeenCalled()
+    expect(composer.focus).toHaveBeenCalledOnce()
   })
 })

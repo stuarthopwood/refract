@@ -1,4 +1,3 @@
-import type { IpcError } from '../../../shared/ipc'
 import type { VoiceErrorCode, VoiceOutcome } from '../../../shared/ipc-voice'
 import { geminiErrorText } from '../settings/gemini-voice-text'
 
@@ -19,16 +18,9 @@ export const GEMINI_VOICE_ERROR_CODES = [
 ] as const
 export type GeminiVoiceErrorCode = (typeof GEMINI_VOICE_ERROR_CODES)[number]
 
-// The contract's text for the codes `geminiErrorText` has no entry for.
-const UNLISTED_GEMINI_TEXT: Partial<Record<GeminiVoiceErrorCode, string>> = {
-  gemini_custom_voice_unavailable: 'Custom voices need a paid Gemini API tier (Tier 1 or higher for text to speech).',
-  gemini_sidecar_outdated: 'The voice component is out of date. Reinstall Refract.'
-}
-
 /** The fixed sentence for a Gemini code; the backend's own message is never shown. */
 export function geminiVoiceText(code: GeminiVoiceErrorCode): string {
-  // `IpcErrorCode` does not list the two newest Gemini codes; `geminiErrorText` only reads the code as a key.
-  return geminiErrorText({ code: code as IpcError['code'], message: UNLISTED_GEMINI_TEXT[code] ?? '' })
+  return geminiErrorText({ code, message: '' })
 }
 
 export interface VoiceMessage {

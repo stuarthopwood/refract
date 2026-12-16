@@ -4,11 +4,12 @@ import { useSessionsStore } from '@/state/sessions-store'
 import { useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
+import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { chordDisplay } from './voiceChord'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
 import { MicButton } from './MicButton'
 import { createSpeechAnnouncer, speakMessageFor } from './speakMessages'
-import { SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
+import { composerOf, SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
 import {
   ANNOUNCE_INSERTED,
   ANNOUNCE_LISTENING,
@@ -59,6 +60,19 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
 
 // A download-side failure retries the download; every other retry starts a new recording.
 const DOWNLOAD_RETRY_CODES: Record<string, true> = { network: true, 'insufficient-space': true }
+
+/** "Use local this time" for Dictation: the next push-to-talk records locally once; the saved provider is untouched. Focus moves to the composer before the alert, and its button, go. */
+export function chooseLocalForDictation(from: Element | null): void {
+  composerOf(from)?.focus()
+  useVoiceGeminiStore.getState().useLocalThisTime('dictation')
+  useVoiceStore.getState().clearError()
+}
+
+/** "Use local this time" for Spoken replies: the newest failed reply is spoken locally once. */
+export function chooseLocalForReplies(from: Element | null): void {
+  composerOf(from)?.focus()
+  void useVoiceStore.getState().speakLocalOnce()
+}
 
 /** One announcement at a time into the polite region; a repeat of the same text is not re-read. */
 function useAnnouncer(): [string, (text: string) => void, (percent: number | null) => void, (text: string) => void] {
@@ -160,14 +174,16 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const onErrorAction = () => {
     const store = useVoiceStore.getState()
     const { action } = voiceMessageFor(lastError?.code ?? 'internal')
-    if (action === 'dismiss') store.clearError()
+    if (action === 'useLocal') chooseLocalForDictation(document.activeElement)
+    else if (action === 'dismiss') store.clearError()
     else if (action === 'download' || DOWNLOAD_RETRY_CODES[lastError?.code ?? '']) void store.download()
     else onStart()
   }
   const onSpeechErrorAction = () => {
     const store = useVoiceStore.getState()
     const { action } = speakMessageFor(errorHere?.code ?? 'internal')
-    if (action === 'download') void store.download('tts').then(() => store.clearSpeakError())
+    if (action === 'useLocal') chooseLocalForReplies(document.activeElement)
+    else if (action === 'download') void store.download('tts').then(() => store.clearSpeakError())
     else if (action === 'choose-clip') void store.pickReplyClip().then(() => store.clearSpeakError())
     else store.clearSpeakError()
   }
