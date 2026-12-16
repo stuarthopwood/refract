@@ -1387,7 +1387,7 @@ placements to the decided set.
   only, checklist covers the `StepCard` heading, list section labels and graph group labels; add
   the chat role colours as never-uses, the "differ by more than colour" rule beside the Next
   chip, the `--pr-merged` and `--accent-text` hue gaps, the selected and disabled row rule, and
-  the CVD figure (about 0.06), then align `accessibility.md` and `components.md`, per FR-024
+  the CVD figure (about 0.04 (protanopia) and 0.07 (deuteranopia)), then align `accessibility.md` and `components.md`, per FR-024
   (missing).
 - [X] T068 Update spec.md: the Clarifications 2026-12-16 round 2 entry, the use and limits
   Q&As, acceptance scenario 7 and FR-024 (only `text-accent-secondary`, full never-use list, new

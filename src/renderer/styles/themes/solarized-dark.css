@@ -100,7 +100,7 @@
   --focused-badge-bg: color-mix(in oklab, var(--active-indicator) 20%, transparent);
   --border-strong: var(--border);
   --accent-text: #63b4e9;
-  --accent-secondary: #a7fcff;
+  --accent-secondary: #3abfb4;
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
   --md-quote-bar: var(--accent-text);

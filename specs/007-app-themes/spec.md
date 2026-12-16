@@ -475,7 +475,7 @@ side panel and confirm both show the same theme.
   `--severity-error` and at least 30 degrees from `--severity-success`, `--severity-warning`,
   `--severity-info`, `--state-working`, `--pr-merged` and `--accent-text`. The hue check covers
   normal colour vision only: under protanopia and deuteranopia the token and `--severity-error`
-  can look near-identical (OKLab deltaE as low as about 0.06), so a consumer MUST NOT rely on the
+  can look near-identical (OKLab deltaE as low as about 0.04 (protanopia) and 0.07 (deuteranopia)), so a consumer MUST NOT rely on the
   token to tell a label from an error and MUST keep text, shape or name; a heading beside the
   Next chip MUST differ from it by more than colour. It MUST NOT mark state, errors, overdue,
   the focus ring, row accent stripes or selection, and MUST NOT colour chat role cards or

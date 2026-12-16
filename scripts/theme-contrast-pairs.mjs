@@ -15,7 +15,7 @@ import { HIGH_CONTRAST_THEMES, STANDARD_THEMES } from './theme-groups.mjs'
 // StepCard on the right pane, the code block header (a translucent fill over the page), and the composer mode pill
 // (resting on the page, or on the opaque composer fill in the high-contrast presets; hover and open on the control wash).
 // `--composer-background` is `transparent` in every other preset, which has no colour to measure.
-export const ACCENT_SECONDARY_TEXT_SURFACES = [
+const ACCENT_SECONDARY_TEXT_SURFACES = [
   { bg: 'background' },
   { bg: 'card' },
   { bg: 'sidebar' },
