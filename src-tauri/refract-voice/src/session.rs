@@ -15,10 +15,12 @@ use thiserror::Error;
 use crate::capture::Capture;
 use crate::engine::{EngineError, Recognizer};
 use crate::input::{read_commands, Msg, MAX_LINE_BYTES};
-use crate::protocol::{decode_versioned, encode_line_at, Command, ErrorCode, Event, ProtocolError};
+use crate::protocol::{
+    decode_pcm16, decode_versioned, encode_line_at, CaptureMode, Command, ErrorCode, Event,
+    ProtocolError,
+};
 use crate::resample::TARGET_RATE;
-use crate::segment::{rms, Segmenter};
-use crate::silence::SilenceDetector;
+use crate::segment::rms;
 use crate::speak::{Emit, Note, Speech};
 use crate::worker::{worker, Job, Reply};
 use crate::PROTOCOL_VERSION;
@@ -97,40 +99,9 @@ fn audio_ms(samples: usize) -> u64 {
     samples as u64 * 1000 / u64::from(TARGET_RATE)
 }
 
-struct Recording {
-    /// Numbers this recording's jobs; the worker drops a cancelled take's queued segments.
-    take: u64,
-    segmenter: Segmenter,
-    total_samples: usize,
-    silence: SilenceDetector,
-    heard_sound: bool,
-    reported_silent: bool,
-    disconnected: bool,
-}
-
-impl Recording {
-    fn new(take: u64) -> Self {
-        Self {
-            take,
-            segmenter: Segmenter::new(),
-            total_samples: 0,
-            silence: SilenceDetector::new(),
-            heard_sound: false,
-            reported_silent: false,
-            disconnected: false,
-        }
-    }
-
-    /// Keeps `chunk`. Returns whether it completed a second of digital silence, and the phrases
-    /// it closed.
-    fn absorb(&mut self, chunk: &[f32]) -> (bool, Vec<Vec<f32>>) {
-        self.heard_sound |= chunk.iter().any(|s| *s != 0.0);
-        let tripped = self.silence.feed(chunk);
-        self.reported_silent |= tripped;
-        self.total_samples += chunk.len();
-        (tripped, self.segmenter.feed(chunk))
-    }
-}
+#[path = "recording.rs"]
+mod recording;
+use recording::Recording;
 
 struct Session<C, O, L> {
     capture: C,
@@ -340,7 +311,9 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                     },
                 );
             }
-            Command::Start { device_id, .. } => self.start(id, device_id.as_deref())?,
+            Command::Start {
+                device_id, capture, ..
+            } => self.start(id, device_id.as_deref(), capture)?,
             Command::Stop { .. } => return self.stop(id),
             // Only a live recording is cancelled; a take already stopped still delivers its transcript.
             Command::Cancel { .. } => {
@@ -378,6 +351,29 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
                 ..
             } => self.speech_command(id, |speech| speech.speak(id, reply_id, index, text))?,
             Command::SpeakStop { .. } => self.speech_command(id, Speech::stop)?,
+            Command::PlayAudio { .. } if self.recording.is_some() => {
+                self.error(Some(id), ErrorCode::Busy, "a recording is in progress")?
+            }
+            Command::PlayAudio {
+                reply_id,
+                index,
+                sample_rate,
+                seq,
+                last,
+                pcm,
+                ..
+            } => {
+                let played = match (decode_pcm16(&pcm), self.speech.as_mut()) {
+                    (Err(message), _) => Err(message),
+                    (Ok(_), None) => Err("spoken replies are not available".to_owned()),
+                    (Ok(samples), Some(speech)) => {
+                        speech.play_audio(id, reply_id, index, sample_rate, seq, last, samples)
+                    }
+                };
+                if let Err(message) = played {
+                    self.error(Some(id), ErrorCode::Internal, message)?;
+                }
+            }
         }
         Ok(None)
     }
@@ -396,7 +392,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
         }
     }
 
-    fn start(&mut self, id: u64, device_id: Option<&str>) -> io::Result<()> {
+    fn start(&mut self, id: u64, device_id: Option<&str>, capture: CaptureMode) -> io::Result<()> {
         if self.recording.is_some() {
             return self.error(
                 Some(id),
@@ -409,7 +405,7 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
         }
         match self.capture.start(device_id) {
             Ok(()) => {
-                self.recording = Some(Recording::new(self.next_take));
+                self.recording = Some(Recording::new(self.next_take, capture));
                 self.next_take += 1;
                 self.next_level = Instant::now() + self.settings.level_interval;
                 self.note("recording started");
@@ -450,6 +446,12 @@ impl<C: Capture, O: Write, L: Write> Session<C, O, L> {
         self.note(format_args!(
             "recording stopped after {audio_ms} ms of audio"
         ));
+        if recording.keeps_clip() {
+            for event in recording.clip_events(id) {
+                self.emit_at(&event, PROTOCOL_VERSION)?;
+            }
+            return Ok(None);
+        }
         self.submit(
             id,
             Job::Finish {
@@ -591,3 +593,7 @@ mod tests;
 #[cfg(test)]
 #[path = "session_speech.test.rs"]
 mod speech_tests;
+
+#[cfg(test)]
+#[path = "session_audio.test.rs"]
+mod audio_tests;

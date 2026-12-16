@@ -268,6 +268,7 @@ fn start(id: u64) -> Command {
     Command::Start {
         id,
         device_id: None,
+        capture: CaptureMode::default(),
     }
 }
 

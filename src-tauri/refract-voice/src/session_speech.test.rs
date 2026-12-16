@@ -290,6 +290,7 @@ fn start_while_speaking_is_busy_and_does_not_open_the_microphone() {
     rig.send(&Command::Start {
         id: 9,
         device_id: None,
+        capture: CaptureMode::default(),
     });
     assert!(matches!(
         rig.next_event(),
@@ -311,6 +312,7 @@ fn start_while_speaking_is_busy_and_does_not_open_the_microphone() {
     rig.send(&Command::Start {
         id: 11,
         device_id: None,
+        capture: CaptureMode::default(),
     });
     rig.send(&Command::Devices { id: 12 });
     assert!(matches!(rig.next_event(), Event::Devices { id: 12, .. }));
@@ -323,6 +325,7 @@ fn speak_while_recording_is_busy_and_nothing_reaches_the_speaker() {
     rig.send(&Command::Start {
         id: 5,
         device_id: None,
+        capture: CaptureMode::default(),
     });
     rig.speak(6, "hello");
     assert!(matches!(
