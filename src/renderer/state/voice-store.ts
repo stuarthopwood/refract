@@ -66,7 +66,7 @@ const LIVE_ERROR_CODES: Record<LiveErrorCode, true> = {
 }
 
 /** A refused `voice.liveStart` can carry a code outside the Live table (another recording is active); the backend message then stands in for the text. */
-export type LiveFailure = Omit<VoiceLiveError, 'code'> & { code: LiveErrorCode | (string & {}) }
+export type LiveFailure = Omit<VoiceLiveError, 'code'> & { code: LiveErrorCode | (string & {}); retry?: false }
 
 /** True when the Live message table has text for this code. */
 export function isLiveErrorCode(code: string): code is LiveErrorCode {
@@ -326,7 +326,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       const sessionId = get().live?.sessionId
       if (!sessionId) return
       // Live's own failure slot, so the Live alert shows it; `lastError` is the dictation alert's.
-      set({ liveError: { sessionId, code: result.error.code, message: result.error.message, canUseLocal: false } })
+      set({ liveError: { sessionId, code: result.error.code, message: result.error.message, canUseLocal: false, retry: false } })
     },
     clearLiveError: () => set({ liveError: null }),
     applyLiveState: (payload) => {

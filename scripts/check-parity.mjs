@@ -2,10 +2,10 @@
 // IPC parity report (ipc.ts vs Rust backend), re-derived each run so new channels show as missing.
 // Usage: node scripts/check-parity.mjs [--markdown | --gate]  (--gate exits 1 if any channel is missing)
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isRustTestSourcePath, stripCfgTestModules } from './check-parity-helpers.mjs';
+import { isEventSentDirectlyFromLaneFile, stripCfgTestModules, stripLineComments, walk } from './check-parity-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -20,13 +20,6 @@ function readFile(p) {
   return readFileSync(p, 'utf-8');
 }
 
-function* walk(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) yield* walk(full);
-    else yield full;
-  }
-}
 
 function relPath(p) {
   return path.relative(repoRoot, p).replace(/\\/g, '/');
@@ -95,16 +88,6 @@ function formatSources(set) {
   return [...set].sort().join('; ');
 }
 
-// A naive split on the first `//` suffices: no `.register("...")` argument contains `//`.
-function stripLineComments(content) {
-  return content
-    .split('\n')
-    .map((line) => {
-      const idx = line.indexOf('//');
-      return idx === -1 ? line : line.slice(0, idx);
-    })
-    .join('\n');
-}
 
 // Comments and `#[cfg(test)]` modules are stripped first so neither inflates the registration count.
 function findRustRegisteredRequests() {
@@ -165,22 +148,6 @@ function isEmitMethodCalledElsewhere(methodName) {
   return false;
 }
 
-// Lanes may call `.send`/`.emit` directly with the constant (optionally path-qualified) or its literal; the free
-// `events::emit(&app, NAME, ...)` form takes the constant as its second argument. A lane may also build the
-// `(NAME, payload)` pair and hand it to its own emitter closure (`ipc::voice_live_gemini::event_payload`).
-function isEventSentDirectlyFromLaneFile(constName, value) {
-  const escapedValue = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const methodCallRe = new RegExp(`\\.(?:send|emit)\\(\\s*(?:(?:[\\w:]+::)?${constName}\\b|"${escapedValue}")`);
-  const freeEmitRe = new RegExp(`\\bemit\\(\\s*[^,]+,\\s*(?:[\\w:]+::)?${constName}\\b`);
-  const payloadPairRe = new RegExp(`\\(\\s*(?:[\\w:]+::)?${constName}\\s*,\\s*(?:json!|payload\\b)`);
-  for (const file of walk(tauriSrcDir)) {
-    if (!file.endsWith('.rs') || path.basename(file) === 'events.rs' || isRustTestSourcePath(file)) continue;
-    const content = stripCfgTestModules(stripLineComments(readFile(file)));
-    if (methodCallRe.test(content) || freeEmitRe.test(content) || payloadPairRe.test(content)) return true;
-  }
-  return false;
-}
-
 // The one channel outside `IPC_EVENTS`/`IPC_REQUESTS`: implemented once `lib.rs` injects `window.__REFRACT_THEME_BOOTSTRAP__`.
 function isThemeBootstrapImplemented() {
   for (const file of walk(tauriSrcDir)) {
@@ -203,7 +170,7 @@ const rustSentEventConsts = new Set(
   [...rustEventConstants.entries()]
     .filter(([constName, value]) => {
       const methodName = emitMethodByConst.get(constName);
-      return (methodName && isEmitMethodCalledElsewhere(methodName)) || isEventSentDirectlyFromLaneFile(constName, value);
+      return (methodName && isEmitMethodCalledElsewhere(methodName)) || isEventSentDirectlyFromLaneFile(tauriSrcDir, constName, value);
     })
     .map(([constName]) => constName),
 );

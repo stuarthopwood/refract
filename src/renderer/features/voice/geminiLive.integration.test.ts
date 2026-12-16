@@ -170,6 +170,22 @@ describe('Gemini Live composer with a fake bridge (#2504)', () => {
     await useVoiceStore.getState().stopLive()
     expect(bridge.calls).toEqual(['liveStop'])
   })
+
+  it('Given a start refused with internal (the sidecar failed to launch), Then Retry shows', async () => {
+    bridge.refuseNextStart('internal')
+    await expect(useVoiceStore.getState().startLive(SESSION)).resolves.toBe(false)
+    expect(alertLabels(renderLive())).toEqual(['Retry'])
+  })
+
+  it('Given End is refused while a run is active, Then the message shows with no Retry', async () => {
+    const refused = { ok: false as const, error: { code: 'internal', message: 'backend internal' } }
+    vi.stubGlobal('window', { refract: { voice: { ...bridge.api, liveStop: async () => refused } } })
+    useVoiceStore.getState().applyLiveState(liveState())
+    await useVoiceStore.getState().stopLive()
+    const html = renderLive()
+    expect(html).toContain('role="status"')
+    expect(alertLabels(html)).toEqual([])
+  })
 })
 
 describe('focusEndOrComposer', () => {

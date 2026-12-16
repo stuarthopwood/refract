@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+
 // Kept apart from `check-parity.mjs` so tests can import it without running the report.
 
 // Text after `#[cfg(test)]` that opens a Rust module: optional line comments, then `mod name {`.
@@ -40,4 +43,39 @@ export function stripCfgTestModules(content) {
 export function isRustTestSourcePath(file) {
   const normalised = file.replace(/\\/g, '/');
   return normalised.endsWith('.test.rs') || /(^|\/)tests\//.test(normalised);
+}
+
+export function* walk(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) yield* walk(full);
+    else yield full;
+  }
+}
+
+// A naive split on the first `//` suffices: no `.register("...")` argument contains `//`.
+export function stripLineComments(content) {
+  return content
+    .split('\n')
+    .map((line) => {
+      const idx = line.indexOf('//');
+      return idx === -1 ? line : line.slice(0, idx);
+    })
+    .join('\n');
+}
+
+// Lanes may call `.send`/`.emit` directly with the constant (optionally path-qualified) or its literal; the free
+// `events::emit(&app, NAME, ...)` form takes the constant as its second argument. A lane may also build the
+// `(NAME, payload)` pair and hand it to its own emitter closure (`ipc::voice_live_gemini::event_payload`).
+export function isEventSentDirectlyFromLaneFile(srcDir, constName, value) {
+  const escapedValue = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const methodCallRe = new RegExp(`\\.(?:send|emit)\\(\\s*(?:(?:[\\w:]+::)?${constName}\\b|"${escapedValue}")`);
+  const freeEmitRe = new RegExp(`\\bemit\\(\\s*[^,]+,\\s*(?:[\\w:]+::)?${constName}\\b`);
+  const payloadPairRe = new RegExp(`\\(\\s*(?:[\\w:]+::)?${constName}\\s*,\\s*(?:json!|payload\\b)`);
+  for (const file of walk(srcDir)) {
+    if (!file.endsWith('.rs') || path.basename(file) === 'events.rs' || isRustTestSourcePath(file)) continue;
+    const content = stripCfgTestModules(stripLineComments(readFileSync(file, 'utf-8')));
+    if (methodCallRe.test(content) || freeEmitRe.test(content) || payloadPairRe.test(content)) return true;
+  }
+  return false;
 }

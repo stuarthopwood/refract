@@ -51,7 +51,11 @@ beforeEach(() => {
     live: null, liveStartedAt: null, liveError: null, liveNotices: {}, voiceTurns: {}, delegatedMessages: {}
   })
 })
-afterEach(() => vi.unstubAllGlobals())
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('voice events', () => {
   it('applies voice:state and clears progress once the model is no longer downloading', () => {
@@ -202,7 +206,6 @@ describe('live events', () => {
     handlers.liveNotice({ sessionId: 's1', kind: 'playback-dropped', message: '' } as never)
     vi.setSystemTime(2000)
     handlers.liveNotice({ sessionId: 's1', kind: 'idle-timeout', message: 'Stopped after silence.' } as never)
-    vi.useRealTimers()
     const state = useVoiceStore.getState()
     expect(state.liveNotices.s1?.map((entry) => [entry.notice.kind, entry.at])).toEqual([['playback-dropped', 1000], ['idle-timeout', 2000]])
     expect(state).toMatchObject({ live: { state: 'listening' }, liveError: null })
@@ -260,7 +263,7 @@ describe('starting and stopping Live', () => {
     handlers.liveState({ sessionId: 's1', state: 'listening', provider: 'gemini' } as never)
     await useVoiceStore.getState().stopLive()
     expect(api.liveStop).toHaveBeenCalledTimes(1)
-    expect(useVoiceStore.getState().liveError).toEqual({ sessionId: 's1', code: 'internal', message: 'boom', canUseLocal: false })
+    expect(useVoiceStore.getState().liveError).toEqual({ sessionId: 's1', code: 'internal', message: 'boom', canUseLocal: false, retry: false })
     expect(useVoiceStore.getState().lastError).toBeNull()
   })
 
@@ -283,7 +286,6 @@ describe('starting and stopping Live', () => {
     expect(useVoiceStore.getState().liveStartedAt).toBe(1000)
     vi.setSystemTime(3000)
     handlers.liveState({ sessionId: 's1', state: 'preparing', provider: 'gemini' } as never)
-    vi.useRealTimers()
     expect(useVoiceStore.getState().liveStartedAt).toBe(3000)
   })
 

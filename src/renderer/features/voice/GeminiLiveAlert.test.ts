@@ -31,10 +31,15 @@ describe('GeminiLiveAlert actions per code', () => {
   })
 
   // A refused End leaves the run active, so Retry (a start) would be refused again and only misleads.
-  test('Given a refused End (internal), Then the message shows with no actions', () => {
-    const html = render(failure('internal'))
+  test('Given a refused End, Then the message shows with no actions', () => {
+    const html = render({ ...failure('internal'), retry: false })
     expect(html).toContain('backend words')
     expect(buttons(html)).toEqual([])
+  })
+
+  // The sidecar failing to launch also reports `internal`, but the start was refused, so Retry is useful.
+  test('Given a refused start with internal, Then Retry shows', () => {
+    expect(buttons(render(failure('internal')))).toEqual(['Retry'])
   })
 
   test.each(['gemini_offline', 'gemini_missing_key', 'gemini_voice_rejected'])('Given %s while local cannot start, Then Use local this time is hidden', (code) => {
