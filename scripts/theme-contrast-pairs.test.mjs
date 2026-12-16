@@ -91,3 +91,20 @@ describe('dark high contrast pair table', () => {
     }
   });
 });
+
+describe('accent-secondary pair rows', () => {
+  const rows = PAIRS.filter((pair) => pair.fg === 'accent-secondary');
+  const minFor = (bg, theme) => rows.filter((pair) => pair.bg === bg && pair.onlyThemes.includes(theme)).map((pair) => pair.min).sort();
+
+  it('requires_4_5_text_and_3_non_text_in_standard_presets_on_background_and_card', () => {
+    for (const bg of ['background', 'card']) {
+      for (const theme of ['dark', 'light', 'cyber-amber', 'rose-pine-dawn']) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([3, 4.5]);
+    }
+  });
+
+  it('applies_the_stricter_7_text_and_4_5_non_text_limits_in_both_high_contrast_presets', () => {
+    for (const bg of ['background', 'card']) {
+      for (const theme of ['dark-high-contrast', 'light-high-contrast']) expect(minFor(bg, theme), `${theme} on ${bg}`).toEqual([4.5, 7]);
+    }
+  });
+});
