@@ -1,0 +1,88 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { VoiceDayRow, VoiceModeTotals, VoiceSummary } from '../../../shared/ipc-usage'
+import { UsageVoiceSection } from './UsageVoiceSection'
+
+const none: VoiceModeTotals = { geminiMinutes: 0, localMinutes: 0, audioTokens: 0, estCostUsd: null, unknownCostCount: 0, rows: 0 }
+const summary = (overrides: Partial<VoiceSummary> = {}): VoiceSummary => ({
+  modes: {
+    live: { geminiMinutes: 2, localMinutes: 3, audioTokens: 1500, estCostUsd: 0.5, unknownCostCount: 0, rows: 2 },
+    dictation: none,
+    replies: { geminiMinutes: 1, localMinutes: 0, audioTokens: 10, estCostUsd: 0.25, unknownCostCount: 1, rows: 1 }
+  },
+  pricingSource: 'https://example.test/pricing',
+  hasAny: true,
+  ...overrides
+})
+const day = (overrides: Partial<VoiceDayRow> = {}): VoiceDayRow => ({
+  day: '2026-12-16',
+  mode: 'live',
+  provider: 'gemini',
+  model: 'gemini-live',
+  minutes: 2,
+  audioTokens: 100,
+  estCostUsd: 0.5,
+  ...overrides
+})
+
+function render(props: Partial<Parameters<typeof UsageVoiceSection>[0]> = {}): string {
+  return renderToStaticMarkup(createElement(UsageVoiceSection, { voice: summary(), byDay: [day()], filters: { range: '7d' }, ...props }))
+}
+
+describe('UsageVoiceSection', () => {
+  it('shows Live, Dictation and Spoken replies cards in that order', () => {
+    const html = render()
+
+    expect(html.indexOf('>Live<')).toBeGreaterThan(-1)
+    expect(html.indexOf('>Live<')).toBeLessThan(html.indexOf('>Dictation<'))
+    expect(html.indexOf('>Dictation<')).toBeLessThan(html.indexOf('>Spoken replies<'))
+  })
+
+  it('shows minutes, audio tokens, an estimated cost and the Gemini and Local split on a used mode', () => {
+    const html = render()
+
+    expect(html).toContain('5 min')
+    expect(html).toContain('1.5K audio tokens')
+    expect(html).toContain('Est. $0.50')
+    expect(html).toContain('Gemini 2 min · Local 3 min')
+  })
+
+  it('says "0 min" and "No use in this range" for a mode with no rows', () => {
+    const html = render()
+
+    expect(html).toContain('0 min')
+    expect(html).toContain('No use in this range')
+  })
+
+  it('says a partly unpriced total is an estimate plus unknown', () => {
+    expect(render()).toContain('est. $0.25 + unknown')
+  })
+
+  it('shows the empty state, not the cards, when nothing was recorded', () => {
+    const html = render({ voice: summary({ hasAny: false }), byDay: [] })
+
+    expect(html).toContain('No voice usage in this range. It appears here after you use Live, Dictation or Spoken replies.')
+    expect(html).not.toContain('Spoken replies<')
+  })
+
+  it('skeletons the section while the first load is in flight', () => {
+    expect(render({ voice: null, byDay: [], loading: true })).toContain('data-slot="section-skeleton"')
+  })
+
+  it('shows Unknown, never $0.00, for a row with no price', () => {
+    const html = render({ byDay: [day({ estCostUsd: null })] })
+
+    expect(html).toContain('Unknown')
+  })
+
+  it('names that only the date range applies when another filter is set', () => {
+    expect(render({ filters: { range: '7d', project: 'r-1' } })).toContain('Voice follows only the date range')
+    expect(render()).not.toContain('Voice follows only the date range')
+  })
+
+  it('links to the pricing source only when it is an https address', () => {
+    expect(render()).toContain('href="https://example.test/pricing"')
+    expect(render({ voice: summary({ pricingSource: 'javascript:alert(1)' }) })).not.toContain('javascript:')
+  })
+})

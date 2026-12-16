@@ -13,6 +13,8 @@ export const IPC_USAGE_REQUESTS = {
   USAGE_CALLS: 'usage.calls',
   USAGE_FRUSTRATION: 'usage.frustration',
   USAGE_BUDGET: 'usage.budget',
+  USAGE_VOICE_SUMMARY: 'usage.voiceSummary',
+  USAGE_VOICE_BY_DAY: 'usage.voiceByDay',
   USAGE_PROJECTS: 'usage.projects',
   USAGE_GET_PREFS: 'usage.getPrefs',
   USAGE_SET_PREFS: 'usage.setPrefs'
@@ -43,6 +45,41 @@ export interface UsageFilters {
   sessionDir?: string | null
   /** One conversation file (a stored `session_file`); counts it and its sibling subagent/advisor folder. */
   sessionFile?: string | null
+}
+
+/** The part of the page's filters that voice usage follows. */
+export type UsageVoiceRange = Pick<UsageFilters, 'range' | 'from' | 'to'>
+
+export type VoiceMode = 'live' | 'dictation' | 'replies'
+export type VoiceProvider = 'gemini' | 'local'
+
+export interface VoiceModeTotals {
+  geminiMinutes: number
+  localMinutes: number
+  audioTokens: number
+  /** Sum of the rows with a known cost; `null` when no row has one. */
+  estCostUsd: number | null
+  /** Rows whose cost is unknown; above zero the total reads "est. $X + unknown". */
+  unknownCostCount: number
+  rows: number
+}
+
+export interface VoiceSummary {
+  modes: Record<VoiceMode, VoiceModeTotals>
+  pricingSource: string
+  hasAny: boolean
+}
+
+export interface VoiceDayRow {
+  /** Local day, `YYYY-MM-DD`. */
+  day: string
+  mode: VoiceMode
+  provider: VoiceProvider
+  model: string
+  minutes: number
+  audioTokens: number
+  /** `null` is an unknown cost, never zero. */
+  estCostUsd: number | null
 }
 
 export interface UsageStatus {
@@ -225,6 +262,9 @@ export interface UsageApi {
     tzOffsetMinutes?: number
   ): Promise<Result<{ rows: UsageCallRow[]; total: number }>>
   frustration(filters: UsageFilters, tzOffsetMinutes?: number): Promise<Result<UsageFrustration>>
+  /** Voice follows only the date range (`range`, `from`, `to`); the host ignores every other filter. */
+  voiceSummary(range: UsageVoiceRange, tzOffsetMinutes?: number): Promise<Result<VoiceSummary>>
+  voiceByDay(range: UsageVoiceRange, tzOffsetMinutes?: number): Promise<Result<VoiceDayRow[]>>
   budget(): Promise<Result<UsageBudget>>
   /** Every named Project, so a chosen filter resolves to a name outside the current range. */
   projects(): Promise<Result<UsageProjectOption[]>>

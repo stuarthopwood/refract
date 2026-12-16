@@ -18,7 +18,10 @@ import type {
   UsageSummary,
   UsageTimeBucket,
   UsageTokenMixRow,
-  UsageTopSession
+  UsageTopSession,
+  UsageVoiceRange,
+  VoiceDayRow,
+  VoiceSummary
 } from '../../shared/ipc-usage'
 
 export const DEFAULT_USAGE_FILTERS: UsageFilters = { range: '7d' }
@@ -55,6 +58,9 @@ interface UsageState {
   calls: UsageCallsState
   frustration: UsageFrustration | null
   budget: UsageBudget | null
+  /** Voice totals and by-day rows for the date range only; the other filters never apply. */
+  voice: VoiceSummary | null
+  voiceByDay: VoiceDayRow[]
   /** Every named Project, and every model and reasoning level seen so far, so a chosen filter never empties its own picker. */
   options: { projects: UsageProjectOption[]; models: string[]; reasonings: string[] }
   loadPrefs(): Promise<void>
@@ -104,6 +110,8 @@ export const useUsageStore = create<UsageState>((set, get) => ({
   calls: { sort: { key: 'ts', dir: 'desc' }, pageIndex: 0, rows: [], total: 0 },
   frustration: null,
   budget: null,
+  voice: null,
+  voiceByDay: [],
   options: { projects: [], models: [], reasonings: [] },
   async loadPrefs() {
     if (get().prefsLoaded) return
@@ -171,7 +179,9 @@ export const useUsageStore = create<UsageState>((set, get) => ({
     const { filters, bucket, calls } = get()
     const api = window.refract.usage
     const offset = tz()
-    const [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration, budget, projectOptions] = await Promise.all([
+    // Voice follows only the date range; sending the rest would let the host's filter parser reject an unrelated filter.
+    const voiceRange: UsageVoiceRange = { range: filters.range, ...(filters.from !== undefined && { from: filters.from }), ...(filters.to !== undefined && { to: filters.to }) }
+    const [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration, voice, voiceByDay, budget, projectOptions] = await Promise.all([
       api.summary(filters, offset),
       api.previousSummary(filters, offset),
       api.timeseries(filters, bucket, offset),
@@ -184,11 +194,13 @@ export const useUsageStore = create<UsageState>((set, get) => ({
       api.topSessions(filters, offset),
       api.calls(filters, calls.sort, { index: calls.pageIndex, size: CALLS_PAGE_SIZE }, offset),
       api.frustration(filters, offset),
+      api.voiceSummary(voiceRange, offset),
+      api.voiceByDay(voiceRange, offset),
       get().budget ? Promise.resolve(null) : api.budget(),
       api.projects()
     ])
     if (mine !== sequence) return
-    const failure = [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration].find((r) => !r.ok)
+    const failure = [summary, previous, timeseries, tokenMix, byProject, byModel, byTool, byAgent, errorCategories, top, callPage, frustration, voice, voiceByDay].find((r) => !r.ok)
     const projects = byProject.ok ? byProject.value : []
     const models = byModel.ok ? byModel.value : []
     set((state) => ({
@@ -216,7 +228,9 @@ export const useUsageStore = create<UsageState>((set, get) => ({
           [],
           [...models.map((row) => row.reasoning), filters.reasoning]
         )
-      }
+      },
+      voice: voice.ok ? voice.value : state.voice,
+      voiceByDay: voiceByDay.ok ? voiceByDay.value : state.voiceByDay
     }))
   }
 }))
