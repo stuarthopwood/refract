@@ -51,17 +51,17 @@ describe('RequestCard fills', () => {
   const BLOCKS = 'Pick one\n\nWhich plan?\n\n```js\nconst a = 1\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |'
   const QUESTION = { kind: 'question', requestId: 'r3', title: BLOCKS, options: ['a'], inputKind: 'choice' } as PendingRequest
 
-  test('Given an approval with details, When the card renders, Then its details block takes the inset fill, not the card fill', () => {
+  test('Given an approval with details, When the card renders, Then its details block has a hairline, not the chat card fill', () => {
     const html = render({ kind: 'approval', requestId: 'r1', tool: 'bash', target: 'ls', details: ['ls -la'] })
-    expect(html).toContain('bg-chat-block-inset')
+    expect(html).toContain('border-divider')
     expect(html).not.toContain('bg-chat-card-bg')
   })
 
-  test('Given a question with a code block and a table, When the card renders, Then both blocks take the inset fill', () => {
+  test('Given a question with a code block and a table, When the card renders, Then both blocks have a hairline', () => {
     const html = render(QUESTION)
     expect(html).toContain('<table')
     expect(html).toContain('const a')
-    expect(html).toContain('bg-chat-block-inset')
+    expect(html).toContain('border-divider')
     expect(html).not.toContain('bg-chat-card-bg')
   })
 })
