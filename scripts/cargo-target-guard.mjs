@@ -2,6 +2,7 @@
 // Cargo gives a path package the same metadata hash in every worktree, so a crate built by one worktree counts as fresh
 // for another whenever the second one's sources are older than the first one's output.
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import * as nodeFs from 'node:fs';
 import path from 'node:path';
 
@@ -94,7 +95,7 @@ function defaultSleep(ms) {
 function lockAgeMs(fs, lockPath, now) {
   try {
     const held = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-    if (typeof held.acquiredAt === 'number') {
+    if (Number.isFinite(held.acquiredAt) && now() - held.acquiredAt >= 0) {
       return { ageMs: now() - held.acquiredAt, holder: typeof held.worktree === 'string' ? held.worktree : null };
     }
   } catch (err) {
@@ -112,11 +113,12 @@ function lockAgeMs(fs, lockPath, now) {
 // Exclusive-create lock so two scripts never check, clean and rewrite the marker at once.
 function acquireLock({ fs, lockPath, targetDir, worktree, now, sleep, log }) {
   const startedAt = now();
+  const token = randomUUID();
   let madeDir = false;
   for (;;) {
     try {
-      fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, worktree, acquiredAt: now() }), { flag: 'wx' });
-      return;
+      fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, worktree, acquiredAt: now(), token }), { flag: 'wx' });
+      return token;
     } catch (err) {
       if (err.code === 'ENOENT' && !madeDir) {
         madeDir = true;
@@ -150,12 +152,16 @@ function acquireLock({ fs, lockPath, targetDir, worktree, now, sleep, log }) {
   }
 }
 
-function releaseLock(fs, lockPath) {
+// Unlinks only our own lock, so a build whose stale lock was replaced never deletes the replacement.
+function releaseLock(fs, lockPath, token, log) {
   try {
-    fs.unlinkSync(lockPath);
+    const held = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    if (held.token === token) {
+      fs.unlinkSync(lockPath);
+    }
   } catch (err) {
     if (err.code !== 'ENOENT') {
-      throw err;
+      log(`cargo-target: could not release lock ${lockPath}: ${err.message}`);
     }
   }
 }
@@ -206,10 +212,21 @@ function listMembers({ run, repoRoot, targetDir }) {
 }
 
 // Temp file then rename, so a crash never leaves a half-written marker that parses as another worktree's.
-function writeMarker(fs, markerPath, current) {
+function writeMarker(fs, markerPath, current, log) {
   const temp = `${markerPath}.${process.pid}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(current)}\n`);
-  fs.renameSync(temp, markerPath);
+  try {
+    fs.writeFileSync(temp, `${JSON.stringify(current)}\n`);
+    fs.renameSync(temp, markerPath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(temp);
+    } catch (unlinkErr) {
+      if (unlinkErr.code !== 'ENOENT') {
+        log(`cargo-target: could not remove ${temp}: ${unlinkErr.message}`);
+      }
+    }
+    throw err;
+  }
 }
 
 // Cleans Refract's own crates in the shared target when another worktree or tree built them last; silent when nothing changed.
@@ -233,18 +250,18 @@ export function ensureFreshRefractCrates({
   const current = currentIdentity({ repoRoot, git, platform });
   const markerPath = path.join(targetDir, MARKER_NAME);
   const lockPath = path.join(targetDir, LOCK_NAME);
-  acquireLock({ fs, lockPath, targetDir, worktree: current.worktree, now, sleep, log });
+  const token = acquireLock({ fs, lockPath, targetDir, worktree: current.worktree, now, sleep, log });
   try {
     const { marker, state } = readMarker(fs, markerPath);
-    if (planClean({ marker, current, members: [] }).clean === false) {
+    if (!planClean({ marker, current, members: [] }).clean) {
       return { cleaned: false, crates: [] };
     }
-    const { crates } = planClean({ marker, current, members: listMembers({ run, repoRoot, targetDir }) });
+    const crates = listMembers({ run, repoRoot, targetDir });
     log(describeClean({ marker, state, current, crates }));
     cleanCrates({ crates, run, repoRoot, targetDir });
-    writeMarker(fs, markerPath, current);
+    writeMarker(fs, markerPath, current, log);
     return { cleaned: true, crates };
   } finally {
-    releaseLock(fs, lockPath);
+    releaseLock(fs, lockPath, token, log);
   }
 }
