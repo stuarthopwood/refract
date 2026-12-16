@@ -142,7 +142,9 @@ fn record_writes_one_priced_row_each_for_live_dictation_and_replies() {
     }
     assert_eq!(got[0].counts, [30_000, 12_000, 2_000, 1_000]);
     assert_eq!(got[0].audio_seconds, 120.0);
-    assert!(got.iter().all(|r| r.price_date.is_some() && r.end_reason == "normal"));
+    assert!(got
+        .iter()
+        .all(|r| r.price_date.is_some() && r.end_reason == "normal"));
 }
 
 #[test]
@@ -163,7 +165,12 @@ fn start_then_repeated_updates_leave_one_row_with_the_last_counts() {
     assert!((got[0].cost.unwrap() - 0.24).abs() < 1e-9);
     assert_eq!(got[0].end_reason, "error");
 
-    rec.finish(id, 31.0, counts(30_000, 12_000, 2_000, 1_000), EndReason::IdleClose);
+    rec.finish(
+        id,
+        31.0,
+        counts(30_000, 12_000, 2_000, 1_000),
+        EndReason::IdleClose,
+    );
     flush(&rec);
     let got = rows(&db);
     assert_eq!(got.len(), 1);
@@ -228,7 +235,9 @@ fn unknown_model_has_no_cost_but_keeps_its_tokens() {
 
     let got = rows(&db);
     assert_eq!(got.len(), 2);
-    assert!(got.iter().all(|r| r.cost.is_none() && r.price_date.is_none()));
+    assert!(got
+        .iter()
+        .all(|r| r.cost.is_none() && r.price_date.is_none()));
     assert_eq!(got[0].model, "gemini-x-unlisted");
     assert_eq!(got[0].counts, [7, 8, 9, 10]);
     assert_eq!(got[1].counts, [1, 2, 3, 4]);
@@ -259,7 +268,9 @@ fn an_unfinished_row_is_an_error_row_with_its_last_counts_after_a_restart() {
 
 #[test]
 fn start_returns_no_row_without_waiting_when_the_database_cannot_open() {
-    let db = scratch_dir("rec-unavailable").join("missing").join("usage.db");
+    let db = scratch_dir("rec-unavailable")
+        .join("missing")
+        .join("usage.db");
     let rec = recorder(&db, FakeClock::at("2026-12-20"));
     let began = std::time::Instant::now();
     let id = rec.start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-4-live");

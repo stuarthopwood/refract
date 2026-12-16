@@ -63,16 +63,27 @@ fn other_filters_leave_the_voice_results_unchanged() {
 #[test]
 fn the_summary_and_day_rows_have_the_contract_shape() {
     let conn = seeded();
-    let (summary, days) = run(&conn, &[json!({ "range": "custom", "from": T0, "to": T0 + 3 * HOUR })]);
+    let (summary, days) = run(
+        &conn,
+        &[json!({ "range": "custom", "from": T0, "to": T0 + 3 * HOUR })],
+    );
     let live = &summary["modes"]["live"];
     for key in [
-        "geminiMinutes", "localMinutes", "audioTokens", "estCostUsd", "unknownCostCount", "rows",
+        "geminiMinutes",
+        "localMinutes",
+        "audioTokens",
+        "estCostUsd",
+        "unknownCostCount",
+        "rows",
     ] {
         assert!(live.get(key).is_some(), "missing {key}");
     }
     assert_eq!(live["rows"], 1);
     assert!(summary["modes"]["replies"]["estCostUsd"].is_null());
-    assert!(summary["pricingSource"].as_str().unwrap().starts_with("https://"));
+    assert!(summary["pricingSource"]
+        .as_str()
+        .unwrap()
+        .starts_with("https://"));
     let first = &days[0];
     assert_eq!(first["day"], "2026-12-16");
     assert_eq!(first["mode"], "live");

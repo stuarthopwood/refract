@@ -433,12 +433,14 @@ fn version_1_database_is_set_aside_and_rebuilt() {
 }
 
 fn columns(conn: &Connection, table: &str) -> Vec<String> {
-    conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}') ORDER BY cid"))
-        .unwrap()
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect()
+    conn.prepare(&format!(
+        "SELECT name FROM pragma_table_info('{table}') ORDER BY cid"
+    ))
+    .unwrap()
+    .query_map([], |r| r.get(0))
+    .unwrap()
+    .map(Result::unwrap)
+    .collect()
 }
 
 #[test]

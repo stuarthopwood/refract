@@ -71,11 +71,7 @@ fn range_clause(f: &Filters, ctx: &QueryCtx) -> QueryResult<(String, Vec<i64>)> 
     Ok((sql, params))
 }
 
-pub fn voice_summary(
-    conn: &Connection,
-    f: &Filters,
-    ctx: &QueryCtx,
-) -> QueryResult<VoiceSummary> {
+pub fn voice_summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<VoiceSummary> {
     let (clause, params) = range_clause(f, ctx)?;
     let sql = format!(
         "SELECT mode, count(*), \

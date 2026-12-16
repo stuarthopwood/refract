@@ -145,10 +145,34 @@ fn summary_totals_each_mode_with_gemini_and_local_minutes_apart() {
 #[test]
 fn summary_excludes_rows_outside_the_range() {
     let conn = open();
-    insert(&conn, Seed { at: T0 - 1, ..Seed::default() });
-    insert(&conn, Seed { at: T0, ..Seed::default() });
-    insert(&conn, Seed { at: T0 + DAY, ..Seed::default() });
-    insert(&conn, Seed { at: T0 + DAY + 1, ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            at: T0 - 1,
+            ..Seed::default()
+        },
+    );
+    insert(
+        &conn,
+        Seed {
+            at: T0,
+            ..Seed::default()
+        },
+    );
+    insert(
+        &conn,
+        Seed {
+            at: T0 + DAY,
+            ..Seed::default()
+        },
+    );
+    insert(
+        &conn,
+        Seed {
+            at: T0 + DAY + 1,
+            ..Seed::default()
+        },
+    );
     let s = voice_summary(&conn, &custom(T0, T0 + DAY), &ctx(0)).unwrap();
     assert_eq!(s.modes.live.rows, 2, "both ends of the range are inclusive");
 }
@@ -156,7 +180,13 @@ fn summary_excludes_rows_outside_the_range() {
 #[test]
 fn summary_with_no_rows_in_range_has_nothing() {
     let conn = open();
-    insert(&conn, Seed { at: T0 - DAY, ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            at: T0 - DAY,
+            ..Seed::default()
+        },
+    );
     let s = voice_summary(&conn, &custom(T0, T0 + DAY), &ctx(0)).unwrap();
     assert!(!s.has_any);
     assert_eq!(s.modes, VoiceModes::default());
@@ -166,18 +196,40 @@ fn summary_with_no_rows_in_range_has_nothing() {
 #[test]
 fn a_named_range_runs_from_the_context_clock() {
     let conn = open();
-    insert(&conn, Seed { at: T0 - 6 * DAY, ..Seed::default() });
-    insert(&conn, Seed { at: T0 - 8 * DAY, ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            at: T0 - 6 * DAY,
+            ..Seed::default()
+        },
+    );
+    insert(
+        &conn,
+        Seed {
+            at: T0 - 8 * DAY,
+            ..Seed::default()
+        },
+    );
     let week = Filters {
         range: "7d".into(),
         ..Filters::default()
     };
-    assert_eq!(voice_summary(&conn, &week, &ctx(0)).unwrap().modes.live.rows, 1);
+    assert_eq!(
+        voice_summary(&conn, &week, &ctx(0))
+            .unwrap()
+            .modes
+            .live
+            .rows,
+        1
+    );
     let all = Filters {
         range: "all".into(),
         ..Filters::default()
     };
-    assert_eq!(voice_summary(&conn, &all, &ctx(0)).unwrap().modes.live.rows, 2);
+    assert_eq!(
+        voice_summary(&conn, &all, &ctx(0)).unwrap().modes.live.rows,
+        2
+    );
 }
 
 #[test]
@@ -216,8 +268,20 @@ fn a_model_without_a_price_has_an_unknown_cost_never_zero() {
 #[test]
 fn a_mixed_total_sums_the_known_rows_and_counts_the_unknown() {
     let conn = open();
-    insert(&conn, Seed { cost: Some(0.04), ..Seed::default() });
-    insert(&conn, Seed { cost: Some(0.01), ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            cost: Some(0.04),
+            ..Seed::default()
+        },
+    );
+    insert(
+        &conn,
+        Seed {
+            cost: Some(0.01),
+            ..Seed::default()
+        },
+    );
     insert(
         &conn,
         Seed {
@@ -246,8 +310,21 @@ fn a_mixed_total_sums_the_known_rows_and_counts_the_unknown() {
 #[test]
 fn a_group_with_any_unknown_row_reports_an_unknown_cost() {
     let conn = open();
-    insert(&conn, Seed { cost: Some(0.04), ..Seed::default() });
-    insert(&conn, Seed { at: T0 + HOUR, cost: None, ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            cost: Some(0.04),
+            ..Seed::default()
+        },
+    );
+    insert(
+        &conn,
+        Seed {
+            at: T0 + HOUR,
+            cost: None,
+            ..Seed::default()
+        },
+    );
     let rows = voice_by_day(&conn, &custom(T0, T0 + DAY), &ctx(0)).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].est_cost_usd, None);
@@ -264,7 +341,14 @@ fn days_are_newest_first_then_live_dictation_replies() {
         (T0 - DAY + HOUR, "live"),
         (T0 + DAY + HOUR, "replies"),
     ] {
-        insert(&conn, Seed { at, mode, ..Seed::default() });
+        insert(
+            &conn,
+            Seed {
+                at,
+                mode,
+                ..Seed::default()
+            },
+        );
     }
     let rows = voice_by_day(&conn, &custom(T0 - DAY, T0 + 2 * DAY), &ctx(0)).unwrap();
     let order: Vec<(&str, &str)> = rows
@@ -286,7 +370,15 @@ fn days_are_newest_first_then_live_dictation_replies() {
 #[test]
 fn local_is_its_own_series_and_rows_of_a_group_are_summed() {
     let conn = open();
-    insert(&conn, Seed { mode: "dictation", seconds: 30.0, audio_in: 10, ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            mode: "dictation",
+            seconds: 30.0,
+            audio_in: 10,
+            ..Seed::default()
+        },
+    );
     insert(
         &conn,
         Seed {
@@ -321,8 +413,21 @@ fn the_local_day_follows_the_zone_offset_including_a_half_hour_zone() {
     let conn = open();
     // 18:29:59Z is 23:59:59 at UTC+05:30; one second later it is the next local day.
     let before = T0 + 18 * HOUR + 29 * 60_000 + 59_000;
-    insert(&conn, Seed { at: before, ..Seed::default() });
-    insert(&conn, Seed { at: before + 1000, mode: "dictation", ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            at: before,
+            ..Seed::default()
+        },
+    );
+    insert(
+        &conn,
+        Seed {
+            at: before + 1000,
+            mode: "dictation",
+            ..Seed::default()
+        },
+    );
     let wide = custom(T0 - DAY, T0 + 2 * DAY);
 
     let days = |tz| -> Vec<String> {
@@ -341,7 +446,13 @@ fn the_local_day_follows_the_zone_offset_including_a_half_hour_zone() {
 #[test]
 fn a_zone_west_of_utc_moves_an_early_morning_row_to_the_previous_day() {
     let conn = open();
-    insert(&conn, Seed { at: T0 + HOUR, ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            at: T0 + HOUR,
+            ..Seed::default()
+        },
+    );
     let rows = voice_by_day(&conn, &custom(T0 - DAY, T0 + DAY), &ctx(-300)).unwrap();
     assert_eq!(rows[0].day, "2026-12-15");
 }

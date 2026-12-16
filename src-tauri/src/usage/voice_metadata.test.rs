@@ -22,7 +22,10 @@ fn live_metadata_maps_each_modality() {
         ]
     });
     // Thought tokens join the output text count.
-    assert_eq!(tuple(&parse_usage_metadata(&metadata)), (30000, 12000, 2000, 1300));
+    assert_eq!(
+        tuple(&parse_usage_metadata(&metadata)),
+        (30000, 12000, 2000, 1300)
+    );
 }
 
 #[test]

@@ -223,7 +223,11 @@ fn as_count(n: u64) -> i64 {
 }
 
 fn as_seconds(s: f64) -> f64 {
-    if s.is_finite() && s > 0.0 { s } else { 0.0 }
+    if s.is_finite() && s > 0.0 {
+        s
+    } else {
+        0.0
+    }
 }
 
 /// Applies one op on the writer thread; failures are logged and the op dropped.

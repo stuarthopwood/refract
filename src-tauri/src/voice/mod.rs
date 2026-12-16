@@ -17,9 +17,9 @@ pub mod service_tts;
 pub mod sidecar;
 pub mod spawn;
 pub mod speak;
-pub mod usage_sink;
 #[cfg(test)]
 pub(crate) mod test_support;
+pub mod usage_sink;
 
 /// Where the verified model files live, outside the install directory so an update never touches them.
 pub fn model_dir(data_dir: &Path) -> PathBuf {

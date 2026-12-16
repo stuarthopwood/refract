@@ -18,7 +18,14 @@ const ALLOWED_COLUMNS: [&str; 12] = [
 ];
 
 const FORBIDDEN_WORDS: [&str; 8] = [
-    "audio_data", "audiodata", "transcript", "voiceid", "voice_id", "apikey", "api_key", "prompt",
+    "audio_data",
+    "audiodata",
+    "transcript",
+    "voiceid",
+    "voice_id",
+    "apikey",
+    "api_key",
+    "prompt",
 ];
 
 #[test]
@@ -53,7 +60,14 @@ fn keys(value: &serde_json::Value, out: &mut Vec<String>) {
 #[test]
 fn the_responses_carry_no_audio_transcript_voice_or_key_field() {
     let conn = open();
-    insert(&conn, Seed { audio_in: 10, cost: Some(0.1), ..Seed::default() });
+    insert(
+        &conn,
+        Seed {
+            audio_in: 10,
+            cost: Some(0.1),
+            ..Seed::default()
+        },
+    );
     let filters = Filters {
         range: "custom".into(),
         from: Some(T0),
@@ -69,7 +83,10 @@ fn the_responses_carry_no_audio_transcript_voice_or_key_field() {
     let mut seen = Vec::new();
     keys(&summary, &mut seen);
     keys(&days, &mut seen);
-    assert!(seen.iter().any(|k| k == "audiotokens"), "keys were not collected");
+    assert!(
+        seen.iter().any(|k| k == "audiotokens"),
+        "keys were not collected"
+    );
     for key in &seen {
         for word in FORBIDDEN_WORDS {
             assert!(!key.contains(word), "response key {key} looks like {word}");
