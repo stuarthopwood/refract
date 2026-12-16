@@ -2905,6 +2905,7 @@ The developer types a slash command and finds the ones the agent offers. If a se
 - A root Session, and a Session whose parent is unknown to the store, shows no glyph and no third line (FR-960).
 - A Session is both a child and a parent: it shows the chevron, not the glyph, and its "from" text stays in its accessible description and details card (FR-960).
 - A parent's collapsed roll-up shows with no counts segment: the roll-up text is unchanged and no `ListTreeIcon` shows, because the icon goes with the counts (FR-960, INFERENCE).
+- A parent's MetaRail also counts subagents: no `ListTreeIcon` shows, because the icon marks the tree's own child count, and a tree icon next to a subagent count would mislead (FR-960, Decided (Skippy, delegated by Stuart 2026-12-16) on a ui-architect-v3 review). This narrows FR-960(c)'s "where the counts show".
 
 
 ## Requirements *(mandatory)*
