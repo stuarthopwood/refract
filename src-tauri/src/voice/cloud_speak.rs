@@ -14,7 +14,7 @@ use tokio::sync::{watch, Semaphore};
 use super::error::VoiceError;
 use super::gemini::audio::AudioClip;
 use super::gemini::client::GeminiClient;
-use super::gemini::errors::TransportFailure;
+use super::gemini::errors::{FailedCall, TransportFailure};
 use super::gemini::speech::{ReqwestSpeechTransport, SpeechAudio, SpeechResponse, SpeechTransport};
 use super::gemini::{ApiKey, GeminiError, VoiceMode};
 use super::spawn::Spawner;
@@ -36,12 +36,8 @@ const TURN_TIMEOUT: Duration = Duration::from_secs(180);
 #[allow(async_fn_in_trait)]
 pub trait Synthesizer {
     /// Speaks `text` with `voice` on `model`.
-    async fn render(
-        &self,
-        model: &str,
-        voice: &str,
-        text: &str,
-    ) -> Result<SpeechAudio, GeminiError>;
+    async fn render(&self, model: &str, voice: &str, text: &str)
+        -> Result<SpeechAudio, FailedCall>;
 }
 
 impl<T: SpeechTransport> Synthesizer for GeminiClient<T> {
@@ -50,7 +46,7 @@ impl<T: SpeechTransport> Synthesizer for GeminiClient<T> {
         model: &str,
         voice: &str,
         text: &str,
-    ) -> Result<SpeechAudio, GeminiError> {
+    ) -> Result<SpeechAudio, FailedCall> {
         self.synthesize(model, voice, text).await
     }
 }
@@ -221,7 +217,7 @@ impl Reply {
         synth: &Y,
         target: &SpeechTarget,
         text: &str,
-    ) -> Option<Result<SpeechAudio, GeminiError>> {
+    ) -> Option<Result<SpeechAudio, FailedCall>> {
         tokio::select! {
             biased;
             () = self.wait_dead() => None,
@@ -405,7 +401,7 @@ impl CloudSpeaker {
             None => Ok(()),
             Some(Err(error)) => {
                 reply.kill();
-                Err(error.into())
+                Err(error.error.into())
             }
             Some(Ok(audio)) => player.play(request, &audio.clip).await.map_err(|error| {
                 reply.kill();

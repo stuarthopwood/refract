@@ -81,7 +81,7 @@ impl Synthesizer for FakeSynth {
         model: &str,
         voice: &str,
         text: &str,
-    ) -> Result<SpeechAudio, GeminiError> {
+    ) -> Result<SpeechAudio, FailedCall> {
         let mut watch = Cancelled {
             log: &self.cancelled,
             text,
@@ -98,7 +98,7 @@ impl Synthesizer for FakeSynth {
         self.finished.lock().unwrap().push(text.to_owned());
         watch.done = true;
         if let Some(error) = self.failures.lock().unwrap().get(text).cloned() {
-            return Err(error);
+            return Err(FailedCall::unsent(error, model));
         }
         let clip = AudioClip::new(24_000, vec![0; 4]).unwrap();
         Ok(SpeechAudio {

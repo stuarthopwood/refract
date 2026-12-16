@@ -154,14 +154,23 @@ async fn settle() {
     }
 }
 
+fn transcript(text: &str) -> Transcript {
+    Transcript {
+        text: text.to_owned(),
+        model: "m".to_owned(),
+        audio_seconds: 1.5,
+        usage_metadata: None,
+    }
+}
+
 fn answering(text: &'static str) -> CloudTranscribe {
-    Arc::new(move |_clip| Box::pin(async move { Ok(text.to_owned()) }))
+    Arc::new(move |_clip| Box::pin(async move { Ok(transcript(text)) }))
 }
 
 fn failing(error: GeminiError) -> CloudTranscribe {
     Arc::new(move |_clip| {
         let error = error.clone();
-        Box::pin(async move { Err(error) })
+        Box::pin(async move { Err(FailedCall::unsent(error, "m")) })
     })
 }
 
@@ -185,7 +194,7 @@ async fn a_recorded_clip_is_transcribed_and_reported_like_a_local_dictation() {
     let sink = Arc::clone(&seen);
     let transcribe: CloudTranscribe = Arc::new(move |clip| {
         *sink.lock().unwrap() = Some(clip.clone());
-        Box::pin(async { Ok("hello gemini".to_owned()) })
+        Box::pin(async { Ok(transcript("hello gemini")) })
     });
 
     h.record(transcribe).await.unwrap();
@@ -216,7 +225,7 @@ async fn a_cancel_while_gemini_is_transcribing_emits_nothing_more() {
         let gate = Arc::clone(&waiting);
         Box::pin(async move {
             gate.notified().await;
-            Ok("too late".to_owned())
+            Ok(transcript("too late"))
         })
     });
     h.record(transcribe).await.unwrap();
@@ -294,7 +303,7 @@ async fn a_cancel_while_gemini_is_transcribing_aborts_the_in_flight_call() {
         Box::pin(async move {
             let _guard = guard;
             std::future::pending::<()>().await;
-            Ok("never".to_owned())
+            Ok(transcript("never"))
         })
     });
     h.record(transcribe).await.unwrap();
@@ -362,7 +371,7 @@ async fn a_gemini_recording_stops_itself_at_300_s_and_uploads_the_clip() {
     let count = Arc::clone(&uploaded);
     let transcribe: CloudTranscribe = Arc::new(move |_clip| {
         *count.lock().unwrap() += 1;
-        Box::pin(async { Ok("long note".to_owned()) })
+        Box::pin(async { Ok(transcript("long note")) })
     });
     h.manager
         .start_recording_cloud("a".to_owned(), transcribe)

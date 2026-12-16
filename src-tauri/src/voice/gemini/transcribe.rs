@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde_json::{json, Value};
 
-use super::errors::{map_failure, TransportFailure};
+use super::errors::{map_failure, FailedCall, TransportFailure};
 use super::{ApiKey, GeminiError};
 
 /// What the model is asked to do with the audio (FR-D6).
@@ -49,24 +49,35 @@ impl<T: TranscribeTransport> GeminiTranscriber<T> {
     }
 
     /// Uploads `wav` (as built by `audio::encode_wav`) and returns the trimmed transcript.
-    /// Oversize or unreadable audio is refused before anything is sent.
-    pub async fn transcribe(&self, model: &str, wav: &[u8]) -> Result<Transcript, GeminiError> {
+    /// Oversize or unreadable audio is refused before anything is sent. A failure still carries
+    /// the model and the clip's seconds, plus the response's usage when Google answered.
+    pub async fn transcribe(&self, model: &str, wav: &[u8]) -> Result<Transcript, FailedCall> {
         if wav.len() > MAX_UPLOAD_BYTES {
-            return Err(GeminiError::AudioTooLarge);
+            return Err(FailedCall::unsent(GeminiError::AudioTooLarge, model));
         }
-        let audio_seconds = wav_seconds(wav)?;
+        let audio_seconds = wav_seconds(wav).map_err(|error| FailedCall::unsent(error, model))?;
+        let failed = |error, usage_metadata| FailedCall {
+            error,
+            model: model.to_owned(),
+            audio_seconds,
+            usage_metadata,
+        };
         let body = request_body(wav);
         let response = self
             .transport
             .generate(&self.key, model, &body)
             .await
-            .map_err(|failure| map_failure(&failure, self.key.expose()))?;
-        Ok(Transcript {
-            text: answer_text(&response)?,
-            model: model.to_owned(),
-            audio_seconds,
-            usage_metadata: response.get("usageMetadata").cloned(),
-        })
+            .map_err(|failure| failed(map_failure(&failure, self.key.expose()), None))?;
+        let usage_metadata = response.get("usageMetadata").cloned();
+        match answer_text(&response) {
+            Ok(text) => Ok(Transcript {
+                text,
+                model: model.to_owned(),
+                audio_seconds,
+                usage_metadata,
+            }),
+            Err(error) => Err(failed(error, usage_metadata)),
+        }
     }
 }
 

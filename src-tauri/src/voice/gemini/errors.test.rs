@@ -102,7 +102,8 @@ fn a_custom_voice_failure_that_is_not_about_the_voice_keeps_the_generic_error() 
 
 #[test]
 fn an_invalid_key_is_never_reported_as_a_voice_problem() {
-    let body = r#"{"error":{"message":"voice request failed","details":[{"reason":"API_KEY_INVALID"}]}}"#;
+    let body =
+        r#"{"error":{"message":"voice request failed","details":[{"reason":"API_KEY_INVALID"}]}}"#;
     assert_eq!(
         map_speech_failure(&http(400, body), "k", true),
         GeminiError::InvalidKey

@@ -10,13 +10,14 @@ use tokio::time::Instant;
 
 use super::error::VoiceError;
 use super::events::{Outcome, VoiceEvent};
-use super::gemini::GeminiError;
+use super::gemini::errors::FailedCall;
+use super::gemini::transcribe::Transcript;
 use super::manager::Inner;
 use super::sidecar::{ClipRecording, SidecarClient};
 use super::spawn::Spawner;
 
-/// The pending transcription of one clip.
-pub type TranscribeFuture = Pin<Box<dyn Future<Output = Result<String, GeminiError>> + Send>>;
+/// The pending transcription of one clip: the transcript, or the failed call with what it spent.
+pub type TranscribeFuture = Pin<Box<dyn Future<Output = Result<Transcript, FailedCall>> + Send>>;
 /// Turns a recorded clip into text; the IPC layer closes over the key and model.
 pub type CloudTranscribe = Arc<dyn Fn(ClipRecording) -> TranscribeFuture + Send + Sync>;
 
@@ -75,14 +76,21 @@ impl<S: Spawner> Inner<S> {
         }
         state.active = None;
         match outcome {
-            Ok((Ok(text), _, _)) if text.trim().is_empty() => self.emit(VoiceEvent::Outcome {
-                session_id,
-                kind: Outcome::Empty,
-            }),
-            Ok((Ok(text), seconds, infer_ms)) => {
-                self.emit(transcript_event(session_id, text, seconds, infer_ms));
+            Ok((Ok(transcript), _, _)) if transcript.text.trim().is_empty() => {
+                self.emit(VoiceEvent::Outcome {
+                    session_id,
+                    kind: Outcome::Empty,
+                })
             }
-            Ok((Err(error), _, _)) => self.emit(error_event(session_id, &error)),
+            Ok((Ok(transcript), seconds, infer_ms)) => {
+                self.emit(transcript_event(
+                    session_id,
+                    transcript.text,
+                    seconds,
+                    infer_ms,
+                ));
+            }
+            Ok((Err(failed), _, _)) => self.emit(error_event(session_id, &failed.error)),
             Err(error) => self.emit(VoiceEvent::Error {
                 session_id: Some(session_id),
                 error,

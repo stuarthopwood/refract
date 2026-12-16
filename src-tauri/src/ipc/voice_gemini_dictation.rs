@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::voice::cloud_dictation::CloudTranscribe;
 use crate::voice::gemini::audio::encode_wav;
+use crate::voice::gemini::errors::FailedCall;
 use crate::voice::gemini::models::{is_valid_model_id, DEFAULT_DICTATION_MODEL};
 use crate::voice::gemini::resolve::resolve_provider;
 use crate::voice::gemini::transcribe::{GeminiTranscriber, TranscribeTransport};
@@ -100,7 +101,8 @@ pub(super) async fn dictation_route(
     Ok(Route::Gemini { key, model })
 }
 
-/// A closure that wraps each clip as a WAV and returns the transcript from `model`.
+/// A closure that wraps each clip as a WAV and returns the transcript from `model`, or the failed
+/// call with the model and clip seconds it spent.
 pub(super) fn transcribe_closure<T>(key: ApiKey, model: String, transport: T) -> CloudTranscribe
 where
     T: TranscribeTransport + Send + Sync + 'static,
@@ -112,13 +114,10 @@ where
         Box::pin(async move {
             // The model becomes part of the request path, so a malformed one is never sent.
             if !is_valid_model_id(&model) {
-                return Err(GeminiError::ClientSetup);
+                return Err(FailedCall::unsent(GeminiError::ClientSetup, &model));
             }
             let wav = encode_wav(CAPTURE_SAMPLE_RATE, &clip.pcm);
-            transcriber
-                .transcribe(&model, &wav)
-                .await
-                .map(|transcript| transcript.text)
+            transcriber.transcribe(&model, &wav).await
         })
     })
 }

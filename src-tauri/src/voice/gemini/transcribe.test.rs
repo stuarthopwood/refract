@@ -128,9 +128,49 @@ async fn a_missing_or_blocked_candidate_is_an_unreadable_answer() {
         let err = transcriber(&fake)
             .transcribe("m", &two_second_wav())
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert_eq!(err, GeminiError::UnreadableAnswer, "{answer}");
     }
+}
+
+#[tokio::test]
+async fn a_failed_transport_call_still_reports_the_model_and_the_clip_seconds_without_usage() {
+    let fake = Fake::new(vec![Err(TransportFailure::Network)]);
+    let failed = transcriber(&fake)
+        .transcribe("gemini-transcribe-1", &two_second_wav())
+        .await
+        .unwrap_err();
+    assert_eq!(failed.error, GeminiError::Offline);
+    assert_eq!(failed.model, "gemini-transcribe-1");
+    assert_eq!(failed.audio_seconds, 2.0);
+    assert_eq!(failed.usage_metadata, None);
+}
+
+#[tokio::test]
+async fn an_answer_that_is_unreadable_keeps_the_usage_google_returned() {
+    let fake = Fake::answering(include_str!("fixtures/transcribe_blocked.json"));
+    let failed = transcriber(&fake)
+        .transcribe("m", &two_second_wav())
+        .await
+        .unwrap_err();
+    assert_eq!(failed.error, GeminiError::UnreadableAnswer);
+    assert_eq!(failed.model, "m");
+    assert_eq!(failed.audio_seconds, 2.0);
+    assert_eq!(failed.usage_metadata.unwrap()["totalTokenCount"], 40);
+}
+
+#[tokio::test]
+async fn a_clip_refused_before_sending_reports_the_model_and_zero_seconds() {
+    let fake = Fake::new(vec![]);
+    let failed = transcriber(&fake)
+        .transcribe("m", &vec![0u8; MAX_UPLOAD_BYTES + 1])
+        .await
+        .unwrap_err();
+    assert_eq!(failed.error, GeminiError::AudioTooLarge);
+    assert_eq!(failed.model, "m");
+    assert_eq!(failed.audio_seconds, 0.0);
+    assert_eq!(failed.usage_metadata, None);
 }
 
 #[tokio::test]
@@ -152,7 +192,8 @@ async fn audio_over_the_upload_cap_is_refused_before_anything_is_sent() {
     let err = transcriber(&fake)
         .transcribe("m", &vec![0u8; MAX_UPLOAD_BYTES + 1])
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .error;
     assert_eq!(err, GeminiError::AudioTooLarge);
     assert_eq!(fake.call_count(), 0);
 }
@@ -179,7 +220,8 @@ async fn bytes_that_are_not_a_timed_wav_are_refused_before_anything_is_sent() {
         let err = transcriber(&fake)
             .transcribe("m", &bytes)
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert_eq!(err, GeminiError::UnreadableAudio);
         assert_eq!(fake.call_count(), 0);
     }
@@ -199,7 +241,8 @@ async fn failures_map_to_the_typed_errors() {
         let err = transcriber(&fake)
             .transcribe("m", &two_second_wav())
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert_eq!(err, expected);
     }
 }
@@ -211,7 +254,8 @@ async fn a_rate_limit_carries_a_reason_with_the_key_scrubbed() {
     let err = transcriber(&fake)
         .transcribe("m", &two_second_wav())
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .error;
     let GeminiError::RateLimited { reason } = &err else {
         panic!("expected a rate limit, got {err:?}");
     };
@@ -233,7 +277,8 @@ async fn no_error_ever_shows_the_key() {
         let err = transcriber(&fake)
             .transcribe("m", &two_second_wav())
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert!(!format!("{err} {err:?}").contains(KEY), "{err:?}");
     }
 }

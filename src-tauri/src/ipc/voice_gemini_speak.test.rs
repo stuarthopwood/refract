@@ -6,6 +6,7 @@ use crate::store::settings::SettingsStore;
 use crate::voice::cloud_speak::AUDITION_SAMPLE;
 use crate::voice::error::VoiceError;
 use crate::voice::gemini::audio::AudioClip;
+use crate::voice::gemini::errors::FailedCall;
 use crate::voice::gemini::key_store::{KeyStore, KeyStoreError};
 use crate::voice::gemini::speech::SpeechAudio;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -98,13 +99,13 @@ impl Synthesizer for FakeSynth {
         model: &str,
         voice: &str,
         text: &str,
-    ) -> Result<SpeechAudio, GeminiError> {
+    ) -> Result<SpeechAudio, FailedCall> {
         self.started
             .lock()
             .unwrap()
             .push((model.to_owned(), voice.to_owned(), text.to_owned()));
         if let Some(error) = self.failure.lock().unwrap().clone() {
-            return Err(error);
+            return Err(FailedCall::unsent(error, model));
         }
         let clip = AudioClip::new(24_000, vec![0; 4]).unwrap();
         Ok(SpeechAudio {

@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
-use super::*;
 use super::super::audio::encode_wav;
+use super::*;
 
 const KEY: &str = "sk-secret-key-123";
 const CUSTOM: &str = "voice_testfixture1";
@@ -66,11 +66,15 @@ async fn failure_for(voice: &str, failure: TransportFailure) -> GeminiError {
         .synthesize("gemini-3.8-flash-tts", voice, "Hello.")
         .await
         .unwrap_err()
+        .error
 }
 
 #[tokio::test]
 async fn the_voice_is_in_the_speech_config_and_not_in_the_prompt() {
-    let fake = Fake::new(Ok(audio_response("audio/wav", &encode_wav(24_000, &[0; 48]))));
+    let fake = Fake::new(Ok(audio_response(
+        "audio/wav",
+        &encode_wav(24_000, &[0; 48]),
+    )));
     client(&fake)
         .synthesize("gemini-3.8-flash-tts", CUSTOM, "Say this sentence.")
         .await
@@ -79,9 +83,15 @@ async fn the_voice_is_in_the_speech_config_and_not_in_the_prompt() {
     let (model, body) = &seen[0];
     assert_eq!(model, "gemini-3.8-flash-tts");
     assert_eq!(body["contents"][0]["role"], "user");
-    assert_eq!(body["contents"][0]["parts"][0]["text"], "Say this sentence.");
+    assert_eq!(
+        body["contents"][0]["parts"][0]["text"],
+        "Say this sentence."
+    );
     assert!(!body["contents"].to_string().contains("testfixture1"));
-    assert_eq!(body["generationConfig"]["responseModalities"], json!(["AUDIO"]));
+    assert_eq!(
+        body["generationConfig"]["responseModalities"],
+        json!(["AUDIO"])
+    );
     assert_eq!(
         body.pointer("/generationConfig/speechConfig/voiceConfig/voice"),
         Some(&json!(CUSTOM))
@@ -90,14 +100,19 @@ async fn the_voice_is_in_the_speech_config_and_not_in_the_prompt() {
 
 #[tokio::test]
 async fn a_prebuilt_voice_name_is_sent_as_given() {
-    let fake = Fake::new(Ok(audio_response("audio/wav", &encode_wav(24_000, &[0; 48]))));
+    let fake = Fake::new(Ok(audio_response(
+        "audio/wav",
+        &encode_wav(24_000, &[0; 48]),
+    )));
     client(&fake)
         .synthesize("gemini-3.8-flash-tts", "Kore", "Hi.")
         .await
         .unwrap();
     let seen = fake.seen.lock().unwrap();
     assert_eq!(
-        seen[0].1.pointer("/generationConfig/speechConfig/voiceConfig/voice"),
+        seen[0]
+            .1
+            .pointer("/generationConfig/speechConfig/voiceConfig/voice"),
         Some(&json!("Kore"))
     );
 }
@@ -150,6 +165,39 @@ async fn an_answer_without_usage_has_none() {
 }
 
 #[tokio::test]
+async fn a_failed_synthesis_reports_the_model_and_zero_seconds_without_usage() {
+    let fake = Fake::new(Err(TransportFailure::Network));
+    let failed = client(&fake)
+        .synthesize("gemini-3.8-flash-tts", "Kore", "Hi.")
+        .await
+        .unwrap_err();
+    assert_eq!(failed.error, GeminiError::Offline);
+    assert_eq!(failed.model, "gemini-3.8-flash-tts");
+    assert_eq!(failed.audio_seconds, 0.0);
+    assert_eq!(failed.usage_metadata, None);
+}
+
+#[tokio::test]
+async fn an_unreadable_audio_answer_keeps_the_usage_google_returned() {
+    let reply = response(json!({
+        "candidates": [{ "content": { "parts": [{ "text": "no audio" }] } }],
+        "usageMetadata": { "promptTokenCount": 9 },
+    }));
+    let fake = Fake::new(Ok(reply));
+    let failed = client(&fake)
+        .synthesize("gemini-3.8-flash-tts", "Kore", "Hi.")
+        .await
+        .unwrap_err();
+    assert_eq!(failed.error, GeminiError::UnreadableAudio);
+    assert_eq!(failed.model, "gemini-3.8-flash-tts");
+    assert_eq!(failed.audio_seconds, 0.0);
+    assert_eq!(
+        failed.usage_metadata,
+        Some(json!({ "promptTokenCount": 9 }))
+    );
+}
+
+#[tokio::test]
 async fn an_answer_with_no_inline_data_is_unreadable_audio() {
     for reply in [
         json!({ "candidates": [{ "content": { "parts": [{ "text": "no audio" }] } }] }),
@@ -162,7 +210,8 @@ async fn an_answer_with_no_inline_data_is_unreadable_audio() {
         let error = client(&fake)
             .synthesize("gemini-3.8-flash-tts", "Kore", "Hi.")
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert_eq!(error, GeminiError::UnreadableAudio, "{reply}");
     }
 }
@@ -178,7 +227,8 @@ async fn bad_base64_and_unsupported_audio_are_unreadable() {
         let error = client(&fake)
             .synthesize("gemini-3.8-flash-tts", "Kore", "Hi.")
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert_eq!(error, GeminiError::UnreadableAudio);
     }
 }
@@ -186,11 +236,15 @@ async fn bad_base64_and_unsupported_audio_are_unreadable() {
 #[tokio::test]
 async fn audio_longer_than_sixty_seconds_is_too_large() {
     let sixty_one_seconds = vec![0u8; 24_000 * 61 * 2];
-    let fake = Fake::new(Ok(audio_response("audio/L16;rate=24000", &sixty_one_seconds)));
+    let fake = Fake::new(Ok(audio_response(
+        "audio/L16;rate=24000",
+        &sixty_one_seconds,
+    )));
     let error = client(&fake)
         .synthesize("gemini-3.8-flash-tts", "Kore", "Hi.")
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .error;
     assert_eq!(error, GeminiError::AudioTooLarge);
 }
 
@@ -203,7 +257,8 @@ async fn an_oversized_base64_payload_is_refused_before_decoding() {
     let error = client(&fake)
         .synthesize("gemini-3.8-flash-tts", "Kore", "Hi.")
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .error;
     assert_eq!(error, GeminiError::AudioTooLarge);
 }
 
@@ -227,8 +282,14 @@ async fn the_same_refusal_for_a_prebuilt_voice_is_not_mapped() {
 
 #[tokio::test]
 async fn transport_failures_map_to_their_typed_errors() {
-    assert_eq!(failure_for("Kore", http(401, "")).await, GeminiError::InvalidKey);
-    assert_eq!(failure_for("Kore", http(403, "")).await, GeminiError::InvalidKey);
+    assert_eq!(
+        failure_for("Kore", http(401, "")).await,
+        GeminiError::InvalidKey
+    );
+    assert_eq!(
+        failure_for("Kore", http(403, "")).await,
+        GeminiError::InvalidKey
+    );
     assert!(matches!(
         failure_for("Kore", http(429, r#"{"error":{"message":"quota"}}"#)).await,
         GeminiError::RateLimited { reason } if reason == "quota"
@@ -279,7 +340,8 @@ async fn an_unsafe_model_or_voice_is_refused_before_any_request() {
         let error = client(&fake)
             .synthesize(model, voice, "Hi.")
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .error;
         assert_eq!(error, GeminiError::ClientSetup, "{model} {voice}");
         assert!(fake.seen.lock().unwrap().is_empty(), "{model} {voice}");
     }

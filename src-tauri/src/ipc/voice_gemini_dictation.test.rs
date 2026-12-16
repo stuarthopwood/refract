@@ -48,10 +48,7 @@ async fn make_state() -> AppState {
 }
 
 fn put_key(state: &AppState) {
-    state
-        .key_store
-        .set(&ApiKey::new(SECRET).unwrap())
-        .unwrap();
+    state.key_store.set(&ApiKey::new(SECRET).unwrap()).unwrap();
 }
 
 async fn choose(state: &AppState, provider: Option<VoiceProvider>) {
@@ -78,10 +75,21 @@ impl KeyStore for BrokenKeys {
     }
 }
 
-/// Answers every request with one canned transcript and records the model and body it was sent.
+/// Answers every request with one canned transcript, or with `failure` when set, and records the
+/// model and body it was sent.
 #[derive(Default)]
 struct FakeTransport {
     calls: StdMutex<Vec<(String, Value)>>,
+    failure: Option<TransportFailure>,
+}
+
+impl FakeTransport {
+    fn failing(failure: TransportFailure) -> Self {
+        Self {
+            failure: Some(failure),
+            ..Self::default()
+        }
+    }
 }
 
 impl TranscribeTransport for Arc<FakeTransport> {
@@ -95,6 +103,9 @@ impl TranscribeTransport for Arc<FakeTransport> {
             .lock()
             .unwrap()
             .push((model.to_owned(), body.clone()));
+        if let Some(failure) = &self.failure {
+            return Err(failure.clone());
+        }
         Ok(json!({ "candidates": [{ "content": { "parts": [{ "text": " hello there " }] } }] }))
     }
 }
@@ -229,9 +240,11 @@ async fn the_closure_transcribes_the_clip_as_a_wav_with_the_chosen_model() {
     );
     let pcm = vec![1u8; 32_000];
 
-    let text = transcribe(clip(pcm.clone())).await.unwrap();
+    let transcript = transcribe(clip(pcm.clone())).await.unwrap();
 
-    assert_eq!(text, "hello there");
+    assert_eq!(transcript.text, "hello there");
+    assert_eq!(transcript.model, "gemini-9-transcribe");
+    assert_eq!(transcript.audio_seconds, 1.0);
     let calls = transport.calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     let (model, body) = &calls[0];
@@ -252,10 +265,30 @@ async fn a_malformed_model_is_refused_before_anything_is_sent() {
         Arc::clone(&transport),
     );
 
-    let err = transcribe(clip(vec![1u8; 32_000])).await.unwrap_err();
+    let failed = transcribe(clip(vec![1u8; 32_000])).await.unwrap_err();
 
-    assert_eq!(err, GeminiError::ClientSetup);
+    assert_eq!(failed.error, GeminiError::ClientSetup);
+    assert_eq!(failed.model, "../other");
+    assert_eq!(failed.audio_seconds, 0.0);
+    assert_eq!(failed.usage_metadata, None);
     assert!(transport.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_upload_still_reports_the_model_and_the_clip_seconds() {
+    let transport = Arc::new(FakeTransport::failing(TransportFailure::Network));
+    let transcribe = transcribe_closure(
+        ApiKey::new(SECRET).unwrap(),
+        "gemini-9-transcribe".to_owned(),
+        Arc::clone(&transport),
+    );
+
+    let failed = transcribe(clip(vec![1u8; 32_000])).await.unwrap_err();
+
+    assert_eq!(failed.error, GeminiError::Offline);
+    assert_eq!(failed.model, "gemini-9-transcribe");
+    assert_eq!(failed.audio_seconds, 1.0);
+    assert_eq!(failed.usage_metadata, None);
 }
 
 #[test]

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::audio::{decode_audio, AudioClip, MAX_DECODED_BYTES};
 use super::client::{key_header, read_capped, GeminiClient, MAX_ERROR_BYTES};
-use super::errors::{map_speech_failure, TransportFailure};
+use super::errors::{map_speech_failure, FailedCall, TransportFailure};
 use super::models::is_valid_model_id;
 use super::voice_id::{is_prebuilt_name, CustomVoiceId};
 use super::{ApiKey, GeminiError};
@@ -111,7 +111,12 @@ fn decode_response(response: &SpeechResponse) -> Result<AudioClip, GeminiError> 
         .candidates
         .first()
         .and_then(|candidate| candidate.content.as_ref())
-        .and_then(|content| content.parts.iter().find_map(|part| part.inline_data.as_ref()))
+        .and_then(|content| {
+            content
+                .parts
+                .iter()
+                .find_map(|part| part.inline_data.as_ref())
+        })
         .ok_or(GeminiError::UnreadableAudio)?;
     if inline.data.len() > MAX_BASE64_CHARS {
         return Err(GeminiError::AudioTooLarge);
@@ -123,29 +128,40 @@ fn decode_response(response: &SpeechResponse) -> Result<AudioClip, GeminiError> 
 }
 
 impl<T: SpeechTransport> GeminiClient<T> {
-    /// Synthesises `text` with `model` and `voice` (a prebuilt name or a `voice_` ID).
+    /// Synthesises `text` with `model` and `voice` (a prebuilt name or a `voice_` ID). A failure
+    /// still carries the model, 0 seconds, and the response's usage when Google answered.
     pub async fn synthesize(
         &self,
         model: &str,
         voice: &str,
         text: &str,
-    ) -> Result<SpeechAudio, GeminiError> {
+    ) -> Result<SpeechAudio, FailedCall> {
         if !is_valid_model_id(model) {
-            return Err(GeminiError::ClientSetup);
+            return Err(FailedCall::unsent(GeminiError::ClientSetup, model));
         }
-        let custom = is_custom_voice(voice)?;
+        let custom = is_custom_voice(voice).map_err(|error| FailedCall::unsent(error, model))?;
         let response = self
             .transport
             .generate(&self.key, model, &request_body(voice, text))
             .await
-            .map_err(|failure| map_speech_failure(&failure, self.key.expose(), custom))?;
-        let clip = decode_response(&response)?;
-        Ok(SpeechAudio {
-            model: model.to_owned(),
-            audio_seconds: clip.seconds(),
-            clip,
-            usage_metadata: response.usage_metadata,
-        })
+            .map_err(|failure| {
+                FailedCall::unsent(
+                    map_speech_failure(&failure, self.key.expose(), custom),
+                    model,
+                )
+            })?;
+        match decode_response(&response) {
+            Ok(clip) => Ok(SpeechAudio {
+                model: model.to_owned(),
+                audio_seconds: clip.seconds(),
+                clip,
+                usage_metadata: response.usage_metadata,
+            }),
+            Err(error) => Err(FailedCall {
+                usage_metadata: response.usage_metadata,
+                ..FailedCall::unsent(error, model)
+            }),
+        }
     }
 }
 
