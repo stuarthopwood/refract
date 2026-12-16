@@ -42,9 +42,9 @@ beforeEach(() => {
 })
 
 describe('ComposerModePills with everything at its default', () => {
-  it('shows neither the Approval nor the Goal and Prewalk pill', () => {
+  it('renders neither the Approval nor the Goal and Prewalk pill, and no working-mode pill of its own', () => {
     const html = render()
-    expect(html).toContain('working mode')
+    expect(html).not.toContain('working mode')
     expect(html).not.toContain('approval mode')
     expect(html).not.toContain('goal and prewalk')
   })
@@ -100,11 +100,11 @@ describe('the Goal and Prewalk pill', () => {
     expect(render()).not.toContain('goal and prewalk')
   })
 
-  it('mounts after the working mode and before Approval', () => {
+  it('mounts before Approval', () => {
     setSession({ launchedMode: 'auto' })
     stores.prewalk = 'armed'
     const html = render()
-    expect(html.indexOf('working mode')).toBeLessThan(html.indexOf('goal and prewalk'))
+    expect(html).toContain('goal and prewalk')
     expect(html.indexOf('goal and prewalk')).toBeLessThan(html.indexOf('approval mode'))
   })
 
