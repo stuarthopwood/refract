@@ -146,7 +146,7 @@ impl Harness {
     async fn record(&self, transcribe: CloudTranscribe) -> Result<(), CloudAudioError> {
         let started = self
             .manager
-            .start_recording_cloud("a".to_owned(), transcribe)
+            .start_recording_cloud("a".to_owned(), transcribe, "gemini-test".to_owned())
             .await;
         settle().await;
         tokio::time::advance(Duration::from_secs(1)).await;
@@ -388,7 +388,7 @@ async fn a_gemini_recording_stops_itself_at_300_s_and_uploads_the_clip() {
         Box::pin(async { Ok(transcript("long note")) })
     });
     h.manager
-        .start_recording_cloud("a".to_owned(), transcribe)
+        .start_recording_cloud("a".to_owned(), transcribe, "gemini-test".to_owned())
         .await
         .unwrap();
     settle().await;

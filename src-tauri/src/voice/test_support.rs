@@ -127,6 +127,7 @@ impl Fakes {
             download: self.download(),
             tts: tts_parts(Arc::clone(&self.tts_downloads)),
             usage: None,
+            cloud_usage: None,
         })
     }
 

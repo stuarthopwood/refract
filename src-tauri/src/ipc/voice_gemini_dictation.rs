@@ -155,7 +155,8 @@ pub(super) async fn start_if_gemini(
         .voice
         .start_recording_cloud(
             session_id.to_owned(),
-            transcribe_closure(key, model, transport),
+            transcribe_closure(key, model.clone(), transport),
+            model,
         )
         .await
         .map_err(cloud_start_error)?;

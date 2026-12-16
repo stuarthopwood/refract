@@ -57,10 +57,14 @@ impl<S: Spawner> Inner<S> {
         session_id: String,
         transcribe: CloudTranscribe,
         abort: Arc<Notify>,
+        usage: Option<Arc<UsageRow>>,
     ) {
         let work = async {
             let clip = client.stop_clip().await?;
             let seconds = clip.seconds;
+            if let Some(row) = &usage {
+                row.record_audio(seconds);
+            }
             let began = Instant::now();
             let text = transcribe(clip).await;
             let infer_ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -76,6 +80,21 @@ impl<S: Spawner> Inner<S> {
             return;
         }
         state.active = None;
+        if let Some(row) = &usage {
+            match &outcome {
+                Ok((Ok(transcript), _, _)) => row.finish(
+                    transcript.audio_seconds,
+                    transcript.usage_metadata.as_ref(),
+                    row.success_reason(),
+                ),
+                Ok((Err(failed), _, _)) => row.finish(
+                    failed.audio_seconds,
+                    failed.usage_metadata.as_ref(),
+                    EndReason::Error,
+                ),
+                Err(_) => row.finish(0.0, None, EndReason::Error),
+            }
+        }
         match outcome {
             Ok((Ok(transcript), _, _)) if transcript.text.trim().is_empty() => {
                 self.emit(VoiceEvent::Outcome {

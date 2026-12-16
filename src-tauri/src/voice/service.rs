@@ -185,6 +185,8 @@ pub struct Parts {
     pub tts: TtsParts,
     /// Where local Dictation and Spoken replies are counted; `None` counts nothing.
     pub usage: Option<Arc<dyn LocalUsage>>,
+    /// Where Gemini Dictation is counted; `None` counts nothing.
+    pub cloud_usage: Option<Arc<dyn CloudUsage>>,
 }
 
 impl Parts {
@@ -196,6 +198,7 @@ impl Parts {
             spawner: ClosureSpawner::process(),
             tts,
             usage: Some(Arc::new(RecorderUsage)),
+            cloud_usage: Some(Arc::new(RecorderCloudUsage)),
             download: Arc::new(|dir, manifest, cancel, on_progress| {
                 Box::pin(async move {
                     Downloader::new(dir)?
@@ -238,6 +241,9 @@ impl VoiceService {
         let mut manager = VoiceManager::new(parts.spawner, Arc::new(sink), model_dir.clone());
         if let Some(usage) = parts.usage {
             manager = manager.with_usage(usage);
+        }
+        if let Some(cloud_usage) = parts.cloud_usage {
+            manager = manager.with_cloud_usage(cloud_usage);
         }
         let tts = Tts::new(
             &parts.data_dir,
@@ -437,9 +443,10 @@ impl VoiceService {
         &self,
         session_id: String,
         transcribe: super::cloud_dictation::CloudTranscribe,
+        model: String,
     ) -> Result<(), super::sidecar::CloudAudioError> {
         self.manager
-            .start_recording_cloud(session_id, transcribe)
+            .start_recording_cloud(session_id, transcribe, model)
             .await
     }
 
