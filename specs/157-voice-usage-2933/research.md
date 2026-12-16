@@ -8,7 +8,7 @@ Source: https://aistudio.google.com/api-reference/live (the `ai.google.dev` Live
 
 - Live server message carries `usageMetadata`: `LiveUsageMetadata` with `promptTokenCount`, `cachedContentTokenCount`, `responseTokenCount`, `toolUsePromptTokenCount`, `thoughtsTokenCount`, `totalTokenCount` and the arrays `promptTokensDetails`, `cacheTokensDetails`, `responseTokensDetails`, `toolUsePromptTokensDetails`, each of `ModalityTokenCount`.
 - `ModalityTokenCount` is `{ modality, tokenCount }`. `modality` is one of `MODALITY_UNSPECIFIED`, `TEXT`, `IMAGE`, `VIDEO`, `AUDIO`, `DOCUMENT`.
-- `generateContent` responses carry `usageMetadata` with `promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`, `thoughtsTokenCount`, `promptTokensDetails`, `candidatesTokensDetails` of the same `ModalityTokenCount`. [INFERENCE: the generate-content page was read for `ModalityTokenCount` (confirmed) but the `candidatesTokensDetails` spelling was not re-checked on that page; the parser tests must pin it and the first real response verifies it.]
+- `generateContent` responses carry `usageMetadata` with `promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`, `thoughtsTokenCount`, `promptTokensDetails`, `candidatesTokensDetails` of the same `ModalityTokenCount`. [INFERENCE: the generate-content page was read for `ModalityTokenCount` (confirmed) but the `candidatesTokensDetails` spelling was not re-checked on that page; the parser test T028 pins it and T040 verifies it on the first real response.]
 - Mapping used by the helper: input audio tokens = `promptTokensDetails[AUDIO]`; input text = `promptTokensDetails[TEXT]`; output audio = `responseTokensDetails[AUDIO]` (Live) or `candidatesTokensDetails[AUDIO]`; output text = `responseTokensDetails[TEXT]` plus `thoughtsTokenCount` (D10). Missing details arrays give 0 for that modality, never an error.
 - Cumulative vs delta: D11 (inference).
 
@@ -26,7 +26,7 @@ Source: https://aistudio.google.com/docs/pricing (fetched 2026-12-16; the page s
 | `gemini-3.8-flash-lite-tts` | text 1.00 | audio 12.00 | from 2027-01-01 |
 
 Notes:
-- The TTS sections list several price blocks per model (lower ones at 0.25/4.50 and higher at 0.90/16.20 for Flash TTS). **[INFERENCE]** The first block is the standard paid rate and the others are batch or priority tiers; the page text read did not label them. The table uses the first block; confirm the tier labels when implementing T-tasks.
+- The TTS sections list several price blocks per model (lower ones at 0.25/4.50 and higher at 0.90/16.20 for Flash TTS). **[INFERENCE]** The first block is the standard paid rate and the others are batch or priority tiers; the page text read did not label them. The table uses the first block; confirm the tier labels in T040.
 - `gemini-3.1-flash-tts-preview` and `gemini-2.5-*-tts` rows exist on the page; they are not in the table because #2932 has not chosen them. The table is keyed by model id, so adding a row is a one-line change; any model not in the table prices as unknown (`NULL`).
 - Per-minute figures are Google's own estimates (25 audio tokens per second, per the Transcribe note); the table stores per-token rates only and uses `audio_seconds` for display, not for cost.
 - Live `gemini-4-live` thinking tokens are billed at the output text rate ("Output price (including thinking tokens)").
@@ -43,4 +43,4 @@ Notes:
 - **D1 Storage unit**: seconds as REAL, tokens as INTEGER, cost as REAL USD; rounding only at display.
 - **D2 Price lookup**: sorted by `effective_from` date per model; the row in force on the use date wins; no row means unknown.
 - **D3 Writer**: reuse the `usage-ingest` thread and its channel; add one `Msg` variant carrying a `VoiceUsageOp`; reads use `open_reader` as existing queries do.
-- **D4 Where the upsert key lives**: `start` allocates the row id synchronously from a counter seeded by `MAX(id)`, or returns it via a reply channel. [INFERENCE: pick the reply channel during implementation; it keeps ids authoritative.]
+- **D4 Where the upsert key lives**: `start` returns the row id through a reply channel from the writer thread, so ids stay authoritative (plan.md Design 3). [DECIDED]

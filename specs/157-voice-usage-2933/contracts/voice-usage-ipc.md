@@ -1,6 +1,6 @@
 # Contract: `usage.voice*` IPC
 
-Registered in `src-tauri/src/ipc/usage.rs` beside the existing usage commands; types in `src/shared/ipc-usage.ts`. Voice takes only the date range (`from`, `to`) from the page's existing filters; it ignores agent model, project and reasoning filters. [INFERENCE: reuse the existing range parsing in `parse_filters`; confirm the exact field names in T-tasks.]
+Registered in `src-tauri/src/ipc/usage.rs` beside the existing usage commands; types in `src/shared/ipc-usage.ts`. Voice takes only the date range from the page's existing `UsageFilters`: `range`, `from` and `to` (spec D12, verified against `parse_filters` and `Filters`); it ignores `project`, `model`, `reasoning`, `agentType`, `sessionDir` and `sessionFile`. Day grouping is the local day by `QueryCtx` offset (spec D9).
 
 - `usage.voiceSummary(range)` returns `VoiceSummary`:
   `{ modes: { live, dictation, replies: VoiceModeTotals } , pricingSource: string, hasAny: boolean }`
