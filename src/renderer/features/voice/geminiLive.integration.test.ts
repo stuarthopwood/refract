@@ -64,7 +64,18 @@ function renderLive(sessionId = SESSION, localOnce = false): string {
   return renderToStaticMarkup(createElement(TooltipProvider, null, composer))
 }
 
-const buttonLabels = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => (match[1] ?? '').replace(/<[^>]*>/g, '').trim())
+// No DOM here, so drop tags by scanning rather than by regex.
+const stripTags = (markup: string): string => {
+  let text = ''
+  let inTag = false
+  for (const char of markup) {
+    if (char === '<') inTag = true
+    else if (char === '>' && inTag) inTag = false
+    else if (!inTag) text += char
+  }
+  return text
+}
+const buttonLabels = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => stripTags(match[1] ?? '').trim())
 const alertLabels = (html: string): string[] => buttonLabels(html).filter((label) => label !== '')
 
 describe('Gemini Live composer with a fake bridge (#2504)', () => {

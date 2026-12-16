@@ -8,7 +8,18 @@ const noop = () => undefined
 const failure = (code: string, canUseLocal = true): GeminiLiveFailure => ({ code, message: 'backend words', canUseLocal })
 const render = (value: GeminiLiveFailure): string =>
   renderToStaticMarkup(createElement(GeminiLiveAlert, { failure: value, onRetry: noop, onUseLocal: noop, onOpenSettings: noop, handoffTo: createRef<HTMLElement>() }))
-const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => (match[1] ?? '').replace(/<[^>]*>/g, ''))
+// No DOM here, so drop tags by scanning rather than by regex.
+const stripTags = (markup: string): string => {
+  let text = ''
+  let inTag = false
+  for (const char of markup) {
+    if (char === '<') inTag = true
+    else if (char === '>' && inTag) inTag = false
+    else if (!inTag) text += char
+  }
+  return text
+}
+const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((match) => stripTags(match[1] ?? ''))
 
 describe('GeminiLiveAlert actions per code', () => {
   test.each(['gemini_offline', 'gemini_rate_limited'])('Given %s, Then Retry and Use local this time show', (code) => {
