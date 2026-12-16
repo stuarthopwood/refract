@@ -96,7 +96,10 @@ async fn a_current_sidecar_stays_silent_and_connects_after_one_probe() {
 async fn a_version_refusal_means_the_sidecar_is_too_old() {
     let error = SidecarEvent::Error {
         id: None,
-        error: VoiceError::Internal("unsupported protocol version: 3".to_owned()),
+        error: VoiceError::Internal(format!(
+            "unsupported protocol version: {}",
+            PROTOCOL_VERSION + 1
+        )),
     };
     let result = connect_with(Some(error)).await;
     assert_eq!(
