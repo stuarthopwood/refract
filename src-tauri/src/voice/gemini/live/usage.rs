@@ -3,6 +3,7 @@
 use serde::Serialize;
 
 use super::wire::UsageMetadata;
+use crate::usage::voice_recorder::VoiceCounts;
 
 /// Bytes per second of the 16 kHz mono PCM16 microphone stream.
 pub const INPUT_BYTES_PER_SECOND: f64 = 32_000.0;
@@ -40,10 +41,28 @@ pub struct UsageRecord {
 #[error("the usage record was not saved")]
 pub struct UsageSinkError;
 
-/// Where session records go; the #2933 recorder is the real one once it is on `main`.
+/// What a running session has used so far; cumulative across resumed sockets.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UsageProgress {
+    pub audio_seconds: f64,
+    pub counts: VoiceCounts,
+}
+
+/// Where session records go. Only `record` is required; the other hooks let a sink that keeps a
+/// row open (the voice usage recorder) follow a session from its start.
 pub trait UsageSink: Send + Sync {
     /// Keeps one record. Called once per session.
     fn record(&self, record: UsageRecord) -> Result<(), UsageSinkError>;
+
+    /// The session opened, before any audio moves.
+    fn started(&self, _model: &str) {}
+
+    /// Gemini reported usage; the numbers replace the previous ones.
+    fn progress(&self, _progress: UsageProgress) {}
+
+    /// The session task ended without calling `record` (it panicked); a sink holding an open row
+    /// closes it. Called for every session task, so it must do nothing after `record`.
+    fn abandoned(&self) {}
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -51,6 +70,7 @@ struct Tokens {
     input: u64,
     output: u64,
     total: u64,
+    counts: VoiceCounts,
 }
 
 impl Tokens {
@@ -59,6 +79,12 @@ impl Tokens {
             input: self.input + other.input,
             output: self.output + other.output,
             total: self.total + other.total,
+            counts: VoiceCounts {
+                input_audio: self.counts.input_audio.saturating_add(other.counts.input_audio),
+                output_audio: self.counts.output_audio.saturating_add(other.counts.output_audio),
+                input_text: self.counts.input_text.saturating_add(other.counts.input_text),
+                output_text: self.counts.output_text.saturating_add(other.counts.output_text),
+            },
         }
     }
 }
@@ -105,7 +131,16 @@ impl UsageTracker {
             input: usage.prompt_token_count,
             output: usage.response_token_count,
             total: usage.total_token_count,
+            counts: usage.counts,
         };
+    }
+
+    /// The numbers so far, with the wall-clock session length at `now_ms`.
+    pub fn progress(&self, now_ms: i64) -> UsageProgress {
+        UsageProgress {
+            audio_seconds: elapsed_seconds(self.started_at, now_ms),
+            counts: self.earlier_connections.plus(self.current_connection).counts,
+        }
     }
 
     /// The socket closed for a resume: its counts are final and the next socket starts at zero.
@@ -144,20 +179,31 @@ pub fn report(sink: &dyn UsageSink, record: UsageRecord) -> bool {
     }
 }
 
+/// Session length in seconds, the figure the usage table keeps as `audio_seconds`.
+pub fn elapsed_seconds(started_at: i64, ended_at: i64) -> f64 {
+    (ended_at - started_at).max(0) as f64 / 1000.0
+}
+
 #[cfg(test)]
 pub use fake::FakeUsageSink;
 
 #[cfg(test)]
 mod fake {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex;
 
-    use super::{UsageRecord, UsageSink, UsageSinkError};
+    use super::{UsageProgress, UsageRecord, UsageSink, UsageSinkError};
 
-    /// Keeps records in memory; `fail` makes every call fail.
+    /// Keeps every call in memory; `fail` makes `record` fail, `panic_on_progress` makes the
+    /// session task panic on the next `usageMetadata`.
     #[derive(Default)]
     pub struct FakeUsageSink {
         pub records: Mutex<Vec<UsageRecord>>,
         pub fail: bool,
+        pub started: Mutex<Vec<String>>,
+        pub progress: Mutex<Vec<UsageProgress>>,
+        pub abandoned: AtomicUsize,
+        pub panic_on_progress: AtomicBool,
     }
 
     impl UsageSink for FakeUsageSink {
@@ -167,6 +213,22 @@ mod fake {
             }
             self.records.lock().unwrap().push(record);
             Ok(())
+        }
+
+        fn started(&self, model: &str) {
+            self.started.lock().unwrap().push(model.to_owned());
+        }
+
+        fn progress(&self, progress: UsageProgress) {
+            assert!(
+                !self.panic_on_progress.load(Ordering::SeqCst),
+                "the sink was told to panic"
+            );
+            self.progress.lock().unwrap().push(progress);
+        }
+
+        fn abandoned(&self) {
+            self.abandoned.fetch_add(1, Ordering::SeqCst);
         }
     }
 }

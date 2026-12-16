@@ -476,6 +476,9 @@ impl Session {
         }
         if let Some(usage) = &message.usage_metadata {
             self.tracker.apply(usage);
+            if let Some(sink) = &self.deps.usage {
+                sink.progress(self.tracker.progress(now_ms()));
+            }
         }
         if let Some(cancel) = &message.tool_call_cancellation {
             self.runner.cancel(&cancel.ids);

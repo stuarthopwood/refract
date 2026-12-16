@@ -23,6 +23,7 @@ use crate::voice::gemini::live::session::{
 };
 use crate::voice::gemini::live::sidecar_audio::{live_route, SidecarAudio};
 use crate::voice::gemini::live::transport::LiveTransport;
+use crate::voice::gemini::live::usage_recorder::shared_sink;
 use crate::voice::gemini::live::ws::{WsTransport, LIVE_URL};
 use crate::voice::gemini::models::LIVE_FLAGSHIP;
 use crate::voice::gemini::resolve::resolve_provider;
@@ -311,7 +312,7 @@ async fn build_deps(state: &AppState, session_id: String) -> Result<LiveDeps, Ip
             session_id,
         )))),
         turns: Arc::new(VoiceTurnStore::new(&state.data_dir)),
-        usage: None,
+        usage: shared_sink(),
         events: Arc::new(RendererEvents::new(app_emitter(state))),
     })
 }

@@ -144,12 +144,19 @@ impl Drop for LiveHandle {
 }
 
 /// Marks the conversation finished when dropped, so a `run` that panics still frees the slot
-/// (`is_active` turns false) instead of leaving a handle that reads as running forever.
-struct FinishGuard(watch::Sender<bool>);
+/// (`is_active` turns false) instead of leaving a handle that reads as running forever. It also
+/// closes a usage row the run never reported, which only a panic leaves open.
+struct FinishGuard {
+    finished: watch::Sender<bool>,
+    usage: Option<Arc<dyn UsageSink>>,
+}
 
 impl Drop for FinishGuard {
     fn drop(&mut self) {
-        self.0.send_replace(true);
+        if let Some(usage) = &self.usage {
+            usage.abandoned();
+        }
+        self.finished.send_replace(true);
     }
 }
 
@@ -160,11 +167,15 @@ pub fn start_live(params: LiveParams, deps: LiveDeps) -> LiveHandle {
         phase: LivePhase::Starting,
         provider: LiveProvider::Gemini,
     });
+    if let Some(usage) = &deps.usage {
+        usage.started(&params.model);
+    }
     let stop = Arc::new(Stop::default());
     let (finished, done) = watch::channel(false);
+    let usage = deps.usage.clone();
     let session = Session::new(params, deps, stop.clone());
     tokio::spawn(async move {
-        let _finished = FinishGuard(finished);
+        let _finished = FinishGuard { finished, usage };
         session.run().await;
     });
     LiveHandle { stop, done }

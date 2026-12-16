@@ -16,5 +16,6 @@ pub mod sidecar_audio;
 pub mod transport;
 pub mod turns;
 pub mod usage;
+pub mod usage_recorder;
 pub mod wire;
 pub mod ws;

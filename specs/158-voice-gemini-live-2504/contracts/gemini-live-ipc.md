@@ -56,8 +56,8 @@ pub struct RowId { /* private: id, started_at_ms */ }
 
 impl VoiceUsageRecorder {
     pub fn start(&self, mode: VoiceMode, provider: VoiceProvider, model: &str) -> RowId;
-    pub fn update(&self, row: RowId, usage: VoiceUsageSnapshot);
-    pub fn finish(&self, row: RowId, usage: VoiceUsageSnapshot, reason: EndReason);
+    pub fn update(&self, row: RowId, audio_seconds: f64, counts: VoiceCounts);
+    pub fn finish(&self, row: RowId, audio_seconds: f64, counts: VoiceCounts, reason: EndReason);
     pub fn record(&self, mode: VoiceMode, provider: VoiceProvider, model: &str,
                   audio_seconds: f64, counts: VoiceCounts, reason: EndReason);
 }

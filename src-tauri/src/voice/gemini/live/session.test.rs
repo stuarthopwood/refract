@@ -435,6 +435,37 @@ async fn usage_metadata_is_reported_once_when_the_session_ends() {
 }
 
 #[tokio::test]
+async fn the_sink_hears_the_start_each_usage_frame_and_a_clean_end_never_abandons() {
+    let rig = rig_with(vec![FakeTransport::new()], None, true);
+    ready(&rig).await;
+    let frame = json!({ "usageMetadata": { "totalTokenCount": 7, "promptTokensDetails": [
+        { "modality": "AUDIO", "tokenCount": 5 }] } });
+    push(&rig.sockets[0], frame.clone());
+    push(&rig.sockets[0], frame);
+    settle().await;
+    rig.handle.stop().await;
+    settle().await;
+    assert_eq!(*rig.usage.started.lock().unwrap(), ["gemini-live-test"]);
+    let progress = rig.usage.progress.lock().unwrap().clone();
+    assert_eq!(progress.len(), 2);
+    assert_eq!(progress[1].counts.input_audio, 5);
+    assert_eq!(rig.usage.abandoned.load(Ordering::SeqCst), 1);
+    assert_eq!(rig.usage.records.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_panicking_session_still_frees_the_slot_and_tells_the_sink_it_was_abandoned() {
+    let rig = rig_with(vec![FakeTransport::new()], None, true);
+    ready(&rig).await;
+    rig.usage.panic_on_progress.store(true, Ordering::SeqCst);
+    push(&rig.sockets[0], json!({ "usageMetadata": { "totalTokenCount": 1 } }));
+    settle().await;
+    assert!(!rig.handle.is_active());
+    assert_eq!(rig.usage.abandoned.load(Ordering::SeqCst), 1);
+    assert!(rig.usage.records.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn stop_releases_the_microphone_and_socket_and_is_idempotent() {
     let rig = rig(1);
     ready(&rig).await;

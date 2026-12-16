@@ -5,6 +5,7 @@ fn metadata(prompt: u64, response: u64, total: u64) -> UsageMetadata {
         prompt_token_count: prompt,
         response_token_count: response,
         total_token_count: total,
+        counts: VoiceCounts::default(),
     }
 }
 

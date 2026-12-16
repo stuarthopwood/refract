@@ -5,6 +5,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::usage::voice_metadata::parse_usage_metadata;
+use crate::usage::voice_recorder::VoiceCounts;
+
 /// MIME type of microphone audio sent to Gemini.
 pub const INPUT_AUDIO_MIME: &str = "audio/pcm;rate=16000";
 
@@ -249,15 +252,40 @@ pub struct SessionResumptionUpdate {
     pub resumable: bool,
 }
 
+/// Token totals plus the per-modality counts the usage table prices.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(from = "RawUsageMetadata")]
 pub struct UsageMetadata {
-    #[serde(default)]
     pub prompt_token_count: u64,
-    #[serde(default)]
     pub response_token_count: u64,
-    #[serde(default)]
     pub total_token_count: u64,
+    pub counts: VoiceCounts,
+}
+
+/// The frame as sent; the `*TokensDetails` arrays stay in `details` and are read once by
+/// `parse_usage_metadata`, the same parser the other Gemini voice paths use.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawUsageMetadata {
+    #[serde(default)]
+    prompt_token_count: u64,
+    #[serde(default)]
+    response_token_count: u64,
+    #[serde(default)]
+    total_token_count: u64,
+    #[serde(flatten)]
+    details: serde_json::Map<String, Value>,
+}
+
+impl From<RawUsageMetadata> for UsageMetadata {
+    fn from(raw: RawUsageMetadata) -> Self {
+        Self {
+            prompt_token_count: raw.prompt_token_count,
+            response_token_count: raw.response_token_count,
+            total_token_count: raw.total_token_count,
+            counts: parse_usage_metadata(&Value::Object(raw.details)),
+        }
+    }
 }
 
 #[cfg(test)]
