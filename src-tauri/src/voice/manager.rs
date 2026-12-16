@@ -572,7 +572,6 @@ impl<S: Spawner> Inner<S> {
         });
         self.emit(VoiceEvent::State(None));
     }
-
 }
 
 #[cfg(test)]
