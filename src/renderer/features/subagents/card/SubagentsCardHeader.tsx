@@ -138,7 +138,7 @@ export function SubagentsCardHeader({
       metaClassName="min-w-0 shrink"
       open={open}
       onOpenChange={onOpenChange}
-      className={cn('rounded-lg bg-chat-card-bg ring-1 ring-divider', className)}
+      className={cn('rounded-lg bg-chat-card-bg forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]', className)}
       triggerClassName="group-hover/line:bg-row-hover-bg"
       contentClassName={contentClassName}
       triggerAriaLabel={formatHeaderTriggerLabel(headerStats, status, durationMs)}

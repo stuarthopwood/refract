@@ -6,7 +6,13 @@ import type { PendingRequest } from '../../../shared/model'
 import { RequestCard } from './RequestCard'
 
 // The real `@/state` wires stores to `window` at import time, which this node-environment suite lacks.
-vi.mock('@/state', () => ({ notify: vi.fn(), useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} }) }))
+vi.mock('@/state', () => ({
+  notify: vi.fn(),
+  notifyPersistentError: vi.fn(),
+  useSyntaxTheme: () => 'github-dark',
+  useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} }),
+  useSessionsStore: (select: (state: { sessions: [] }) => unknown) => select({ sessions: [] })
+}))
 vi.mock('./askForm/FormRequestCard', () => ({
   FormRequestCard: ({ sessionId, request }: { sessionId: string; request: { requestId: string } }) => `form-card:${sessionId}:${request.requestId}`
 }))
@@ -17,5 +23,25 @@ describe('RequestCard', () => {
   test("Given a request of kind 'form', When the card renders, Then the form card gets it and no approval or question chrome shows", () => {
     const html = render({ kind: 'form', requestId: 'r9', html: '<form></form>', deadlineAt: 0 } as PendingRequest)
     expect(html).toBe('form-card:s1:r9')
+  })
+})
+
+describe('RequestCard edges', () => {
+  const rootTag = (request: PendingRequest): string => {
+    const html = render(request)
+    return html.slice(0, html.indexOf('>') + 1)
+  }
+
+  test('Given a tool approval, When the card renders, Then it keeps its ring because the ring means needs you', () => {
+    const root = rootTag({ kind: 'approval', requestId: 'r1', tool: 'bash', target: 'ls', details: [] })
+    expect(root).toContain('ring-approval-card-border')
+    expect(root).not.toContain('data-edge="none"')
+  })
+
+  test('Given a question, When the card renders, Then it is borderless on the shared chat card fill', () => {
+    const root = rootTag({ kind: 'question', requestId: 'r2', title: 'Pick one', options: ['a'], inputKind: 'choice' })
+    expect(root).toContain('data-edge="none"')
+    expect(root).toContain('bg-chat-card-bg')
+    expect(root).not.toContain('ring-approval-card-border')
   })
 })

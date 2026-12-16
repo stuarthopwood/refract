@@ -12,7 +12,7 @@ interface AskFormShellProps {
 /** The card chrome the agent's ask forms and the Question card share. */
 export function AskFormShell({ children, label, title }: AskFormShellProps) {
   return (
-    <Card size="sm" role={label ? 'group' : undefined} aria-label={label}>
+    <Card size="sm" edge="none" role={label ? 'group' : undefined} aria-label={label}>
       {title !== undefined && (
         <CardHeader>
           <CardTitle>{title}</CardTitle>

@@ -35,7 +35,7 @@ function UsageRowView({ row }: { row: UsageRow }) {
 /** A parsed `/usage` reply: fetched-at age, then a bar per provider window and account. */
 export function UsageNoticeCard({ report }: { report: UsageReport }) {
   return (
-    <Card className="gap-2 py-4">
+    <Card edge="none" className="gap-2 py-4">
       <CardHeader className="px-4">
         <CardTitle className="text-sm">Usage{report.age ? ` (${report.age} ago)` : ''}</CardTitle>
       </CardHeader>

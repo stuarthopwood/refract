@@ -22,4 +22,10 @@ describe('AskFormShell', () => {
     expect(html).not.toContain('data-slot="card-header"')
     expect(html).toContain('body')
   })
+
+  test('Given any shell, Then the card is borderless', () => {
+    const html = render({ label: 'Asked: pick' })
+    expect(html).toContain('data-edge="none"')
+    expect(html).not.toContain('ring-elevated-edge')
+  })
 })

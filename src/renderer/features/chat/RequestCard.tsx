@@ -209,6 +209,7 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
   return (
     <Card
       size="sm"
+      edge="none"
       className="bg-chat-card-bg"
       role="group"
       aria-labelledby={groupAriaLabelledBy}
@@ -218,7 +219,7 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
       {heading && (
         <CardHeader>
           <CardTitle id={headingTitleId}>
-            <Markdown id={`${safeRequestId}-ask-heading`} text={heading} />
+            <Markdown id={`${safeRequestId}-ask-heading`} text={heading} embedded />
           </CardTitle>
         </CardHeader>
       )}
@@ -231,11 +232,11 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
         >
           {hasBody && (
             <div id={bodyTextId}>
-              <Markdown id={`${safeRequestId}-ask-body`} text={body} className="[&_p]:whitespace-pre-line" />
+              <Markdown id={`${safeRequestId}-ask-body`} text={body} className="[&_p]:whitespace-pre-line" embedded />
             </div>
           )}
           {request.message && (
-            <Markdown id={`${safeRequestId}-ask-message`} text={request.message} className="text-muted-foreground" />
+            <Markdown id={`${safeRequestId}-ask-message`} text={request.message} className="text-muted-foreground" embedded />
           )}
         </CardContent>
       )}

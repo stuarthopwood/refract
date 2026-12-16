@@ -108,6 +108,12 @@ describe('AskedUserLine collapsed (FR-139)', () => {
     expect(root).toContain('focus-visible:outline-hidden')
   })
 
+  it('is a borderless card, so it reads from its fill alone', () => {
+    const root = render(ANSWERED).match(/<div[^>]*role="group"[^>]*>/)?.[0] ?? ''
+    expect(root).toContain('data-edge="none"')
+    expect(root).not.toContain('ring-elevated-edge')
+  })
+
   it('keeps the toggle name stable by hiding its Expand and Collapse text from assistive tech', () => {
     expect(render(ANSWERED)).toMatch(/<span aria-hidden="true"[^>]*>Expand<svg/)
     expect(render(ANSWERED, true)).toMatch(/<span aria-hidden="true"[^>]*>Collapse<svg/)

@@ -83,7 +83,7 @@ export function MarkdownBlockquote({ className, children, node: _node, ...props 
 // The scroll wrapper is keyboard-focusable so a wide table can be scrolled without a pointer, which needs a role and a name
 // for the focus stop to be announced. Inert text lives inside a button, where a focus stop would nest interactive content.
 export function MarkdownTable({ className, node: _node, ...props }: React.ComponentProps<'table'> & ExtraProps) {
-  const { githubStyle, inert } = React.useContext(MarkdownOptionsContext)
+  const { githubStyle, inert, embedded } = React.useContext(MarkdownOptionsContext)
   const scrollRegion = inert ? {} : { tabIndex: 0, role: 'region', 'aria-label': 'Scrollable table' }
   const focusRing = inert ? '' : INSET_FOCUS_OUTLINE_CLASS
   if (githubStyle) {
@@ -93,9 +93,11 @@ export function MarkdownTable({ className, node: _node, ...props }: React.Compon
       </div>
     )
   }
+  // Borderless like the other chat cards: the fill gives the extent and `forced-colors:border` keeps an edge in Windows contrast themes.
+  // Row dividers sit between body rows only, so the header carries no rule.
   return (
-    <div className={cn('overflow-x-auto rounded-md border border-border', focusRing)} {...scrollRegion}>
-      <table className={cn('w-full border-collapse text-left', className)} {...props} />
+    <div className={cn('overflow-x-auto rounded-md forced-colors:border', embedded ? 'bg-surface-3' : 'bg-chat-card-bg', focusRing)} {...scrollRegion}>
+      <table className={cn('w-full border-collapse text-left [&_tbody_tr+tr]:border-t [&_tbody_tr+tr]:border-divider', className)} {...props} />
     </div>
   )
 }
@@ -105,7 +107,7 @@ export function MarkdownTh({ className, node: _node, ...props }: React.Component
   return (
     <th
       className={cn(
-        githubStyle ? 'border border-divider px-4 py-2 font-semibold' : 'border border-border bg-surface-subtle px-4 py-2 font-medium text-md-table-header-fg',
+        githubStyle ? 'border border-divider px-4 py-2 font-semibold' : 'px-4 py-2 font-medium text-md-table-header-fg',
         className
       )}
       {...props}
@@ -115,7 +117,7 @@ export function MarkdownTh({ className, node: _node, ...props }: React.Component
 
 export function MarkdownTd({ className, node: _node, ...props }: React.ComponentProps<'td'> & ExtraProps) {
   const { githubStyle } = React.useContext(MarkdownOptionsContext)
-  return <td className={cn(githubStyle ? 'border border-divider px-4 py-2 align-top' : 'border border-border px-4 py-2 align-top', className)} {...props} />
+  return <td className={cn(githubStyle ? 'border border-divider px-4 py-2 align-top' : 'px-4 py-2 align-top', className)} {...props} />
 }
 
 // Renders the resolved image; while loading, or when resolution fails, shows `fallback` (the

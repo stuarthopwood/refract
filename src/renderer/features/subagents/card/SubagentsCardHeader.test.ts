@@ -106,8 +106,15 @@ describe('SubagentsCardHeader', () => {
     // Mutation: copy zinc-* or hex colours from the design mock.
     const html = render()
     expect(html).toContain('bg-chat-card-bg')
-    expect(html).toContain('ring-divider')
     expect(html).not.toMatch(/zinc-|emerald-|#0d0d10/)
+  })
+
+  it('is borderless, with an outline only in forced colours', () => {
+    // Mutation: restore `ring-1 ring-divider`, or drop the forced-colours outline.
+    const html = render()
+    expect(html).not.toContain('ring-divider')
+    expect(html).not.toMatch(/(^|[\s"])ring-1(\s|")/)
+    expect(html).toContain('forced-colors:outline-1')
   })
 })
 

@@ -208,7 +208,7 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
         role="img"
         aria-label={accessibleName}
         aria-describedby={describedBy}
-        className={cn('max-w-full rounded-lg bg-chat-card-bg p-2', embedded ? 'forced-colors:border' : 'border border-border')}
+        className={cn('max-w-full rounded-lg p-2 forced-colors:border', embedded ? 'bg-surface-3' : 'bg-chat-card-bg')}
       />
       {result.desc && (
         <span id={descId} className="sr-only">

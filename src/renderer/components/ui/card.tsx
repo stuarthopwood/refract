@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils"
 const CARD_EDGE_CLASS = {
   subtle: "ring-elevated-edge",
   strong: "ring-border",
-  // Borderless: the caller supplies a lower surface so the card's extent reads from fill alone.
-  none: "ring-0",
+  // Borderless: the caller supplies a fill that reads against its surround. Forced colours drops the ring and fill, so it gets a system-colour outline.
+  none: "ring-0 forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[CanvasText]",
 } as const
 
 function Card({
