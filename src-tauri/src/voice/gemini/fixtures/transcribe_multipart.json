@@ -1,0 +1,12 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [{ "text": "Hello, " }, { "text": "brave " }, { "text": "new world. " }]
+      },
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": { "promptTokenCount": 90, "candidatesTokenCount": 5, "totalTokenCount": 95 }
+}

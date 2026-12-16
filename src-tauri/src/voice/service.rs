@@ -8,12 +8,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::events::{
-    VOICE_DOWNLOAD_PROGRESS, VOICE_ERROR, VOICE_OUTCOME, VOICE_STATE, VOICE_TRANSCRIPT,
+    VOICE_DOWNLOAD_PROGRESS, VOICE_ERROR, VOICE_GEMINI_ERROR, VOICE_OUTCOME, VOICE_STATE,
+    VOICE_TRANSCRIPT,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
+use super::cloud_usage::{CloudUsage, RecorderCloudUsage};
 use super::download::{free_space_bytes, DownloadError, Downloader, Progress};
 use super::error::VoiceError;
 use super::events::{EventSink, RecordingInfo, VoiceEvent};
@@ -149,6 +151,14 @@ impl EventSink for Sink {
                 VOICE_ERROR,
                 json!({ "sessionId": session_id, "code": error.code(), "message": error.to_string() }),
             ),
+            VoiceEvent::GeminiError {
+                session_id,
+                code,
+                message,
+            } => self.send(
+                VOICE_GEMINI_ERROR,
+                json!({ "sessionId": session_id, "mode": "dictation", "code": code, "message": message }),
+            ),
         }
     }
 }
@@ -177,6 +187,8 @@ pub struct Parts {
     pub tts: TtsParts,
     /// Where local Dictation and Spoken replies are counted; `None` counts nothing.
     pub usage: Option<Arc<dyn LocalUsage>>,
+    /// Where Gemini Dictation is counted; `None` counts nothing.
+    pub cloud_usage: Option<Arc<dyn CloudUsage>>,
 }
 
 impl Parts {
@@ -188,6 +200,7 @@ impl Parts {
             spawner: ClosureSpawner::process(),
             tts,
             usage: Some(Arc::new(RecorderUsage)),
+            cloud_usage: Some(Arc::new(RecorderCloudUsage)),
             download: Arc::new(|dir, manifest, cancel, on_progress| {
                 Box::pin(async move {
                     Downloader::new(dir)?
@@ -230,6 +243,9 @@ impl VoiceService {
         let mut manager = VoiceManager::new(parts.spawner, Arc::new(sink), model_dir.clone());
         if let Some(usage) = parts.usage {
             manager = manager.with_usage(usage);
+        }
+        if let Some(cloud_usage) = parts.cloud_usage {
+            manager = manager.with_cloud_usage(cloud_usage);
         }
         let tts = Tts::new(
             &parts.data_dir,
@@ -427,6 +443,18 @@ impl VoiceService {
             .into());
         }
         Ok(self.manager.start_recording(session_id, enabled).await?)
+    }
+
+    /// Starts a recording whose clip `transcribe` turns into text, so no local model is needed.
+    pub async fn start_recording_cloud(
+        &self,
+        session_id: String,
+        transcribe: super::cloud_dictation::CloudTranscribe,
+        model: String,
+    ) -> Result<(), super::sidecar::CloudAudioError> {
+        self.manager
+            .start_recording_cloud(session_id, transcribe, model)
+            .await
     }
 
     pub async fn stop_recording(&self) {

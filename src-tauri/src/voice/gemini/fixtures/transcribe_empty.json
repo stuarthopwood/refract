@@ -1,0 +1,9 @@
+{
+  "candidates": [
+    {
+      "content": { "role": "model" },
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": { "promptTokenCount": 40, "totalTokenCount": 40 }
+}

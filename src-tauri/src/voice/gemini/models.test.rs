@@ -78,3 +78,40 @@ fn a_missing_display_name_falls_back_to_the_id() {
     let list = models_for_mode(VoiceMode::Live, &[model]);
     assert_eq!(list.models[0].display_name, "x-live");
 }
+
+#[test]
+fn dictation_and_replies_prefer_their_flagship_even_when_it_is_not_first() {
+    let models = [
+        raw("models/gemini-2.5-flash", &["generateContent"]),
+        raw("models/gemini-transcribe-1", &["generateContent"]),
+        raw("models/gemini-2.5-flash-tts", &["generateContent"]),
+        raw("models/gemini-3.8-flash-tts", &["generateContent"]),
+    ];
+    let dictation = models_for_mode(VoiceMode::Dictation, &models);
+    assert_eq!(
+        dictation.default_model_id.as_deref(),
+        Some("gemini-transcribe-1")
+    );
+    let replies = models_for_mode(VoiceMode::Replies, &models);
+    assert_eq!(
+        replies.default_model_id.as_deref(),
+        Some("gemini-3.8-flash-tts")
+    );
+}
+
+#[test]
+fn dictation_and_replies_fall_back_to_the_first_listed_model_without_the_flagship() {
+    let dictation = models_for_mode(
+        VoiceMode::Dictation,
+        &[raw("models/gemini-2.5-flash", &["generateContent"])],
+    );
+    assert_eq!(
+        dictation.default_model_id.as_deref(),
+        Some("gemini-2.5-flash")
+    );
+    let replies = models_for_mode(VoiceMode::Replies, &sample());
+    assert_eq!(
+        replies.default_model_id.as_deref(),
+        Some("gemini-2.5-flash-tts")
+    );
+}

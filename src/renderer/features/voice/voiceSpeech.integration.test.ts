@@ -49,7 +49,7 @@ async function settle(): Promise<void> {
 interface FakeBridge {
   api: Pick<
     VoiceApi,
-    | 'getStatus' | 'startRecording' | 'stopRecording' | 'cancelRecording' | 'speak' | 'stopSpeaking' | 'onState' | 'onTranscript' | 'onOutcome' | 'onDownloadProgress' | 'onError' | 'onSpeakState' | 'onSpeakError'
+    | 'getStatus' | 'startRecording' | 'stopRecording' | 'cancelRecording' | 'speak' | 'stopSpeaking' | 'onState' | 'onTranscript' | 'onOutcome' | 'onDownloadProgress' | 'onError' | 'onSpeakState' | 'onSpeakError' | 'onGeminiError'
     | 'onLiveState' | 'onLiveError' | 'onLiveNotice' | 'onTurnAdded' | 'onDelegateSent'
   >
   /** Every request in the order the backend saw it, e.g. `speak:0`, `stopSpeaking`, `start`. */
@@ -95,6 +95,7 @@ function fakeBridge(): FakeBridge {
     onError: () => () => {},
     onSpeakState: (handler: typeof on.speakState) => ((on.speakState = handler), () => {}),
     onSpeakError: (handler: typeof on.speakError) => ((on.speakError = handler), () => {}),
+    onGeminiError: () => () => {},
     onLiveState: () => () => {},
     onLiveError: () => () => {},
     onLiveNotice: () => () => {},

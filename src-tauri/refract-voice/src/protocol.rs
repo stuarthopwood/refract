@@ -38,6 +38,23 @@ pub struct DeviceInfo {
     pub is_default: bool,
 }
 
+/// What `start` captures: transcribed locally (the default), or the raw clip returned on `stop`
+/// for a cloud backend (version 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CaptureMode {
+    #[default]
+    Transcribe,
+    Audio,
+}
+
+impl CaptureMode {
+    /// True for the default, so a local `start` keeps its version 1 wire form.
+    pub fn is_transcribe(&self) -> bool {
+        matches!(self, CaptureMode::Transcribe)
+    }
+}
+
 /// Largest PCM payload, in bytes before base64, one `playAudio` or `audioChunk` line carries.
 pub const AUDIO_CHUNK_BYTES: usize = 24 * 1024;
 
@@ -81,6 +98,9 @@ pub enum Command {
         id: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
         device_id: Option<String>,
+        /// Version 3; absent means `transcribe`.
+        #[serde(default, skip_serializing_if = "CaptureMode::is_transcribe")]
+        capture: CaptureMode,
     },
     Stop {
         id: u64,
@@ -113,6 +133,18 @@ pub enum Command {
     #[serde(rename = "speakStop")]
     SpeakStop {
         id: u64,
+    },
+    /// One chunk of a cloud-synthesised sentence, played under `replyId`/`index` (version 3).
+    /// `seq` counts from 0 within the sentence; `pcm` is base64 little-endian PCM16.
+    #[serde(rename = "playAudio")]
+    PlayAudio {
+        id: u64,
+        reply_id: String,
+        index: u32,
+        sample_rate: u32,
+        seq: u32,
+        last: bool,
+        pcm: String,
     },
     /// Starts streaming the microphone to the app as `audioChunk` events, about 40 ms of 16 kHz
     /// mono PCM16 each, until `stop` (live only; version 3).
@@ -148,6 +180,7 @@ impl Command {
             | Command::Shutdown { id }
             | Command::LoadTts { id, .. }
             | Command::Speak { id, .. }
+            | Command::PlayAudio { id, .. }
             | Command::SpeakStop { id }
             | Command::LiveCaptureStart { id }
             | Command::LivePlay { id, .. }

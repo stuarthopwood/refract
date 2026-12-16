@@ -6,7 +6,7 @@ use super::*;
 use crate::capture::CaptureError;
 use crate::engine::EngineError;
 use crate::playback::{FakeEvent, FakeOutput};
-use crate::protocol::{decode_line, DeviceInfo};
+use crate::protocol::{decode_line, CaptureMode, DeviceInfo};
 use crate::session::Settings;
 
 #[derive(Default)]
@@ -212,7 +212,7 @@ fn live_capture_is_refused_while_the_microphone_is_in_use() {
     let mut s = session(FakeCapture::default());
     s.live_command(Command::LiveCaptureStart { id: 1 }).unwrap();
     s.live_command(Command::LiveCaptureStart { id: 2 }).unwrap();
-    s.recording = Some(crate::session::Recording::new(1));
+    s.recording = Some(crate::session::Recording::new(1, CaptureMode::Transcribe));
     s.live_stop().unwrap();
     s.live_command(Command::LiveCaptureStart { id: 3 }).unwrap();
     let events = written(&s);
@@ -309,7 +309,7 @@ fn live_play_is_busy_during_dictation_but_allowed_while_a_live_capture_runs() {
 
     // Outside Live the recording rule is unchanged.
     let mut dictation = session(FakeCapture::default());
-    dictation.recording = Some(crate::session::Recording::new(1));
+    dictation.recording = Some(crate::session::Recording::new(1, CaptureMode::Transcribe));
     dictation.live_command(play(1)).unwrap();
     assert!(matches!(
         written(&dictation).as_slice(),

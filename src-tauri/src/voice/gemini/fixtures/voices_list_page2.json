@@ -1,0 +1,25 @@
+{
+  "voices": [
+    {
+      "type": "prebuilt",
+      "id": "Kore",
+      "displayName": "Kore",
+      "description": null
+    },
+    {
+      "type": "prebuilt",
+      "id": "../etc",
+      "displayName": "Bad id is skipped",
+      "description": "Not a speaker name."
+    },
+    {
+      "type": "prebuilt",
+      "displayName": "No id is skipped"
+    },
+    {
+      "type": "prebuilt",
+      "id": "Fenrir",
+      "description": "   "
+    }
+  ]
+}

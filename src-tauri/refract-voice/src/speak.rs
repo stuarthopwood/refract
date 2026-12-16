@@ -13,6 +13,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
+use crate::cloud_audio::{Assembler, AudioSentence, Chunk};
 use crate::engine::{elapsed_ms, EngineError};
 use crate::engine_tts::{SpeakStats, Synthesizer, TtsLoadInfo};
 use crate::playback::Output;
@@ -44,6 +45,23 @@ enum Job {
         threads: u32,
     },
     Sentence(Sentence),
+    /// A whole sentence of cloud audio, assembled from `playAudio` chunks.
+    Audio(AudioSentence),
+}
+
+impl Job {
+    fn is_sentence(&self) -> bool {
+        matches!(self, Job::Sentence(_) | Job::Audio(_))
+    }
+
+    /// The reply and index a sentence job reports under; a load has neither.
+    fn reply_and_index(&self) -> (&str, u32) {
+        match self {
+            Job::Sentence(s) => (&s.reply_id, s.index),
+            Job::Audio(a) => (&a.reply_id, a.index),
+            Job::Load { .. } => ("", 0),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -55,6 +73,8 @@ struct State {
     current: Option<(String, u32)>,
     /// Set by `stop` while a sentence is current; the worker clears it when that sentence ends.
     abort: bool,
+    /// The cloud sentence whose chunks are still arriving.
+    assembler: Assembler,
     shutdown: bool,
 }
 
@@ -74,10 +94,7 @@ impl Shared {
     }
 
     fn has_queued_sentence(&self) -> bool {
-        self.lock()
-            .jobs
-            .iter()
-            .any(|job| matches!(job, Job::Sentence(_)))
+        self.lock().jobs.iter().any(Job::is_sentence)
     }
 }
 
@@ -151,11 +168,7 @@ impl Speech {
     pub fn speak(&self, id: u64, reply_id: String, index: u32, text: String) {
         let refusal = {
             let mut state = self.shared.lock();
-            let queued = state
-                .jobs
-                .iter()
-                .filter(|job| matches!(job, Job::Sentence(_)))
-                .count();
+            let queued = state.jobs.iter().filter(|job| job.is_sentence()).count();
             if !state.loaded {
                 Some((ErrorCode::TtsModelMissing, "the speech model is not loaded"))
             } else if queued >= MAX_QUEUED {
@@ -179,17 +192,61 @@ impl Speech {
         }
     }
 
+    /// Takes one chunk of a cloud-synthesized sentence; the chunk marked `last` queues the whole
+    /// sentence, which then plays and ends like a local one. Needs no `loadTts`. The error text is
+    /// for the caller's `error` event, which carries the command `id`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn play_audio(
+        &self,
+        _id: u64,
+        reply_id: String,
+        index: u32,
+        sample_rate: u32,
+        seq: u32,
+        last: bool,
+        pcm: Vec<i16>,
+    ) -> Result<(), String> {
+        let mut state = self.shared.lock();
+        let chunk = Chunk {
+            reply_id,
+            index,
+            sample_rate,
+            seq,
+            last,
+            pcm,
+        };
+        let Some(clip) = state.assembler.push(chunk)? else {
+            return Ok(());
+        };
+        if state.jobs.iter().filter(|job| job.is_sentence()).count() >= MAX_QUEUED {
+            return Err("too many sentences are waiting".to_owned());
+        }
+        state.jobs.push_back(Job::Audio(clip));
+        drop(state);
+        self.shared.wake.notify_all();
+        Ok(())
+    }
+
     /// Drops the queued sentences and silences the output. Exactly one `speakDone` with reason
     /// `stopped` answers it: the worker sends it for the sentence in flight, and this method sends
     /// it at once when nothing is in flight.
     pub fn stop(&self) {
         let mut state = self.shared.lock();
-        let dropped = state.jobs.iter().find_map(|job| match job {
-            Job::Sentence(s) => Some((s.reply_id.clone(), s.index)),
-            Job::Load { .. } => None,
-        });
+        let dropped = state
+            .jobs
+            .iter()
+            .find(|job| job.is_sentence())
+            .map(|job| {
+                let (reply_id, index) = job.reply_and_index();
+                (reply_id.to_owned(), index)
+            })
+            .or_else(|| {
+                let (reply_id, index) = state.assembler.pending()?;
+                Some((reply_id.to_owned(), index))
+            });
         // A load still owes the host its answer, so only sentences are dropped.
         state.jobs.retain(|job| matches!(job, Job::Load { .. }));
+        state.assembler.reset();
         let idle = state.current.is_none();
         if !idle {
             state.abort = true;
@@ -204,7 +261,9 @@ impl Speech {
     /// True while a sentence is generating, playing out, or waiting its turn.
     pub fn is_active(&self) -> bool {
         let state = self.shared.lock();
-        state.current.is_some() || state.jobs.iter().any(|job| matches!(job, Job::Sentence(_)))
+        state.current.is_some()
+            || state.assembler.pending().is_some()
+            || state.jobs.iter().any(Job::is_sentence)
     }
 }
 
@@ -256,6 +315,7 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
                     threads,
                 } => self.load(id, &dir, &clip, threads),
                 Job::Sentence(sentence) => self.sentence(&sentence),
+                Job::Audio(clip) => self.audio(&clip),
             }
         }
     }
@@ -269,8 +329,9 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
             if let Some(job) = state.jobs.pop_front() {
                 // Taken in the same critical section as the pop, so `stop` never sees a sentence
                 // that is neither queued nor current.
-                if let Job::Sentence(sentence) = &job {
-                    state.current = Some((sentence.reply_id.clone(), sentence.index));
+                if matches!(&job, Job::Sentence(_) | Job::Audio(_)) {
+                    let (reply_id, index) = job.reply_and_index();
+                    state.current = Some((reply_id.to_owned(), index));
                 }
                 return Some(job);
             }
@@ -355,7 +416,12 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
         if completed && !self.shared.has_queued_sentence() {
             self.output.drain();
         }
-        self.conclude(sentence, outcome);
+        self.conclude(
+            &sentence.reply_id,
+            sentence.index,
+            &format!("{} chars", sentence.text.chars().count()),
+            outcome,
+        );
     }
 
     fn generate(
@@ -418,7 +484,13 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
     }
 
     /// Ends the current sentence: exactly one `speakDone`, preceded by an `error` when it failed.
-    fn conclude(&self, sentence: &Sentence, outcome: Result<SpeakStats, EngineError>) {
+    fn conclude(
+        &self,
+        reply_id: &str,
+        index: u32,
+        size: &str,
+        outcome: Result<SpeakStats, EngineError>,
+    ) {
         let mut state = self.shared.lock();
         let aborted = std::mem::take(&mut state.abort);
         state.current = None;
@@ -442,17 +514,76 @@ impl<S: Synthesizer, F: FnMut() -> Result<S, EngineError>> Worker<S, F> {
             });
         }
         (self.note)(&format!(
-            "sentence {} ({} chars): {reason:?}, {audio_ms} ms of audio, {infer_ms} ms to generate",
-            sentence.index,
-            sentence.text.chars().count(),
+            "sentence {index} ({size}): {reason:?}, {audio_ms} ms of audio, {infer_ms} ms to generate",
         ));
         (self.emit)(Event::SpeakDone {
-            reply_id: sentence.reply_id.clone(),
-            index: sentence.index,
+            reply_id: reply_id.to_owned(),
+            index,
             reason,
             audio_ms,
             infer_ms,
         });
+    }
+
+    fn audio(&mut self, clip: &AudioSentence) {
+        let started = Instant::now();
+        // A panic still concludes the clip, or `current` would stay set and every later `start`
+        // would be refused as busy. There is no model to distrust, so nothing else is reset.
+        let outcome = panic::catch_unwind(AssertUnwindSafe(|| self.play_clip(clip, started)))
+            .unwrap_or_else(|_| Err(EngineError::internal("the audio playback panicked")));
+        let completed = matches!(&outcome, Ok(stats) if !stats.stopped);
+        if completed && !self.shared.has_queued_sentence() {
+            self.output.drain();
+        }
+        self.conclude(
+            &clip.reply_id,
+            clip.index,
+            &format!("{} samples", clip.pcm.len()),
+            outcome,
+        );
+    }
+
+    /// Pushes a cloud clip in slices, so a stop lands between them and the first one reports the
+    /// start as soon as it is buffered.
+    fn play_clip(&self, clip: &AudioSentence, started: Instant) -> Result<SpeakStats, EngineError> {
+        let rate = u64::from(clip.sample_rate);
+        self.output.open(clip.sample_rate)?;
+        let lead = ((rate * LEAD_MS / 1_000) as usize).max(1);
+        let step = ((rate / 10) as usize).max(1);
+        let mut buffer: Vec<f32> = Vec::with_capacity(step.max(lead));
+        let mut first_audio_ms = None;
+        let mut offset = 0;
+        let mut stopped = false;
+        while offset < clip.pcm.len() {
+            if self.shared.aborted() {
+                stopped = true;
+                break;
+            }
+            let end = (offset + if offset == 0 { lead } else { step }).min(clip.pcm.len());
+            buffer.clear();
+            buffer.extend(
+                clip.pcm[offset..end]
+                    .iter()
+                    .map(|&s| f32::from(s) / 32_768.0),
+            );
+            self.output.push(&buffer)?;
+            if first_audio_ms.is_none() {
+                let elapsed = elapsed_ms(started);
+                first_audio_ms = Some(elapsed);
+                (self.emit)(Event::SpeakStarted {
+                    reply_id: clip.reply_id.clone(),
+                    index: clip.index,
+                    first_audio_ms: elapsed,
+                });
+            }
+            offset = end;
+        }
+        Ok(SpeakStats {
+            first_audio_ms,
+            audio_ms: offset as u64 * 1_000 / rate,
+            infer_ms: 0,
+            stopped,
+        })
     }
 }
 

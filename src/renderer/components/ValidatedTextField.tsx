@@ -44,6 +44,9 @@ interface ValidatedTextFieldBaseProps {
   hint?: string | ((draft: string) => string)
   /** Extra ids the input is described by, before the hint and error. */
   describedBy?: string
+  /** A problem the caller found outside the draft (for example when a form is submitted); shown like the field's own error until the caller clears it. */
+  error?: string | null
+  placeholder?: string
   disabled?: boolean
   className?: string
 }
@@ -59,9 +62,13 @@ export type ValidatedTextFieldProps = ValidatedTextFieldBaseProps &
   ({ label: string; ariaLabel?: undefined } | { label?: undefined; ariaLabel: string })
 
 export function ValidatedTextField(props: ValidatedTextFieldProps) {
-  const { id, value, validate, onCommit, label, hint, ariaLabel, describedBy, disabled, className } = props
+  const { id, value, validate, onCommit, label, hint, ariaLabel, describedBy, error, placeholder, disabled, className } = props
   const field = useValidatedDraft({ id, current: value, validate, onCommit })
   const hintText = typeof hint === 'function' ? hint(field.draft) : hint
+  const callerError = field.error ? null : (error ?? null)
+  const shownError = field.error ?? callerError
+  const describedIds = field.describedBy([describedBy, callerError ? field.errorId : undefined].filter(Boolean).join(' ') || undefined, Boolean(hintText))
+  const invalid = field.invalid || callerError !== null
   return (
     <div className="flex flex-col gap-1">
       {label && (
@@ -77,8 +84,8 @@ export function ValidatedTextField(props: ValidatedTextFieldProps) {
           spellCheck={false}
           disabled={disabled}
           aria-label={ariaLabel}
-          aria-describedby={field.describedBy(describedBy, Boolean(hintText))}
-          aria-invalid={field.invalid}
+          aria-describedby={describedIds}
+          aria-invalid={invalid}
           value={field.draft}
           onChange={(event) => field.onEdit(event.target.value)}
           onKeyDown={(event) => {
@@ -94,10 +101,11 @@ export function ValidatedTextField(props: ValidatedTextFieldProps) {
           className={className}
           spellCheck={false}
           autoComplete="off"
+          placeholder={placeholder}
           disabled={disabled}
           aria-label={ariaLabel}
-          aria-describedby={field.describedBy(describedBy, Boolean(hintText))}
-          aria-invalid={field.invalid}
+          aria-describedby={describedIds}
+          aria-invalid={invalid}
           value={field.draft}
           onChange={(event) => field.onEdit(event.target.value)}
           onKeyDown={(event) => {
@@ -107,7 +115,7 @@ export function ValidatedTextField(props: ValidatedTextFieldProps) {
           onBlur={field.commit}
         />
       )}
-      <FieldMessages hint={hintText} hintId={field.hintId} error={field.error} errorId={field.errorId} />
+      <FieldMessages hint={hintText} hintId={field.hintId} error={shownError} errorId={field.errorId} />
     </div>
   )
 }

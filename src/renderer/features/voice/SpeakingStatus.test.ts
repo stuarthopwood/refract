@@ -58,6 +58,22 @@ describe('SpeakingStatus', () => {
     expect(html).toContain('Speech paused while recording')
     expect(html).not.toContain('<button')
   })
+
+  test('Given a Gemini reply error without a retry, Then no Use local this time button shows', () => {
+    expect(render({ speaking: false, errorCode: 'gemini_rate_limited', canUseLocal: false })).not.toContain('<button')
+  })
+
+  test('Given a Gemini reply error, Then the one action is Use local this time named for Spoken replies and the reply stays on screen', () => {
+    const html = render({ speaking: false, errorCode: 'gemini_rate_limited', canUseLocal: true })
+    expect(html).toContain('Gemini is rate limited or out of quota. The reply is still on screen.')
+    expect(html).toContain('aria-label="Use local this time for Spoken replies"')
+    expect(html).not.toContain('Retry')
+  })
+
+  test('Given a non-Gemini reply error, Then it keeps its old action and no Use local button', () => {
+    expect(render({ speaking: false, errorCode: 'audio_output_unavailable' })).not.toContain('Use local')
+    expect(render({ speaking: false, errorCode: 'tts_model_missing' })).toContain('Download speech model')
+  })
 })
 
 describe('composerOf', () => {

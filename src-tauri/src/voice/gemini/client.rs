@@ -16,7 +16,7 @@ const PAGE_SIZE: &str = "1000";
 const MAX_PAGES: usize = 10;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
-const MAX_ERROR_BYTES: usize = 4096;
+pub(super) const MAX_ERROR_BYTES: usize = 4096;
 
 /// One decoded `models.list` page.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -40,15 +40,18 @@ pub trait ModelsTransport {
 
 /// Lists models for a stored key through any transport.
 pub struct GeminiClient<T> {
-    key: ApiKey,
-    transport: T,
+    pub(super) key: ApiKey,
+    pub(super) transport: T,
 }
 
-impl<T: ModelsTransport> GeminiClient<T> {
+impl<T> GeminiClient<T> {
+    /// A client for `key` over `transport`; each operation needs its own transport trait.
     pub fn new(key: ApiKey, transport: T) -> Self {
         Self { key, transport }
     }
+}
 
+impl<T: ModelsTransport> GeminiClient<T> {
     /// Every page (up to the cap), filtered for `mode`.
     pub async fn list_models(&self, mode: VoiceMode) -> Result<GeminiModelList, GeminiError> {
         let mut all: Vec<RawModel> = Vec::new();
@@ -85,6 +88,16 @@ impl ReqwestTransport {
     }
 }
 
+/// The key as a sensitive header value, so it never shows in a debug print of the request.
+pub(super) fn key_header(key: &ApiKey) -> Result<HeaderValue, TransportFailure> {
+    let mut header = HeaderValue::from_str(key.expose()).map_err(|_| TransportFailure::Http {
+        status: 401,
+        body: String::new(),
+    })?;
+    header.set_sensitive(true);
+    Ok(header)
+}
+
 /// The request for one page: the key only in a sensitive header, never in the URL.
 pub fn build_request(
     http: &Client,
@@ -99,19 +112,14 @@ pub fn build_request(
             query.append_pair("pageToken", token);
         }
     }
-    let mut header = HeaderValue::from_str(key.expose()).map_err(|_| TransportFailure::Http {
-        status: 401,
-        body: String::new(),
-    })?;
-    header.set_sensitive(true);
     http.get(url)
-        .header("x-goog-api-key", header)
+        .header("x-goog-api-key", key_header(key)?)
         .build()
         .map_err(|_| TransportFailure::Network)
 }
 
 /// A response body delivered in chunks; a trait so tests can cut the stream part-way.
-trait BodyChunks {
+pub(super) trait BodyChunks {
     /// Appends the next chunk to `sink`; `Ok(false)` once the body has ended.
     async fn append_next(&mut self, sink: &mut Vec<u8>) -> Result<bool, TransportFailure>;
 }
@@ -130,7 +138,10 @@ impl BodyChunks for reqwest::Response {
 }
 
 /// Reads at most `max` bytes; a connection cut mid-body is a network failure, not a short body.
-async fn read_capped(body: &mut impl BodyChunks, max: usize) -> Result<Vec<u8>, TransportFailure> {
+pub(super) async fn read_capped(
+    body: &mut impl BodyChunks,
+    max: usize,
+) -> Result<Vec<u8>, TransportFailure> {
     let mut bytes = Vec::new();
     while body.append_next(&mut bytes).await? {
         if bytes.len() >= max {
