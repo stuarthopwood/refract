@@ -8,6 +8,7 @@ pub mod keepalive;
 pub mod resume;
 pub mod pa_delegate;
 pub mod session;
+pub mod session_loop;
 pub mod setup;
 pub mod transport;
 pub mod turns;
