@@ -8,7 +8,7 @@ use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior};
 
 use super::project_label::LEGACY_PREFIX;
 
-pub const USER_VERSION: i64 = 7;
+pub const USER_VERSION: i64 = 8;
 /// The `prefs` key that holds the Usage view's saved filters.
 pub const PREF_FILTERS: &str = "filters";
 /// Older files are rebuilt; versions 2 to 5 are migrated in place.
@@ -79,6 +79,27 @@ CREATE INDEX IF NOT EXISTS tool_calls_errors_ts ON tool_calls (ts) WHERE is_erro
 const MIGRATE_6_TO_7: &str = "
 ALTER TABLE tool_calls ADD COLUMN repaired INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE tool_rollup ADD COLUMN repaired INTEGER NOT NULL DEFAULT 0;
+";
+
+/// Voice usage rows hold counts, model, mode, provider and end reason only: no audio, text or ids.
+/// A row starts as `error` so a session cut short by a crash is already closed with its last counts.
+const MIGRATE_7_TO_8: &str = "
+CREATE TABLE IF NOT EXISTS voice_usage (
+  id INTEGER PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('live', 'dictation', 'replies')),
+  provider TEXT NOT NULL CHECK (provider IN ('gemini', 'local')),
+  model TEXT NOT NULL,
+  audio_seconds REAL NOT NULL DEFAULT 0,
+  input_audio_tokens INTEGER NOT NULL DEFAULT 0,
+  output_audio_tokens INTEGER NOT NULL DEFAULT 0,
+  input_text_tokens INTEGER NOT NULL DEFAULT 0,
+  output_text_tokens INTEGER NOT NULL DEFAULT 0,
+  est_cost_usd REAL,
+  price_date TEXT,
+  end_reason TEXT NOT NULL CHECK (end_reason IN ('normal', 'idle_close', 'limit', 'error'))
+);
+CREATE INDEX IF NOT EXISTS voice_usage_started ON voice_usage (started_at_ms);
 ";
 
 /// Unknown key parts are `''` rather than NULL so the primary keys stay unique.
@@ -266,13 +287,16 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     // Older rows may be gone from a rewritten session file, so an older file is altered, not rebuilt.
     let ddl = match version {
         2 => format!(
-            "{MIGRATE_2_TO_3}{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"
+            "{MIGRATE_2_TO_3}{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}{MIGRATE_7_TO_8}"
         ),
-        3 => format!("{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"),
-        4 => format!("{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"),
-        5 => format!("{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}"),
-        6 => MIGRATE_6_TO_7.to_string(),
-        _ => DDL.to_string(),
+        3 => format!(
+            "{MIGRATE_3_TO_4}{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}{MIGRATE_7_TO_8}"
+        ),
+        4 => format!("{MIGRATE_4_TO_5}{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}{MIGRATE_7_TO_8}"),
+        5 => format!("{MIGRATE_5_TO_6}{MIGRATE_6_TO_7}{MIGRATE_7_TO_8}"),
+        6 => format!("{MIGRATE_6_TO_7}{MIGRATE_7_TO_8}"),
+        7 => MIGRATE_7_TO_8.to_string(),
+        _ => format!("{DDL}{MIGRATE_7_TO_8}"),
     };
     tx.execute_batch(&format!("{ddl}PRAGMA user_version = {USER_VERSION};"))?;
     if (MIN_MIGRATABLE..=4).contains(&version) {
