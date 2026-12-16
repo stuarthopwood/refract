@@ -38,6 +38,8 @@ impl<S: Spawner> Inner<S> {
                 | SidecarEvent::Transcript { .. }
                 | SidecarEvent::SpeakStarted { .. }
                 | SidecarEvent::SpeakDone { .. }
+                | SidecarEvent::AudioChunk { .. }
+                | SidecarEvent::AudioEnd { .. }
                 | SidecarEvent::Error { .. } => {}
             }
         }
