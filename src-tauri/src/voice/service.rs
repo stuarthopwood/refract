@@ -23,6 +23,7 @@ use super::manifest::Manifest;
 use super::model_dir;
 use super::service_tts::{initial_view, Tts, TtsParts, TtsStatus, TtsView};
 use super::spawn::ClosureSpawner;
+use super::usage_sink::{LocalUsage, RecorderUsage};
 
 /// Sends one renderer event; the caller holds no `AppHandle`, so tests capture instead.
 pub type Emit = Arc<dyn Fn(&'static str, Value) + Send + Sync>;
@@ -174,6 +175,8 @@ pub struct Parts {
     pub spawner: ClosureSpawner,
     pub download: DownloadFn,
     pub tts: TtsParts,
+    /// Where local Dictation and Spoken replies are counted; `None` counts nothing.
+    pub usage: Option<Arc<dyn LocalUsage>>,
 }
 
 impl Parts {
@@ -184,6 +187,7 @@ impl Parts {
             emit,
             spawner: ClosureSpawner::process(),
             tts,
+            usage: Some(Arc::new(RecorderUsage)),
             download: Arc::new(|dir, manifest, cancel, on_progress| {
                 Box::pin(async move {
                     Downloader::new(dir)?
@@ -223,7 +227,10 @@ impl VoiceService {
             model: Arc::clone(&model),
             tts: Arc::clone(&tts_view),
         };
-        let manager = VoiceManager::new(parts.spawner, Arc::new(sink), model_dir.clone());
+        let mut manager = VoiceManager::new(parts.spawner, Arc::new(sink), model_dir.clone());
+        if let Some(usage) = parts.usage {
+            manager = manager.with_usage(usage);
+        }
         let tts = Tts::new(
             &parts.data_dir,
             parts.tts,
