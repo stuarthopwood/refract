@@ -13,7 +13,7 @@ import { useSyntaxTheme } from '@/state'
 import { copyLinkText } from './linkClipboard'
 import { getHighlighter, highlightToHtml } from './shikiHighlighter'
 import { TranscriptKebab, TranscriptMenu } from './TranscriptMenu'
-import { chatBlockFill } from './chatBlockFill'
+import { blockSurface, chatBlockFill, type BlockSurface } from './chatBlockFill'
 
 interface CodeBlockHeaderProps {
   label: string
@@ -23,16 +23,25 @@ interface CodeBlockHeaderProps {
   wrap: { on: boolean; onChange: (on: boolean) => void } | null
   /** The menu's items, shown by the trailing kebab; null hides it. */
   items: ((kind: MenuKind) => React.ReactNode) | null
+  /** A framed block draws its header on the body's fill with a rule beneath; a chat block has neither. */
+  surface: BlockSurface
 }
 
 // Header above every code block: the language when known and highlighted, else "text", so it never
 // claims a highlight the body lacks. `copyText` is the full value to copy (a caller may show a
 // truncated body, #524); the Copy button is always visible, hidden when empty so it never clears
 // the clipboard, and its label names the language so blocks are distinguishable to a screen reader.
-function CodeBlockHeader({ label, copyText, hideCopy, wrap, items }: CodeBlockHeaderProps) {
+function CodeBlockHeader({ label, copyText, hideCopy, wrap, items, surface }: CodeBlockHeaderProps) {
+  const framed = surface === 'framed'
   return (
-    <div className="flex items-center justify-between gap-2 py-1 pl-4 pr-2 font-code text-xs text-muted-foreground">
-      <span className="truncate text-accent-secondary">{label}</span>
+    <div
+      className={cn(
+        'flex items-center justify-between gap-2 py-1 font-code text-xs text-muted-foreground',
+        framed ? 'bg-code-block px-2' : 'pl-4 pr-2',
+        framed && 'border-b border-border'
+      )}
+    >
+      <span className={cn('truncate', framed ? 'text-md-code-label' : 'text-accent-secondary')}>{label}</span>
       <div className="flex items-center gap-1">
         {wrap && (
           <Tooltip>
@@ -87,7 +96,10 @@ export interface CodeBlockProps {
   streaming?: boolean
   // Set by a caller that collapses the block (the 200-line cap); adds Expand/Collapse to the menu.
   expandable?: { expanded: boolean; onToggle: () => void }
-  // A block nested inside a card (Ask, approval, tool dialog): it keeps the host's fill and takes a divider hairline instead.
+  // Chat blocks are borderless on the chat card fill; `embedded` (a block on a translucent card host such as Ask,
+  // approval, the tool dialog or an advisory) keeps the host's fill with a divider hairline. `framed` is the outlined
+  // look of the issue, pull-request, document and file-preview surfaces and wins over `embedded`.
+  framed?: boolean
   embedded?: boolean
 }
 
@@ -102,6 +114,7 @@ export function CodeBlock({
   hideWrap = false,
   streaming = false,
   expandable,
+  framed: framedProp = false,
   embedded = false
 }: CodeBlockProps) {
   const syntaxTheme = useSyntaxTheme()
@@ -135,6 +148,8 @@ export function CodeBlock({
     }
   }, [code, lang, syntaxTheme])
 
+  const surface = blockSurface(framedProp, embedded)
+  const framed = surface === 'framed'
   const label = html ? lang! : 'text'
   const fullText = copyText ?? code
   // Named and keyboard-reachable so a wide block is its own scrollable region.
@@ -151,7 +166,10 @@ export function CodeBlock({
   const gutter = showLineNumbers ? (
     <pre
       aria-hidden
-      className="m-0 select-none border-r border-divider py-4 pl-4 pr-2 text-right leading-chat text-muted-foreground tabular-nums"
+      className={cn(
+        'm-0 select-none py-4 pl-4 pr-2 text-right leading-chat text-muted-foreground tabular-nums',
+        framed ? 'border-r border-border bg-code-block' : 'border-r border-divider'
+      )}
     >
       {Array.from({ length: lineCount }, (_, i) => i + 1).join('\n')}
     </pre>
@@ -165,6 +183,7 @@ export function CodeBlock({
       aria-label={regionLabel}
       className={cn(
         'min-w-0 flex-1',
+        framed && 'bg-code-block',
         wrapOn ? wrapClassName : scrollableClassName,
         '[&>pre]:m-0 [&>pre]:p-4 [&>pre]:leading-chat',
         wrapOn && '[&>pre]:whitespace-pre-wrap [&>pre]:break-words'
@@ -176,7 +195,7 @@ export function CodeBlock({
       tabIndex={0}
       role="region"
       aria-label={regionLabel}
-      className={cn('min-w-0 flex-1', wrapOn ? wrapClassName : scrollableClassName, 'p-4 leading-chat')}
+      className={cn('min-w-0 flex-1', wrapOn ? wrapClassName : scrollableClassName, framed ? 'bg-code-block p-4 leading-chat' : 'p-4 leading-chat')}
     >
       <code>{code}</code>
     </pre>
@@ -202,7 +221,7 @@ export function CodeBlock({
   return (
     <TranscriptMenu
       disabled={menuDisabled}
-      className={cn('not-prose max-w-none overflow-hidden rounded-lg text-xs', chatBlockFill(embedded))}
+      className={cn('not-prose max-w-none overflow-hidden rounded-lg text-xs', chatBlockFill(surface))}
       items={items}
     >
       <CodeBlockHeader
@@ -211,6 +230,7 @@ export function CodeBlock({
         hideCopy={hideCopy || streaming}
         wrap={hideWrap || streaming ? null : { on: wrapOn, onChange: setWrapOn }}
         items={menuDisabled ? null : items}
+        surface={surface}
       />
       <div className="flex">
         {gutter}
