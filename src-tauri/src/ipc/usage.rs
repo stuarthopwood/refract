@@ -34,6 +34,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("usage.budget", usage_budget);
     d.register("usage.projects", usage_projects);
     super::usage_prefs::register(d);
+    super::usage_voice::register(d);
 }
 
 /// The one service for the app's lifetime; `start_at_launch` and `usage.start` share it.
@@ -57,6 +58,17 @@ fn service(state: &AppState) -> Arc<UsageService> {
         .clone()
 }
 
+/// The service the voice recorders write through. Voice runs only after launch has created it; the
+/// detached fallback keeps a write from panicking and has its own worker, which only voice ops use.
+pub(crate) fn usage_service() -> Arc<UsageService> {
+    SERVICE.get().cloned().unwrap_or_else(|| {
+        Arc::new(UsageService::new(
+            Arc::new(|_: &UsageStatus| {}),
+            Arc::new(ProjectIndex::default),
+        ))
+    })
+}
+
 /// Called on each finished message. A no-op until the service exists (created at launch).
 pub fn nudge(path: &std::path::Path) {
     if let Some(service) = SERVICE.get() {
@@ -68,14 +80,14 @@ fn db_unavailable(reason: impl std::fmt::Display) -> IpcError {
     IpcError::new("usage-db-unavailable", reason.to_string())
 }
 
-fn query_error(err: QueryError) -> IpcError {
+pub(super) fn query_error(err: QueryError) -> IpcError {
     match err {
         QueryError::InvalidArgument(message) => invalid_argument(message),
         QueryError::Db(e) => db_unavailable(e),
     }
 }
 
-fn to_json<T: Serialize>(value: &T) -> HandlerResult {
+pub(super) fn to_json<T: Serialize>(value: &T) -> HandlerResult {
     serde_json::to_value(value).map_err(|e| IpcError::new("usage-db-unavailable", e.to_string()))
 }
 
@@ -123,7 +135,7 @@ pub(super) fn parse_filters(value: Option<&Value>) -> Result<Filters, IpcError> 
 }
 
 /// The renderer sends minutes WEST of UTC; this flips the sign to minutes EAST. Null means UTC.
-fn query_ctx(tz_west: Option<&Value>) -> Result<QueryCtx, IpcError> {
+pub(super) fn query_ctx(tz_west: Option<&Value>) -> Result<QueryCtx, IpcError> {
     let west = match tz_west {
         None | Some(Value::Null) => 0,
         Some(value) => value
@@ -142,7 +154,7 @@ fn query_ctx(tz_west: Option<&Value>) -> Result<QueryCtx, IpcError> {
     })
 }
 
-async fn read<T, F>(run: F) -> Result<T, IpcError>
+pub(super) async fn read<T, F>(run: F) -> Result<T, IpcError>
 where
     T: Send + 'static,
     F: FnOnce(&Connection) -> Result<T, QueryError> + Send + 'static,
