@@ -308,6 +308,11 @@ active theme and that text and state icons stay readable and tellable apart thro
 6. **Given** any built-in theme, **When** its text and non-text parts are measured, **Then** body
    text meets at least 4.5:1 contrast and large text and non-text parts (such as focus rings and
    scrollbar thumbs) meet at least 3:1, matching WCAG AA.
+7. **Given** any built-in theme, **When** `--accent-secondary` is measured, **Then** it is at
+   least 4.5:1 on `--background` and `--card` (7:1 in the two high-contrast themes), at least
+   60 degrees of OKLCH hue and 0.05 chroma away from `--severity-error`, and a custom theme
+   that omits it takes its base preset's value; in forced-colours mode a label using it
+   renders in `CanvasText` (FR-024).
 
 ---
 
