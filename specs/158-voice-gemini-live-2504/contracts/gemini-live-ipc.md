@@ -15,9 +15,10 @@ Extends [spec 150's voice-ipc-v3.md](../../150-voice-live-conversation-2504/cont
 | Name | Payload |
 | --- | --- |
 | `voice:liveState` | spec 150's payload plus `provider: 'local' \| 'gemini'`; Gemini adds states `connecting`, `reconnecting` and `thinking-tool` (waiting on `ask_personal_agent`); `reason` of `ended` widens to `idle-timeout \| limit \| error` |
-| `voice:liveError` | `{ sessionId; code: GeminiErrorCode \| 'gemini_voice_rejected'; message; canUseLocal: true }` |
-| `voice:liveNotice` | `{ sessionId; kind: 'idle-timeout' \| 'limit'; message }` (rendered as a chat notice) |
-| `voice:turnAdded` | `{ sessionId; turn: { id; liveSessionId; role: 'user' \| 'model'; text; at } }` |
+| `voice:liveError` | `{ sessionId; code: GeminiErrorCode \| 'gemini_voice_rejected'; message; canUseLocal: boolean }`. `canUseLocal` is true only when spec 150's local Live can start (spec 150 not on main: false, tasks.md T351), and gates "Use local this time" |
+| `voice:liveNotice` | `{ sessionId; kind: 'idle-timeout' \| 'limit'; message }` (rendered as a chat `notice` item: `info` for `idle-timeout`, `warning` for `limit`) |
+| `voice:turnAdded` | `{ sessionId; turn: { id; liveSessionId; role: 'user' \| 'model'; text; at } }` (rendered as `voice-user` and `voice-agent` context lines) |
+| `voice:delegateSent` | `{ sessionId; messageId }` sent when `ask_personal_agent` forwards a request, so the renderer marks that user message "via Gemini Live" (FR-U04); the id is kept in the voice-turn store, never in the OMP session file |
 
 ## Voice turns
 

@@ -12,8 +12,16 @@ A new `src-tauri/src/voice/gemini/live/` module speaks the raw `BidiGenerateCont
 - **Protocol** [VERIFIED, <https://ai.google.dev/api/live> mirrored at <https://aistudio.google.com/api-reference/live>]: endpoint `/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`; first message `setup`; wait for `setupComplete`; client messages `realtimeInput` (`audio` blob `audio/pcm;rate=16000`, `audioStreamEnd`), `clientContent`, `toolResponse`; server messages `serverContent` (`modelTurn.parts[].inlineData`, `inputTranscription`, `outputTranscription`, `turnComplete`, `interrupted`), `toolCall`, `toolCallCancellation`, `goAway.timeLeft`, `sessionResumptionUpdate{newHandle,resumable}`, `usageMetadata`. Setup fields: `generationConfig`, `systemInstruction`, `tools`, `realtimeInputConfig`, `sessionResumption`, `contextWindowCompression`, `inputAudioTranscription`, `outputAudioTranscription`. Wire spelling of `speechConfig`, `thinkingConfig`, `triggerTokens` and `slidingWindow` comes from the AI Studio sample in the issue comment of 2026-12-15 [VERIFIED as sample].
 - **Close codes** [VERIFIED]: 1007 invalid payload (including unsupported voice ID); 1008 policy (120 s client inactivity with no `goAway`, expired credentials, duplicate session on one handle); 1011 internal (quota 429, max duration, unheeded `goAway`); 1000/1005 normal. Ping/Pong does not reset the 120 s timer.
 - **Limits** [VERIFIED, issue sample]: one connection about 10 minutes; audio-only without compression 15 minutes; resumption handles valid 2 hours.
-- **Crate** [DECIDED]: `tokio-tungstenite` 0.30 (docs.rs feature list read: `connect`, `handshake`, `stream`, `rustls-tls-webpki-roots`, `rustls-tls-native-roots`, `native-tls`). `Cargo.lock` has `rustls` 0.23.46, `rustls-webpki` 0.103.15 and `tokio-rustls` 0.26.6 but no `tungstenite`; `tokio` (full), `futures-util` 0.3.34, `base64` 0.23, `serde_json` and `reqwest` (`rustls`) are present. Choose `default-features = false, features = ["connect", "rustls-tls-webpki-roots"]` so TLS stays rustls (no native-tls, matching `reqwest`'s `rustls` feature). T301 pins the exact version and checks `cargo tree -d` for a duplicate `rustls` [INFERENCE]. Context7 was blocked by policy in this run, so the crate API was confirmed from docs.rs only: `connect_async(request)` returns a `WebSocketStream` that is a `Stream + Sink` of `Message`; custom headers go on the `IntoClientRequest` request; `Message::Close(Some(CloseFrame{code,reason}))` gives the close code [INFERENCE until T303 compiles it].
-- **Audio path** [GAP]: capture (cpal) and playback live in the `refract-voice` sidecar (ADR 0022). Gemini needs 16 kHz mono PCM16 in and plays 24 kHz PCM16 out. T302 decides between (a) sidecar protocol v4 commands `captureStream`/`playPcm` carrying binary or base64 frames over the existing pipe, and (b) host-side cpal. Default expectation: (a), keeping microphone code in one place; the `LiveAudio` trait hides the choice, so spec and tests do not change.
+- **Crate** [DECIDED]: `tokio-tungstenite` 0.30 (docs.rs feature list read: `connect`, `handshake`, `stream`, `rustls-tls-webpki-roots`, `rustls-tls-native-roots`, `native-tls`). `Cargo.lock` has `rustls` 0.23.46, `rustls-webpki` 0.103.15 and `tokio-rustls` 0.26.6 but no `tungstenite`; `tokio` (full), `futures-util` 0.3.34, `base64` 0.23, `serde_json` and `reqwest` (`rustls`) are present. Choose `default-features = false, features = ["connect", "rustls-tls-webpki-roots"]` so TLS stays rustls (no native-tls, matching `reqwest`'s `rustls` feature). T301 pins the exact version and checks `cargo tree -d` for a duplicate `rustls` [INFERENCE]. Context7 was blocked by policy in this run, so the crate API was confirmed from docs.rs only: `connect_async(request)` returns a `WebSocketStream` that is a `Stream + Sink` of `Message`; custom headers go on the `IntoClientRequest` request; `Message::Close(Some(CloseFrame{code,reason}))` gives the close code [INFERENCE until T316 compiles it].
+- **Audio path** [DECIDED from docs, real latency unverified]: capture (cpal) and playback live in the `refract-voice` sidecar (ADR 0022). Gemini needs 16 kHz mono PCM16 in (`audio/pcm;rate=16000`) and returns 24 kHz PCM16 [VERIFIED, <https://ai.google.dev/api/live>]. Decision: sidecar protocol v4 commands `captureStream` and `playPcm` carrying base64 frames over the existing pipe (T317), keeping microphone code in one place. The `LiveAudio` trait hides the choice, so a host-cpal change touches one file.
+- **Key header and non-blocking calls** [DECIDED from docs]: see spec.md "Not verified (needs a real key)". No real Gemini key exists for the agents; both decisions are built and tested behind fakes (T303, T304, T310, T316) and confirmed by Stuart's smoke run (T341).
+
+## Dependencies
+
+- **Spec 155** (merged, PR #2947): consumed as is.
+- **Spec 150, local Live: not implemented on `origin/main`** [VERIFIED at `32b790073`]: no `liveStart`, `liveStop` or `liveReady` anywhere in `src/` or `src-tauri/`; `PROTOCOL_VERSION` is 2 in `src-tauri/refract-voice/src/lib.rs` (spec 150 needs 3); `src/renderer/features/voice/` has no Live hook, status or settings group; `docs/PLAN.md` lists #2504 as one open row and spec 150's tasks T201-T242 are all unchecked. Consequence: the Gemini path cannot rely on spec 150's code. tasks.md Phase 0b says which spec 150 parts spec 158 builds on when they land (IPC contract, `ComposerVoice` mount, settings group) and which minimal parts it adds if they have not (provider-neutral IPC shell, minimal Start/End control, `canUseLocal` false). The local engine itself is never built by spec 158.
+- **#2933** (Usage recorder): conditional, pairwise rule in spec.md FR-012 and tasks.md T323. Never a dependency before it is on main.
+- **#2932**: no dependency; shared files change additively and are rebased before merge.
 
 ## Constitution check
 
@@ -49,16 +57,16 @@ Wiring (additive): `voice/gemini/mod.rs` gains `pub mod live;` and `GeminiError:
 | **R** Rust core | wire, setup, errors, resume, keepalive, delegate, turns, usage, session with fakes | spec 155 merged; T301 |
 | **A** Audio and transport | `WsTransport`, sidecar protocol v4 or host capture, playback of 24 kHz PCM | R's traits (T305) |
 | **S** Storage and IPC | voice turn store, `voice.liveStart` routing, events, `voiceLiveVoice` setting | R's types |
-| **U** Renderer | **pending the UI decision record** | contract only |
+| **U** Renderer | `GeminiVoiceGroup` Live voice row, `GeminiLiveAlert`, ended notice, voice-turn kinds, engine label, shared types (T330-T338) | contract; spec 150 lane C or T352 |
 | **D** Join | `ci:local`, live smoke with a real key (Stuart's), PR evidence | R, A, S, U |
 
 ## Risks
 
 | # | Risk | Mitigation |
 | --- | --- | --- |
-| 1 | Header-based key on the upgrade may not be accepted [GAP] | T303 proves against docs/real run; fallback is documented before code (query key is forbidden by FR-013 unless logs are proven free of URLs) |
-| 2 | Audio path through the sidecar adds latency [GAP] | T302 measures; `LiveAudio` isolates it |
-| 3 | Non-blocking tool calls unsupported [GAP] | T304; session simply waits and Gemini says "one moment" from the instruction text |
+| 1 | Header-based key on the upgrade may not be accepted [GAP, real key] | decided from docs (T303), tested with a loopback server (T316); if T341 shows it rejected, the change is one line in `transport.rs`; a query key stays forbidden by FR-013 unless logs are proven free of URLs |
+| 2 | Audio path through the sidecar adds latency [GAP, real key] | `LiveAudio` isolates it; T341 measures on real hardware; spec.md "Not verified" item 4 |
+| 3 | Non-blocking tool calls unsupported or `scheduling` placed differently on the wire [GAP, real key] | decided from the tool-use page behind `FakeTransport` (T304, T310); a model without async calling simply waits; spec.md "Not verified" item 3 |
 | 4 | Transcript entry kind collides with OMP-owned history | T311 reads `omp/transcript.rs:47`; entries are stored apart and merged at read time |
 | 5 | Shared-file conflicts with #2932/#2933 | additive-only edits; rebase before merge |
 | 6 | `tokio-tungstenite` pulls a second `rustls` | T301 `cargo tree -d` gate |
@@ -74,4 +82,4 @@ src-tauri/src/store/voice_turns.rs (+ .test.rs)          # new
 src-tauri/Cargo.toml                                     # tokio-tungstenite added
 ```
 
-**Complexity**: one new dependency (`tokio-tungstenite`); no constitution violation.
+**Complexity**: one new dependency (`tokio-tungstenite`, rustls only); no constitution violation.

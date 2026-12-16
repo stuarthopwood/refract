@@ -1,16 +1,24 @@
 # Tasks: Voice: Gemini Live conversation (#2504, cloud path)
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [contracts/gemini-live-ipc.md](contracts/gemini-live-ipc.md)
-**Tests**: required (Testing HARD RULE V1); co-located, written first and seen failing. No test opens a network connection: `FakeTransport` implements `LiveTransport`; `FakeClock` implements `Clock`; `FakeAudio`, `FakeDelegate`, `FakeUsageSink` likewise.
+**Tests**: required (Testing HARD RULE V1); co-located, written first and seen failing. No test opens a network connection: `FakeTransport` implements `LiveTransport`; `FakeClock` implements `Clock`; `FakeAudio`, `FakeDelegate`, `FakeUsageSink` likewise. Renderer tests are co-located `*.test.ts` files using `renderToStaticMarkup` and pure helpers, as `NoticeRow.test.ts` does.
 **Files**: every file under 600 lines. Shared files (`store/settings.rs` known keys, `store/voice.rs`, `ipc/voice.rs`, `src/shared/model.ts`, `src/shared/ipc.ts`, `VoiceSection.tsx`) change **additively only** (one key, one line, one export); rebase on #2932 and #2933 before merge. Ids T301+ (spec 150 uses T2xx, 155 T2xx).
 All paths below are under `src-tauri/src/voice/gemini/live/` unless stated. [P] = touches a file no other open task touches.
 
 ## Phase 0: Setup and spikes
 
 - [ ] T301 Add `tokio-tungstenite` (`default-features = false`, `connect`, `rustls-tls-webpki-roots`) to `src-tauri/Cargo.toml`; check `cargo tree -d` shows no second `rustls` (plan Risk 6)
-- [ ] T302 Spike: decide audio path (sidecar protocol v4 `captureStream`/`playPcm` vs host cpal); record in `plan.md`; measure added latency
-- [ ] T303 Spike (Stuart's key, manual): confirm `x-goog-api-key` on the upgrade and the real setup wire spelling against the fixture; commit a sanitized `fixtures/setup.json`
-- [ ] T304 Spike: confirm non-blocking function calls (`behavior`/scheduling) in the tool-use page; record in `plan.md`
+- [ ] T302 Design decision (docs-based, no spike): audio path is sidecar protocol v4 behind `LiveAudio` (plan.md Research cites <https://ai.google.dev/api/live> for 16 kHz in and 24 kHz out); implemented and tested with `FakeAudio` (T313, T317). Real latency: spec.md "Not verified" item 4
+- [ ] T303 Design decision (docs-based, no spike): key in the `x-goog-api-key` header on the upgrade, setup spelling per the reference, hand-written `fixtures/setup.json` (no real capture), tested with a loopback server in T316 and `FakeTransport` (spec.md "Not verified" items 1 and 2)
+- [ ] T304 Design decision (docs-based, no spike): declare `ask_personal_agent` with `behavior: NON_BLOCKING`, answer with `scheduling: WHEN_IDLE` only when `thinkingLevel` is `minimal` (<https://ai.google.dev/gemini-api/docs/live-api/tools>, "Asynchronous function calling"); tested in T310 with `FakeTransport` (spec.md "Not verified" item 3)
+
+## Phase 0b: Spec 150 dependency (finding on `origin/main` `32b790073`: spec 150's local Live is not implemented)
+
+Spec 150's tasks T201-T242 are all open. `origin/main` has no `liveStart`, `liveStop` or `liveReady` in `src/` or `src-tauri/`, the voice sidecar protocol is `PROTOCOL_VERSION` 2 (no v3), `src/renderer/features/voice/` has push-to-talk, spoken replies and dictation files but no Live hook, status or group, and `docs/PLAN.md` shows #2504 as one open row. Spec 158 builds on these spec 150 parts and must add them if they are not on main when its lanes start:
+
+- [ ] T350 Check `origin/main` at the start of each lane. If spec 150 lanes B and C (T220-T225, T230-T237) are merged, build on them: `voice.liveStart` and `voice:liveState` from `voice-ipc-v3.md`, `ComposerVoice` Live mount, `useLiveConversation`, `LiveConversationGroup`, `voiceLiveEnabled`. Spec 158 does **not** build the local engine (sidecar VAD, echo cancellation, `LiveManager`); that stays spec 150's lane A and B
+- [ ] T351 If spec 150 lane B is not on main: add the provider-neutral shell only, in `ipc/voice_live_gemini.rs` and `src/shared/ipc.ts`: `voice.liveStart`, `voice.liveStop`, `voice:liveState` (with `provider`), the refusals `not-personal-agent`, `recording-active` and `live-active` in spec 150's order, and `canUseLocal` reporting false until the local engine exists. Tests: refusal order, `canUseLocal` false, stop is idempotent. Spec 150 later extends the same files (stack on it, never copy)
+- [ ] T352 If spec 150 lane C is not on main: add the minimal Start/End control for the Personal Agent in `ComposerVoice.tsx` that T331 and T334 need, using shared components; "Use local this time" stays hidden while `canUseLocal` is false. Spec 150's `LiveStatus` later replaces the minimal control and keeps `SpeakingStatus`'s engine label (T334)
 
 ## Phase 1: Lane R, Rust core (tests first)
 
@@ -29,7 +37,7 @@ All paths below are under `src-tauri/src/voice/gemini/live/` unless stated. [P] 
 ## Phase 2: Lane A, transport and audio
 
 - [ ] T316 [US1] `transport.test.rs` then `transport.rs`: `WsTransport` over `tokio-tungstenite` with the key header; a loopback test server in-process on `127.0.0.1` (no internet) proves upgrade, text frames and close codes; key absent from every error string (FR-002, FR-013)
-- [ ] T317 [US1] Audio implementation chosen in T302 (sidecar `refract-voice` protocol v4 and `src-tauri/src/voice/sidecar.rs` additive, or host capture) with its own test files; mic release test with a failing and a stopping fake capture
+- [ ] T317 [US1] Audio path, decided from docs (plan.md Research): sidecar `refract-voice` protocol v4 commands `captureStream` and `playPcm` carrying base64 PCM16 frames over the existing pipe (`src-tauri/src/voice/sidecar.rs` additive), behind the `LiveAudio` trait; tested against `FakeAudio` and a fake sidecar client, with a mic release test for a failing and a stopping fake capture. Real latency: listed in spec.md "Not verified"
 - [ ] T318 [US1] Playback of 24 kHz PCM through the existing playback path; barge-in (`interrupted`) flushes it (spec Summary)
 
 ## Phase 3: Lane S, storage and IPC
@@ -38,12 +46,19 @@ All paths below are under `src-tauri/src/voice/gemini/live/` unless stated. [P] 
 - [ ] T320 [US1] `src-tauri/src/ipc/voice_live_gemini.test.rs` then `voice_live_gemini.rs`: `voice.liveStart` routing and refusal order (spec 150 order first, then `gemini_missing_key`), events per contract (FR-014, FR-015); additive registration in `ipc/voice.rs`
 - [ ] T321 [P] `settings.setVoiceLiveVoice` and the `voiceLiveVoice` key in `store/voice_gemini.rs` with a test: default `Orus`, validation, custom `voice_...` refused (FR-011); one additive line in `store/settings.rs` known keys
 - [ ] T322 [P] Guard test: `tauri.conf.json` `connect-src` and `capabilities/` unchanged; no key or persona text in logs (FR-013, SC-010)
-- [ ] T323 Wire the usage sink to the #2933 recorder (additive), after #2933 merges; until then a trait-only sink with its test (FR-012)
+- [ ] T323 Conditional, never a stub: when #2933 is on `origin/main` (its `src-tauri/src/usage/voice_recorder.rs` exists) at the time #2504 merges main, wire this lane's own Live path to the `voice_recorder` calls, with a test that one record is written per session. If #2504 merges first, this task is dropped from the PR and #2933 wires the Live calls (FR-012). Until the recorder is on main, `UsageSink` stays the trait with `FakeUsageSink`; no production no-op sink and no call into code that is not on main. #2504 never wires #2932's paths.
 
-## Phase 4: Lane U, renderer (pending the UI decision record)
+## Phase 4: Lane U, renderer (decided: ui-architect-v3 ruling, FR-U01 to FR-U05)
 
-- [ ] T330 PENDING: Live status line, Gemini voice picker, inline error with "Use local this time", chat notice and voice-turn labels, announcements. Requirements FR-U01.. are added to spec.md when the Manager's UI ruling arrives; tests to be named then (co-located `*.test.tsx`, shared components only)
-- [ ] T331 PENDING: `src/shared/ipc.ts` and `model.ts` additive types for the contract events and `localOnce`
+- [ ] T330 [P] [FR-U01] `src/renderer/features/settings/GeminiVoiceGroup.test.ts` then `GeminiVoiceGroup.tsx` (spec 155 file, additive): "Live voice" `SettingRow layout="stacked"` with `components/OptionSelect.tsx` right after `GeminiThinkingRow`; always shown; disabled with `InlineStatus` "Available when Live conversation uses Gemini" when Live is not on Gemini; a 1007 refusal shows inline on the row; one sentence added to the Personal Agent Live toggle description pointing to Voice for the provider. Tests: enabled on Gemini, disabled with the status text otherwise, the row sits after the thinking row, the refusal text shows, the description sentence is present.
+- [ ] T331 [P] [FR-U02] `src/renderer/features/voice/GeminiLiveAlert.test.ts` then `GeminiLiveAlert.tsx`, mounted in `ComposerVoice.tsx`: `VoiceMessageAlert` (`ListeningStatus.tsx`) as a `basis-full` row under Start/End with an actions slot built on `AlertActions` (`components/ui/alert.tsx`), ghost buttons only. Offline and rate limit: `RetryButton` and "Use local this time"; missing key, invalid key and 1007: "Use local this time" and "Open Voice settings". Copy from `geminiErrorText` (`features/settings/gemini-voice-text.ts`, extended for the Live codes; the 1007 text names Paid Tier 3). `role="status"`, announced once through the composer's polite region, no focus move on appear; after "Use local this time" focus moves to End, falling back to the composer input. "Use local this time" is offered only when `canUseLocal` is true (spec 150 Phase 0b). Tests: actions and copy for each code, ghost variants only, `role="status"`, one announcement, focus target after the local action, no focus change on appear.
+- [ ] T332 [P] [FR-U03] `src/renderer/features/chat/liveEndedNotice.test.ts` then `liveEndedNotice.ts` (pure builder) feeding `NoticeRow.tsx` (no change to `NoticeRow` unless a prop is missing; extend it, never copy): a transcript `notice` item, `info` for the 1008 idle close, `warning` for an unrecoverable limit, copy "Live conversation ended: ...", no action, announced once politely. Tests: level and copy per end reason, one item per ended event, no action element.
+- [ ] T333 [P] [FR-U04] `src/renderer/features/chat/contextLinePresentation.test.ts` (extend) then `contextLinePresentation.ts`: kinds `voice-user` (microphone icon, "You said (voice)") and `voice-agent` (audio icon, "Gemini (voice)"), rendered like `UserMessageRow` context lines with an sr-only prefix and no tint; a `UserMessageRow` test file for the muted "via Gemini Live" line on an `ask_personal_agent` request message, with no tool card. Tests: label, icon and sr-only prefix per kind, no tint class, "via Gemini Live" only for a marked message.
+- [ ] T334 [P] [FR-U05] `src/renderer/features/voice/SpeakingStatus.test.ts` (extend) then `SpeakingStatus.tsx`: "Microphone on · Gemini" or "Microphone on · Local", the same text in the End tooltip and the start announcement, "Local (this session)" after "Use local this time". Tests: the three labels, tooltip and announcement carry the same text, the label changes after the local action.
+- [ ] T335 [P] `src/shared/ipc.ts` and `src/shared/model.ts` additive types for the contract events (`voice:liveState` `provider`, `voice:liveError`, `voice:liveNotice`, `voice:turnAdded`, `voice:delegateSent`), `localOnce` and `voiceLiveVoice`; bridge methods in `tauri-bridge/index.ts` (additive); `src/renderer/state/voice-store.test.ts` (extend) proves the store applies the new events without disturbing existing live state.
+- [ ] T336 [US3] Voice-turn read path: the transcript mapper merges stored voice turns (T319) into the chat items as `voice-user` and `voice-agent` context lines; `src/renderer/state/voiceTurns.test.ts` proves arrival order, a restart reload, and that an OMP message is never altered.
+- [ ] T337 Focus and announcement integration test `src/renderer/features/voice/geminiLive.integration.test.ts` with a fake bridge: failure appears without moving focus, "Use local this time" calls `voice.liveStart { localOnce: true }` once and focuses End, the ended notice is announced once, the engine label reads "Local (this session)" afterwards.
+- [ ] T338 No file under `src/renderer/features/voice/` or `chat/` exceeds 600 lines; every UI item uses a shared component from `src/renderer/components/` (no one-off control); `check:ui-text` and `check:file-size` pass.
 
 ## Phase 5: Join
 
@@ -54,4 +69,5 @@ All paths below are under `src-tauri/src/voice/gemini/live/` unless stated. [P] 
 ## Dependencies and order
 
 - T301-T304 first; T305-T313 are independent files; T314 needs T305-T313; T315 needs T314; Lane A needs T314's traits; Lane S needs T305 and T311.
-- Acceptance-to-test map (issue ACs): AC1 -> T314, T316; AC2 -> T310; AC3 -> T311, T319 (+ T330); AC4 -> T306; AC5 -> T309, T307; AC6 -> T308; AC7 -> T315, T307; AC8 (custom voice, manual) -> parked to the spike, defensive 1007 -> T307, T321; AC9 -> T312, T323; AC10 -> T315, T320; AC11 -> T340.
+- Acceptance-to-test map (issue ACs): AC1 -> T314, T316; AC2 -> T310; AC3 -> T311, T319, T333; AC4 -> T306; AC5 -> T309, T307; AC6 -> T308; AC7 -> T315, T307, T332; AC8 (custom voice) -> moved out of scope; only the typed 1007 error stays: T307, T321, T330; AC9 -> T312, T323; AC10 -> T315, T320, T332; AC11 -> T340.
+- Spec 150 dependency: see Phase 0b. UI tasks T330-T338 build on spec 150's lane C files (`ComposerVoice.tsx`, `SpeakingStatus.tsx`, the live hooks) and on spec 150 lane B's `voice.liveStart` and `voice:liveState`; neither is on `origin/main`.
