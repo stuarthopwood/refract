@@ -14,6 +14,7 @@ type Started = (String, String, String);
 struct FakeSynth {
     gates: Mutex<HashMap<String, Arc<Notify>>>,
     failures: Mutex<HashMap<String, GeminiError>>,
+    failed_calls: Mutex<HashMap<String, FailedCall>>,
     started: Mutex<Vec<Started>>,
     finished: Mutex<Vec<String>>,
     cancelled: Mutex<Vec<String>>,
@@ -31,6 +32,13 @@ impl FakeSynth {
 
     fn fail(&self, text: &str, error: GeminiError) {
         self.failures.lock().unwrap().insert(text.to_owned(), error);
+    }
+
+    fn fail_call(&self, text: &str, failed: FailedCall) {
+        self.failed_calls
+            .lock()
+            .unwrap()
+            .insert(text.to_owned(), failed);
     }
 
     fn started_texts(&self) -> Vec<String> {
@@ -97,6 +105,10 @@ impl Synthesizer for FakeSynth {
         }
         self.finished.lock().unwrap().push(text.to_owned());
         watch.done = true;
+        let failed_call = self.failed_calls.lock().unwrap().get(text).cloned();
+        if let Some(failed) = failed_call {
+            return Err(failed);
+        }
         if let Some(error) = self.failures.lock().unwrap().get(text).cloned() {
             return Err(FailedCall::unsent(error, model));
         }
@@ -210,12 +222,12 @@ async fn sentences_finished_out_of_order_still_play_in_order() {
     );
 
     assert!(a.is_ok() && b.is_ok() && c.is_ok());
-    assert_eq!(rig.synth.finished(), ["one", "two", "zero"]);
+    assert_eq!(rig.synth.finished(), ["one", "zero", "two"]);
     assert_eq!(rig.player.indices(), [0, 1, 2]);
 }
 
-#[tokio::test]
-async fn a_third_request_waits_until_one_of_the_first_two_finishes() {
+#[tokio::test(start_paused = true)]
+async fn a_third_request_waits_until_the_first_one_has_finished() {
     let rig = Rig::new();
     let zero = rig.synth.gate("zero");
     let one = rig.synth.gate("one");
@@ -223,6 +235,7 @@ async fn a_third_request_waits_until_one_of_the_first_two_finishes() {
 
     let drive = async {
         settle().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
         assert_eq!(rig.synth.started_texts(), ["zero", "one"]);
         zero.notify_one();
         settle().await;
@@ -478,14 +491,112 @@ async fn a_sentence_dropped_before_its_turn_lets_the_later_ones_play_in_order() 
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_sentence_whose_predecessor_never_arrives_plays_once_the_wait_runs_out() {
+async fn a_sentence_whose_predecessor_never_arrives_is_dropped_unplayed_and_passes_its_turn_on() {
     let rig = Rig::new();
     let started = tokio::time::Instant::now();
 
     rig.say("r", 2, "two").await.unwrap();
+    let waited = started.elapsed();
+    rig.say("r", 3, "three").await.unwrap();
 
-    assert!(started.elapsed() >= TURN_TIMEOUT);
-    assert_eq!(rig.player.indices(), [2]);
+    assert!(waited >= TURN_TIMEOUT);
+    assert!(
+        started.elapsed() < TURN_TIMEOUT * 2,
+        "the next sentence takes the passed-on turn at once"
+    );
+    assert_eq!(rig.player.indices(), [3]);
+    assert_eq!(rig.synth.started_texts(), ["three"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sentences_beyond_the_next_one_are_not_rendered_while_an_earlier_one_is_slow() {
+    let rig = Rig::new();
+    let zero = rig.synth.gate("zero");
+
+    let drive = async {
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(rig.synth.started_texts(), ["zero", "one"]);
+        assert!(rig.player.played().is_empty());
+
+        zero.notify_one();
+        settle().await;
+        settle().await;
+        let mut started = rig.synth.started_texts();
+        started.sort();
+        assert_eq!(started, ["one", "three", "two", "zero"]);
+    };
+    let (a, b, c, d, ()) = tokio::join!(
+        rig.say("r", 0, "zero"),
+        rig.say("r", 1, "one"),
+        rig.say("r", 2, "two"),
+        rig.say("r", 3, "three"),
+        drive
+    );
+
+    assert!(a.is_ok() && b.is_ok() && c.is_ok() && d.is_ok());
+    assert_eq!(rig.player.indices(), [0, 1, 2, 3]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn live_idle_replies_are_all_kept_and_none_loses_its_place() {
+    let rig = Rig::new();
+    rig.say("keep", 0, "zero").await.unwrap();
+    for n in 0..MAX_REPLIES + 8 {
+        rig.say(&format!("other-{n}"), 0, "x").await.unwrap();
+    }
+    let started = tokio::time::Instant::now();
+
+    rig.say("keep", 1, "one").await.unwrap();
+
+    assert_eq!(rig.speaker.replies.lock().unwrap().len(), MAX_REPLIES + 9);
+    assert!(started.elapsed() < TURN_TIMEOUT);
+    let kept: Vec<u32> = rig
+        .player
+        .played()
+        .iter()
+        .filter(|(reply, _, _)| reply == "keep")
+        .map(|(_, index, _)| *index)
+        .collect();
+    assert_eq!(kept, [0, 1]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stopped_idle_reply_is_forgotten_to_make_room() {
+    let rig = Rig::new();
+    for n in 0..MAX_REPLIES {
+        rig.say(&format!("other-{n}"), 0, "x").await.unwrap();
+    }
+    rig.speaker.stop_reply("other-0");
+
+    rig.say("fresh", 0, "x").await.unwrap();
+
+    let replies = rig.speaker.replies.lock().unwrap();
+    assert_eq!(replies.len(), MAX_REPLIES);
+    assert!(replies.iter().all(|reply| reply.id != "other-0"));
+}
+
+#[tokio::test]
+async fn a_failed_request_reaches_the_render_call_site_with_what_it_spent() {
+    let rig = Rig::new();
+    let spent = FailedCall {
+        error: GeminiError::RateLimited {
+            reason: "quota".to_owned(),
+        },
+        model: "gemini-3.8-flash-tts".to_owned(),
+        audio_seconds: 1.5,
+        usage_metadata: Some(json!({ "promptTokenCount": 9 })),
+    };
+    rig.synth.fail_call("zero", spent.clone());
+
+    let rendered = Reply::new("r").render(&rig.synth, &target(), "zero").await;
+    let Some(Err(failed)) = rendered else {
+        panic!("the failed request is returned as it came");
+    };
+    let reported = rig.say("r", 0, "zero").await.unwrap_err();
+
+    assert_eq!(failed, spent);
+    assert_eq!(reported, CloudSpeakError::Gemini(spent.error));
 }
 
 #[tokio::test]

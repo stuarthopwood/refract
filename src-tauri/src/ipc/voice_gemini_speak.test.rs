@@ -74,12 +74,19 @@ impl KeyStore for BrokenKeys {
 struct FakeSynth {
     started: StdMutex<Vec<(String, String, String)>>,
     failure: StdMutex<Option<GeminiError>>,
+    failed_call: StdMutex<Option<FailedCall>>,
 }
 
 impl FakeSynth {
     fn failing(error: GeminiError) -> Self {
         let synth = Self::default();
         *synth.failure.lock().unwrap() = Some(error);
+        synth
+    }
+
+    fn failing_call(failed: FailedCall) -> Self {
+        let synth = Self::default();
+        *synth.failed_call.lock().unwrap() = Some(failed);
         synth
     }
 
@@ -104,6 +111,9 @@ impl Synthesizer for FakeSynth {
             .lock()
             .unwrap()
             .push((model.to_owned(), voice.to_owned(), text.to_owned()));
+        if let Some(failed) = self.failed_call.lock().unwrap().clone() {
+            return Err(failed);
+        }
         if let Some(error) = self.failure.lock().unwrap().clone() {
             return Err(FailedCall::unsent(error, model));
         }
@@ -462,4 +472,35 @@ async fn an_audition_speaks_the_sample_as_the_given_reply_and_reports_failure() 
     let events = events.lock().unwrap();
     assert_eq!(events[0]["replyId"], second.as_str());
     assert_eq!(events[0]["code"], "gemini_offline");
+}
+
+#[tokio::test]
+async fn a_failure_that_spent_tokens_still_reports_only_its_error() {
+    let spent = FailedCall {
+        error: GeminiError::RateLimited {
+            reason: "quota".to_owned(),
+        },
+        model: DEFAULT_REPLIES_MODEL.to_owned(),
+        audio_seconds: 1.5,
+        usage_metadata: Some(json!({ "promptTokenCount": 9 })),
+    };
+    let (synth, player) = (FakeSynth::failing_call(spent), FakePlayer::default());
+    let (events, emit) = collector();
+
+    run_sentence(
+        &CloudSpeaker::new(),
+        &synth,
+        &player,
+        &target(),
+        &sentence("r", 0, "Hi."),
+        emit,
+    )
+    .await;
+
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["code"], "gemini_rate_limited");
+    assert_eq!(events[0]["replyId"], "r");
+    assert!(!events[0].to_string().contains("promptTokenCount"));
+    assert!(player.played.lock().unwrap().is_empty());
 }

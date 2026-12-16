@@ -12,6 +12,7 @@ use super::error::VoiceError;
 use super::events::{Outcome, VoiceEvent};
 use super::gemini::errors::FailedCall;
 use super::gemini::transcribe::Transcript;
+use super::gemini::GeminiError;
 use super::manager::Inner;
 use super::sidecar::{ClipRecording, SidecarClient};
 use super::spawn::Spawner;
