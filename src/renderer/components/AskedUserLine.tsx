@@ -102,7 +102,7 @@ export function AskedUserLine({ model, defaultOpen = false, ref }: AskedUserLine
   const answered = model.status === 'answered' || model.status === 'answered-by-away'
   const Chevron = open ? ChevronUpIcon : ChevronDownIcon
   return (
-    <Card ref={ref} size="sm" edge="none" role="group" aria-label={askedUserLabel(model)} tabIndex={-1} className={cn('gap-0 py-0', RESTING_FOCUS_CLASS)}>
+    <Card ref={ref} size="sm" edge="none" role="group" aria-label={askedUserLabel(model)} tabIndex={-1} className={cn('gap-0 bg-chat-card-bg py-0', RESTING_FOCUS_CLASS)}>
       <Button
         type="button"
         variant="ghost"

@@ -11,6 +11,8 @@ describe('UsageNoticeCard', () => {
     const html = renderToStaticMarkup(createElement(UsageNoticeCard, { report }))
     const root = html.slice(0, html.indexOf('>') + 1)
     expect(root).toContain('data-edge="none"')
+    expect(root).toContain('bg-card')
+    expect(root).not.toContain('bg-chat-card-bg')
     expect(root).not.toContain('ring-elevated-edge')
     expect(html).toContain('Usage (2m ago)')
   })

@@ -114,6 +114,11 @@ describe('AskedUserLine collapsed (FR-139)', () => {
     expect(root).not.toContain('ring-elevated-edge')
   })
 
+  it('takes the translucent chat card fill so an answered card recedes from the live ones', () => {
+    const root = render(ANSWERED).match(/<div[^>]*role="group"[^>]*>/)?.[0] ?? ''
+    expect(root).toContain('bg-chat-card-bg')
+  })
+
   it('keeps the toggle name stable by hiding its Expand and Collapse text from assistive tech', () => {
     expect(render(ANSWERED)).toMatch(/<span aria-hidden="true"[^>]*>Expand<svg/)
     expect(render(ANSWERED, true)).toMatch(/<span aria-hidden="true"[^>]*>Collapse<svg/)

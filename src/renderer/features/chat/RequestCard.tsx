@@ -167,7 +167,7 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
         </CardHeader>
         {request.details.length > 0 && (
           <CardContent>
-            <CodeBlock code={approvalDetailBlock.code} lang={approvalDetailBlock.lang} wrap />
+            <CodeBlock code={approvalDetailBlock.code} lang={approvalDetailBlock.lang} wrap embedded />
           </CardContent>
         )}
         {error && (
@@ -210,7 +210,6 @@ export function RequestCard({ sessionId, request }: RequestCardProps) {
     <Card
       size="sm"
       edge="none"
-      className="bg-chat-card-bg"
       role="group"
       aria-labelledby={groupAriaLabelledBy}
       aria-label={groupAriaLabel}

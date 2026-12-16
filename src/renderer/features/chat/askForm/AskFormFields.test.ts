@@ -168,6 +168,16 @@ describe('questionLabel (#2033)', () => {
   })
 })
 
+describe('field heading blocks', () => {
+  it('paints a code block and a table in the question with the inset fill, not the card fill', () => {
+    const html = choice({ ...RADIO, question: 'Which plan?\n\n```js\nconst a = 1\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |' }, null)
+    expect(html).toContain('<table')
+    expect(html).toContain('const a')
+    expect(html).toContain('bg-chat-block-inset')
+    expect(html).not.toContain('bg-chat-card-bg')
+  })
+})
+
 describe('dropdown field', () => {
   const trigger = (html: string) => html.match(/<button[^>]*role="combobox"[^>]*>/)?.[0] ?? ''
 

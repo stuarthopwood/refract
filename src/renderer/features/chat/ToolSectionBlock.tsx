@@ -19,7 +19,7 @@ export interface Section {
 // A value capped at `OUTPUT_LINE_CAP` visible lines with its own "Show all" opt-in (T083, WCAG
 // 1.4.10, kept from `ToolCallBody`'s pre-#628 Output/write-content blocks); Copy always copies
 // the full, untruncated text regardless of how much is currently visible (#524).
-export function CappedCodeBlock({ code, lang, hideCopy = false }: { code: string; lang: string | null; hideCopy?: boolean }) {
+export function CappedCodeBlock({ code, lang, hideCopy = false, embedded = false }: { code: string; lang: string | null; hideCopy?: boolean; embedded?: boolean }) {
   const [showAll, setShowAll] = React.useState(false)
   const lines = React.useMemo(() => code.split('\n'), [code])
   const truncated = !showAll && lines.length > OUTPUT_LINE_CAP
@@ -32,6 +32,7 @@ export function CappedCodeBlock({ code, lang, hideCopy = false }: { code: string
         copyText={code}
         wrap={lang === null}
         hideCopy={hideCopy}
+        embedded={embedded}
         expandable={truncated ? { expanded: false, onToggle: () => setShowAll(true) } : undefined}
       />
       {truncated && (
@@ -66,7 +67,7 @@ export function SectionHeader({ section, children }: { section: Section; childre
 // Plain-text sections (no highlight language) get a Rendered/Source toggle (#719). Rendered goes
 // through the sanitising `Markdown` (no `resolveImage`, so images are never fetched or shown).
 // A large value stays on Source until the user opts in with "Render anyway".
-function RenderableSection({ section }: { section: Section }) {
+function RenderableSection({ section, embedded }: { section: Section; embedded: boolean }) {
   const large = React.useMemo(() => isLargeValue(section.code), [section.code])
   const [view, setView] = React.useState<SectionView>(section.defaultView)
   const [renderAnyway, setRenderAnyway] = React.useState(false)
@@ -123,22 +124,22 @@ function RenderableSection({ section }: { section: Section }) {
         </p>
       )}
       {effectiveView === 'source' ? (
-        <CappedCodeBlock code={section.code} lang={null} hideCopy />
+        <CappedCodeBlock code={section.code} lang={null} hideCopy embedded={embedded} />
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border p-2">
-          <Markdown text={section.code} id={`tool-dialog-${section.label}`} />
+        <div className="overflow-x-auto rounded-md p-2">
+          <Markdown text={section.code} id={`tool-dialog-${section.label}`} embedded={embedded} />
         </div>
       )}
     </div>
   )
 }
 
-export function SectionBlock({ section }: { section: Section }) {
-  if (section.lang === null) return <RenderableSection section={section} />
+export function SectionBlock({ section, embedded = false }: { section: Section; embedded?: boolean }) {
+  if (section.lang === null) return <RenderableSection section={section} embedded={embedded} />
   return (
     <div>
       <SectionHeader section={section} />
-      <CappedCodeBlock code={section.code} lang={section.lang} hideCopy />
+      <CappedCodeBlock code={section.code} lang={section.lang} hideCopy embedded={embedded} />
     </div>
   )
 }

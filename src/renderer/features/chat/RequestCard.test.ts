@@ -38,10 +38,30 @@ describe('RequestCard edges', () => {
     expect(root).not.toContain('data-edge="none"')
   })
 
-  test('Given a question, When the card renders, Then it is borderless on the shared chat card fill', () => {
+  test('Given a question, When the card renders, Then it is borderless on the opaque card fill', () => {
     const root = rootTag({ kind: 'question', requestId: 'r2', title: 'Pick one', options: ['a'], inputKind: 'choice' })
     expect(root).toContain('data-edge="none"')
-    expect(root).toContain('bg-chat-card-bg')
+    expect(root).toContain('bg-card')
+    expect(root).not.toContain('bg-chat-card-bg')
     expect(root).not.toContain('ring-approval-card-border')
+  })
+})
+
+describe('RequestCard fills', () => {
+  const BLOCKS = 'Pick one\n\nWhich plan?\n\n```js\nconst a = 1\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |'
+  const QUESTION = { kind: 'question', requestId: 'r3', title: BLOCKS, options: ['a'], inputKind: 'choice' } as PendingRequest
+
+  test('Given an approval with details, When the card renders, Then its details block takes the inset fill, not the card fill', () => {
+    const html = render({ kind: 'approval', requestId: 'r1', tool: 'bash', target: 'ls', details: ['ls -la'] })
+    expect(html).toContain('bg-chat-block-inset')
+    expect(html).not.toContain('bg-chat-card-bg')
+  })
+
+  test('Given a question with a code block and a table, When the card renders, Then both blocks take the inset fill', () => {
+    const html = render(QUESTION)
+    expect(html).toContain('<table')
+    expect(html).toContain('const a')
+    expect(html).toContain('bg-chat-block-inset')
+    expect(html).not.toContain('bg-chat-card-bg')
   })
 })
