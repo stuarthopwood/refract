@@ -27,8 +27,12 @@ const MAX_REPLIES: usize = 32;
 #[allow(async_fn_in_trait)]
 pub trait Synthesizer {
     /// Speaks `text` with `voice` on `model`.
-    async fn render(&self, model: &str, voice: &str, text: &str)
-        -> Result<SpeechAudio, GeminiError>;
+    async fn render(
+        &self,
+        model: &str,
+        voice: &str,
+        text: &str,
+    ) -> Result<SpeechAudio, GeminiError>;
 }
 
 impl<T: SpeechTransport> Synthesizer for GeminiClient<T> {
@@ -230,13 +234,10 @@ impl CloudSpeaker {
 
         let mut waiter = reply.turn.subscribe();
         let index = request.index;
-        let waited = waiter
+        let dead = waiter
             .wait_for(|turn| turn.dead || turn.next >= index)
-            .await;
-        let dead = match waited {
-            Ok(turn) => turn.dead,
-            Err(_) => true,
-        };
+            .await
+            .map_or(true, |turn| turn.dead);
         if dead {
             return Ok(());
         }
