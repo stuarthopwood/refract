@@ -86,7 +86,7 @@ every theme by `scripts/theme-contrast-pairs.mjs`; Dark (high contrast) uses bri
 
 **Use it as `text-accent-secondary`, and `currentColor`/`fill-current` for a glyph inside that text.** No other utility is documented or allowed.
 
-**Never used for:** a fill, border or stripe (row accent stripes are R6), a link, button, a hover or focus style, selection, state (layout rule R9), error, overdue, or chat role colours (`--role-default`, `--role-smol`, `--role-slow`, `--role-plan`, and `--agent-message`, which stays on chat role cards). The role colours are not gated against the token, so a palette can still exist in every theme; the rule is a documented never-use.
+**Never used for:** a fill, border or stripe (row accent stripes are R6), a link, button, a hover or focus style (the focus ring stays achromatic), selection, state (layout rule R9), error, overdue, or chat role colours (`--role-default`, `--role-smol`, `--role-slow`, `--role-plan`, and `--agent-message`, which stays on chat role cards). The role colours are not gated against the token, so a palette can still exist in every theme; the rule is a documented never-use.
 
 **The composer mode marker is an identity label, not a state.** It always carries its own word or glyph, so the colour only tints it. A heading that sits next to the Next chip (`--accent-text`) differs from it by more than colour, for example its size, weight or position.
 
