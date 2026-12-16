@@ -321,8 +321,15 @@ async fn a_cancel_while_gemini_is_transcribing_aborts_the_in_flight_call() {
     settle().await;
     assert!(!*dropped.lock().unwrap(), "the call is in flight");
 
-    h.manager.cancel_recording().await;
-    stopping.await.unwrap();
+    let ended = tokio::time::timeout(Duration::from_secs(5), async {
+        h.manager.cancel_recording().await;
+        stopping.await.unwrap();
+    })
+    .await;
+    assert!(
+        ended.is_ok(),
+        "cancel ended the stop that was waiting on Gemini"
+    );
     settle().await;
 
     assert!(*dropped.lock().unwrap(), "cancel dropped the pending call");
