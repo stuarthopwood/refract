@@ -6,12 +6,13 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::sync::{watch, Semaphore};
 
+use super::cloud_usage::{CloudUsage, UsageRow};
 use super::error::VoiceError;
 use super::gemini::audio::AudioClip;
 use super::gemini::client::GeminiClient;
@@ -20,6 +21,7 @@ use super::gemini::speech::{ReqwestSpeechTransport, SpeechAudio, SpeechResponse,
 use super::gemini::{ApiKey, GeminiError, VoiceMode};
 use super::spawn::Spawner;
 use super::speak::SpeakManager;
+use crate::usage::voice_recorder::{EndReason, VoiceMode as UsageMode};
 
 /// The prebuilt voice a Replies request uses when the user has chosen none.
 pub const DEFAULT_REPLIES_VOICE: &str = "Kore";
@@ -216,21 +218,57 @@ impl Reply {
     }
 
     /// Renders `text` with at most `MAX_IN_FLIGHT` requests of this reply at once; `None` when the
-    /// reply is stopped, which drops the request. The slot is free again before playback.
+    /// reply is stopped, which drops the request. The slot is free again before playback. The
+    /// usage row opens once a slot is held and closes with what Gemini answered, so a sentence
+    /// dropped unplayed afterwards is still counted; a stop that drops the request closes it as a
+    /// user stop.
     async fn render<Y: Synthesizer>(
         &self,
         synth: &Y,
         target: &SpeechTarget,
         text: &str,
+        usage: Option<&Arc<dyn CloudUsage>>,
     ) -> Option<Result<SpeechAudio, FailedCall>> {
-        tokio::select! {
+        let opened = OnceLock::new();
+        let rendered = tokio::select! {
             biased;
             () = self.wait_dead() => None,
             spoken = async {
                 let _slot = self.requests.acquire().await.ok()?;
-                Some(synth.render(&target.model, target.voice(), text).await)
+                if let Some(row) =
+                    usage.and_then(|usage| UsageRow::open(usage, UsageMode::Replies, &target.model))
+                {
+                    let _ = opened.set(row);
+                }
+                let spoken = synth.render(&target.model, target.voice(), text).await;
+                if let Some(row) = opened.get() {
+                    settle(row, &spoken);
+                }
+                Some(spoken)
             } => spoken,
+        };
+        if rendered.is_none() {
+            if let Some(row) = opened.get() {
+                row.cancelled();
+            }
         }
+        rendered
+    }
+}
+
+/// Closes a sentence's row with the audio and usage Gemini reported, or the failure's.
+fn settle(row: &UsageRow, spoken: &Result<SpeechAudio, FailedCall>) {
+    match spoken {
+        Ok(audio) => row.finish(
+            audio.audio_seconds,
+            audio.usage_metadata.as_ref(),
+            EndReason::Normal,
+        ),
+        Err(failed) => row.finish(
+            failed.audio_seconds,
+            failed.usage_metadata.as_ref(),
+            EndReason::Error,
+        ),
     }
 }
 
@@ -298,12 +336,21 @@ pub struct CloudSpeaker {
     replies: Mutex<Replies>,
     transport: Mutex<Option<Arc<ReqwestSpeechTransport>>>,
     audition_busy: Arc<AtomicBool>,
+    /// Counts each synthesised sentence; `None` counts nothing.
+    usage: Option<Arc<dyn CloudUsage>>,
 }
 
 impl CloudSpeaker {
-    /// A speaker with no replies yet.
+    /// A speaker with no replies yet and no usage counting.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Counts every sentence this speaker sends to Gemini, one row per request.
+    #[must_use]
+    pub fn with_usage(mut self, usage: Option<Arc<dyn CloudUsage>>) -> Self {
+        self.usage = usage;
+        self
     }
 
     /// The one HTTP transport every sentence and audition shares, built on first use.
@@ -417,7 +464,10 @@ impl CloudSpeaker {
             if !reply.wait_turn(index, 1).await {
                 return Ok(());
             }
-            match reply.render(synth, target, &request.text).await {
+            match reply
+                .render(synth, target, &request.text, self.usage.as_ref())
+                .await
+            {
                 Some(done) => Some(done),
                 None => return Ok(()),
             }

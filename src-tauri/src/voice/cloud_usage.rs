@@ -62,6 +62,21 @@ pub(super) struct UsageRow {
 }
 
 impl UsageRow {
+    /// Opens a Gemini row on `usage`; `None` when it cannot count the use.
+    pub(super) fn open(
+        usage: &Arc<dyn CloudUsage>,
+        mode: VoiceMode,
+        model: &str,
+    ) -> Option<Arc<Self>> {
+        let row = usage.start(mode, VoiceProvider::Gemini, model)?;
+        Some(Arc::new(Self {
+            usage: Arc::clone(usage),
+            row,
+            hit_limit: AtomicBool::new(false),
+            open: Mutex::new(Some(0.0)),
+        }))
+    }
+
     /// Keeps the recorded seconds on the row before the call that bills them completes.
     pub(super) fn record_audio(&self, seconds: f64) {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
@@ -119,19 +134,18 @@ impl<S: Spawner> VoiceManager<S> {
         let _ = self.inner().cloud_usage.set(usage);
         self
     }
+
+    /// The sink set by `with_cloud_usage`, for the parts that count Gemini use themselves.
+    pub(super) fn cloud_usage_sink(&self) -> Option<Arc<dyn CloudUsage>> {
+        self.inner().cloud_usage.get().cloned()
+    }
 }
 
 impl<S: Spawner> Inner<S> {
     /// Opens a Gemini row for `mode`; `None` when no usage sink is set or it cannot count.
     pub(super) fn open_usage(&self, mode: VoiceMode, model: &str) -> Option<Arc<UsageRow>> {
         let usage = self.cloud_usage.get()?;
-        let row = usage.start(mode, VoiceProvider::Gemini, model)?;
-        Some(Arc::new(UsageRow {
-            usage: Arc::clone(usage),
-            row,
-            hit_limit: AtomicBool::new(false),
-            open: Mutex::new(Some(0.0)),
-        }))
+        UsageRow::open(usage, mode, model)
     }
 
     /// Notes that recording `seq` was stopped by the length cap rather than by the user.

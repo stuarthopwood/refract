@@ -200,7 +200,7 @@ impl Tts {
             clip: Mutex::new(None),
             speaking,
             speak,
-            cloud: CloudSpeaker::new(),
+            cloud: CloudSpeaker::new().with_usage(manager.cloud_usage_sink()),
             view,
         }
     }

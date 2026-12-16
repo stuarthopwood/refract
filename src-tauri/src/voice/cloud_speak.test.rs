@@ -615,7 +615,9 @@ async fn a_failed_request_reaches_the_render_call_site_with_what_it_spent() {
     };
     rig.synth.fail_call("zero", spent.clone());
 
-    let rendered = Reply::new("r").render(&rig.synth, &target(), "zero").await;
+    let rendered = Reply::new("r")
+        .render(&rig.synth, &target(), "zero", None)
+        .await;
     let Some(Err(failed)) = rendered else {
         panic!("the failed request is returned as it came");
     };
