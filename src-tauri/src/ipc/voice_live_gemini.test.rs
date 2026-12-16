@@ -329,10 +329,7 @@ async fn a_refused_start_builds_no_collaborators_and_constructs_no_transport() {
 
 /// Runs a start that must be refused and returns its error code, the collaborators built, and the
 /// transports constructed.
-async fn refused_start_counts(
-    state: &AppState,
-    args: Vec<Value>,
-) -> (&'static str, usize, usize) {
+async fn refused_start_counts(state: &AppState, args: Vec<Value>) -> (&'static str, usize, usize) {
     let registry = LiveRegistry::default();
     let built = Arc::new(AtomicUsize::new(0));
     let constructed = Arc::new(AtomicUsize::new(0));

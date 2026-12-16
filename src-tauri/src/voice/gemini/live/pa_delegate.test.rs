@@ -253,7 +253,9 @@ async fn two_concurrent_asks_each_get_their_own_item_and_reply_in_order() {
         vec![("one", "item-1".to_owned()), ("two", "item-2".to_owned())]
     );
     assert_eq!(
-        agent.max_in_flight.load(std::sync::atomic::Ordering::SeqCst),
+        agent
+            .max_in_flight
+            .load(std::sync::atomic::Ordering::SeqCst),
         1
     );
 }
