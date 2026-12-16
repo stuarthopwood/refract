@@ -8,7 +8,7 @@ All paths below are under `src-tauri/src/voice/gemini/live/` unless stated. [P] 
 ## Phase 0: Setup and spikes
 
 - [ ] T301 Add `tokio-tungstenite` (`default-features = false`, `connect`, `rustls-tls-webpki-roots`) to `src-tauri/Cargo.toml`; check `cargo tree -d` shows no second `rustls` (plan Risk 6)
-- [ ] T302 Design decision (docs-based, no spike): audio path is sidecar protocol v4 behind `LiveAudio` (plan.md Research cites <https://ai.google.dev/api/live> for 16 kHz in and 24 kHz out); implemented and tested with `FakeAudio` (T313, T317). Real latency: spec.md "Not verified" item 4
+- [ ] T302 Design decision (docs-based, no spike): audio path reuses #2932's sidecar primitives (`AudioChunk`, `AudioEnd`, `encode_pcm16`/`decode_pcm16`, `AUDIO_CHUNK_BYTES`, `PROTOCOL_VERSION` 3) plus Live-only `LiveCaptureStart`, `LivePlay`, `PlayAudioFlush`, behind `LiveAudio` (plan.md Research cites <https://ai.google.dev/api/live> for 16 kHz in and 24 kHz out); implemented and tested with `FakeAudio` (T313, T317). Real latency: spec.md "Not verified" item 4
 - [ ] T303 Design decision (docs-based, no spike): key in the `x-goog-api-key` header on the upgrade, setup spelling per the reference, hand-written `fixtures/setup.json` (no real capture), tested with a loopback server in T316 and `FakeTransport` (spec.md "Not verified" items 1 and 2)
 - [ ] T304 Design decision (docs-based, no spike): declare `ask_personal_agent` with `behavior: NON_BLOCKING`, answer with `scheduling: WHEN_IDLE` only when `thinkingLevel` is `minimal` (<https://ai.google.dev/gemini-api/docs/live-api/tools>, "Asynchronous function calling"); tested in T310 with `FakeTransport` (spec.md "Not verified" item 3)
 
@@ -38,7 +38,7 @@ Spec 150's tasks T201-T242 are all open. `origin/main` has no `liveStart`, `live
 ## Phase 2: Lane A, transport and audio
 
 - [ ] T316 [US1] `transport.test.rs` then `transport.rs`: `WsTransport` over `tokio-tungstenite` with the key header; a loopback test server in-process on `127.0.0.1` (no internet) proves upgrade, text frames and close codes; key absent from every error string (FR-002, FR-013)
-- [ ] T317 [US1] Audio path, decided from docs (plan.md Research): sidecar `refract-voice` protocol v4 commands `captureStream` and `playPcm` carrying base64 PCM16 frames over the existing pipe (`src-tauri/src/voice/sidecar.rs` additive), behind the `LiveAudio` trait; tested against `FakeAudio` and a fake sidecar client, with a mic release test for a failing and a stopping fake capture. Real latency: listed in spec.md "Not verified"
+- [ ] T317 [US1] Audio path, decided (plan.md Research): `refract-voice` reuses #2932's `AudioChunk`/`AudioEnd`/`encode_pcm16`/`decode_pcm16`/`AUDIO_CHUNK_BYTES`/`PROTOCOL_VERSION` 3 and adds `LiveCaptureStart` (ended by `Stop` with `AudioEnd`), `LivePlay` (bounded queue, visible busy backpressure) and `PlayAudioFlush` (`src-tauri/src/voice/sidecar.rs` additive), behind the `LiveAudio` trait; the duplex exemption applies only during an active Live session, with tests for both cases; tested against `FakeAudio` and a fake sidecar client, with a mic release test for a failing and a stopping fake capture. Real latency: listed in spec.md "Not verified"
 - [ ] T318 [US1] Playback of 24 kHz PCM through the existing playback path; barge-in (`interrupted`) flushes it (spec Summary)
 
 ## Phase 3: Lane S, storage and IPC

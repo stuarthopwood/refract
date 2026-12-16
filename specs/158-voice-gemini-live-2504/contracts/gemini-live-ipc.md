@@ -28,6 +28,18 @@ Stored by `store/voice_turns.rs`, read with the Personal Agent transcript and me
 
 Setup keys, per spec FR-003; audio in `audio/pcm;rate=16000`, audio out `audio/pcm;rate=24000` base64 in `inlineData`; `toolResponse.functionResponses[{ id, name: "ask_personal_agent", response: { result } | { error } }]`.
 
+## Sidecar commands
+
+Shared with #2932: `AudioChunk`, `AudioEnd`, `encode_pcm16`/`decode_pcm16`, `AUDIO_CHUNK_BYTES`, `PROTOCOL_VERSION` 3. Live-only commands:
+
+| Command | Purpose |
+| --- | --- |
+| `LiveCaptureStart` | Streams 16 kHz `AudioChunk` events; the v2 `Stop` ends it with `AudioEnd`. |
+| `LivePlay {id, seq, sampleRate, pcm}` | Queues 24 kHz PCM for playback; bounded queue, a full queue replies busy. |
+| `PlayAudioFlush` | Clears queued playback (barge-in). |
+
+Duplex is allowed only while a Live session is active; outside Live every Busy rule is unchanged.
+
 ## Security invariants (tested)
 
 1. No event, error, log line or fixture contains the key or persona text.
