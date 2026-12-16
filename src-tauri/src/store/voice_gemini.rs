@@ -7,6 +7,8 @@ use crate::voice::gemini::models::is_valid_model_id;
 use crate::voice::gemini::{ThinkingLevel, VoiceMode, VoiceProvider};
 
 use super::super::{Settings, SettingsStore};
+use super::voice_gemini_voices as voices;
+use super::voice_gemini_voices::CustomVoice;
 
 const LIVE_PROVIDER_KEY: &str = "voiceLiveProvider";
 const DICTATION_PROVIDER_KEY: &str = "voiceDictationProvider";
@@ -30,6 +32,7 @@ pub(super) fn owns(key: &str) -> bool {
         PERSONA_KEY,
     ]
     .contains(&key)
+        || voices::owns(key)
 }
 
 /// The longest persona, in characters.
@@ -64,6 +67,15 @@ pub struct VoiceGeminiSettings {
     pub live_thinking_level: ThinkingLevel,
     #[serde(rename = "voicePersona")]
     pub persona: String,
+    /// Custom voice IDs the user stored; they are never secrets.
+    #[serde(rename = "voiceGeminiCustomVoices")]
+    pub custom_voices: Vec<CustomVoice>,
+    /// The Replies voice: a prebuilt name or a stored custom ID; `None` is the default voice.
+    #[serde(
+        rename = "voiceRepliesGeminiVoice",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub replies_voice: Option<String>,
 }
 
 impl VoiceGeminiSettings {
@@ -130,6 +142,8 @@ fn read_model(object: &Map<String, Value>, key: &str) -> Option<String> {
 
 /// A missing, wrong-typed or no-longer-valid value reads as its default.
 pub(super) fn parse(object: &Map<String, Value>) -> VoiceGeminiSettings {
+    let custom_voices = voices::parse_custom_voices(object);
+    let replies_voice = voices::parse_replies_voice(object, &custom_voices);
     VoiceGeminiSettings {
         live_provider: read_provider(object, LIVE_PROVIDER_KEY),
         dictation_provider: read_provider(object, DICTATION_PROVIDER_KEY),
@@ -146,6 +160,8 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceGeminiSettings {
             .and_then(Value::as_str)
             .and_then(|text| validate_persona(text).ok())
             .unwrap_or_default(),
+        custom_voices,
+        replies_voice,
     }
 }
 
@@ -175,6 +191,7 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceGeminiSettings
         PERSONA_KEY.to_owned(),
         Value::from(settings.persona.as_str()),
     );
+    voices::write(map, settings);
 }
 
 impl SettingsStore {

@@ -1,0 +1,484 @@
+use super::*;
+use crate::events::EventSink;
+use crate::session::SessionManager;
+use crate::store::registry::RegistryStore;
+use crate::store::settings::SettingsStore;
+use crate::voice::gemini::errors::TransportFailure;
+use crate::voice::gemini::key_store::MemoryKeyStore;
+use crate::voice::gemini::voices::{RawVoice, RawVoicePage};
+use crate::voice::gemini::ApiKey;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex as StdMutex};
+use tokio::sync::Mutex as AsyncMutex;
+
+const SECRET: &str = "AIzaSy-test-secret-key-0123456789";
+
+async fn make_state() -> AppState {
+    let dir = crate::test_scratch::path(format!(
+        "refract-voice-gemini-voices-ipc-{}",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let registry = RegistryStore::open(&dir).await.expect("open registry");
+    let settings = SettingsStore::open(&dir).await.expect("open settings");
+    let registry = Arc::new(AsyncMutex::new(registry));
+    let settings = Arc::new(AsyncMutex::new(settings));
+    let app_handle_slot: Arc<StdMutex<Option<tauri::AppHandle>>> = Arc::new(StdMutex::new(None));
+    let events = EventSink::new(app_handle_slot.clone(), registry.clone());
+    let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
+    AppState {
+        data_dir: dir,
+        voice: crate::voice::test_support::inert(),
+        key_store: Arc::new(MemoryKeyStore::default()),
+        registry,
+        settings,
+        app_handle: app_handle_slot,
+        session_manager,
+    }
+}
+
+fn store_secret(state: &AppState) {
+    state.key_store.set(&ApiKey::new(SECRET).unwrap()).unwrap();
+}
+
+/// Answers from canned data and counts every request.
+struct Fake {
+    known: Vec<&'static str>,
+    failure: Option<TransportFailure>,
+    catalog: Vec<RawVoice>,
+    calls: Arc<AtomicUsize>,
+}
+
+impl Fake {
+    fn knowing(known: &[&'static str], calls: &Arc<AtomicUsize>) -> Self {
+        Self {
+            known: known.to_vec(),
+            failure: None,
+            catalog: Vec::new(),
+            calls: calls.clone(),
+        }
+    }
+
+    fn failing(calls: &Arc<AtomicUsize>) -> Self {
+        Self {
+            failure: Some(TransportFailure::Http {
+                status: 429,
+                body: String::new(),
+            }),
+            ..Self::knowing(&[], calls)
+        }
+    }
+}
+
+impl VoicesTransport for Fake {
+    async fn list_prebuilt_page(
+        &self,
+        _key: &ApiKey,
+        _page_token: Option<&str>,
+    ) -> Result<RawVoicePage, TransportFailure> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        match &self.failure {
+            Some(failure) => Err(failure.clone()),
+            None => Ok(RawVoicePage {
+                voices: self.catalog.clone(),
+                next_page_token: None,
+            }),
+        }
+    }
+
+    async fn get_voice(&self, _key: &ApiKey, id: &str) -> Result<RawVoice, TransportFailure> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if let Some(failure) = &self.failure {
+            return Err(failure.clone());
+        }
+        if self.known.contains(&id) {
+            Ok(RawVoice {
+                id: Some(id.to_owned()),
+                ..RawVoice::default()
+            })
+        } else {
+            Err(TransportFailure::Http {
+                status: 404,
+                body: String::new(),
+            })
+        }
+    }
+}
+
+/// A transport factory that records whether it was ever asked for a transport.
+fn factory(fake: Fake, built: &Arc<AtomicUsize>) -> impl FnOnce() -> Result<Fake, GeminiError> {
+    let built = built.clone();
+    move || {
+        built.fetch_add(1, Ordering::SeqCst);
+        Ok(fake)
+    }
+}
+
+fn counter() -> Arc<AtomicUsize> {
+    Arc::new(AtomicUsize::new(0))
+}
+
+async fn voices_of(state: &AppState) -> Vec<(String, CustomVoiceStatus)> {
+    state
+        .settings
+        .lock()
+        .await
+        .get()
+        .voice
+        .gemini
+        .custom_voices
+        .iter()
+        .map(|voice| (voice.id.clone(), voice.status))
+        .collect()
+}
+
+async fn add(
+    state: &AppState,
+    id: &str,
+    name: &str,
+    fake: Fake,
+) -> (Result<Value, IpcError>, usize) {
+    let built = counter();
+    let result = add_custom_voice_with(state, id, name, factory(fake, &built)).await;
+    (result, built.load(Ordering::SeqCst))
+}
+
+#[tokio::test]
+async fn a_known_voice_is_stored_checked_with_its_trimmed_name() {
+    let state = make_state().await;
+    store_secret(&state);
+    let calls = counter();
+
+    let (result, built) = add(
+        &state,
+        "voice_mine",
+        "  My voice ",
+        Fake::knowing(&["voice_mine"], &calls),
+    )
+    .await;
+
+    let settings = result.unwrap();
+    assert_eq!(built, 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        settings["voiceGeminiCustomVoices"],
+        json!([{ "id": "voice_mine", "displayName": "My voice", "status": "checked" }])
+    );
+    assert!(!settings.to_string().contains(SECRET));
+}
+
+#[tokio::test]
+async fn an_unknown_voice_is_refused_with_googles_answer_and_nothing_is_stored() {
+    let state = make_state().await;
+    store_secret(&state);
+    let calls = counter();
+
+    let (result, _) = add(&state, "voice_gone", "Gone", Fake::knowing(&[], &calls)).await;
+
+    let err = result.unwrap_err();
+    assert_eq!(err.code, "invalid-argument");
+    assert_eq!(err.message, "Google has no voice with this ID.");
+    assert!(voices_of(&state).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_malformed_or_voicekey_id_is_refused_before_any_transport_is_built() {
+    let state = make_state().await;
+    store_secret(&state);
+    let calls = counter();
+
+    for bad in [
+        "voicekey_abc123",
+        "abc",
+        "voice_",
+        "voice_has space",
+        "voice_a/../b",
+        "",
+    ] {
+        let (result, built) = add(&state, bad, "Name", Fake::knowing(&[], &calls)).await;
+        let err = result.unwrap_err();
+        assert_eq!(err.code, "invalid-argument", "{bad}");
+        assert_eq!(built, 0, "{bad}");
+    }
+    let (voicekey, _) = add(&state, "voicekey_abc123", "Name", Fake::knowing(&[], &calls)).await;
+    assert!(voicekey.unwrap_err().message.contains("voicekey_"));
+    let (malformed, _) = add(&state, "abc", "Name", Fake::knowing(&[], &calls)).await;
+    assert!(malformed.unwrap_err().message.contains("voice_"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert!(voices_of(&state).await.is_empty());
+}
+
+#[tokio::test]
+async fn name_rules_and_duplicates_are_refused_without_a_request() {
+    let state = make_state().await;
+    store_secret(&state);
+    let calls = counter();
+    add(
+        &state,
+        "voice_one",
+        "One",
+        Fake::knowing(&["voice_one"], &calls),
+    )
+    .await
+    .0
+    .unwrap();
+    let before = calls.load(Ordering::SeqCst);
+
+    for (id, name) in [
+        ("voice_two", "   "),
+        ("voice_two", "x".repeat(41).as_str()),
+        ("voice_one", "Again"),
+    ] {
+        let (result, built) = add(&state, id, name, Fake::knowing(&["voice_two"], &calls)).await;
+        assert_eq!(result.unwrap_err().code, "invalid-argument", "{id} {name}");
+        assert_eq!(built, 0);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), before);
+    assert_eq!(voices_of(&state).await.len(), 1);
+}
+
+#[tokio::test]
+async fn with_no_key_a_voice_is_stored_not_checked_and_nothing_is_called() {
+    let state = make_state().await;
+    let calls = counter();
+
+    let (result, built) = add(&state, "voice_offline", "Offline", Fake::knowing(&[], &calls)).await;
+
+    result.unwrap();
+    assert_eq!(built, 0);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        voices_of(&state).await,
+        vec![("voice_offline".to_owned(), CustomVoiceStatus::NotChecked)]
+    );
+}
+
+#[tokio::test]
+async fn a_typed_failure_while_adding_is_reported_and_stores_nothing() {
+    let state = make_state().await;
+    store_secret(&state);
+    let calls = counter();
+
+    let (result, _) = add(&state, "voice_busy", "Busy", Fake::failing(&calls)).await;
+
+    let err = result.unwrap_err();
+    assert!(err.code.starts_with("gemini_"), "{}", err.code);
+    assert!(!err.message.contains(SECRET));
+    assert!(voices_of(&state).await.is_empty());
+}
+
+#[tokio::test]
+async fn removing_the_selected_voice_clears_the_replies_choice_and_removal_is_idempotent() {
+    let state = make_state().await;
+    for id in ["voice_a", "voice_b"] {
+        add(&state, id, id, Fake::knowing(&[], &counter())).await.0.unwrap();
+    }
+    settings_set_voice_replies_gemini_voice(state.clone(), vec![json!({ "voiceId": "voice_a" })])
+        .await
+        .unwrap();
+
+    let kept = voice_gemini_remove_custom_voice(state.clone(), vec![json!({ "id": "voice_b" })])
+        .await
+        .unwrap();
+    assert_eq!(kept["voiceRepliesGeminiVoice"], json!("voice_a"));
+
+    let cleared = voice_gemini_remove_custom_voice(state.clone(), vec![json!({ "id": "voice_a" })])
+        .await
+        .unwrap();
+    assert!(cleared.get("voiceRepliesGeminiVoice").is_none());
+    assert_eq!(cleared["voiceGeminiCustomVoices"], json!([]));
+    voice_gemini_remove_custom_voice(state, vec![json!({ "id": "voice_a" })])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn checking_with_no_key_is_missing_key_and_changes_nothing() {
+    let state = make_state().await;
+    add(&state, "voice_a", "A", Fake::knowing(&[], &counter())).await.0.unwrap();
+    let built = counter();
+
+    let err = check_custom_voices_with(&state, factory(Fake::knowing(&[], &counter()), &built))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "gemini_missing_key");
+    assert_eq!(built.load(Ordering::SeqCst), 0);
+    assert_eq!(voices_of(&state).await[0].1, CustomVoiceStatus::NotChecked);
+}
+
+#[tokio::test]
+async fn checking_marks_found_voices_checked_and_unknown_ones_unavailable_and_skips_the_rest() {
+    let state = make_state().await;
+    for id in ["voice_found", "voice_lost", "voice_done"] {
+        add(&state, id, id, Fake::knowing(&[], &counter())).await.0.unwrap();
+    }
+    store_secret(&state);
+    let seeded = counter();
+    // `voice_done` was verified earlier, so the check must not ask about it again.
+    state
+        .settings
+        .lock()
+        .await
+        .set_custom_voice_statuses(&[("voice_done".to_owned(), CustomVoiceStatus::Checked)])
+        .await
+        .unwrap();
+    let built = counter();
+
+    let result = check_custom_voices_with(
+        &state,
+        factory(Fake::knowing(&["voice_found"], &seeded), &built),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(seeded.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        result["voiceGeminiCustomVoices"],
+        json!([
+            { "id": "voice_found", "displayName": "voice_found", "status": "checked" },
+            { "id": "voice_lost", "displayName": "voice_lost", "status": "unavailable" },
+            { "id": "voice_done", "displayName": "voice_done", "status": "checked" },
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_typed_failure_while_checking_leaves_every_status_unchanged() {
+    let state = make_state().await;
+    for id in ["voice_a", "voice_b"] {
+        add(&state, id, id, Fake::knowing(&[], &counter())).await.0.unwrap();
+    }
+    store_secret(&state);
+
+    let err = check_custom_voices_with(&state, factory(Fake::failing(&counter()), &counter()))
+        .await
+        .unwrap_err();
+
+    assert!(err.code.starts_with("gemini_"), "{}", err.code);
+    assert!(voices_of(&state)
+        .await
+        .iter()
+        .all(|(_, status)| *status == CustomVoiceStatus::NotChecked));
+}
+
+#[tokio::test]
+async fn the_replies_voice_accepts_a_prebuilt_name_a_stored_id_or_null_and_refuses_the_rest() {
+    let state = make_state().await;
+    add(&state, "voice_mine", "Mine", Fake::knowing(&[], &counter())).await.0.unwrap();
+    let set = |voice_id: Value| {
+        settings_set_voice_replies_gemini_voice(state.clone(), vec![json!({ "voiceId": voice_id })])
+    };
+
+    assert_eq!(
+        set(json!("Kore")).await.unwrap()["voiceRepliesGeminiVoice"],
+        json!("Kore")
+    );
+    assert_eq!(
+        set(json!("voice_mine")).await.unwrap()["voiceRepliesGeminiVoice"],
+        json!("voice_mine")
+    );
+    for bad in [
+        json!("voice_other"),
+        json!("voicekey_abc"),
+        json!("bad name"),
+        json!(7),
+    ] {
+        assert_eq!(set(bad.clone()).await.unwrap_err().code, "invalid-argument", "{bad}");
+    }
+    assert!(set(json!(null)).await.unwrap().get("voiceRepliesGeminiVoice").is_none());
+    assert!(
+        settings_set_voice_replies_gemini_voice(state, vec![json!({})])
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn listing_with_no_key_builds_no_transport_and_with_a_key_keeps_the_api_order() {
+    let state = make_state().await;
+    let built = counter();
+    let mut fake = Fake::knowing(&[], &counter());
+    fake.catalog = vec![
+        RawVoice {
+            id: Some("Zephyr".into()),
+            display_name: Some("Zephyr".into()),
+            description: Some("Bright".into()),
+        },
+        RawVoice {
+            id: Some("Kore".into()),
+            ..RawVoice::default()
+        },
+    ];
+
+    let err = list_voices_with(&state.key_store, factory(fake, &built))
+        .await
+        .unwrap_err();
+    assert_eq!(err, GeminiError::MissingKey);
+    assert_eq!(built.load(Ordering::SeqCst), 0);
+
+    store_secret(&state);
+    let mut fake = Fake::knowing(&[], &counter());
+    fake.catalog = vec![
+        RawVoice {
+            id: Some("Zephyr".into()),
+            display_name: Some("Zephyr".into()),
+            description: Some("Bright".into()),
+        },
+        RawVoice {
+            id: Some("Kore".into()),
+            ..RawVoice::default()
+        },
+    ];
+    let listed = list_voices_with(&state.key_store, factory(fake, &built))
+        .await
+        .unwrap();
+    assert_eq!(
+        listed,
+        json!({ "voices": [
+            { "id": "Zephyr", "displayName": "Zephyr", "descriptor": "Bright" },
+            { "id": "Kore", "displayName": "Kore", "descriptor": null },
+        ]})
+    );
+}
+
+#[tokio::test]
+async fn every_command_is_registered_and_the_keyless_paths_answer_over_the_envelope() {
+    let state = make_state().await;
+    let mut d = Dispatcher::new();
+    register(&mut d);
+
+    let added = d
+        .dispatch(
+            "voice.gemini.addCustomVoice",
+            state.clone(),
+            vec![json!({ "id": "voice_wire", "displayName": "Wire" })],
+        )
+        .await;
+    assert_eq!(added["ok"], json!(true));
+    assert_eq!(
+        added["value"]["voiceGeminiCustomVoices"][0]["status"],
+        json!("notChecked")
+    );
+
+    for channel in ["voice.gemini.listVoices", "voice.gemini.checkCustomVoices"] {
+        let envelope = d.dispatch(channel, state.clone(), vec![json!({})]).await;
+        assert_eq!(envelope["error"]["code"], json!("gemini_missing_key"), "{channel}");
+    }
+    let removed = d
+        .dispatch(
+            "voice.gemini.removeCustomVoice",
+            state.clone(),
+            vec![json!({ "id": "voice_wire" })],
+        )
+        .await;
+    assert_eq!(removed["value"]["voiceGeminiCustomVoices"], json!([]));
+    let picked = d
+        .dispatch(
+            "settings.setVoiceRepliesGeminiVoice",
+            state,
+            vec![json!({ "voiceId": "Puck" })],
+        )
+        .await;
+    assert_eq!(picked["value"]["voiceRepliesGeminiVoice"], json!("Puck"));
+}

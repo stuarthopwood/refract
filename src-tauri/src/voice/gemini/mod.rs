@@ -13,6 +13,7 @@ pub mod speech;
 pub mod transcribe;
 pub mod voice_id;
 pub mod voices;
+pub mod voices_http;
 
 /// The three places a voice provider can be chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
