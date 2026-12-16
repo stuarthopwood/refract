@@ -13,7 +13,7 @@ import { DEFAULT_RIGHT_PANE } from '../../shared/rightPane'
 import { PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX } from './pull-requests-layout-store'
 import { notify } from './notify'
 import type { Result } from '../../shared/ipc'
-import { voiceApi } from './voice-store'
+import { voiceApi } from './voice-api'
 import { useChatScrollStore } from './scroll-store'
 
 interface SettingsState {

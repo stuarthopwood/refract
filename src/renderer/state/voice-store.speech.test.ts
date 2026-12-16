@@ -137,6 +137,19 @@ describe('Gemini spoken-reply failures (#2932, FR-E2, FR-E4)', () => {
     })
   })
 
+  it('a_failure_for_a_reply_that_was_not_the_last_accepted_speak_carries_no_retry', async () => {
+    const { api, handlers } = stubVoice()
+    initVoiceSubscription()
+    await useVoiceStore.getState().speak('s9', 'r1', 2, 'Hello there.')
+    handlers.geminiError(failure('r-other'))
+    const shown = useVoiceStore.getState().speakError
+    expect(shown).toMatchObject({ replyId: 'r-other', code: 'gemini_rate_limited' })
+    expect(shown?.retry).toBeUndefined()
+    vi.mocked(api.speak).mockClear()
+    await expect(useVoiceStore.getState().speakLocalOnce()).resolves.toBe(false)
+    expect(api.speak).not.toHaveBeenCalled()
+  })
+
   it('a_second_failure_for_the_same_reply_does_not_reset_what_the_developer_saw', () => {
     const { handlers } = stubVoice()
     initVoiceSubscription()

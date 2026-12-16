@@ -1,6 +1,6 @@
 import type { ThemeId } from './themes'; import type { StatusStyle } from './statusStyle'; import type { ChatRowDensity } from './chatRowDensity'; import type { ChecklistView } from './checklistView'; import type { ActivityReadoutFields, ActivityText } from './activity'; import type { RightPaneSettings } from './rightPane';
 import type { PullRequestState } from './github';
-import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches'; import type { GeminiVoiceErrorCode, GeminiVoiceSettings } from './gemini-voice';
+import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } from './holidayTouches';
 import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
 import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images'; import type { ProjectTrustFields, SessionTrustFields } from './trust';
 import type { McpPolicy } from './mcpPolicy';
@@ -101,7 +101,7 @@ export type PersonalAgentOrbPlacement = 'composer' | 'row';
 /** Size of the Personal Agent character in one placement (64, 128 or 256 CSS px). */
 export type CharacterSize = 'small' | 'medium' | 'large';
 
-export interface Settings extends GeminiVoiceSettings {
+export interface Settings {
   version: 1;
   approvalMode: ApprovalMode;
   sessionReadout: Record<ReadoutKind, boolean>;
@@ -130,8 +130,9 @@ export interface Settings extends GeminiVoiceSettings {
 export type VoiceMode = 'live' | 'dictation' | 'replies';
 export type VoiceProvider = 'local' | 'gemini';
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
-export interface GeminiModel { id: string; displayName: string }; export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }
-export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable' | GeminiVoiceErrorCode;
+export interface GeminiModel { id: string; displayName: string }
+export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }
+export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable';
 export const SESSION_SORTS = ['recent', 'name', 'status'] as const;
 export type SessionSort = (typeof SESSION_SORTS)[number];
 export const DEFAULT_SESSION_SORT: SessionSort = 'recent';

@@ -1,5 +1,5 @@
 // Settings > Personal Agent > Spoken replies > Gemini voice: the reply voice, a sample, and the user's custom (replicated) voices.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink } from '@/components/ExternalLink'
 import { InlineStatus } from '@/components/InlineStatus'
 import { OptionSelect } from '@/components/OptionSelect'
@@ -38,10 +38,11 @@ export function RepliesGeminiVoiceGroup() {
     if (keySet) void loadVoices()
   }, [keySet, loadVoices])
 
-  const custom = settings.voiceGeminiCustomVoices ?? []
+  const savedCustom = settings.voiceGeminiCustomVoices
+  const custom = useMemo(() => savedCustom ?? [], [savedCustom])
   const selected = settings.voiceRepliesGeminiVoice ?? undefined
   const local = effectiveProvider(settings, keySet === true, 'replies') === 'local'
-  const view = repliesVoiceOptions(prebuilt, custom, selected)
+  const view = useMemo(() => repliesVoiceOptions(prebuilt, custom, selected), [prebuilt, custom, selected])
   const auditionReason = local ? LOCAL_NOTE_ID : keySet === false ? NO_KEY_NOTE_ID : undefined
   const localReason = local ? LOCAL_NOTE_ID : undefined
 

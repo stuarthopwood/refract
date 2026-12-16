@@ -1,10 +1,9 @@
 import { create } from 'zustand'
-import type { IpcError, RefractApi, Result } from '../../shared/ipc'
-import type { GeminiVoiceErrorEvent } from '../../shared/gemini-voice'
+import type { IpcError, Result } from '../../shared/ipc'
+import type { AnyGeminiErrorCode, GeminiVoiceErrorEvent } from '../../shared/gemini-voice'
 import type {
   SpeakErrorCode,
   TtsStatus,
-  VoiceApi,
   VoiceDownloadProgress,
   VoiceErrorPayload,
   VoiceModelKind,
@@ -14,7 +13,7 @@ import type {
   VoiceStatus,
   VoiceTranscript
 } from '../../shared/ipc-voice'
-import type { GeminiErrorCode } from '../../shared/model'
+import { voiceApi } from './voice-api'
 import { useVoiceGeminiStore } from './voice-gemini-store'
 
 /** The end of one recording: exactly one of these follows every accepted start. */
@@ -24,7 +23,7 @@ export type VoiceTerminal =
   | { seq: number; kind: 'error'; sessionId: string; error: IpcError }
 
 /** The Gemini failures a spoken reply can end with; `keystore_unavailable` never arrives for one. */
-export type GeminiSpeakErrorCode = Exclude<GeminiErrorCode, 'keystore_unavailable'>
+export type GeminiSpeakErrorCode = Exclude<AnyGeminiErrorCode, 'keystore_unavailable'>
 
 /** The one speech error shown for a reply; a later reply starting clears it. */
 export interface SpeakFailure {
@@ -125,12 +124,6 @@ interface VoiceState {
 /** The failure the composer's dictation alert and push-to-talk react to: a reply-voice failure (its model, or a reference clip) has its own surfaces and is never one. */
 export function selectDictationError({ lastError, lastErrorModel }: Pick<VoiceState, 'lastError' | 'lastErrorModel'>): IpcError | null {
   return lastError && lastErrorModel !== 'tts' && !lastError.code.startsWith('clip_') ? lastError : null
-}
-
-/** The bridge, or null on a shell without voice (the tauri bridge always provides it). */
-export function voiceApi(): VoiceApi | null {
-  if (typeof window === 'undefined') return null
-  return (window.refract as Partial<RefractApi> | undefined)?.voice ?? null
 }
 
 export const useVoiceStore = create<VoiceState>((set, get) => {
@@ -289,7 +282,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (replyId === undefined || get().speakError?.replyId === replyId) return
       const previous = lastSpeak?.replyId === replyId ? lastSpeak : null
       const sessionId = previous?.sessionId ?? get().speaking?.sessionId ?? ''
-      set({ speakError: { sessionId, replyId, code: known, error: { code: known, message }, ...(text === undefined ? {} : { retry: { index: previous?.index ?? 0, text } }) } })
+      // Without the accepted speak the sentence index is unknown, so the local retry would speak the wrong place: leave it off.
+      const retry = text !== undefined && previous !== null ? { retry: { index: previous.index, text } } : {}
+      set({ speakError: { sessionId, replyId, code: known, error: { code: known, message }, ...retry } })
     },
     applyStatus: (status) => {
       const patch: Partial<VoiceState> = { status, speaking: status.tts.speaking }

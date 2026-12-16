@@ -1,5 +1,6 @@
 import type { IpcError } from '../../../shared/ipc'
-import type { GeminiErrorCode, GeminiThinkingLevel, Settings, VoiceMode } from '../../../shared/model'
+import type { AnyGeminiErrorCode } from '../../../shared/gemini-voice'
+import type { GeminiThinkingLevel, Settings, VoiceMode } from '../../../shared/model'
 import { effectiveProvider } from '@/state/voice-gemini-store'
 
 /** Google's Gemini API terms, opened through ExternalLink. */
@@ -15,7 +16,7 @@ export const GEMINI_QUOTA_TIERS_URL = 'https://ai.google.dev/gemini-api/docs/rat
 /** Why the Gemini option is disabled while no key is saved. */
 export const GEMINI_NO_KEY_REASON = 'Add a Gemini API key first.'
 
-const ERROR_TEXT: Record<GeminiErrorCode, string> = {
+const ERROR_TEXT: Record<AnyGeminiErrorCode, string> = {
   gemini_missing_key: 'Add a Gemini API key in Settings.',
   gemini_invalid_key: 'Google rejected the Gemini API key.',
   gemini_offline: 'Could not reach Google. Check your connection.',
@@ -28,7 +29,7 @@ const ERROR_TEXT: Record<GeminiErrorCode, string> = {
 
 /** The sentence for a typed Gemini error; any other code shows the backend's own message. */
 export function geminiErrorText(error: IpcError): string {
-  return ERROR_TEXT[error.code as GeminiErrorCode] ?? error.message
+  return ERROR_TEXT[error.code as AnyGeminiErrorCode] ?? error.message
 }
 
 type ModelKey = 'voiceLiveModel' | 'voiceDictationModel' | 'voiceRepliesModel'

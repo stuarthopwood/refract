@@ -28,7 +28,8 @@ const stand = vi.hoisted(() => {
     useRef: <T>(initial: T) => slot(() => ({ current: initial })),
     useEffect: (effect: () => void) => {
       state.effects.push(effect)
-    }
+    },
+    useMemo: <T>(factory: () => T) => factory()
   }
 })
 
@@ -44,7 +45,8 @@ vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof React>()),
   useState: stand.useState,
   useRef: stand.useRef,
-  useEffect: stand.useEffect
+  useEffect: stand.useEffect,
+  useMemo: stand.useMemo
 }))
 vi.mock('@/state', () => ({ useSettingsStore: Object.assign((select: (state: object) => unknown) => select({ settings: mocks.settings }), { getState: () => ({ settings: mocks.settings }) }) }))
 vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
@@ -103,7 +105,7 @@ function view() {
   }
 }
 
-describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 13)', () => {
+describe('Spoken replies Gemini voice group', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     stand.state.slots.length = 0
@@ -111,7 +113,7 @@ describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 
     mocks.setRepliesVoice.mockResolvedValue(true)
   })
 
-  it('lists_the_prebuilt_and_custom_voices_in_two_groups_under_the_named_select', () => {
+  it('Lists the prebuilt and custom voices in two groups under the named select', () => {
     setup({ selected: 'voice_mum1' })
     const { select } = view()
     expect(select.groups.map((group) => group.label)).toEqual(['Prebuilt voices', 'Custom voices'])
@@ -119,14 +121,14 @@ describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 
     expect(select.optionLabel('voice_dad1')).toBe('Dad (no longer available)')
   })
 
-  it('saves_the_chosen_voice_and_null_for_the_default_voice', () => {
+  it('Saves the chosen voice and null for the default voice', () => {
     setup()
     view().select.onChange('Kore')
     view().select.onChange(null)
     expect(mocks.setRepliesVoice.mock.calls).toEqual([['Kore'], [null]])
   })
 
-  it('stays_in_the_page_with_every_control_aria_disabled_and_one_tied_note_when_replies_use_local', () => {
+  it('Stays in the page with every control aria disabled and one tied note when replies use local', () => {
     setup({ provider: 'local' })
     const html = renderToStaticMarkup(createElement(RepliesGeminiVoiceGroup))
     const { select, audition, form, list, statuses } = view()
@@ -138,7 +140,7 @@ describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 
     expect(list.disabled).toBe(true)
   })
 
-  it('leaves_every_control_live_with_no_note_when_replies_use_gemini_with_a_key', () => {
+  it('Leaves every control live with no note when replies use gemini with a key', () => {
     setup()
     const { select, audition, form, list, statuses } = view()
     expect(statuses.map((status) => status.text)).not.toContain(LOCAL_NOTE)
@@ -148,21 +150,21 @@ describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 
     expect(list.disabled).toBe(false)
   })
 
-  it('explains_why_the_sample_cannot_play_when_there_is_no_key_for_a_saved_gemini_choice', () => {
+  it('Explains why the sample cannot play when there is no key for a saved gemini choice', () => {
     setup({ keySet: false })
     const { audition, statuses } = view()
     const note = statuses.find((status) => status.text === 'Add a Gemini API key first.')
     expect(audition.unavailableReasonId).toBe(note?.id)
   })
 
-  it('names_the_selected_voice_for_the_sample_and_the_default_voice_when_none_is_chosen', () => {
+  it('Names the selected voice for the sample and the default voice when none is chosen', () => {
     setup({ selected: 'voice_mum1' })
     expect(view().audition).toMatchObject({ voiceId: 'voice_mum1', voiceName: 'Mum' })
     setup()
     expect(view().audition).toMatchObject({ voiceId: null, voiceName: 'Default voice' })
   })
 
-  it('loads_the_voice_list_on_mount_only_with_a_key', () => {
+  it('Loads the voice list on mount only with a key', () => {
     setup({ keySet: true })
     view()
     for (const effect of stand.state.effects) effect()
@@ -174,7 +176,7 @@ describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 
     expect(mocks.loadVoices).not.toHaveBeenCalled()
   })
 
-  it('shows_a_voice_list_audition_and_reply_voice_error_in_the_backends_words', () => {
+  it('Shows a voice list audition and reply voice error in the backends words', () => {
     setup({
       error: {
         voicesError: { code: 'gemini_offline', message: 'x' },
@@ -186,7 +188,7 @@ describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 
     expect(errors.map((status) => status.text)).toEqual(['Could not reach Google. Check your connection.', 'Gemini returned an error.', 'Google rejected the Gemini API key.'])
   })
 
-  it('resets_to_the_default_voice_and_announces_it_when_the_selected_voice_is_removed', async () => {
+  it('Resets to the default voice and announces it when the selected voice is removed', async () => {
     setup({ selected: 'voice_mum1' })
     const removed = await view().list.onRemove(mum)
     expect(removed).toBe(true)
@@ -195,14 +197,14 @@ describe('Spoken replies Gemini voice group (#2932, UI rulings 3 to 8 and 12 to 
     expect(String((view().live?.props as { children: ReactNode }).children)).toBe('Removed Mum. Spoken replies now use the default voice.')
   })
 
-  it('keeps_the_selection_and_says_only_what_was_removed_for_another_voice', async () => {
+  it('Keeps the selection and says only what was removed for another voice', async () => {
     setup({ selected: 'voice_mum1' })
     await view().list.onRemove(dad)
     expect(mocks.setRepliesVoice).not.toHaveBeenCalled()
     expect(String((view().live?.props as { children: ReactNode }).children)).toBe('Removed Dad.')
   })
 
-  it('announces_nothing_and_keeps_the_voice_when_the_removal_failed', async () => {
+  it('Announces nothing and keeps the voice when the removal failed', async () => {
     setup({ selected: 'voice_mum1' })
     mocks.removeCustomVoice.mockResolvedValue(false)
     expect(await view().list.onRemove(mum)).toBe(false)

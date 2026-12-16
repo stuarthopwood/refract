@@ -3,7 +3,7 @@ import type { IpcError, Result } from '../../shared/ipc'
 import type { GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
 import type { GeminiVoice } from '../../shared/gemini-voice'
 import { useSettingsStore } from './settings-store'
-import { voiceApi } from './voice-store'
+import { voiceApi } from './voice-api'
 
 const PROVIDER_KEYS = { live: 'voiceLiveProvider', dictation: 'voiceDictationProvider', replies: 'voiceRepliesProvider' } as const satisfies Record<VoiceMode, keyof Settings>
 
