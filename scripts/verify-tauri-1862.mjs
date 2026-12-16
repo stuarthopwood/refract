@@ -38,7 +38,7 @@ const readItem = (id) => `(() => {
     level: li.getAttribute('aria-level'), setSize: li.getAttribute('aria-setsize'), posInSet: li.getAttribute('aria-posinset'),
     expanded: li.getAttribute('aria-expanded'), name: b.getAttribute('aria-label'),
     count: b.querySelector('[data-testid="session-tree-count"]')?.textContent ?? null,
-    from: b.querySelector('[data-testid="session-from-line"]')?.textContent ?? null
+    from: Array.from(li.querySelectorAll('[data-testid="session-child-glyph"]')).find((g) => g.closest('[role="treeitem"]') === li)?.getAttribute('aria-label') ?? null
   };
 })()`;
 const dialogText = `(() => { const d = document.querySelector('[role="alertdialog"], [role="dialog"]'); return d ? d.innerText.replace(/\\s+/g, ' ').trim() : null; })()`;
@@ -212,7 +212,7 @@ async function main() {
     await switchTheme(cdp, 'dark', 'Dark');
     await cdp.waitFor(`!!document.querySelector(${q(g1.id)})`, { timeoutMs: 15_000, label: 'grandchild row mounted in the tree' });
 
-    // ---- SC-001/SC-002: levels, set sizes, default expanded, counts and from lines.
+    // ---- SC-001/SC-002: levels, set sizes, default expanded, counts and child glyph names.
     const rowP = await cdp.evaluate(readItem(P.id));
     const rowK1 = await cdp.evaluate(readItem(k1.id));
     const rowK2 = await cdp.evaluate(readItem(k2.id));
@@ -221,7 +221,7 @@ async function main() {
     check(rowP?.level === '1' && rowP.expanded === 'true' && rowP.count?.includes('2 children'), `P is level 1, expanded by default, and reads "${rowP?.count}".`, `P reading: ${JSON.stringify(rowP)}`);
     check(rowK1?.level === '2' && rowK1.setSize === '2' && rowK2?.level === '2' && rowK2.setSize === '2' && new Set([rowK1.posInSet, rowK2.posInSet]).size === 2, 'k1 and k2 are level 2 in a set of 2 with distinct positions.', `k1/k2 readings: ${JSON.stringify([rowK1, rowK2])}`);
     check(rowG1?.level === '3' && rowK1?.expanded === 'true' && rowK1.count?.includes('1 child'), `g1 is level 3; k1 is expanded and reads "${rowK1?.count}".`, `g1/k1 readings: ${JSON.stringify([rowG1, rowK1])}`);
-    check(rowK1?.from === `from ${P.name}` && rowG1?.from === 'from k1', `Child rows say "${rowK1?.from}" and "${rowG1?.from}" as text.`, `from lines: ${JSON.stringify([rowK1?.from, rowG1?.from])}`);
+    check(rowK2?.from === `from ${P.name}` && rowG1?.from === 'from k1' && rowK1?.from === null, `Leaf children say "${rowK2?.from}" and "${rowG1?.from}" as their glyph name; the child-and-parent k1 keeps its chevron and shows none ("${rowK1?.from}").`, `child glyph names: ${JSON.stringify([rowK2?.from, rowG1?.from, rowK1?.from])}`);
     const leaf = await cdp.evaluate(readItem(k2.id));
     check(leaf?.expanded === null, 'A leaf child carries no aria-expanded.', `leaf expanded attr: ${leaf?.expanded}`);
 
