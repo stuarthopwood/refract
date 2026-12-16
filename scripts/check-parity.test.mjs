@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -67,15 +67,13 @@ describe('test-only Rust is not shipped emit code', () => {
 });
 
 describe('the lane emit scan the report runs', () => {
-  const scratchRoot = path.join(os.tmpdir(), 'scratch', '2504', 'AlexBuilder');
   const made = [];
   afterEach(() => {
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
   function fixture(files) {
-    mkdirSync(scratchRoot, { recursive: true });
-    const dir = mkdtempSync(path.join(scratchRoot, 'src-'));
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'check-parity-'));
     made.push(dir);
     for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
     return dir;
