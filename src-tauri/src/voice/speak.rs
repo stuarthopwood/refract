@@ -358,16 +358,7 @@ impl<S: Spawner> SpeakManager<S> {
         enabled: bool,
     ) -> Result<(), VoiceError> {
         let _turn = self.gate.lock().await;
-        if (self.kinds)(session_id.clone()).await != Some(SessionKind::Personal) {
-            return Err(VoiceError::NotPersonalAgent(
-                "Only the Personal Agent speaks its replies".to_owned(),
-            ));
-        }
-        if !enabled {
-            return Err(VoiceError::RepliesDisabled(
-                "Spoken replies are turned off".to_owned(),
-            ));
-        }
+        self.precheck(&session_id, enabled).await?;
         let version = self.clip_version.load(Ordering::Relaxed);
         let check_files = {
             let mut guard = self.inner.lock();
@@ -471,6 +462,21 @@ impl<S: Spawner> SpeakManager<S> {
         self.inner.stop_speaking().await;
     }
 
+    /// Only a Personal Agent speaks, and only while spoken replies are on.
+    async fn precheck(&self, session_id: &str, enabled: bool) -> Result<(), VoiceError> {
+        if (self.kinds)(session_id.to_owned()).await != Some(SessionKind::Personal) {
+            return Err(VoiceError::NotPersonalAgent(
+                "Only the Personal Agent speaks its replies".to_owned(),
+            ));
+        }
+        if !enabled {
+            return Err(VoiceError::RepliesDisabled(
+                "Spoken replies are turned off".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
     /// The model files include the default voice, so a missing user clip is never a failure here.
     fn check_files(&self) -> Result<(), VoiceError> {
         if !super::model_files_present(&self.model_dir, &self.model_files) {
@@ -500,6 +506,9 @@ impl<S: Spawner> SpeakManager<S> {
         error
     }
 }
+
+#[path = "speak_audio.rs"]
+mod audio;
 
 fn recording_active() -> VoiceError {
     VoiceError::RecordingActive("A recording is in progress".to_owned())

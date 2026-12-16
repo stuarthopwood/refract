@@ -20,6 +20,8 @@ type Log = Arc<Mutex<Vec<(usize, Instant, String)>>>;
 /// What a test pushes into the fake sidecar's output, or how it makes the process die.
 enum Inject {
     Event(Event),
+    /// A line the sidecar writes verbatim, for a reply at another protocol version.
+    Raw(String),
     Crash,
 }
 
@@ -88,6 +90,10 @@ async fn run_fake(
                 send(&mut out, &event).await;
                 continue;
             }
+            Step::Inject(Some(Inject::Raw(line))) => {
+                out.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+                continue;
+            }
             Step::Inject(Some(Inject::Crash) | None) => return,
             Step::Line(Ok(Some(line))) => line,
             Step::Line(_) => return,
@@ -102,6 +108,12 @@ async fn run_fake(
             Command::Speak {
                 reply_id, index, ..
             } => format!("speak:{reply_id}:{index}"),
+            Command::PlayAudio {
+                reply_id,
+                index,
+                seq,
+                ..
+            } => format!("play:{reply_id}:{index}:{seq}"),
             _ => "other".to_owned(),
         };
         log.lock().unwrap().push((index, Instant::now(), name));
@@ -616,3 +628,6 @@ async fn the_sidecar_ending_mid_speech_reports_one_internal_error_and_the_next_r
     assert_eq!(h.count("speak:s:0"), 1);
     assert_eq!(h.errors().len(), 1);
 }
+
+#[path = "speak_audio.test.rs"]
+mod cloud_audio;
