@@ -9,7 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use refract_voice::protocol::Command;
 use tokio::io::AsyncWrite;
-use tokio::sync::{mpsc, watch, Mutex as AsyncMutex};
+use tokio::sync::{mpsc, oneshot, watch, Mutex as AsyncMutex};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -37,6 +37,10 @@ const EVENT_QUEUE: usize = 256;
 const CONTROL_RESERVE: usize = 8;
 /// Microphone chunks waiting for the session loop; the last slot is the end marker's.
 const CAPTURE_QUEUE: usize = 64;
+/// Commands waiting for the writer task; playback is paced to the sidecar, so a deeper queue means a stuck pipe.
+const WRITE_QUEUE: usize = 64;
+
+type WriteRequest = (LiveCommand, oneshot::Sender<Result<u64, VoiceError>>);
 
 /// What the Live audio layer asks the sidecar to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +184,8 @@ pub struct SidecarAudio {
     shared: Arc<Shared>,
     chunks: AsyncMutex<mpsc::Receiver<Item>>,
     pump: JoinHandle<()>,
+    /// Feeds the one writer task, so sidecar writes keep call order even when a caller is cancelled.
+    writes: mpsc::Sender<WriteRequest>,
     play_seq: AtomicU32,
     /// When the audio sent so far will have finished playing; `None` while nothing is queued.
     playing_until: Mutex<Option<Instant>>,
@@ -206,12 +212,15 @@ impl SidecarAudio {
         });
         let (chunk_sender, chunk_receiver) = mpsc::channel(CAPTURE_QUEUE);
         let pump = tokio::spawn(demux(events, Arc::clone(&shared), chunk_sender));
+        let (writes, queue) = mpsc::channel(WRITE_QUEUE);
+        tokio::spawn(write_in_order(Arc::clone(&port), queue));
         Ok(SidecarAudio {
             port,
             route,
             shared,
             chunks: AsyncMutex::new(chunk_receiver),
             pump,
+            writes,
             play_seq: AtomicU32::new(0),
             playing_until: Mutex::new(None),
         })
@@ -249,17 +258,19 @@ impl SidecarAudio {
         wait
     }
 
-    /// Sends one command on a task of its own and waits for it. Dropping this future (a flush or a
-    /// close aborting playback) leaves the task running, so the command line is never cut short
-    /// in the sidecar's pipe, where a partial line would outlive the session.
+    /// Queues one command for the writer task and waits for its result. The line is queued before
+    /// the first await, so queue order is call order; dropping this future (a flush or a close
+    /// aborting playback) drops only the acknowledgement, and the line is still written whole and in order.
     async fn send_whole(&self, command: LiveCommand) -> Result<u64, VoiceError> {
-        let port = Arc::clone(&self.port);
-        match tokio::spawn(async move { port.send(command).await }).await {
-            Ok(result) => result,
-            Err(_) => Err(VoiceError::Internal(
+        let (ack, result) = oneshot::channel();
+        self.writes.try_send((command, ack)).map_err(|_| {
+            VoiceError::Internal("The speech sidecar write queue is unavailable".to_owned())
+        })?;
+        result.await.unwrap_or_else(|_| {
+            Err(VoiceError::Internal(
                 "The speech sidecar write was interrupted".to_owned(),
-            )),
-        }
+            ))
+        })
     }
 
     /// Clears the sidecar's playback queue and the local estimate of it.
@@ -277,13 +288,25 @@ impl Drop for SidecarAudio {
         self.route.unsubscribe();
         // A session that died without calling `stop` (a panic) must not leave the microphone open.
         if self.phase().is_active() {
-            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-                let port = Arc::clone(&self.port);
-                runtime.spawn(async move {
-                    let _ = port.send(LiveCommand::CaptureStop).await;
-                });
+            let (ack, _) = oneshot::channel();
+            if let Err(mpsc::error::TrySendError::Full((command, _))) =
+                self.writes.try_send((LiveCommand::CaptureStop, ack))
+            {
+                if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                    let port = Arc::clone(&self.port);
+                    runtime.spawn(async move {
+                        let _ = port.send(command).await;
+                    });
+                }
             }
         }
+    }
+}
+
+/// Writes queued commands one at a time; it ends once the queue is closed and drained.
+async fn write_in_order(port: Arc<dyn SidecarPort>, mut queue: mpsc::Receiver<WriteRequest>) {
+    while let Some((command, ack)) = queue.recv().await {
+        let _ = ack.send(port.send(command).await);
     }
 }
 

@@ -283,6 +283,48 @@ async fn a_play_cancelled_mid_write_still_leaves_the_whole_command_in_the_pipe()
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_flush_after_a_cancelled_play_is_written_after_it_not_alongside_it() {
+    let (audio, port, _route) = connected().await;
+    port.hold_writes();
+    let audio = Arc::new(audio);
+    let play = tokio::spawn({
+        let audio = Arc::clone(&audio);
+        async move { audio.play(vec![1, 2, 3, 4]).await }
+    });
+    settle().await;
+    play.abort();
+    let flush = tokio::spawn({
+        let audio = Arc::clone(&audio);
+        async move { audio.flush_playback().await }
+    });
+    settle().await;
+
+    let play_command = LiveCommand::Play {
+        seq: 0,
+        pcm: STANDARD.encode([1, 2, 3, 4]),
+    };
+    // The flush must wait behind the stuck play, so it has not begun writing yet.
+    assert_eq!(
+        *port.started.lock().unwrap(),
+        vec![LiveCommand::FlushPlayback, play_command.clone()]
+    );
+
+    port.release_writes();
+    tokio::time::timeout(Duration::from_secs(1), flush)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        port.sent(),
+        vec![
+            LiveCommand::FlushPlayback,
+            play_command,
+            LiveCommand::FlushPlayback
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_flush_cancelled_mid_write_still_completes_the_write() {
     let (audio, port, _route) = connected().await;
     port.hold_writes();
