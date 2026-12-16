@@ -8364,6 +8364,6 @@ Assessment: on origin/main (fetched 2026-12-16, 7a14d9817). `ui/card.tsx` has `C
 
 ### Group D: verify
 
-- [ ] T2266 [US1] #2983: `docs/design/components.md` (the `Card` edge rows) and `docs/design/layout-rules.md` (chat card text) describe the borderless card and the forced-colours outline; run `pnpm typecheck`, the scoped Vitest files, `pnpm check:theme-contrast`, `check:file-size`, `check:comment-density` and `check:ui-text`; the `docs/PLAN.md` row and `docs/plan.html` belong to the Manager, per FR-951 to FR-954, SC-253 (missing)
+- [x] T2266 [US1] #2983: `docs/design/components.md` (the `Card` edge rows) and `docs/design/layout-rules.md` (chat card text) describe the borderless card and the forced-colours outline; run `pnpm typecheck`, the scoped Vitest files, `pnpm check:theme-contrast`, `check:file-size`, `check:comment-density` and `check:ui-text`; the `docs/PLAN.md` row and `docs/plan.html` belong to the Manager, per FR-951 to FR-954, SC-253
 
 Coverage (manual analyze, 2026-12-16): FR-951 T2257, T2258, T2260, T2266. FR-952 T2258, T2261 to T2263, T2265. FR-953 T2257, T2259, T2261 to T2263, T2265. FR-954 T2261, T2264, T2265. AC127 T2257 to T2263. SC-253 T2259, T2264, T2265, T2266. Phase 272 runs T2257..T2266. Owner: the renderer worker.

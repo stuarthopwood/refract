@@ -131,6 +131,10 @@ Shipped by #2318; the Spine and green-done rules come from [Product chat](produc
 - **Expansion (R6).** A single-agent Stage hangs its live checklist from the neutral Spine, with no second card.
 - **Telemetry (R10).** Show the human action, not shell boilerplate. Deduplicate file chips by file name, and make an expanded sub-card clickable as a whole instead of adding a "See input and output" link.
 
+### Chat blocks (#2983)
+
+- **Code, table and Mermaid blocks.** Borderless, on the shared chat card fill (`--chat-card-bg`); inside an Ask card they use `--surface-3` so they stay visible. Tables have faint row dividers and no cell borders.
+
 ## Pre-merge layout gate
 
 Check every item before you merge a UI change to a sidebar, drawer, list row, checklist or chat card. `.github/pull_request_template.md` carries a short version of this list.
