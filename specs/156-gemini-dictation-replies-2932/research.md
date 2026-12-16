@@ -32,7 +32,7 @@ A small reorder buffer keyed by sentence index holds finished audio until its pr
 
 ## D7 Usage recording
 
-No recorder on `origin/main`. Decided (Director, 2026-12-16): #2933 owns the recorder API in `src-tauri/src/usage/voice_recorder.rs`, and spec 156 adds no recorder interface, stub or no-op call. Each successful speech or transcription result carries plain `CallUsage` data (`voice/gemini/call_usage.rs`). The wiring is pairwise with #2933: whichever merges second wires the Gemini Dictation and Spoken-reply calls (T329), and #2932 never wires Live.
+No recorder on `origin/main`. Decided (Director, 2026-12-16): #2933 owns the recorder API in `src-tauri/src/usage/voice_recorder.rs`, and spec 156 adds no recorder interface, stub, no-op call or usage type. Reconciled 2026-12-16: each speech or transcription result carries the model, audio seconds and the raw `usageMetadata` value, which the wiring feeds to #2933's `parse_usage_metadata` and `VoiceUsageRecorder::record`; a failed call records `EndReason::Error`. The wiring is pairwise with #2933: whichever merges second wires the Gemini Dictation and Spoken-reply calls (T329), and #2932 never wires Live.
 
 ## D8 Where the settings live
 
