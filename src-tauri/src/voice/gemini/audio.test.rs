@@ -134,5 +134,11 @@ fn a_sample_rate_outside_8_to_96_khz_is_unreadable_in_l16_and_wav_headers() {
                 .sample_rate,
             rate
         );
+        assert_eq!(
+            decode_audio("audio/wav", &encode_wav(rate, &pcm(4)))
+                .unwrap()
+                .sample_rate,
+            rate
+        );
     }
 }

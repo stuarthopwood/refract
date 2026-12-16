@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use refract_voice::protocol::{decode_line, encode_line_at, encode_pcm16, Command, Event};
+use refract_voice::protocol::{
+    decode_line, encode_line_at, encode_pcm16, Command, ErrorCode, Event,
+};
 use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::Notify;
 
@@ -16,9 +18,21 @@ use crate::voice::sidecar::CloudAudioError;
 use crate::voice::spawn::Launched;
 use crate::voice::test_support::{counting_usage, usage_metadata, FakeCloudUsage, UsageCall};
 
+/// How a fake sidecar misbehaves; a healthy one has no fault.
+#[derive(Clone)]
+enum Fault {
+    /// Never answers `devices`, like a sidecar that predates the version probe.
+    SilentDevices,
+    /// Answers `stop` with an error instead of the clip.
+    RefusesStop,
+    /// Delivers the clip, then exits once the signal fires.
+    ExitsOnSignal(Arc<Notify>),
+}
+
 /// A sidecar that answers `load` at `ready_version` and `stop` with a one-and-a-half-second clip.
 struct FakeSpawner {
     ready_version: u32,
+    fault: Option<Fault>,
     log: Arc<Mutex<Vec<String>>>,
 }
 
@@ -33,6 +47,7 @@ impl Spawner for Arc<FakeSpawner> {
             fake_reads,
             fake_writes,
             self.ready_version,
+            self.fault.clone(),
             Arc::clone(&self.log),
         ));
         Ok(Launched {
@@ -47,6 +62,7 @@ async fn run_fake(
     reads: DuplexStream,
     mut out: DuplexStream,
     ready_version: u32,
+    fault: Option<Fault>,
     log: Arc<Mutex<Vec<String>>>,
 ) {
     let mut commands = BufReader::new(reads).lines();
@@ -56,14 +72,26 @@ async fn run_fake(
             Command::Load { .. } => "load",
             Command::Start { .. } => "start",
             Command::Stop { .. } => "stop",
+            Command::Devices { .. } => "devices",
             _ => "other",
         };
         log.lock().unwrap().push(name.to_owned());
+        let stopped = matches!(command, Command::Stop { .. });
         let lines = match command {
             Command::Load { id, .. } => vec![encode_line_at(
                 &Event::Ready { id, load_ms: 5 },
                 ready_version,
             )],
+            Command::Stop { id } if matches!(fault, Some(Fault::RefusesStop)) => {
+                vec![encode_line_at(
+                    &Event::Error {
+                        id: Some(id),
+                        code: ErrorCode::Internal,
+                        message: "the microphone stopped".to_owned(),
+                    },
+                    3,
+                )]
+            }
             Command::Stop { id } => vec![
                 encode_line_at(
                     &Event::AudioChunk {
@@ -75,6 +103,7 @@ async fn run_fake(
                 ),
                 encode_line_at(&Event::AudioEnd { id, seconds: 1.5 }, 3),
             ],
+            Command::Devices { .. } if matches!(fault, Some(Fault::SilentDevices)) => Vec::new(),
             Command::Devices { id } => vec![encode_line_at(
                 &Event::Devices {
                     id,
@@ -86,6 +115,10 @@ async fn run_fake(
         };
         for line in lines {
             out.write_all(line.unwrap().as_bytes()).await.unwrap();
+        }
+        if let (true, Some(Fault::ExitsOnSignal(signal))) = (stopped, &fault) {
+            signal.notified().await;
+            return;
         }
     }
 }
@@ -106,19 +139,26 @@ struct Harness {
 }
 
 fn harness(ready_version: u32) -> Harness {
-    build(ready_version, None)
+    build(ready_version, None, None)
 }
 
 /// A harness whose manager counts its Gemini use on the returned fake.
 fn counted_harness(ready_version: u32) -> (Harness, Arc<FakeCloudUsage>) {
     let (fake, sink) = counting_usage();
-    (build(ready_version, Some(sink)), fake)
+    (build(ready_version, None, Some(sink)), fake)
 }
 
-fn build(ready_version: u32, usage: Option<Arc<dyn CloudUsage>>) -> Harness {
+/// A counted harness whose version 3 sidecar misbehaves as `fault` says.
+fn faulty_harness(fault: Fault) -> (Harness, Arc<FakeCloudUsage>) {
+    let (fake, sink) = counting_usage();
+    (build(3, Some(fault), Some(sink)), fake)
+}
+
+fn build(ready_version: u32, fault: Option<Fault>, usage: Option<Arc<dyn CloudUsage>>) -> Harness {
     let events = Arc::new(Recorder::default());
     let spawner = Arc::new(FakeSpawner {
         ready_version,
+        fault,
         log: Arc::default(),
     });
     let mut manager = VoiceManager::new(
@@ -369,7 +409,7 @@ async fn a_blank_transcript_is_an_empty_outcome_not_a_transcript() {
 
 #[tokio::test(start_paused = true)]
 async fn an_outdated_sidecar_refuses_the_cloud_start_with_the_outdated_code() {
-    let h = harness(2);
+    let (h, usage) = counted_harness(2);
     let error = h.record(answering("unused")).await.unwrap_err();
 
     assert_eq!(error, CloudAudioError::Outdated);
@@ -379,6 +419,7 @@ async fn an_outdated_sidecar_refuses_the_cloud_start_with_the_outdated_code() {
     );
     assert!(h.terminals().is_empty());
     assert!(h.manager.recording().is_none());
+    assert!(usage.calls().is_empty(), "no Gemini call, so no row");
 }
 
 #[tokio::test(start_paused = true)]
@@ -396,7 +437,7 @@ async fn a_cloud_start_never_loads_the_local_model() {
 
 #[tokio::test(start_paused = true)]
 async fn a_gemini_recording_stops_itself_at_300_s_and_uploads_the_clip() {
-    let h = harness(3);
+    let (h, usage) = counted_harness(3);
     let uploaded = Arc::new(Mutex::new(0usize));
     let count = Arc::clone(&uploaded);
     let transcribe: CloudTranscribe = Arc::new(move |_clip| {
@@ -426,6 +467,14 @@ async fn a_gemini_recording_stops_itself_at_300_s_and_uploads_the_clip() {
         [VoiceEvent::Transcript { text, .. }] if text == "long note"
     ));
     assert!(h.manager.recording().is_none());
+    assert_eq!(
+        usage.calls(),
+        [
+            opened(),
+            heard(),
+            closed(1.5, VoiceCounts::default(), EndReason::Limit)
+        ]
+    );
 }
 
 fn opened() -> UsageCall {
@@ -514,34 +563,213 @@ async fn a_gemini_error_closes_the_row_as_an_error_with_what_the_call_spent() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_cancel_while_listening_closes_the_row_as_normal_with_no_audio() {
+async fn a_cancel_while_listening_records_no_usage() {
     let (h, usage) = counted_harness(3);
 
     h.record(answering("unused")).await.unwrap();
     h.manager.cancel_recording().await;
     settle().await;
 
-    assert_eq!(
-        usage.calls(),
-        [
-            opened(),
-            closed(0.0, VoiceCounts::default(), EndReason::Normal)
-        ]
-    );
+    assert!(usage.calls().is_empty());
+}
+
+fn hanging() -> CloudTranscribe {
+    Arc::new(|_clip| Box::pin(std::future::pending::<Result<Transcript, FailedCall>>()))
+}
+
+impl Harness {
+    /// Ends the recording on a task of its own, so the test can act while Gemini is pending.
+    fn stop_in_background(&self) -> tokio::task::JoinHandle<()> {
+        let manager = Arc::clone(&self.manager);
+        tokio::spawn(async move { manager.stop_recording().await })
+    }
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_outdated_sidecar_leaves_no_row_open() {
-    let (h, usage) = counted_harness(2);
+async fn a_cancel_while_gemini_is_pending_closes_the_row_once_as_normal_with_the_clip_seconds() {
+    let (h, usage) = counted_harness(3);
+    h.record(hanging()).await.unwrap();
+    let stopping = h.stop_in_background();
+    settle().await;
 
-    h.record(answering("unused")).await.unwrap_err();
+    h.manager.cancel_recording().await;
+    stopping.await.unwrap();
     settle().await;
 
     assert_eq!(
         usage.calls(),
         [
             opened(),
-            closed(0.0, VoiceCounts::default(), EndReason::Error)
+            heard(),
+            closed(1.5, VoiceCounts::default(), EndReason::Normal)
         ]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clip_the_sidecar_refuses_to_deliver_records_no_usage() {
+    let (h, usage) = faulty_harness(Fault::RefusesStop);
+
+    h.record(answering("unused")).await.unwrap();
+    h.manager.stop_recording().await;
+    settle().await;
+
+    assert!(matches!(
+        h.terminals().as_slice(),
+        [VoiceEvent::Error { .. }]
+    ));
+    assert!(usage.calls().is_empty(), "nothing reached Gemini");
+    assert!(h.manager.recording().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sidecar_that_exits_while_gemini_is_pending_closes_the_row_as_an_error() {
+    let signal = Arc::new(Notify::new());
+    let (h, usage) = faulty_harness(Fault::ExitsOnSignal(Arc::clone(&signal)));
+    h.record(hanging()).await.unwrap();
+    let stopping = h.stop_in_background();
+    settle().await;
+
+    signal.notify_one();
+    stopping.await.unwrap();
+    settle().await;
+
+    assert!(matches!(
+        h.terminals().as_slice(),
+        [VoiceEvent::Error { .. }]
+    ));
+    assert_eq!(
+        usage.calls(),
+        [
+            opened(),
+            heard(),
+            closed(1.5, VoiceCounts::default(), EndReason::Error)
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_blank_transcript_closes_the_row_as_normal_with_its_usage() {
+    let (h, usage) = counted_harness(3);
+    let counts = VoiceCounts {
+        input_audio: 40,
+        input_text: 7,
+        ..VoiceCounts::default()
+    };
+    let transcribe: CloudTranscribe = Arc::new(move |_clip| {
+        Box::pin(async move {
+            Ok(Transcript {
+                usage_metadata: Some(usage_metadata(counts)),
+                ..transcript("  \n")
+            })
+        })
+    });
+
+    h.record(transcribe).await.unwrap();
+    h.manager.stop_recording().await;
+    settle().await;
+
+    assert!(matches!(
+        h.terminals().as_slice(),
+        [VoiceEvent::Outcome {
+            kind: Outcome::Empty,
+            ..
+        }]
+    ));
+    assert_eq!(
+        usage.calls(),
+        [opened(), heard(), closed(1.5, counts, EndReason::Normal)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_too_short_hold_records_no_usage() {
+    let (h, usage) = counted_harness(3);
+
+    h.manager
+        .start_recording_cloud(
+            "a".to_owned(),
+            answering("unused"),
+            "gemini-test".to_owned(),
+        )
+        .await
+        .unwrap();
+    settle().await;
+    h.manager.stop_recording().await;
+    settle().await;
+
+    assert!(matches!(
+        h.terminals().as_slice(),
+        [VoiceEvent::Outcome {
+            kind: Outcome::TooShort,
+            ..
+        }]
+    ));
+    assert!(!h.commands().iter().any(|c| c == "stop"));
+    assert!(usage.calls().is_empty());
+}
+
+/// Starts a Gemini recording on a task of its own, so the test can act while the start is pending.
+fn start_in_background(h: &Harness) -> tokio::task::JoinHandle<Result<(), CloudAudioError>> {
+    let manager = Arc::clone(&h.manager);
+    tokio::spawn(async move {
+        manager
+            .start_recording_cloud("a".to_owned(), answering("hi"), "gemini-test".to_owned())
+            .await
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_while_the_recording_is_starting_records_no_usage() {
+    let (h, usage) = faulty_harness(Fault::SilentDevices);
+    let starting = start_in_background(&h);
+    settle().await;
+
+    h.manager.cancel_recording().await;
+    tokio::time::advance(Duration::from_secs(5)).await;
+    settle().await;
+
+    starting.await.unwrap().unwrap();
+    assert!(matches!(
+        h.terminals().as_slice(),
+        [VoiceEvent::Outcome {
+            kind: Outcome::Cancelled,
+            ..
+        }]
+    ));
+    assert!(h.manager.recording().is_none());
+    assert!(usage.calls().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sidecar_that_never_answers_the_probe_is_assumed_current_after_5_s() {
+    let h = build(3, Some(Fault::SilentDevices), None);
+    let starting = start_in_background(&h);
+    settle().await;
+
+    tokio::time::advance(Duration::from_secs(4)).await;
+    settle().await;
+    assert!(!starting.is_finished(), "still waiting for the probe");
+    assert_eq!(h.commands(), ["devices"]);
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+
+    starting.await.unwrap().unwrap();
+    assert_eq!(h.commands(), ["devices", "start"]);
+    assert!(h.manager.recording().is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_healthy_sidecar_is_probed_once_across_recordings() {
+    let h = harness(3);
+
+    for _ in 0..2 {
+        h.record(answering("hi")).await.unwrap();
+        h.manager.stop_recording().await;
+        settle().await;
+    }
+
+    assert_eq!(h.commands(), ["devices", "start", "stop", "start", "stop"]);
+    assert_eq!(h.terminals().len(), 2);
 }

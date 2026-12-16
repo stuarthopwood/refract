@@ -71,6 +71,16 @@ async fn say(
     index: u32,
     text: &str,
 ) -> Result<(), CloudSpeakError> {
+    say_through(speaker, synth, &Mute, index, text).await
+}
+
+async fn say_through<P: ClipPlayer>(
+    speaker: &CloudSpeaker,
+    synth: &Scripted,
+    player: &P,
+    index: u32,
+    text: &str,
+) -> Result<(), CloudSpeakError> {
     let target = SpeechTarget {
         model: MODEL.to_owned(),
         voice: None,
@@ -83,7 +93,7 @@ async fn say(
         enabled: true,
     };
     speaker
-        .speak_sentence_cloud(synth, &Mute, &target, &request)
+        .speak_sentence_cloud(synth, player, &target, &request)
         .await
 }
 
@@ -199,5 +209,67 @@ async fn a_stop_closes_the_sentence_in_flight_as_normal_and_opens_no_more_rows()
             opened(2),
             closed(2, 0.0, VoiceCounts::default(), EndReason::Normal),
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_sentence_dropped_after_gemini_answered_still_closes_its_row_once_as_normal() {
+    let (speaker, synth, usage) = counted(vec![
+        Step::Hang,
+        Step::Speak {
+            audio_seconds: 0.75,
+            counts: FIRST,
+        },
+    ]);
+
+    let stop = async {
+        let_tasks_run().await;
+        speaker.stop_reply("r");
+        let_tasks_run().await;
+    };
+    let (first, second, ()) = tokio::join!(
+        say(&speaker, &synth, 0, "zero"),
+        say(&speaker, &synth, 1, "one"),
+        stop
+    );
+
+    assert!(first.is_ok() && second.is_ok());
+    assert_eq!(
+        usage.calls(),
+        [
+            opened(1),
+            opened(2),
+            closed(2, 0.75, FIRST, EndReason::Normal),
+            closed(1, 0.0, VoiceCounts::default(), EndReason::Normal),
+        ]
+    );
+}
+
+struct Broken;
+
+impl ClipPlayer for Broken {
+    async fn play(&self, _request: &SentenceRequest, _clip: &AudioClip) -> Result<(), VoiceError> {
+        Err(VoiceError::Internal("no speaker".to_owned()))
+    }
+}
+
+#[tokio::test]
+async fn a_sentence_that_fails_to_play_still_closes_its_row_once_as_normal() {
+    let (speaker, synth, usage) = counted(vec![Step::Speak {
+        audio_seconds: 0.75,
+        counts: FIRST,
+    }]);
+
+    let result = say_through(&speaker, &synth, &Broken, 0, "one").await;
+
+    assert_eq!(
+        result,
+        Err(CloudSpeakError::Voice(VoiceError::Internal(
+            "no speaker".to_owned()
+        )))
+    );
+    assert_eq!(
+        usage.calls(),
+        [opened(1), closed(1, 0.75, FIRST, EndReason::Normal)]
     );
 }
