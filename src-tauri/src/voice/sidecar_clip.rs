@@ -2,6 +2,7 @@
 //! the app sends to Gemini, and chunked PCM the sidecar plays for a Gemini-spoken sentence.
 
 use std::sync::Mutex;
+use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -19,6 +20,8 @@ const MAX_CLIP_SECONDS: f64 = 300.0;
 const MAX_CLIP_BYTES: usize = 300 * 16_000 * 2;
 /// Oldest protocol version whose sidecar understands cloud audio.
 const CLOUD_AUDIO_VERSION: u32 = 3;
+/// How long `stop_clip` waits for the sidecar to deliver the whole clip after `stop`.
+const CLIP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Base64 of a full chunk; a longer line is not one of ours.
 const MAX_CHUNK_CHARS: usize = AUDIO_CHUNK_BYTES.div_ceil(3) * 4;
 
@@ -165,7 +168,13 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
             lock(&self.shared).clips.remove(&id);
             return Err(err);
         }
-        clip.await.unwrap_or_else(|_| Err(exited()))
+        match tokio::time::timeout(CLIP_TIMEOUT, clip).await {
+            Ok(reply) => reply.unwrap_or_else(|_| Err(exited())),
+            Err(_) => {
+                lock(&self.shared).clips.remove(&id);
+                Err(internal("the recording did not arrive in time"))
+            }
+        }
     }
 
     /// Plays one sentence of Gemini audio under `reply_id`/`index`, in chunks of at most

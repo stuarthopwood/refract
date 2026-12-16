@@ -16,6 +16,7 @@ use crate::voice::spawn::Launched;
 /// A sidecar that answers `load` at `ready_version` and `stop` with a one-and-a-half-second clip.
 struct FakeSpawner {
     ready_version: u32,
+    log: Arc<Mutex<Vec<String>>>,
 }
 
 impl Spawner for Arc<FakeSpawner> {
@@ -25,7 +26,12 @@ impl Spawner for Arc<FakeSpawner> {
         let (client_writes, fake_reads) = duplex(4096);
         let (fake_writes, client_reads) = duplex(4096);
         let (client, events) = SidecarClient::new(client_reads, client_writes);
-        tokio::spawn(run_fake(fake_reads, fake_writes, self.ready_version));
+        tokio::spawn(run_fake(
+            fake_reads,
+            fake_writes,
+            self.ready_version,
+            Arc::clone(&self.log),
+        ));
         Ok(Launched {
             client,
             events,
@@ -34,10 +40,23 @@ impl Spawner for Arc<FakeSpawner> {
     }
 }
 
-async fn run_fake(reads: DuplexStream, mut out: DuplexStream, ready_version: u32) {
+async fn run_fake(
+    reads: DuplexStream,
+    mut out: DuplexStream,
+    ready_version: u32,
+    log: Arc<Mutex<Vec<String>>>,
+) {
     let mut commands = BufReader::new(reads).lines();
     while let Ok(Some(line)) = commands.next_line().await {
-        let lines = match decode_line::<Command>(&line).unwrap() {
+        let command = decode_line::<Command>(&line).unwrap();
+        let name = match &command {
+            Command::Load { .. } => "load",
+            Command::Start { .. } => "start",
+            Command::Stop { .. } => "stop",
+            _ => "other",
+        };
+        log.lock().unwrap().push(name.to_owned());
+        let lines = match command {
             Command::Load { id, .. } => vec![encode_line_at(
                 &Event::Ready { id, load_ms: 5 },
                 ready_version,
@@ -72,18 +91,24 @@ impl EventSink for Arc<Recorder> {
 
 struct Harness {
     manager: Arc<VoiceManager<Arc<FakeSpawner>>>,
+    spawner: Arc<FakeSpawner>,
     events: Arc<Recorder>,
 }
 
 fn harness(ready_version: u32) -> Harness {
     let events = Arc::new(Recorder::default());
+    let spawner = Arc::new(FakeSpawner {
+        ready_version,
+        log: Arc::default(),
+    });
     let manager = VoiceManager::new(
-        Arc::new(FakeSpawner { ready_version }),
+        Arc::clone(&spawner),
         Arc::new(Arc::clone(&events)),
         PathBuf::from("model"),
     );
     Harness {
         manager: Arc::new(manager),
+        spawner,
         events,
     }
 }
@@ -103,6 +128,11 @@ impl Harness {
 
     fn all(&self) -> Vec<VoiceEvent> {
         self.events.0.lock().unwrap().clone()
+    }
+
+    /// The command names the fake sidecar has read, in order.
+    fn commands(&self) -> Vec<String> {
+        self.spawner.log.lock().unwrap().clone()
     }
 
     /// Records for a second, so the minimum hold has passed.
@@ -162,7 +192,11 @@ async fn a_recorded_clip_is_transcribed_and_reported_like_a_local_dictation() {
     h.manager.stop_recording().await;
     settle().await;
 
-    let clip = seen.lock().unwrap().take().expect("the closure got the clip");
+    let clip = seen
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the closure got the clip");
     assert_eq!(clip.pcm, vec![1, 0, 2, 0, 3, 0, 4, 0]);
     assert!(matches!(
         h.terminals().as_slice(),
@@ -207,23 +241,75 @@ async fn a_cancel_while_gemini_is_transcribing_emits_nothing_more() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_gemini_failure_reports_its_code_and_no_transcript() {
+async fn each_gemini_error_class_emits_one_dictation_error_and_drops_the_buffer() {
+    let cases = [
+        (GeminiError::MissingKey, "gemini_missing_key"),
+        (GeminiError::InvalidKey, "gemini_invalid_key"),
+        (GeminiError::Offline, "gemini_offline"),
+        (
+            GeminiError::RateLimited {
+                reason: "quota".to_owned(),
+            },
+            "gemini_rate_limited",
+        ),
+    ];
+    for (error, expected_code) in cases {
+        let h = harness(3);
+        h.record(failing(error.clone())).await.unwrap();
+        h.manager.stop_recording().await;
+        settle().await;
+
+        let terminals = h.terminals();
+        assert_eq!(
+            terminals,
+            vec![error_event("a".to_owned(), &error)],
+            "{expected_code}"
+        );
+        let [VoiceEvent::GeminiError { code, message, .. }] = terminals.as_slice() else {
+            panic!("expected exactly one gemini error for {expected_code}");
+        };
+        assert_eq!(*code, expected_code);
+        assert_eq!(*message, error.to_string());
+        assert_eq!(h.all().last(), Some(&VoiceEvent::State(None)));
+        assert!(
+            h.manager.recording().is_none(),
+            "{expected_code}: buffer dropped"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_while_gemini_is_transcribing_aborts_the_in_flight_call() {
+    struct Dropped(Arc<Mutex<bool>>);
+    impl Drop for Dropped {
+        fn drop(&mut self) {
+            *self.0.lock().unwrap() = true;
+        }
+    }
     let h = harness(3);
-    h.record(failing(GeminiError::InvalidKey)).await.unwrap();
-    h.manager.stop_recording().await;
+    let dropped = Arc::new(Mutex::new(false));
+    let flag = Arc::clone(&dropped);
+    let transcribe: CloudTranscribe = Arc::new(move |_clip| {
+        let guard = Dropped(Arc::clone(&flag));
+        Box::pin(async move {
+            let _guard = guard;
+            std::future::pending::<()>().await;
+            Ok("never".to_owned())
+        })
+    });
+    h.record(transcribe).await.unwrap();
+    let stopping = tokio::spawn({
+        let manager = Arc::clone(&h.manager);
+        async move { manager.stop_recording().await }
+    });
+    settle().await;
+    assert!(!*dropped.lock().unwrap(), "the call is in flight");
+
+    h.manager.cancel_recording().await;
+    stopping.await.unwrap();
     settle().await;
 
-    assert_eq!(
-        h.terminals(),
-        vec![error_event("a".to_owned(), &GeminiError::InvalidKey)]
-    );
-    let terminals = h.terminals();
-    let VoiceEvent::GeminiError { code, message, .. } = &terminals[0] else {
-        panic!("expected a gemini error");
-    };
-    assert_eq!(*code, "gemini_invalid_key");
-    assert_eq!(message, "Google rejected the Gemini API key.");
-    assert!(h.manager.recording().is_none());
+    assert!(*dropped.lock().unwrap(), "cancel dropped the pending call");
 }
 
 #[tokio::test(start_paused = true)]
@@ -253,5 +339,52 @@ async fn an_outdated_sidecar_refuses_the_cloud_start_with_the_outdated_code() {
         Some("gemini_sidecar_outdated")
     );
     assert!(h.terminals().is_empty());
+    assert!(h.manager.recording().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cloud_start_never_loads_the_local_model() {
+    let h = harness(3);
+    h.record(answering("hi")).await.unwrap();
+    h.manager.stop_recording().await;
+    settle().await;
+
+    let commands = h.commands();
+    assert!(!commands.iter().any(|c| c == "load"), "{commands:?}");
+    assert!(commands.iter().any(|c| c == "start"), "{commands:?}");
+    assert_eq!(h.terminals().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_gemini_recording_stops_itself_at_300_s_and_uploads_the_clip() {
+    let h = harness(3);
+    let uploaded = Arc::new(Mutex::new(0usize));
+    let count = Arc::clone(&uploaded);
+    let transcribe: CloudTranscribe = Arc::new(move |_clip| {
+        *count.lock().unwrap() += 1;
+        Box::pin(async { Ok("long note".to_owned()) })
+    });
+    h.manager
+        .start_recording_cloud("a".to_owned(), transcribe)
+        .await
+        .unwrap();
+    settle().await;
+
+    tokio::time::advance(Duration::from_secs(299)).await;
+    settle().await;
+    assert!(
+        h.manager.recording().is_some(),
+        "still recording past the local 120 s cap"
+    );
+    assert_eq!(*uploaded.lock().unwrap(), 0);
+
+    tokio::time::advance(Duration::from_secs(2)).await;
+    settle().await;
+
+    assert_eq!(*uploaded.lock().unwrap(), 1);
+    assert!(matches!(
+        h.terminals().as_slice(),
+        [VoiceEvent::Transcript { text, .. }] if text == "long note"
+    ));
     assert!(h.manager.recording().is_none());
 }

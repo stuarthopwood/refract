@@ -324,6 +324,22 @@ async fn stop_clip_collects_chunks_in_order_until_the_end() {
     assert_eq!(clip.seconds, 1.5);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_clip_that_never_ends_fails_after_the_timeout_and_leaves_no_waiter() {
+    let (client, _events, mut fake) = connect();
+    let script = async {
+        let Command::Stop { id } = fake.command().await else {
+            panic!("expected stop");
+        };
+        fake.send(chunk(id, 0, &[1, 2])).await;
+    };
+
+    let (clip, ()) = tokio::join!(client.stop_clip(), script);
+
+    assert!(matches!(clip, Err(VoiceError::Internal(_))), "{clip:?}");
+    assert!(lock(&client.shared).clips.is_empty());
+}
+
 #[tokio::test]
 async fn a_chunk_out_of_order_fails_the_clip() {
     let (client, _events, mut fake) = connect();
@@ -413,7 +429,10 @@ async fn a_sidecar_that_answers_below_version_three_refuses_cloud_audio() {
         CloudAudioError::Outdated.gemini(),
         Some(GeminiError::SidecarOutdated)
     );
-    assert!(client.start(None).await.is_ok(), "local capture still works");
+    assert!(
+        client.start(None).await.is_ok(),
+        "local capture still works"
+    );
 }
 
 #[tokio::test]

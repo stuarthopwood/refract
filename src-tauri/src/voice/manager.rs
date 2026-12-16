@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use refract_voice::protocol::CaptureMode;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -22,6 +23,8 @@ use super::speak::SpeechState;
 pub const MIN_RECORDING: Duration = Duration::from_millis(300);
 /// A held key is cut off here and transcribed as if released.
 pub const MAX_RECORDING: Duration = Duration::from_secs(120);
+/// A Gemini recording stops itself here, matching the clip length the app accepts back.
+pub const MAX_CLOUD_RECORDING: Duration = Duration::from_secs(300);
 pub const IDLE_SHUTDOWN: Duration = Duration::from_secs(120);
 /// How long a sidecar that was told to shut down gets before it is killed.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
@@ -46,6 +49,8 @@ pub(super) struct Active {
     early_error: Option<VoiceError>,
     /// Set for a Gemini dictation: stop collects a clip and runs this instead of the local model.
     cloud: Option<CloudTranscribe>,
+    /// Wakes an in-flight transcription when the recording is cancelled or fails, so it is dropped.
+    abort: Arc<Notify>,
     cap: Option<JoinHandle<()>>,
 }
 
@@ -88,7 +93,13 @@ impl<W> State<W> {
 enum Next<W> {
     Cancel(Option<Arc<SidecarClient<W>>>),
     Transcribe(Arc<SidecarClient<W>>, u64, String),
-    Clip(Arc<SidecarClient<W>>, u64, String, CloudTranscribe),
+    Clip(
+        Arc<SidecarClient<W>>,
+        u64,
+        String,
+        CloudTranscribe,
+        Arc<Notify>,
+    ),
 }
 
 pub(super) struct Inner<S: Spawner> {
@@ -180,8 +191,11 @@ impl<S: Spawner> VoiceManager<S> {
         if let Some(idle) = state.idle.take() {
             idle.abort();
         }
-        if let Some(cap) = state.active.take().and_then(|active| active.cap) {
-            cap.abort();
+        if let Some(active) = state.active.take() {
+            active.abort.notify_one();
+            if let Some(cap) = active.cap {
+                cap.abort();
+            }
         }
         state.process = None;
     }
@@ -243,7 +257,8 @@ impl<S: Spawner> Inner<S> {
             let process = (
                 process.generation,
                 Arc::clone(&process.client),
-                !process.loaded,
+                // A Gemini recording never touches the local Whisper model.
+                !process.loaded && !audio,
             );
             let seq = state.next_id();
             state.active = Some(Active {
@@ -256,6 +271,7 @@ impl<S: Spawner> Inner<S> {
                 cancel_requested: false,
                 early_error: None,
                 cap: None,
+                abort: Arc::new(Notify::new()),
                 cloud,
             });
             process
@@ -328,7 +344,12 @@ impl<S: Spawner> Inner<S> {
                 None
             } else {
                 active.stage = Stage::Listening;
-                active.cap = Some(tokio::spawn(Arc::clone(self).cap(active.seq)));
+                let limit = if active.cloud.is_some() {
+                    MAX_CLOUD_RECORDING
+                } else {
+                    MAX_RECORDING
+                };
+                active.cap = Some(tokio::spawn(Arc::clone(self).cap(active.seq, limit)));
                 self.emit(VoiceEvent::State(Some(active.info())));
                 Some((active.seq, active.stop_requested))
             }
@@ -362,8 +383,8 @@ impl<S: Spawner> Inner<S> {
         true
     }
 
-    async fn cap(self: Arc<Self>, seq: u64) {
-        tokio::time::sleep(MAX_RECORDING).await;
+    async fn cap(self: Arc<Self>, seq: u64, limit: Duration) {
+        tokio::time::sleep(limit).await;
         // Detached: the stop aborts this task's handle, which must not cut the stop short.
         tokio::spawn(async move { self.stop(Some(seq)).await });
     }
@@ -406,9 +427,13 @@ impl<S: Spawner> Inner<S> {
                 active.stage = Stage::Transcribing;
                 self.emit(VoiceEvent::State(Some(active.info())));
                 match (client, active.cloud.clone()) {
-                    (Some(client), Some(cloud)) => {
-                        Next::Clip(client, active.seq, active.session_id.clone(), cloud)
-                    }
+                    (Some(client), Some(cloud)) => Next::Clip(
+                        client,
+                        active.seq,
+                        active.session_id.clone(),
+                        cloud,
+                        Arc::clone(&active.abort),
+                    ),
                     (Some(client), None) => {
                         Next::Transcribe(client, active.seq, active.session_id.clone())
                     }
@@ -426,8 +451,9 @@ impl<S: Spawner> Inner<S> {
                 let result = client.stop().await;
                 self.finish_transcription(seq, session_id, result);
             }
-            Next::Clip(client, seq, session_id, transcribe) => {
-                self.finish_clip(client, seq, session_id, transcribe).await;
+            Next::Clip(client, seq, session_id, transcribe, abort) => {
+                self.finish_clip(client, seq, session_id, transcribe, abort)
+                    .await;
             }
         }
     }
@@ -479,6 +505,7 @@ impl<S: Spawner> Inner<S> {
                 return;
             }
             let done = state.active.take().expect("checked above");
+            done.abort.notify_one();
             if let Some(cap) = done.cap {
                 cap.abort();
             }
@@ -507,6 +534,7 @@ impl<S: Spawner> Inner<S> {
         let Some(done) = state.active.take() else {
             return;
         };
+        done.abort.notify_one();
         if let Some(cap) = done.cap {
             cap.abort();
         }

@@ -45,6 +45,27 @@ async fn a_fresh_store_has_no_custom_voices_no_replies_voice_and_never_the_sampl
     assert!(!wire.to_string().contains(&sample_id()));
 }
 
+#[test]
+fn no_shipped_gemini_fixture_holds_the_sample_voice_id() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/voice/gemini/fixtures");
+    let needle = sample_id();
+    let mut scanned = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.is_file() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+        assert!(
+            !text.contains(&needle),
+            "{} holds the sample id",
+            path.display()
+        );
+        scanned += 1;
+    }
+    assert!(scanned > 0, "the fixture folder was empty or moved");
+}
+
 #[tokio::test]
 async fn an_added_voice_survives_a_reopen_with_its_wire_shape() {
     let dir = scratch_dir().await;
@@ -227,7 +248,10 @@ fn reading_drops_unusable_entries_and_a_replies_voice_that_points_nowhere() {
 
 #[test]
 fn a_display_name_is_trimmed_and_limited_to_forty_characters() {
-    assert_eq!(validate_display_name("  My voice "), Ok("My voice".to_owned()));
+    assert_eq!(
+        validate_display_name("  My voice "),
+        Ok("My voice".to_owned())
+    );
     assert!(validate_display_name("   ").is_err());
     assert!(validate_display_name("bad\nname").is_err());
     assert!(validate_display_name(&"é".repeat(40)).is_ok());

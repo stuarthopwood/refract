@@ -5,8 +5,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use super::error::VoiceError;
 use super::events::{Outcome, VoiceEvent};
 use super::gemini::GeminiError;
 use super::manager::Inner;
@@ -43,24 +45,28 @@ pub fn error_event(session_id: String, error: &GeminiError) -> VoiceEvent {
 }
 
 impl<S: Spawner> Inner<S> {
-    /// Collects the clip and transcribes it, then reports exactly one terminal event. A cancel that
-    /// lands while either await is pending wins, and nothing is reported.
+    /// Collects the clip and transcribes it, then reports exactly one terminal event. A cancel or
+    /// failure that ends the recording first wakes `abort`, which drops the pending clip and HTTP
+    /// call so nothing is reported or kept running.
     pub(super) async fn finish_clip(
         self: &Arc<Self>,
         client: Arc<SidecarClient<S::Writer>>,
         seq: u64,
         session_id: String,
         transcribe: CloudTranscribe,
+        abort: Arc<Notify>,
     ) {
-        let outcome = match client.stop_clip().await {
-            Ok(clip) => {
-                let seconds = clip.seconds;
-                let began = Instant::now();
-                let text = transcribe(clip).await;
-                let infer_ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
-                Ok((text, seconds, infer_ms))
-            }
-            Err(error) => Err(error),
+        let work = async {
+            let clip = client.stop_clip().await?;
+            let seconds = clip.seconds;
+            let began = Instant::now();
+            let text = transcribe(clip).await;
+            let infer_ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+            Ok::<_, VoiceError>((text, seconds, infer_ms))
+        };
+        let outcome = tokio::select! {
+            outcome = work => outcome,
+            () = abort.notified() => return,
         };
         let mut guard = self.lock();
         let state = &mut *guard;
