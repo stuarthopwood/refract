@@ -9,6 +9,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureFreshRefractCrates } from './cargo-target-guard.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BINARIES_DIR = path.join(REPO_ROOT, 'src-tauri', 'binaries');
@@ -101,6 +102,10 @@ async function fetchDlls() {
 }
 
 function buildSidecar(debug) {
+  // Unset, cargo builds into a worktree-local target that no other worktree shares.
+  if (process.env.CARGO_TARGET_DIR) {
+    ensureFreshRefractCrates({ repoRoot: REPO_ROOT, targetDir: path.resolve(process.env.CARGO_TARGET_DIR) });
+  }
   run('cargo', ['build', ...(debug ? [] : ['--release']), '--manifest-path', path.join(REPO_ROOT, 'src-tauri', 'Cargo.toml'), '-p', 'refract-voice'], {
     cwd: REPO_ROOT,
   });
