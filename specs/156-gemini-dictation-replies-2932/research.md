@@ -30,9 +30,9 @@ Each reply holds a generation counter and a `CancellationToken`-style abort hand
 
 A small reorder buffer keyed by sentence index holds finished audio until its predecessors have been sent, then flushes in order. At most two requests are in flight; a third waits. [INFERENCE] two is enough to hide latency without tripping per-minute rate limits; it is one constant.
 
-## D7 Usage interface
+## D7 Usage recording
 
-No recorder on `origin/main`. Define `trait UsageSink { fn record(&self, record: UsageRecord) }` with `UsageRecord { mode, model, audio_seconds, prompt_tokens, output_tokens, total_tokens }` in `voice/gemini/usage.rs`. Tests use a fake. The production wiring task waits for #2933 and adapts to its API; it is not stubbed with a no-op.
+No recorder on `origin/main`. Decided (Director, 2026-12-16): #2933 owns the recorder API in `src-tauri/src/usage/voice_recorder.rs`, and spec 156 adds no recorder interface, stub or no-op call. Each successful speech or transcription result carries plain `CallUsage` data (`voice/gemini/call_usage.rs`). The wiring is pairwise with #2933: whichever merges second wires the Gemini Dictation and Spoken-reply calls (T329), and #2932 never wires Live.
 
 ## D8 Where the settings live
 

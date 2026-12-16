@@ -14,7 +14,7 @@ The shipped defaults hold neither key's data (an empty list, no voice). No examp
 - `CustomVoice { id, display_name }` (serde camelCase); `VoiceId` newtype with `parse(&str) -> Result<VoiceId, VoiceIdError>` (`Malformed`, `Stateless`).
 - `PrebuiltVoice { id, display_name, descriptor: Option<String> }`.
 - `AudioClip { samples_pcm16: Vec<i16>, sample_rate: u32 }` with `seconds()`, `to_wav()`; `decode_audio(mime, bytes) -> Result<AudioClip, GeminiError>` (WAV or L16).
-- `UsageRecord { mode, model, audio_seconds: f64, prompt_tokens: Option<u64>, output_tokens: Option<u64>, total_tokens: Option<u64> }`; `trait UsageSink`.
+- `CallUsage { mode, model, audio_seconds: f64, prompt_tokens: Option<u64>, output_tokens: Option<u64>, total_tokens: Option<u64> }`: plain data parsed from the response and returned on each successful speech or transcription result. It is not a recorder interface; the recorder API is #2933's (`usage/voice_recorder.rs`) and is wired per the pairwise rule in spec Clarifications.
 - `trait SpeechTransport` (synthesize one sentence), `trait TranscribeTransport` (transcribe one clip), `trait VoicesTransport` (list prebuilt, get one); production `reqwest` implementations share #2931's client settings (15 s connect, no redirects, error bodies capped, key in header only).
 - `GeminiError` gains `CustomVoiceUnavailable` (wire code `gemini_custom_voice_unavailable`).
 

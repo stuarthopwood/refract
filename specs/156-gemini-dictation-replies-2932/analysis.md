@@ -12,12 +12,12 @@ Cross-artifact consistency check of spec.md, plan.md, tasks.md, data-model.md, r
 
 | # | Severity | Finding | Resolution |
 | --- | --- | --- | --- |
-| 1 | Medium | plan.md pointed the #2933 production wiring at T324; the wiring task is T329 (T324 is the narrow `UsageSink` interface). | plan.md corrected. |
+| 1 | Medium | plan.md pointed the #2933 production wiring at T324; the wiring task is T329 (T324 is the plain `CallUsage` data type). | plan.md corrected. |
 | 2 | Low | FR-D5, FR-D7, FR-E2 and FR-E3 had no explicit task reference. | Added to T317, T327, T345, T321 and the acceptance map. |
-| 3 | High (dependency) | `origin/main` (32b790073) has no recorder for voice usage; the existing `src-tauri/src/usage` module rolls up omp session messages and is not the #2933 recorder. Issue AC 8 is only half provable until #2933 lands. | Narrow `UsageSink` defined (T324) and tested with a fake; real wiring is T329, blocked on #2933 and stated in plan.md and tasks.md. A no-op sink is forbidden. |
+| 3 | High (dependency) | `origin/main` (32b790073) has no recorder for voice usage; the existing `src-tauri/src/usage` module rolls up omp session messages and is not the #2933 recorder. Issue AC 8 is only half provable until the calls are wired. | Director decision 2026-12-16: #2933 owns `usage/voice_recorder.rs`; spec 156 adds no recorder interface, stub or no-op call. Pairwise rule: whichever of #2932 and #2933 merges second wires the Gemini Dictation and Spoken-reply calls (T329 is conditional on that); #2932 never wires Live. |
 | 4 | Medium | The audio path needs a sidecar protocol bump (v3). | Called out as Slice S, tests first, gated by `Ready` version (T307, FR-S1, FR-R3). |
 | 5 | Medium (open until T300) | Live API shapes (TTS response MIME, `voices.get` 404 body, custom-voice refusal on low tiers, `models.list` ids) are [INFERENCE]. | T300 records fixtures and amends the contract before dependent tasks; research.md marks each one. |
-| 6 | Low | "UI layout" section is a placeholder. | Intentional: the Manager merges the ui-architect-v3 ruling; T353 depends on it. |
+| 6 | Low | "UI layout" section was a placeholder. | Resolved: the ui-architect-v3 ruling (13 decisions) is condensed into spec.md "UI layout"; T353 builds to it and T364 to T366 add the three shared-component extensions it needs. |
 
 ## Constitution and repo rules
 
@@ -28,4 +28,4 @@ Cross-artifact consistency check of spec.md, plan.md, tasks.md, data-model.md, r
 
 ## Verdict
 
-Ready to implement once the Manager merges the UI layout ruling. Blockers outside this lane: #2933 for T329 only.
+Ready to implement; the UI layout ruling is merged into spec.md. T329 is conditional on the pairwise #2932/#2933 usage rule and is the only task that can wait on #2933.
