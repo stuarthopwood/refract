@@ -80,10 +80,22 @@ impl Tokens {
             output: self.output + other.output,
             total: self.total + other.total,
             counts: VoiceCounts {
-                input_audio: self.counts.input_audio.saturating_add(other.counts.input_audio),
-                output_audio: self.counts.output_audio.saturating_add(other.counts.output_audio),
-                input_text: self.counts.input_text.saturating_add(other.counts.input_text),
-                output_text: self.counts.output_text.saturating_add(other.counts.output_text),
+                input_audio: self
+                    .counts
+                    .input_audio
+                    .saturating_add(other.counts.input_audio),
+                output_audio: self
+                    .counts
+                    .output_audio
+                    .saturating_add(other.counts.output_audio),
+                input_text: self
+                    .counts
+                    .input_text
+                    .saturating_add(other.counts.input_text),
+                output_text: self
+                    .counts
+                    .output_text
+                    .saturating_add(other.counts.output_text),
             },
         }
     }
@@ -139,7 +151,10 @@ impl UsageTracker {
     pub fn progress(&self, now_ms: i64) -> UsageProgress {
         UsageProgress {
             audio_seconds: elapsed_seconds(self.started_at, now_ms),
-            counts: self.earlier_connections.plus(self.current_connection).counts,
+            counts: self
+                .earlier_connections
+                .plus(self.current_connection)
+                .counts,
         }
     }
 

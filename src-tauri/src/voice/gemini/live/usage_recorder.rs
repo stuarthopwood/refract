@@ -32,7 +32,13 @@ impl VoiceRows for VoiceUsageRecorder {
         VoiceUsageRecorder::update(self, row, audio_seconds, counts);
     }
 
-    fn finish(&self, row: Self::Row, audio_seconds: f64, counts: VoiceCounts, reason: RowEndReason) {
+    fn finish(
+        &self,
+        row: Self::Row,
+        audio_seconds: f64,
+        counts: VoiceCounts,
+        reason: RowEndReason,
+    ) {
         VoiceUsageRecorder::finish(self, row, audio_seconds, counts, reason);
     }
 }
@@ -93,7 +99,9 @@ impl<R: VoiceRows> UsageSink for RecorderSink<R> {
     }
 
     fn started(&self, model: &str) {
-        let row = self.rows.start(VoiceMode::Live, VoiceProvider::Gemini, model);
+        let row = self
+            .rows
+            .start(VoiceMode::Live, VoiceProvider::Gemini, model);
         *self.open() = Some(OpenRow {
             row,
             latest: UsageProgress {
@@ -105,7 +113,8 @@ impl<R: VoiceRows> UsageSink for RecorderSink<R> {
 
     fn progress(&self, progress: UsageProgress) {
         if let Some(open) = self.open().as_mut() {
-            self.rows.update(open.row, progress.audio_seconds, progress.counts);
+            self.rows
+                .update(open.row, progress.audio_seconds, progress.counts);
             open.latest = progress;
         }
     }

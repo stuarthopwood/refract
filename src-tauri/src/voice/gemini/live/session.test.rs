@@ -435,7 +435,7 @@ async fn usage_metadata_is_reported_once_when_the_session_ends() {
 }
 
 #[tokio::test]
-async fn the_sink_hears_the_start_and_each_usage_frame_and_the_abandon_hook_runs_once_after_the_record() {
+async fn the_sink_hears_the_start_and_each_usage_frame_then_the_abandon_hook_runs_once() {
     let rig = rig_with(vec![FakeTransport::new()], None, true);
     ready(&rig).await;
     let frame = json!({ "usageMetadata": { "totalTokenCount": 7, "promptTokensDetails": [
@@ -458,7 +458,10 @@ async fn a_panicking_session_still_frees_the_slot_and_tells_the_sink_it_was_aban
     let rig = rig_with(vec![FakeTransport::new()], None, true);
     ready(&rig).await;
     rig.usage.panic_on_progress.store(true, Ordering::SeqCst);
-    push(&rig.sockets[0], json!({ "usageMetadata": { "totalTokenCount": 1 } }));
+    push(
+        &rig.sockets[0],
+        json!({ "usageMetadata": { "totalTokenCount": 1 } }),
+    );
     settle().await;
     assert!(!rig.handle.is_active());
     assert_eq!(rig.usage.abandoned.load(Ordering::SeqCst), 1);
@@ -592,9 +595,9 @@ async fn a_drop_with_no_resume_handle_ends_with_the_limit_notice() {
 
 #[path = "session_calls.test.rs"]
 mod calls;
+#[path = "session_finish.test.rs"]
+mod finish;
 #[path = "session_playback.test.rs"]
 mod playback;
 #[path = "session_resume.test.rs"]
 mod resume;
-#[path = "session_finish.test.rs"]
-mod finish;

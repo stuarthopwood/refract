@@ -106,7 +106,11 @@ fn a_1011_close_reason_never_reaches_the_failure_text_or_code() {
     let CloseOutcome::Fail(failure) = outcome else {
         panic!("expected a failure");
     };
-    for text in [failure.message(), failure.code().to_owned(), format!("{failure:?}")] {
+    for text in [
+        failure.message(),
+        failure.code().to_owned(),
+        format!("{failure:?}"),
+    ] {
         assert!(!text.contains("AIzaFAKEKEY123"), "{text}");
         assert!(!text.contains("p-42"), "{text}");
         assert!(!text.contains("RESOURCE_EXHAUSTED"), "{text}");

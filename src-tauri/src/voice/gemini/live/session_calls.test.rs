@@ -155,7 +155,10 @@ async fn a_tool_call_cancellation_answers_the_pending_call_without_waiting_for_t
     let replies = tool_responses(&rig);
     assert_eq!(replies.len(), 1);
     assert_eq!(replies[0]["id"], "call-6");
-    assert_eq!(replies[0]["response"]["error"], "The request was cancelled.");
+    assert_eq!(
+        replies[0]["response"]["error"],
+        "The request was cancelled."
+    );
     assert!(replies[0]["response"].get("output").is_none());
     assert!(rig.handle.is_active());
 }

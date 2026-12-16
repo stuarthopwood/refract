@@ -153,12 +153,18 @@ fn an_error_run_finishes_once_with_the_error_reason() {
     let finishes = rows.calls()[1..].to_vec();
     assert_eq!(
         finishes,
-        [Call::Finish(1, 3.5, VoiceCounts::default(), RowEndReason::Error)]
+        [Call::Finish(
+            1,
+            3.5,
+            VoiceCounts::default(),
+            RowEndReason::Error
+        )]
     );
 }
 
 #[test]
-fn a_session_that_panics_before_reporting_is_closed_once_with_the_error_reason_and_its_last_counts() {
+fn a_session_that_panics_before_reporting_is_closed_once_with_the_error_reason_and_its_last_counts()
+{
     let (sink, rows) = sink();
     sink.started("m");
     sink.progress(progress(6.0, counts(40, 2)));
@@ -184,7 +190,12 @@ fn a_poisoned_lock_does_not_stop_the_abandon_from_closing_the_row() {
     sink.abandoned();
     assert_eq!(
         rows.calls()[1..],
-        [Call::Finish(1, 0.0, VoiceCounts::default(), RowEndReason::Error)]
+        [Call::Finish(
+            1,
+            0.0,
+            VoiceCounts::default(),
+            RowEndReason::Error
+        )]
     );
 }
 
@@ -197,7 +208,11 @@ fn the_only_text_a_row_receives_is_the_model_label_never_the_session_id_or_trans
     assert_eq!(
         rows.calls(),
         [
-            Call::Start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-live-test".to_owned()),
+            Call::Start(
+                VoiceMode::Live,
+                VoiceProvider::Gemini,
+                "gemini-live-test".to_owned()
+            ),
             Call::Update(1, 1.0, counts(1, 1)),
             Call::Finish(1, 3.5, counts(1, 1), RowEndReason::Normal),
         ]
