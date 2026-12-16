@@ -309,7 +309,11 @@ impl<S: Spawner> Inner<S> {
             return Ok(());
         }
         let started = if audio {
-            client.start_with(None, CaptureMode::Audio).await
+            // The load that would reveal an outdated sidecar is skipped for cloud audio.
+            match client.probe_cloud_audio().await {
+                Ok(()) => client.start_with(None, CaptureMode::Audio).await,
+                Err(error) => Err(error),
+            }
         } else {
             client.start(None).await.map_err(Into::into)
         };

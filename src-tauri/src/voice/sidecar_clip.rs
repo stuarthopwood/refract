@@ -1,7 +1,7 @@
 //! The cloud-audio half of the sidecar client (protocol version 3): a recording captured as a clip
 //! the app sends to Gemini, and chunked PCM the sidecar plays for a Gemini-spoken sentence.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -22,6 +22,8 @@ const MAX_CLIP_BYTES: usize = 300 * 16_000 * 2;
 const CLOUD_AUDIO_VERSION: u32 = 3;
 /// How long `stop_clip` waits for the sidecar to deliver the whole clip after `stop`.
 const CLIP_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a first cloud capture waits for the sidecar to say which version it speaks.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Base64 of a full chunk; a longer line is not one of ours.
 const MAX_CHUNK_CHARS: usize = AUDIO_CHUNK_BYTES.div_ceil(3) * 4;
 
@@ -121,12 +123,32 @@ pub(super) fn on_error(shared: &Mutex<Shared>, id: u64, error: &VoiceError) -> b
 /// The host speaks version 3, and a sidecar answers in the version of the command it last read.
 /// A line below 3 therefore comes from a build that rejected ours, and cannot do cloud audio.
 pub(super) fn note_version(shared: &Mutex<Shared>, version: u32) {
+    let mut shared = lock(shared);
     if version < CLOUD_AUDIO_VERSION {
-        lock(shared).outdated = true;
+        shared.outdated = true;
+    }
+    if !shared.answered {
+        shared.answered = true;
+        shared.first_line.notify_one();
     }
 }
 
 impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
+    /// Settles whether the sidecar can do cloud audio before a capture. A fresh sidecar has said
+    /// nothing about its version, and a cloud start skips the load that would, so ask it once.
+    pub async fn probe_cloud_audio(&self) -> Result<(), CloudAudioError> {
+        let first_line = {
+            let shared = lock(&self.shared);
+            (!shared.answered).then(|| Arc::clone(&shared.first_line))
+        };
+        if let Some(first_line) = first_line {
+            self.notify(|id| Command::Devices { id }).await?;
+            // A silent sidecar is assumed current, as one that was never asked is.
+            let _ = tokio::time::timeout(PROBE_TIMEOUT, first_line.notified()).await;
+        }
+        self.require_cloud_audio()
+    }
+
     /// Starts a capture. `Audio` returns a clip on `stop_clip` instead of a transcript and needs a
     /// version 3 sidecar. A failure arrives as a `SidecarEvent::Error` carrying the id returned here.
     pub async fn start_with(

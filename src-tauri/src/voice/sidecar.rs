@@ -12,7 +12,7 @@ use refract_voice::protocol::{
 };
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command as Process};
-use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex};
+use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex, Notify};
 
 use super::error::VoiceError;
 
@@ -77,6 +77,10 @@ struct Shared {
     clips: HashMap<u64, clip::ClipWait>,
     /// The sidecar answered below version 3, so it cannot do cloud audio.
     outdated: bool,
+    /// A line has arrived, so `outdated` is settled.
+    answered: bool,
+    /// Woken by the first line, for a caller waiting to learn the sidecar's version.
+    first_line: Arc<Notify>,
     closed: bool,
 }
 

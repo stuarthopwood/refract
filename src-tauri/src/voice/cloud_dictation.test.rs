@@ -72,6 +72,13 @@ async fn run_fake(
                 ),
                 encode_line_at(&Event::AudioEnd { id, seconds: 1.5 }, 3),
             ],
+            Command::Devices { id } => vec![encode_line_at(
+                &Event::Devices {
+                    id,
+                    list: Vec::new(),
+                },
+                ready_version,
+            )],
             _ => Vec::new(),
         };
         for line in lines {
