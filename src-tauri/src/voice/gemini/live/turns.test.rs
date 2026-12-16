@@ -90,3 +90,29 @@ async fn the_real_store_receives_turns_through_the_sink_trait() {
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].text, "hello");
 }
+
+#[tokio::test]
+async fn a_turn_is_capped_at_32_kb_keeping_the_head_on_a_character_boundary() {
+    let sink = FakeVoiceTurnSink::default();
+    let mut turns = buffer();
+    turns.push(Model, &"a".repeat(30 * 1024 + 1), 1);
+    // "é" is two bytes and one byte of room is left, so the cut backs up to a whole character.
+    turns.push(Model, &"é".repeat(4 * 1024), 2);
+    let flushed = turns.flush(&sink).await;
+
+    assert_eq!(flushed.written.len(), 1);
+    let text = &flushed.written[0].text;
+    assert_eq!(text.len(), 32 * 1024 - 1);
+    assert!(text.starts_with("aaaa") && text.ends_with('é'));
+}
+
+#[tokio::test]
+async fn the_cap_resets_after_a_flush() {
+    let sink = FakeVoiceTurnSink::default();
+    let mut turns = buffer();
+    turns.push(User, &"x".repeat(40 * 1024), 1);
+    turns.flush(&sink).await;
+    turns.push(User, "next", 2);
+    let flushed = turns.flush(&sink).await;
+    assert_eq!(texts(&flushed), vec![(User, "next", 2)]);
+}

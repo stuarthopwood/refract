@@ -13,15 +13,14 @@ use tokio::sync::mpsc;
 use tokio::task::{Id, JoinError, JoinSet};
 
 use super::super::{GeminiError, ThinkingLevel};
-use super::audio::{InputChunker, LiveAudio, OutputBuffer, PLAY_CHUNK_BYTES};
+use super::audio::{InputChunker, LiveAudio, OutputBuffer};
 use super::clock::Clock;
 use super::delegate::{OnSent, ToolDone, ToolRunner};
 use super::errors::{classify_close, CloseOutcome, LiveEnd, LiveFailure};
 use super::keepalive::{Keepalive, Traffic};
 use super::resume::{GapBuffer, Resumption, Step, Trigger};
-use super::session::{
-    LiveDeps, LiveEvent, LiveNoticeKind, LiveParams, LivePhase, LiveProvider, Stop,
-};
+use super::player::Player;
+use super::session::{LiveDeps, LiveEvent, LiveParams, LivePhase, LiveProvider, Stop};
 use super::setup::{build_setup, scheduling_for, SetupParams};
 use super::transport::{CloseInfo, Incoming, LiveTransport};
 use super::turns::TurnBuffer;
@@ -122,7 +121,6 @@ async fn await_setup(
             }
             Incoming::Closed(info) => {
                 let (code, reason) = close_parts(info);
-                // The key never reaches the session; only the factory knows it.
                 return Err(match classify_close(code, &reason, true, voice, "") {
                     CloseOutcome::Fail(failure) => failure,
                     _ => offline(),
@@ -163,8 +161,7 @@ pub(super) struct Session {
     phase: LivePhase,
     /// Set once the server sends anything but `setupComplete`; a 1007 before that means a bad voice.
     seen_content: bool,
-    /// A playback failure is announced once per model turn.
-    playback_notified: bool,
+    player: Player,
 }
 
 impl Session {
@@ -172,6 +169,11 @@ impl Session {
         let thinking = parse_thinking(&params.thinking_level);
         let (sent_tx, sent_rx) = mpsc::unbounded_channel();
         Self {
+            player: Player::new(
+                deps.audio.clone(),
+                deps.events.clone(),
+                params.session_id.clone(),
+            ),
             thinking,
             stop,
             transport: None,
@@ -195,7 +197,6 @@ impl Session {
             call_info: HashMap::new(),
             sent_tx,
             sent_rx,
-            playback_notified: false,
             phase: LivePhase::Starting,
             seen_content: false,
             params,
@@ -496,7 +497,7 @@ impl Session {
     async fn on_content(&mut self, content: ServerContent) {
         if content.interrupted {
             self.out.clear();
-            self.mic.audio.flush_playback().await;
+            self.player.flush().await;
             self.set_phase(LivePhase::Listening);
         }
         let at = now_ms();
@@ -518,18 +519,18 @@ impl Session {
                 self.tracker.add_output_audio(pcm.len());
                 self.set_phase(LivePhase::Speaking);
                 if let Some(block) = self.out.push(&pcm) {
-                    self.play(block).await;
+                    self.player.enqueue(&block);
                 }
             }
         }
         if content.turn_complete {
             if let Some(rest) = self.out.finish() {
-                self.play(rest).await;
+                self.player.enqueue(&rest);
             }
             self.set_phase(LivePhase::Listening);
         }
         if content.turn_complete || content.interrupted {
-            self.playback_notified = false;
+            self.player.next_turn();
             self.flush_turns().await;
         }
     }
@@ -549,35 +550,6 @@ impl Session {
             self.call_info.insert(task.id(), key);
         }
     }
-
-    /// Plays in chunks the device can take; a failure drops the rest of the block, not the session.
-    async fn play(&mut self, block: Vec<u8>) {
-        let audio = self.mic.audio.clone();
-        let failed = if block.len() <= PLAY_CHUNK_BYTES {
-            audio.play(block).await.is_err()
-        } else {
-            let mut failed = false;
-            for chunk in block.chunks(PLAY_CHUNK_BYTES) {
-                if audio.play(chunk.to_vec()).await.is_err() {
-                    failed = true;
-                    break;
-                }
-            }
-            failed
-        };
-        if failed {
-            log::warn!("voice playback failed");
-            if !self.playback_notified {
-                self.playback_notified = true;
-                self.emit(LiveEvent::Notice {
-                    session_id: self.params.session_id.clone(),
-                    kind: LiveNoticeKind::PlaybackDropped,
-                    message: "Some of the reply could not be played.".to_owned(),
-                });
-            }
-        }
-    }
-
     pub(super) async fn flush_turns(&mut self) {
         let flushed = self.buffer.flush(&*self.deps.turns).await;
         for turn in flushed.written {

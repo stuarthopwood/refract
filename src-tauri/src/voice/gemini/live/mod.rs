@@ -6,6 +6,7 @@ pub mod delegate;
 pub mod errors;
 pub mod keepalive;
 pub mod pa_delegate;
+pub mod player;
 pub mod resume;
 pub mod session;
 pub mod session_finish;

@@ -29,15 +29,14 @@ impl Session {
         let transport = self.transport.take();
         let audio = self.mic.audio.clone();
         let clock = self.deps.clock.clone();
-        tokio::select! {
-            () = async {
-                tokio::join!(audio.stop(), async {
-                    if let Some(mut transport) = transport {
-                        transport.close().await;
-                    }
-                });
-            } => {}
-            () = clock.sleep(CLOSE_BUDGET) => {}
+        // The device stop has its own bound in the sidecar; only the socket close is raced.
+        self.player.close();
+        audio.stop().await;
+        if let Some(mut transport) = transport {
+            tokio::select! {
+                () = transport.close() => {}
+                () = clock.sleep(CLOSE_BUDGET) => {}
+            }
         }
         self.calls.abort_all();
         self.flush_turns().await;

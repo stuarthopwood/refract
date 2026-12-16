@@ -133,7 +133,8 @@ pub fn classify_close(
             CloseOutcome::Fail(upgrade_failure(
                 &TransportFailure::Http {
                     status: 429,
-                    body: reason.to_owned(),
+                    // The server's reason text is never echoed; only the status class is shown.
+                    body: String::new(),
                 },
                 key,
             ))

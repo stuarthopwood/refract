@@ -113,30 +113,3 @@ async fn stopping_with_a_call_pending_discards_the_reply_that_arrives_afterwards
     assert_eq!(rig.events.phases().last(), Some(&LivePhase::Ended));
     assert!(rig.events.error().is_none());
 }
-
-#[tokio::test]
-async fn a_stop_with_a_device_that_never_releases_still_finishes_at_the_one_second_budget() {
-    let rig = rig(1);
-    rig.audio.hang_stop();
-    ready(&rig).await;
-
-    let clock_driver = async {
-        settle().await;
-        assert!(
-            rig.handle.is_active(),
-            "the hung device holds the stop open"
-        );
-        rig.clock.advance(Duration::from_millis(999));
-        settle().await;
-        assert!(rig.handle.is_active(), "still inside the budget");
-        rig.clock.advance(Duration::from_millis(1));
-        settle().await;
-    };
-    tokio::join!(rig.handle.stop(), clock_driver);
-
-    assert!(!rig.handle.is_active());
-    assert_eq!(rig.audio.stops(), 1);
-    assert!(rig.sockets[0].closed_by_client());
-    assert_eq!(ended_count(&rig), 1);
-    assert!(rig.events.error().is_none());
-}

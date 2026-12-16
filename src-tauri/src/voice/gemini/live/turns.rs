@@ -37,6 +37,9 @@ pub struct Flushed {
     pub failed: usize,
 }
 
+/// Most transcript text kept for one turn; Gemini can stream far more, and a flush stores it whole.
+const TURN_LIMIT_BYTES: usize = 32 * 1024;
+
 struct Segment {
     role: VoiceRole,
     text: String,
@@ -47,6 +50,8 @@ struct Segment {
 pub struct TurnBuffer {
     session_id: String,
     segments: Vec<Segment>,
+    /// Text bytes held in `segments`, so the cap needs no walk.
+    held: usize,
 }
 
 impl TurnBuffer {
@@ -55,14 +60,22 @@ impl TurnBuffer {
         Self {
             session_id: session_id.into(),
             segments: Vec::new(),
+            held: 0,
         }
     }
 
     /// Adds a chunk; neighbours from the same speaker join into one turn. `at` is when it arrived.
+    /// Past 32 KB for the turn the head is kept and the rest is dropped.
     pub fn push(&mut self, role: VoiceRole, text: &str, at: i64) {
+        let mut end = text.len().min(TURN_LIMIT_BYTES - self.held);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let text = &text[..end];
         if text.is_empty() {
             return;
         }
+        self.held += text.len();
         match self.segments.last_mut() {
             Some(last) if last.role == role => last.text.push_str(text),
             _ => self.segments.push(Segment {
@@ -77,6 +90,7 @@ impl TurnBuffer {
     /// A store failure drops that turn (never retried, never fails the session) and is counted.
     pub async fn flush(&mut self, sink: &dyn VoiceTurnSink) -> Flushed {
         let mut flushed = Flushed::default();
+        self.held = 0;
         for segment in std::mem::take(&mut self.segments) {
             let text = segment.text.trim();
             if text.is_empty() {
