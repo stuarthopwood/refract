@@ -113,3 +113,47 @@ async fn stopping_with_a_call_pending_discards_the_reply_that_arrives_afterwards
     assert_eq!(rig.events.phases().last(), Some(&LivePhase::Ended));
     assert!(rig.events.error().is_none());
 }
+
+#[tokio::test]
+async fn a_run_that_panics_still_marks_the_conversation_finished() {
+    let panicking: TransportFactory = Arc::new(
+        || -> BoxFuture<'static, Result<Box<dyn LiveTransport>, LiveFailure>> {
+            panic!("transport factory bug")
+        },
+    );
+    let rig = rig_with(vec![FakeTransport::new()], Some(panicking), false);
+    settle().await;
+
+    // The registry prunes a conversation by `is_active`, so a stuck `true` would block every later start.
+    assert!(!rig.handle.is_active());
+    rig.handle.stop().await;
+}
+
+#[tokio::test]
+async fn a_tool_call_cancellation_answers_the_pending_call_without_waiting_for_the_agent() {
+    let gate = Arc::new(Notify::new());
+    let rig = rig_build(
+        vec![FakeTransport::new()],
+        None,
+        false,
+        Behaviour::Hang,
+        Some(Arc::new(Gated(gate))),
+    );
+    ready(&rig).await;
+    push(&rig.sockets[0], call("call-6"));
+    settle().await;
+    assert!(tool_responses(&rig).is_empty());
+
+    push(
+        &rig.sockets[0],
+        json!({ "toolCallCancellation": { "ids": ["call-6"] } }),
+    );
+    settle().await;
+
+    let replies = tool_responses(&rig);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0]["id"], "call-6");
+    assert_eq!(replies[0]["response"]["error"], "The request was cancelled.");
+    assert!(replies[0]["response"].get("output").is_none());
+    assert!(rig.handle.is_active());
+}

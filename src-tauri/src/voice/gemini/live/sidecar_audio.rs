@@ -173,7 +173,7 @@ impl Shared {
     }
 }
 
-/// `LiveAudio` backed by the speech sidecar; dropping it releases the route but not the microphone, so call `stop` first.
+/// `LiveAudio` backed by the speech sidecar; dropping it releases the route and stops a capture still running, but `stop` is the orderly way.
 pub struct SidecarAudio {
     port: Arc<dyn SidecarPort>,
     route: Arc<LiveRoute>,
@@ -262,6 +262,15 @@ impl Drop for SidecarAudio {
     fn drop(&mut self) {
         self.pump.abort();
         self.route.unsubscribe();
+        // A session that died without calling `stop` (a panic) must not leave the microphone open.
+        if self.phase().is_active() {
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                let port = Arc::clone(&self.port);
+                runtime.spawn(async move {
+                    let _ = port.send(LiveCommand::CaptureStop).await;
+                });
+            }
+        }
     }
 }
 

@@ -340,3 +340,22 @@ async fn an_event_flood_is_bounded_and_still_delivers_the_end_of_the_capture() {
     assert_eq!(chunks, EVENT_QUEUE - CONTROL_RESERVE);
     assert!(ended);
 }
+
+#[tokio::test(start_paused = true)]
+async fn dropping_audio_that_is_still_capturing_stops_the_capture() {
+    let (audio, port, _route) = capturing().await;
+    assert_eq!(port.sent_count(&LiveCommand::CaptureStop), 0);
+    drop(audio);
+    settle().await;
+    assert_eq!(port.sent_count(&LiveCommand::CaptureStop), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn dropping_audio_whose_capture_already_ended_sends_no_stop() {
+    let (audio, port, route) = capturing().await;
+    route.deliver(&SidecarEvent::AudioEnd { id: CAPTURE_ID });
+    settle().await;
+    drop(audio);
+    settle().await;
+    assert_eq!(port.sent_count(&LiveCommand::CaptureStop), 0);
+}

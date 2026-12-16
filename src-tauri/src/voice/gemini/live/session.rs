@@ -143,6 +143,16 @@ impl Drop for LiveHandle {
     }
 }
 
+/// Marks the conversation finished when dropped, so a `run` that panics still frees the slot
+/// (`is_active` turns false) instead of leaving a handle that reads as running forever.
+struct FinishGuard(watch::Sender<bool>);
+
+impl Drop for FinishGuard {
+    fn drop(&mut self) {
+        self.0.send_replace(true);
+    }
+}
+
 /// Starts a conversation on the tokio runtime; `State Starting` is emitted before this returns.
 pub fn start_live(params: LiveParams, deps: LiveDeps) -> LiveHandle {
     deps.events.emit(LiveEvent::State {
@@ -154,8 +164,8 @@ pub fn start_live(params: LiveParams, deps: LiveDeps) -> LiveHandle {
     let (finished, done) = watch::channel(false);
     let session = Session::new(params, deps, stop.clone());
     tokio::spawn(async move {
+        let _finished = FinishGuard(finished);
         session.run().await;
-        finished.send_replace(true);
     });
     LiveHandle { stop, done }
 }

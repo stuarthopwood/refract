@@ -100,6 +100,21 @@ fn no_message_contains_the_key_or_a_url() {
 }
 
 #[test]
+fn a_1011_close_reason_never_reaches_the_failure_text_or_code() {
+    let reason = "RESOURCE_EXHAUSTED quota for key AIzaFAKEKEY123 on project p-42";
+    let outcome = classify_close(Some(1011), reason, true, "Orus", "AIzaFAKEKEY123");
+    let CloseOutcome::Fail(failure) = outcome else {
+        panic!("expected a failure");
+    };
+    for text in [failure.message(), failure.code().to_owned(), format!("{failure:?}")] {
+        assert!(!text.contains("AIzaFAKEKEY123"), "{text}");
+        assert!(!text.contains("p-42"), "{text}");
+        assert!(!text.contains("RESOURCE_EXHAUSTED"), "{text}");
+        assert!(!text.contains(reason), "{text}");
+    }
+}
+
+#[test]
 fn the_typed_extras_have_their_codes_and_texts() {
     assert_eq!(
         LiveFailure::LocalUnavailable.code(),
