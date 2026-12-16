@@ -161,7 +161,7 @@ pub(super) struct Session {
     phase: LivePhase,
     /// Set once the server sends anything but `setupComplete`; a 1007 before that means a bad voice.
     seen_content: bool,
-    player: Player,
+    pub(super) player: Player,
 }
 
 impl Session {

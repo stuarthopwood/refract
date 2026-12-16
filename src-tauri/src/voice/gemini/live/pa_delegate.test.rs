@@ -270,11 +270,20 @@ fn only_a_stopped_session_error_maps_to_gone() {
 }
 
 /// Holds every turn open until the test releases a reply, so overlapping turns are observable.
-#[derive(Default)]
 struct GatedAgent {
     sent: Mutex<Vec<String>>,
     awaiting: std::sync::atomic::AtomicUsize,
     release: tokio::sync::Semaphore,
+}
+
+impl Default for GatedAgent {
+    fn default() -> Self {
+        Self {
+            sent: Mutex::default(),
+            awaiting: std::sync::atomic::AtomicUsize::default(),
+            release: tokio::sync::Semaphore::new(0),
+        }
+    }
 }
 
 impl PaSend for GatedAgent {

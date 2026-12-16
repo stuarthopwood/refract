@@ -131,9 +131,19 @@ async fn the_reply_waits_through_a_busy_agent_and_an_odd_generation() {
         (SessionStatus::Idle, 2),
     ] {
         set(&agent, status, generation).await;
-        let waited =
-            tokio::time::timeout(Duration::from_millis(350), agent.wait_for_reply_after(2)).await;
-        assert!(waited.is_err(), "{status:?}/{generation} must keep waiting");
+        let waiting = {
+            let agent = agent.clone();
+            tokio::spawn(async move { agent.wait_for_reply_after(2).await })
+        };
+        tokio::task::yield_now().await;
+        for _ in 0..4 {
+            tokio::time::advance(Duration::from_millis(POLL_MS)).await;
+        }
+        assert!(
+            !waiting.is_finished(),
+            "{status:?}/{generation} must keep waiting"
+        );
+        waiting.abort();
     }
 
     set(&agent, SessionStatus::Idle, 4).await;
