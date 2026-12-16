@@ -154,7 +154,12 @@ impl Rig {
 
     async fn say(&self, reply: &str, index: u32, text: &str) -> Result<(), CloudSpeakError> {
         self.speaker
-            .speak_sentence_cloud(&self.synth, &self.player, &target(), &sentence(reply, index, text))
+            .speak_sentence_cloud(
+                &self.synth,
+                &self.player,
+                &target(),
+                &sentence(reply, index, text),
+            )
             .await
     }
 }
@@ -354,7 +359,10 @@ fn every_error_maps_to_the_event_payload() {
             GeminiError::CustomVoiceUnavailable.into(),
             "gemini_custom_voice_unavailable",
         ),
-        (GeminiError::SidecarOutdated.into(), "gemini_sidecar_outdated"),
+        (
+            GeminiError::SidecarOutdated.into(),
+            "gemini_sidecar_outdated",
+        ),
         (GeminiError::UnreadableAudio.into(), "gemini_error"),
         (
             VoiceError::AudioOutputUnavailable("No speaker.".to_owned()).into(),
