@@ -194,15 +194,17 @@ function isEmitMethodCalledElsewhere(methodName) {
 }
 
 // Lanes may call `.send`/`.emit` directly with the constant (optionally path-qualified) or its literal; the free
-// `events::emit(&app, NAME, ...)` form takes the constant as its second argument.
+// `events::emit(&app, NAME, ...)` form takes the constant as its second argument. A lane may also build the
+// `(NAME, payload)` pair and hand it to its own emitter closure (`ipc::voice_live_gemini::event_payload`).
 function isEventSentDirectlyFromLaneFile(constName, value) {
   const escapedValue = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const methodCallRe = new RegExp(`\\.(?:send|emit)\\(\\s*(?:(?:[\\w:]+::)?${constName}\\b|"${escapedValue}")`);
   const freeEmitRe = new RegExp(`\\bemit\\(\\s*[^,]+,\\s*(?:[\\w:]+::)?${constName}\\b`);
+  const payloadPairRe = new RegExp(`\\(\\s*(?:[\\w:]+::)?${constName}\\s*,\\s*(?:json!|payload\\b)`);
   for (const file of walk(tauriSrcDir)) {
     if (!file.endsWith('.rs') || path.basename(file) === 'events.rs') continue;
     const content = stripLineComments(readFile(file));
-    if (methodCallRe.test(content) || freeEmitRe.test(content)) return true;
+    if (methodCallRe.test(content) || freeEmitRe.test(content) || payloadPairRe.test(content)) return true;
   }
   return false;
 }

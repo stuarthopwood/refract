@@ -120,6 +120,7 @@ async fn waiting_for_a_reply_on_a_stopped_agent_fails_as_stopped() {
 #[tokio::test]
 async fn the_reply_waits_through_a_busy_agent_and_an_odd_generation() {
     let agent = running_agent().await;
+    tokio::time::pause();
     add(&agent, user("u1")).await;
     add(&agent, assistant("a1", "answer")).await;
 
@@ -151,6 +152,7 @@ async fn a_settled_turn_without_assistant_text_is_an_empty_reply_error() {
 #[tokio::test]
 async fn the_new_user_item_is_the_one_after_the_previous_id() {
     let agent = running_agent().await;
+    tokio::time::pause();
     add(&agent, user("u1")).await;
     assert_eq!(agent.last_user_item_id().await.as_deref(), Some("u1"));
 
@@ -158,7 +160,8 @@ async fn the_new_user_item_is_the_one_after_the_previous_id() {
         let agent = agent.clone();
         tokio::spawn(async move { agent.wait_for_user_item_after(Some("u1")).await })
     };
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_millis(250)).await;
     assert!(!waiting.is_finished(), "u1 is the old message");
 
     add(&agent, user("u2")).await;
@@ -182,14 +185,22 @@ async fn a_message_that_never_reaches_the_transcript_times_out() {
         let agent = agent.clone();
         tokio::spawn(async move { agent.wait_for_user_item_after(Some("u1")).await })
     };
-    for _ in 0..200 {
-        if waiting.is_finished() {
-            break;
-        }
+    tokio::task::yield_now().await;
+
+    let just_under = USER_ITEM_TIMEOUT - Duration::from_millis(1);
+    let mut elapsed = Duration::ZERO;
+    while elapsed + Duration::from_millis(POLL_MS) < just_under {
         tokio::time::advance(Duration::from_millis(POLL_MS)).await;
+        elapsed += Duration::from_millis(POLL_MS);
     }
-    let err = waiting.await.unwrap().unwrap_err();
-    assert_eq!(err.code, "reply-no-message");
+    tokio::time::advance(just_under - elapsed).await;
+    assert!(!waiting.is_finished(), "must still wait before the timeout");
+
+    tokio::time::advance(Duration::from_millis(1 + POLL_MS)).await;
+    let settled = tokio::time::timeout(Duration::from_millis(POLL_MS), waiting)
+        .await
+        .expect("the wait must end within one poll of the timeout");
+    assert_eq!(settled.unwrap().unwrap_err().code, "reply-no-message");
 }
 
 #[tokio::test]

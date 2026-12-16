@@ -195,6 +195,69 @@ async fn a_stopped_agent_is_gone_at_send_and_at_wait() {
     assert_eq!(reply, Err(DelegateError::Gone("removed".into())));
 }
 
+/// Models the serial agent: a send while another turn is unanswered would share its item and reply.
+#[derive(Default)]
+struct SerialAgent {
+    in_flight: std::sync::atomic::AtomicUsize,
+    max_in_flight: std::sync::atomic::AtomicUsize,
+    sent: Mutex<Vec<String>>,
+}
+
+impl PaSend for SerialAgent {
+    fn send(&self, text: String) -> BoxFuture<'_, Result<Sent, PaError>> {
+        use std::sync::atomic::Ordering::SeqCst;
+        Box::pin(async move {
+            let now = self.in_flight.fetch_add(1, SeqCst) + 1;
+            self.max_in_flight.fetch_max(now, SeqCst);
+            tokio::task::yield_now().await;
+            let mut sent = self.sent.lock().unwrap();
+            sent.push(text);
+            let n = sent.len() as u64;
+            Ok(Sent {
+                generation: n,
+                item_id: format!("item-{n}"),
+            })
+        })
+    }
+
+    fn await_reply(&self, since_generation: u64) -> BoxFuture<'_, Result<String, PaError>> {
+        use std::sync::atomic::Ordering::SeqCst;
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            let text = self.sent.lock().unwrap()[since_generation as usize - 1].clone();
+            self.in_flight.fetch_sub(1, SeqCst);
+            Ok(format!("reply to {text}"))
+        })
+    }
+}
+
+#[tokio::test]
+async fn two_concurrent_asks_each_get_their_own_item_and_reply_in_order() {
+    let agent = Arc::new(SerialAgent::default());
+    let delegate = PersonalAgentDelegate::new(agent.clone());
+    let items = Arc::new(Mutex::new(Vec::new()));
+    let record = |tag: &'static str| {
+        let sink = items.clone();
+        Box::new(move |id: String| sink.lock().unwrap().push((tag, id))) as OnSent
+    };
+
+    let (first, second) = tokio::join!(
+        delegate.ask("one".into(), record("one")),
+        delegate.ask("two".into(), record("two")),
+    );
+
+    assert_eq!(first, Ok("reply to one".to_owned()));
+    assert_eq!(second, Ok("reply to two".to_owned()));
+    assert_eq!(
+        *items.lock().unwrap(),
+        vec![("one", "item-1".to_owned()), ("two", "item-2".to_owned())]
+    );
+    assert_eq!(
+        agent.max_in_flight.load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+}
+
 #[test]
 fn only_a_stopped_session_error_maps_to_gone() {
     let stopped = AgentError::new("reply-stopped", "The Session has stopped.");

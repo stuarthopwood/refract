@@ -122,10 +122,25 @@ fn no_log_call_in_the_live_sources_formats_the_key_or_the_persona() {
         "no Live sources found in {}",
         dir.display()
     );
-    // The IPC layer holds the key before it reaches the transport, so it is scanned as well.
-    let ipc = root().join("src/ipc/voice_live_gemini.rs");
-    assert!(ipc.is_file(), "missing {}", ipc.display());
-    files.push(ipc);
+    // These hold the key or the persona on their way to the transport, so they are scanned too.
+    for extra in [
+        "src/ipc/voice_live_gemini.rs",
+        "src/voice/manager_live.rs",
+        "src/store/voice_turns.rs",
+    ] {
+        let path = root().join(extra);
+        assert!(path.is_file(), "missing {}", path.display());
+        files.push(path);
+    }
+    let sessions = files
+        .iter()
+        .filter(|f| {
+            f.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("session"))
+        })
+        .count();
+    assert!(sessions >= 3, "the session*.rs sources must be scanned");
     for file in files {
         let source = fs::read_to_string(&file).unwrap();
         for call in log_calls(&source) {

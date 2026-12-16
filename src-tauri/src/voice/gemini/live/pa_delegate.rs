@@ -39,11 +39,16 @@ pub trait PaSend: Send + Sync {
 /// `Delegate` over a `PaSend`.
 pub struct PersonalAgentDelegate {
     sender: Arc<dyn PaSend>,
+    /// The agent runs one turn at a time, so overlapping asks would resolve to the same item or reply.
+    turn: tokio::sync::Mutex<()>,
 }
 
 impl PersonalAgentDelegate {
     pub fn new(sender: Arc<dyn PaSend>) -> Self {
-        Self { sender }
+        Self {
+            sender,
+            turn: tokio::sync::Mutex::new(()),
+        }
     }
 }
 
@@ -60,6 +65,7 @@ impl Delegate for PersonalAgentDelegate {
                     request.len()
                 )));
             }
+            let _turn = self.turn.lock().await;
             let sent = self.sender.send(request).await.map_err(into_delegate)?;
             on_sent(sent.item_id);
             self.sender

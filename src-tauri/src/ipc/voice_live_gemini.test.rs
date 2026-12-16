@@ -326,6 +326,54 @@ async fn a_refused_start_builds_no_collaborators_and_constructs_no_transport() {
     stop_sessions(&registry, None).await;
 }
 
+/// Runs a start that must be refused and returns its error code, the collaborators built, and the
+/// transports constructed.
+async fn refused_start_counts(
+    state: &AppState,
+    args: Vec<Value>,
+) -> (&'static str, usize, usize) {
+    let registry = LiveRegistry::default();
+    let built = Arc::new(AtomicUsize::new(0));
+    let constructed = Arc::new(AtomicUsize::new(0));
+
+    let err = start_conversation(state, &registry, &args, |_| {
+        built.fetch_add(1, Ordering::SeqCst);
+        async { Ok(fake_deps(counting_transport(&constructed))) }
+    })
+    .await
+    .expect_err("refused");
+    settle().await;
+
+    assert!(!registry.any_active());
+    (
+        err.code,
+        built.load(Ordering::SeqCst),
+        constructed.load(Ordering::SeqCst),
+    )
+}
+
+#[tokio::test]
+async fn a_start_with_no_key_builds_nothing_and_opens_no_transport() {
+    let state = make_state(&Fakes::default()).await;
+    let id = personal_id(&state).await;
+    choose(&state, Some(VoiceProvider::Gemini)).await;
+
+    let counts = refused_start_counts(&state, args(&id, false)).await;
+
+    assert_eq!(counts, ("gemini_missing_key", 0, 0));
+}
+
+#[tokio::test]
+async fn a_local_start_builds_nothing_and_opens_no_transport() {
+    let (state, id) = ready_state().await;
+    let once = refused_start_counts(&state, args(&id, true)).await;
+    choose(&state, Some(VoiceProvider::Local)).await;
+    let provider = refused_start_counts(&state, args(&id, false)).await;
+
+    assert_eq!(once, ("live_local_unavailable", 0, 0));
+    assert_eq!(provider, ("live_local_unavailable", 0, 0));
+}
+
 #[tokio::test]
 async fn a_second_claim_is_refused_while_the_first_start_is_still_building() {
     let registry = LiveRegistry::default();
