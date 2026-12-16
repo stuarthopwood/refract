@@ -32,7 +32,7 @@ function render(props: Partial<Parameters<typeof UsageVoiceSection>[0]> = {}): s
 }
 
 const TABLE_CAPTION = 'Voice usage by day, mode and model'
-const strip = (html: string): string => html.replace(/<[^>]*>/g, '')
+const strip = (html: string): string => [...`>${html}<`.matchAll(/>([^<]*)</g)].map((m) => m[1]).join('')
 function voiceTable(html: string): string {
   const match = html.match(new RegExp(`<table[^>]*><caption[^>]*>${TABLE_CAPTION}</caption>[\\s\\S]*?</table>`))
   if (!match) throw new Error('voice table not rendered')
