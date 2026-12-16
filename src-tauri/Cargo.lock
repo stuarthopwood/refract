@@ -3665,6 +3665,7 @@ dependencies = [
 name = "refract-voice"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "cpal",
  "libloading 0.9.1",
  "serde",
