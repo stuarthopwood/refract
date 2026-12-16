@@ -61,10 +61,22 @@ fn recorder(db: &Path, clock: Arc<FakeClock>) -> VoiceUsageRecorder {
     VoiceUsageRecorder::new(service_at(db.to_path_buf()), clock)
 }
 
-/// Waits for every earlier op to be applied.
-fn flush(rec: &VoiceUsageRecorder) {
+/// Waits for every earlier op to be applied: `start` does not wait, but the writer applies ops in
+/// order, so once the barrier row exists everything queued before it has been written.
+fn flush(rec: &VoiceUsageRecorder, db: &Path) {
     let id = rec.start(VoiceMode::Live, VoiceProvider::Local, BARRIER_MODEL);
-    assert_ne!(id, NO_ROW);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        if let Ok(conn) = schema::open_db(db) {
+            let found: Result<i64, _> =
+                conn.query_row("SELECT id FROM voice_usage WHERE id = ?1", [id], |r| r.get(0));
+            if found.is_ok() {
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the writer did not apply the barrier row");
 }
 
 fn rows(db: &Path) -> Vec<Row> {
@@ -130,7 +142,7 @@ fn record_writes_one_priced_row_each_for_live_dictation_and_replies() {
         counts(0, 10_000, 200, 0),
         EndReason::Normal,
     );
-    flush(&rec);
+    flush(&rec, &db);
 
     let got = rows(&db);
     assert_eq!(got.len(), 3);
@@ -152,11 +164,10 @@ fn start_then_repeated_updates_leave_one_row_with_the_last_counts() {
     let db = scratch_dir("rec-update").join("usage.db");
     let rec = recorder(&db, FakeClock::at("2026-12-20"));
     let id = rec.start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-4-live");
-    assert_ne!(id, NO_ROW);
     rec.update(id, 10.0, counts(1_000, 500, 100, 50));
     rec.update(id, 20.0, counts(2_000, 900, 150, 80));
     rec.update(id, 30.0, counts(30_000, 12_000, 2_000, 1_000));
-    flush(&rec);
+    flush(&rec, &db);
 
     let got = rows(&db);
     assert_eq!(got.len(), 1);
@@ -171,7 +182,7 @@ fn start_then_repeated_updates_leave_one_row_with_the_last_counts() {
         counts(30_000, 12_000, 2_000, 1_000),
         EndReason::IdleClose,
     );
-    flush(&rec);
+    flush(&rec, &db);
     let got = rows(&db);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].end_reason, "idle_close");
@@ -185,7 +196,7 @@ fn finish_with_error_keeps_the_counts() {
     let id = rec.start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-4-live");
     rec.update(id, 5.0, counts(100, 200, 300, 400));
     rec.finish(id, 6.0, counts(100, 200, 300, 400), EndReason::Error);
-    flush(&rec);
+    flush(&rec, &db);
 
     let got = rows(&db);
     assert_eq!(got.len(), 1);
@@ -206,7 +217,7 @@ fn local_rows_have_zero_tokens_and_zero_cost() {
         VoiceCounts::default(),
         EndReason::Normal,
     );
-    flush(&rec);
+    flush(&rec, &db);
 
     let got = rows(&db);
     assert_eq!(got.len(), 1);
@@ -231,7 +242,7 @@ fn unknown_model_has_no_cost_but_keeps_its_tokens() {
     );
     let id = rec.start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-x-unlisted");
     rec.update(id, 3.0, counts(1, 2, 3, 4));
-    flush(&rec);
+    flush(&rec, &db);
 
     let got = rows(&db);
     assert_eq!(got.len(), 2);
@@ -252,31 +263,16 @@ fn an_unfinished_row_is_an_error_row_with_its_last_counts_after_a_restart() {
         rec.finish(done, 8.0, counts(1, 1, 1, 1), EndReason::Normal);
         let cut = rec.start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-4-live");
         rec.update(cut, 9.0, counts(5, 6, 7, 8));
-        flush(&rec);
+        flush(&rec, &db);
     }
 
     // A new service stands in for the next app launch; the killed session never called `finish`.
     let rec = recorder(&db, FakeClock::at("2026-12-21"));
-    flush(&rec);
+    flush(&rec, &db);
     let got = rows(&db);
     assert_eq!(got.len(), 2);
     assert_eq!(got[0].end_reason, "normal");
     assert_eq!(got[1].end_reason, "error");
     assert_eq!(got[1].counts, [5, 6, 7, 8]);
     assert_eq!(got[1].audio_seconds, 9.0);
-}
-
-#[test]
-fn start_returns_no_row_without_waiting_when_the_database_cannot_open() {
-    let db = scratch_dir("rec-unavailable")
-        .join("missing")
-        .join("usage.db");
-    let rec = recorder(&db, FakeClock::at("2026-12-20"));
-    let began = std::time::Instant::now();
-    let id = rec.start(VoiceMode::Live, VoiceProvider::Gemini, "gemini-4-live");
-    assert_eq!(id, NO_ROW);
-    assert!(began.elapsed() < START_TIMEOUT);
-    // Later calls on the missing row are no-ops, not panics.
-    rec.update(id, 1.0, VoiceCounts::default());
-    rec.finish(id, 1.0, VoiceCounts::default(), EndReason::Normal);
 }

@@ -25,4 +25,6 @@ pub mod voice_prices;
 pub mod voice_queries;
 pub mod voice_recorder;
 
-pub use service::{open_reader, ProjectsProvider, StatusEmit, UsageService, UsageStatus};
+pub use service::{
+    open_reader, shared, shared_or_init, ProjectsProvider, StatusEmit, UsageService, UsageStatus,
+};

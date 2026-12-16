@@ -1,9 +1,8 @@
 // Records voice usage (Live, Dictation, Spoken replies) into `voice_usage`. Callers hold a
 // `VoiceUsageRecorder`; the rows are written by the `usage-ingest` thread so no second connection writes.
 
-use std::sync::mpsc::{channel, Sender};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -11,12 +10,11 @@ use super::service::UsageService;
 use super::timeutil::iso_date;
 use super::voice_prices::estimate_cost;
 
-/// How long `start` waits for the writer's row id before the session goes unrecorded.
-const START_TIMEOUT: Duration = Duration::from_secs(2);
+/// The `voice_usage.model` column holds a label, not free text; longer values are cut.
+const MAX_MODEL_CHARS: usize = 64;
 
-/// A `voice_usage` row id; `NO_ROW` means the writer could not open a row, and later calls skip it.
+/// A `voice_usage` row id, made by the caller of `start`.
 pub type RowId = i64;
-pub const NO_ROW: RowId = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceMode {
@@ -46,6 +44,15 @@ impl VoiceProvider {
         match self {
             Self::Gemini => "gemini",
             Self::Local => "local",
+        }
+    }
+
+    /// The inverse of the stored `provider` text; `None` for anything the table should not hold.
+    pub fn from_db(value: &str) -> Option<Self> {
+        match value {
+            "gemini" => Some(Self::Gemini),
+            "local" => Some(Self::Local),
+            _ => None,
         }
     }
 }
@@ -97,11 +104,11 @@ impl Clock for SystemClock {
 /// One write for the `usage-ingest` thread.
 pub enum VoiceUsageOp {
     Start {
+        id: RowId,
         started_at_ms: i64,
         mode: VoiceMode,
         provider: VoiceProvider,
         model: String,
-        reply: Sender<RowId>,
     },
     Update {
         id: RowId,
@@ -115,6 +122,7 @@ pub enum VoiceUsageOp {
         reason: EndReason,
     },
     Record {
+        id: RowId,
         started_at_ms: i64,
         mode: VoiceMode,
         provider: VoiceProvider,
@@ -137,47 +145,39 @@ impl VoiceUsageRecorder {
         Self { service, clock }
     }
 
-    /// Opens a row (end reason `error` until finished) and returns its id, or `NO_ROW` when the
-    /// usage database cannot take it.
+    /// Queues the opening of a row (end reason `error` until finished) and returns its id at
+    /// once. The id is made here, so the caller never waits on the writer, which may be busy
+    /// with a scan.
     pub fn start(&self, mode: VoiceMode, provider: VoiceProvider, model: &str) -> RowId {
-        let (reply, rx) = channel();
+        let started_at_ms = self.clock.now_ms();
+        let id = next_row_id(started_at_ms);
         self.service.voice(VoiceUsageOp::Start {
-            started_at_ms: self.clock.now_ms(),
+            id,
+            started_at_ms,
             mode,
             provider,
-            model: model.to_string(),
-            reply,
+            model: capped_model(model),
         });
-        match rx.recv_timeout(START_TIMEOUT) {
-            Ok(id) => id,
-            Err(e) => {
-                log::warn!("voice usage row not opened: {e}");
-                NO_ROW
-            }
-        }
+        id
     }
 
     /// Upserts the latest cumulative counts and seconds; recomputes cost.
     pub fn update(&self, id: RowId, audio_seconds: f64, counts: VoiceCounts) {
-        if id != NO_ROW {
-            self.service.voice(VoiceUsageOp::Update {
-                id,
-                audio_seconds,
-                counts,
-            });
-        }
+        self.service.voice(VoiceUsageOp::Update {
+            id,
+            audio_seconds,
+            counts,
+        });
     }
 
     /// Sets the end reason and the final seconds; recomputes cost.
     pub fn finish(&self, id: RowId, audio_seconds: f64, counts: VoiceCounts, reason: EndReason) {
-        if id != NO_ROW {
-            self.service.voice(VoiceUsageOp::Finish {
-                id,
-                audio_seconds,
-                counts,
-                reason,
-            });
-        }
+        self.service.voice(VoiceUsageOp::Finish {
+            id,
+            audio_seconds,
+            counts,
+            reason,
+        });
     }
 
     /// One-shot start + finish for Dictation, Spoken replies and local use.
@@ -190,16 +190,38 @@ impl VoiceUsageRecorder {
         counts: VoiceCounts,
         reason: EndReason,
     ) {
+        let started_at_ms = self.clock.now_ms();
         self.service.voice(VoiceUsageOp::Record {
-            started_at_ms: self.clock.now_ms(),
+            id: next_row_id(started_at_ms),
+            started_at_ms,
             mode,
             provider,
-            model: model.to_string(),
+            model: capped_model(model),
             audio_seconds,
             counts,
             reason,
         });
     }
+}
+
+/// Process-wide so every recorder handle, and each clone, draws from one sequence.
+static LAST_ROW_ID: AtomicI64 = AtomicI64::new(0);
+
+/// A row id no other `start` in this process shares: the clock in microseconds, or one past the
+/// previous id when several sessions open in the same millisecond or the clock steps back.
+fn next_row_id(now_ms: i64) -> RowId {
+    let floor = now_ms.saturating_mul(1000);
+    let previous = LAST_ROW_ID
+        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |last| {
+            Some(last.saturating_add(1).max(floor))
+        })
+        .unwrap_or_else(|last| last);
+    previous.saturating_add(1).max(floor)
+}
+
+/// Keeps a caller-supplied label from bloating the table and the Usage view.
+fn capped_model(model: &str) -> String {
+    model.chars().take(MAX_MODEL_CHARS).collect()
 }
 
 /// Local rows cost 0; a Gemini model without a price row has no cost (`None`), never 0.
@@ -234,12 +256,22 @@ fn as_seconds(s: f64) -> f64 {
 pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
     let result = match op {
         VoiceUsageOp::Start {
+            id,
             started_at_ms,
             mode,
             provider,
             model,
-            reply,
-        } => start_row(conn, started_at_ms, mode, provider, &model, &reply),
+        } => insert_row(
+            conn,
+            id,
+            started_at_ms,
+            mode,
+            provider,
+            &model,
+            0.0,
+            VoiceCounts::default(),
+            EndReason::Error,
+        ),
         VoiceUsageOp::Update {
             id,
             audio_seconds,
@@ -252,6 +284,7 @@ pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
             reason,
         } => write_counts(conn, id, audio_seconds, counts, Some(reason)),
         VoiceUsageOp::Record {
+            id,
             started_at_ms,
             mode,
             provider,
@@ -261,6 +294,7 @@ pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
             reason,
         } => insert_row(
             conn,
+            id,
             started_at_ms,
             mode,
             provider,
@@ -268,43 +302,17 @@ pub(super) fn apply(conn: &Connection, op: VoiceUsageOp) {
             audio_seconds,
             counts,
             reason,
-        )
-        .map(|_| ()),
+        ),
     };
     if let Err(e) = result {
         log::warn!("voice usage write failed: {e}");
     }
 }
 
-/// Opens the row as `error`, so a session that never finishes is already closed. If the caller
-/// stopped waiting, the row is removed rather than left behind with no owner.
-fn start_row(
-    conn: &Connection,
-    started_at_ms: i64,
-    mode: VoiceMode,
-    provider: VoiceProvider,
-    model: &str,
-    reply: &Sender<RowId>,
-) -> rusqlite::Result<()> {
-    let id = insert_row(
-        conn,
-        started_at_ms,
-        mode,
-        provider,
-        model,
-        0.0,
-        VoiceCounts::default(),
-        EndReason::Error,
-    )?;
-    if reply.send(id).is_err() {
-        conn.execute("DELETE FROM voice_usage WHERE id = ?1", [id])?;
-    }
-    Ok(())
-}
-
 #[allow(clippy::too_many_arguments)]
 fn insert_row(
     conn: &Connection,
+    id: RowId,
     started_at_ms: i64,
     mode: VoiceMode,
     provider: VoiceProvider,
@@ -312,14 +320,15 @@ fn insert_row(
     audio_seconds: f64,
     counts: VoiceCounts,
     reason: EndReason,
-) -> rusqlite::Result<RowId> {
+) -> rusqlite::Result<()> {
     let (cost, price_date) = cost_for(provider, model, started_at_ms, counts);
     conn.execute(
-        "INSERT INTO voice_usage (started_at_ms, mode, provider, model, audio_seconds, \
+        "INSERT INTO voice_usage (id, started_at_ms, mode, provider, model, audio_seconds, \
          input_audio_tokens, output_audio_tokens, input_text_tokens, output_text_tokens, \
          est_cost_usd, price_date, end_reason) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
+            id,
             started_at_ms,
             mode.as_str(),
             provider.as_str(),
@@ -334,7 +343,7 @@ fn insert_row(
             reason.as_str(),
         ],
     )?;
-    Ok(conn.last_insert_rowid())
+    Ok(())
 }
 
 /// Replaces the counts (they are cumulative) and re-prices from the row's own model and start
@@ -356,10 +365,9 @@ fn write_counts(
     let Some((provider, model, started_at_ms)) = row else {
         return Ok(());
     };
-    let provider = if provider == "local" {
-        VoiceProvider::Local
-    } else {
-        VoiceProvider::Gemini
+    let Some(provider) = VoiceProvider::from_db(&provider) else {
+        log::warn!("voice usage row {id} has unknown provider {provider:?}");
+        return Ok(());
     };
     let (cost, price_date) = cost_for(provider, &model, started_at_ms, counts);
     conn.execute(

@@ -1,6 +1,6 @@
 // `usage.*` handlers. Renderer values are only filters, sort keys or offsets, never paths or SQL.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -16,8 +16,6 @@ use crate::usage::{budget, UsageService, UsageStatus};
 
 const MAX_FILTER_TEXT: usize = 200;
 const MAX_PAGE_INDEX: i64 = 1_000_000;
-
-static SERVICE: OnceLock<Arc<UsageService>> = OnceLock::new();
 
 pub fn register(d: &mut Dispatcher) {
     d.register("usage.start", usage_start);
@@ -39,42 +37,26 @@ pub fn register(d: &mut Dispatcher) {
 
 /// The one service for the app's lifetime; `start_at_launch` and `usage.start` share it.
 fn service(state: &AppState) -> Arc<UsageService> {
-    SERVICE
-        .get_or_init(|| {
-            let app = state.app_handle.clone();
-            let emit: crate::usage::StatusEmit = Arc::new(move |status: &UsageStatus| {
-                let handle = app.lock().ok().and_then(|guard| guard.clone());
-                if let Some(handle) = handle {
-                    crate::events::emit(&handle, crate::events::USAGE_PROGRESS, status.clone());
-                }
-            });
-            let registry = state.registry.clone();
-            let projects: crate::usage::ProjectsProvider = Arc::new(move || {
-                // Runs on the usage worker thread, not the tokio runtime.
-                ProjectIndex::from_registry(&registry.blocking_lock().snapshot())
-            });
-            Arc::new(UsageService::new(emit, projects))
-        })
-        .clone()
-}
-
-/// The service the voice recorders write through: the app's one service. Voice runs only after
-/// launch has created it; if it were ever first, this detached one (no events, no Projects) is
-/// the one every later caller shares, so `usage.db` never gets a second writer thread.
-pub(crate) fn usage_service() -> Arc<UsageService> {
-    SERVICE
-        .get_or_init(|| {
-            Arc::new(UsageService::new(
-                Arc::new(|_: &UsageStatus| {}),
-                Arc::new(ProjectIndex::default),
-            ))
-        })
-        .clone()
+    crate::usage::shared_or_init(|| {
+        let app = state.app_handle.clone();
+        let emit: crate::usage::StatusEmit = Arc::new(move |status: &UsageStatus| {
+            let handle = app.lock().ok().and_then(|guard| guard.clone());
+            if let Some(handle) = handle {
+                crate::events::emit(&handle, crate::events::USAGE_PROGRESS, status.clone());
+            }
+        });
+        let registry = state.registry.clone();
+        let projects: crate::usage::ProjectsProvider = Arc::new(move || {
+            // Runs on the usage worker thread, not the tokio runtime.
+            ProjectIndex::from_registry(&registry.blocking_lock().snapshot())
+        });
+        UsageService::new(emit, projects)
+    })
 }
 
 /// Called on each finished message. A no-op until the service exists (created at launch).
 pub fn nudge(path: &std::path::Path) {
-    if let Some(service) = SERVICE.get() {
+    if let Some(service) = crate::usage::shared() {
         service.nudge(path);
     }
 }

@@ -1,9 +1,10 @@
 // Voice usage totals for the Usage view. Voice follows only the date range, never the other filters.
 
+use rusqlite::types::Value;
 use rusqlite::Connection;
 use serde::Serialize;
 
-use super::queries::{Filters, QueryCtx, QueryResult};
+use super::queries::{Filters, QueryCtx, QueryResult, Target};
 
 /// Where the price table comes from; the renderer links to it from the cost footnote.
 pub const PRICING_SOURCE: &str = "https://aistudio.google.com/docs/pricing";
@@ -49,30 +50,20 @@ pub struct VoiceDayRow {
     pub est_cost_usd: Option<f64>,
 }
 
-/// The `WHERE` clause and its parameters for the filters' date range.
-fn range_clause(f: &Filters, ctx: &QueryCtx) -> QueryResult<(String, Vec<i64>)> {
-    f.validate()?;
-    let (from, to) = f.window(ctx)?;
-    let mut clauses = Vec::new();
-    let mut params = Vec::new();
-    if let Some(from) = from {
-        clauses.push("started_at_ms >= ?");
-        params.push(from);
-    }
-    if let Some(to) = to {
-        clauses.push("started_at_ms <= ?");
-        params.push(to);
-    }
-    let sql = if clauses.is_empty() {
-        String::new()
-    } else {
-        format!(" WHERE {}", clauses.join(" AND "))
-    };
-    Ok((sql, params))
-}
+/// Voice follows only the date range: it has no project, model, reasoning, agent or session
+/// columns to filter on.
+const VOICE_USAGE: Target = Target {
+    time: "started_at_ms",
+    project: None,
+    model: None,
+    reasoning: None,
+    agent: None,
+    session: None,
+};
 
 pub fn voice_summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryResult<VoiceSummary> {
-    let (clause, params) = range_clause(f, ctx)?;
+    let w = f.build(&VOICE_USAGE, ctx)?;
+    let clause = w.sql();
     let sql = format!(
         "SELECT mode, count(*), \
          coalesce(sum(CASE WHEN provider = 'gemini' THEN audio_seconds END), 0), \
@@ -82,7 +73,7 @@ pub fn voice_summary(conn: &Connection, f: &Filters, ctx: &QueryCtx) -> QueryRes
          FROM voice_usage{clause} GROUP BY mode"
     );
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+    let rows = stmt.query_map(rusqlite::params_from_iter(w.params()), |r| {
         let rows: i64 = r.get(1)?;
         let known: i64 = r.get(6)?;
         let gemini_seconds: f64 = r.get(2)?;
@@ -123,12 +114,12 @@ pub fn voice_by_day(
     f: &Filters,
     ctx: &QueryCtx,
 ) -> QueryResult<Vec<VoiceDayRow>> {
-    let (clause, range_params) = range_clause(f, ctx)?;
+    let mut w = f.build(&VOICE_USAGE, ctx)?;
     // Shifting by the zone offset makes the instant's UTC date the local date.
-    let mut params = vec![ctx.offset_ms()];
-    params.extend(range_params);
+    let offset = w.bind(Value::Integer(ctx.offset_ms()));
+    let clause = w.sql();
     let sql = format!(
-        "SELECT date((started_at_ms + ?) / 1000, 'unixepoch') AS day, mode, provider, model, \
+        "SELECT date((started_at_ms + {offset}) / 1000, 'unixepoch') AS day, mode, provider, model, \
          coalesce(sum(audio_seconds), 0), \
          coalesce(sum(input_audio_tokens + output_audio_tokens), 0), \
          CASE WHEN count(*) = count(est_cost_usd) THEN sum(est_cost_usd) END \
@@ -138,7 +129,7 @@ pub fn voice_by_day(
          CASE mode WHEN 'live' THEN 0 WHEN 'dictation' THEN 1 ELSE 2 END, provider, model"
     );
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+    let rows = stmt.query_map(rusqlite::params_from_iter(w.params()), |r| {
         let seconds: f64 = r.get(4)?;
         Ok(VoiceDayRow {
             day: r.get(0)?,

@@ -83,7 +83,7 @@ impl SpeechState {
 
     fn add_spoken(&mut self, reply_id: &str, ms: u64) {
         match self.spoken.iter_mut().find(|(id, _)| id == reply_id) {
-            Some((_, total)) => *total += ms,
+            Some((_, total)) => *total = total.saturating_add(ms),
             None => self.spoken.push((reply_id.to_owned(), ms)),
         }
     }

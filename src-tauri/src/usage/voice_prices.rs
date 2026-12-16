@@ -3,13 +3,13 @@
 use super::voice_recorder::VoiceCounts;
 
 /// USD per 1M tokens for one model from `effective_from` (inclusive, `YYYY-MM-DD`) until the next row.
-pub struct PriceRow {
-    pub model: &'static str,
-    pub effective_from: &'static str,
-    pub input_text: f64,
-    pub input_audio: f64,
-    pub output_text: f64,
-    pub output_audio: f64,
+struct PriceRow {
+    model: &'static str,
+    effective_from: &'static str,
+    input_text: f64,
+    input_audio: f64,
+    output_text: f64,
+    output_audio: f64,
 }
 
 // Source: https://aistudio.google.com/docs/pricing, paid tier, first price block per model.

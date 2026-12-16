@@ -6,7 +6,7 @@ Module `src-tauri/src/usage/voice_recorder.rs`. Called by this slice (local path
 pub struct VoiceUsageRecorder { /* handle to the usage-ingest channel and a Clock */ }
 
 impl VoiceUsageRecorder {
-    /// Opens a row (end reason `error` until finished) and returns its id.
+    /// Queues the opening of a row (end reason `error` until finished) and returns its id at once.
     pub fn start(&self, mode: VoiceMode, provider: VoiceProvider, model: &str) -> RowId;
     /// Upserts the latest cumulative counts and seconds; recomputes cost.
     pub fn update(&self, id: RowId, audio_seconds: f64, counts: VoiceCounts);
@@ -22,12 +22,16 @@ pub fn parse_usage_metadata(value: &serde_json::Value) -> VoiceCounts;
 ```
 
 Rules:
-- Fire-and-forget: methods never block the audio path and never panic; a full or closed channel is logged and dropped.
+- Fire-and-forget: methods never block the audio path and never panic; a closed channel is logged and dropped.
 - `update` replaces counts (cumulative), it does not add (D11).
 - Local rows: `provider = Local`, counts all 0, cost stored 0.
 - Unknown model: cost `NULL`.
 - Callers pass no transcript, audio, voice ID or key; the API cannot carry them.
 - Tests use `FakeClock` and fake `serde_json` usage metadata.
+- `start` never waits on the writer. It makes the row id itself (clock in microseconds, or one past the previous id; the same sequence numbers `record`) and queues the insert with that id, so a session opened during a scan or while `usage.db` is unavailable still returns a usable id. An op for a row that was never written is a no-op.
+- The recorder writes through the app's one `UsageService` (`usage::shared()`, set when launch creates it). Where no service exists yet, local voice recording skips the write and logs a warning; no detached service is made.
+- `update` and `finish` price by the row's own model and start date, not by the date they run.
+- A model longer than 64 characters is cut to 64 on a character boundary.
 
 ## Merge-order rule (pairwise, never stubbed)
 

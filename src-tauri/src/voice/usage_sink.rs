@@ -18,18 +18,46 @@ pub trait LocalUsage: Send + Sync {
     fn record(&self, mode: VoiceMode, audio_ms: u64);
 }
 
+/// What one local use is stored as.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct LocalRecord {
+    pub mode: VoiceMode,
+    pub provider: VoiceProvider,
+    pub model: &'static str,
+    pub audio_seconds: f64,
+    pub counts: VoiceCounts,
+    pub reason: EndReason,
+}
+
+/// Local use has no tokens and no price, so only the mode and the audio length vary.
+pub(super) fn local_record(mode: VoiceMode, audio_ms: u64) -> LocalRecord {
+    LocalRecord {
+        mode,
+        provider: VoiceProvider::Local,
+        model: LOCAL_MODEL,
+        audio_seconds: Duration::from_millis(audio_ms).as_secs_f64(),
+        counts: VoiceCounts::default(),
+        reason: EndReason::Normal,
+    }
+}
+
 /// Writes local use to `voice_usage` through the app's usage service.
 pub struct RecorderUsage;
 
 impl LocalUsage for RecorderUsage {
     fn record(&self, mode: VoiceMode, audio_ms: u64) {
-        VoiceUsageRecorder::new(crate::ipc::usage::usage_service(), Arc::new(SystemClock)).record(
-            mode,
-            VoiceProvider::Local,
-            LOCAL_MODEL,
-            Duration::from_millis(audio_ms).as_secs_f64(),
-            VoiceCounts::default(),
-            EndReason::Normal,
+        let Some(service) = crate::usage::shared() else {
+            log::warn!("local voice use not counted: the usage service is not running");
+            return;
+        };
+        let r = local_record(mode, audio_ms);
+        VoiceUsageRecorder::new(service, Arc::new(SystemClock)).record(
+            r.mode,
+            r.provider,
+            r.model,
+            r.audio_seconds,
+            r.counts,
+            r.reason,
         );
     }
 }
