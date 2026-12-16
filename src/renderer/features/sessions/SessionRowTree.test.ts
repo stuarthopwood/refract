@@ -12,7 +12,7 @@ import { buildSessionTree, fromLabel, type FromLabel, type SessionTreeNode } fro
 import type { SessionRail } from './sessionRail'
 import { hasConversationList } from './conversationTreeFocus'
 import {
-  TreeFromLine,
+  TreeChildGlyph,
   TreeLineTwo,
   TreeToggle,
   treeDescription,
@@ -208,7 +208,7 @@ describe('TreeLineTwo', () => {
 
   it('leads with the count in a non-shrinking segment, then the existing slot', () => {
     const html = line(props(family, 'p'))
-    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 children</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>.*<\/svg><\/span>2 children</)
     expect(html).not.toContain('title=')
     expect(html.indexOf('2 children')).toBeLessThan(html.indexOf('b-p'))
   })
@@ -217,6 +217,7 @@ describe('TreeLineTwo', () => {
     const html = line(props(family, 'p', { open: false }))
     expect(html).toMatch(/min-w-0 truncate[^>]*>1 needs you · 2 children</)
     expect(html).not.toContain('shrink-0 whitespace-nowrap')
+    expect(html).not.toContain('lucide-list-tree')
     expect(html).not.toContain('b-p')
   })
 
@@ -249,7 +250,7 @@ describe('TreeLineTwo', () => {
   it('lets the rail stand for the plain count: text may truncate, the lane count never does, and the slot follows', () => {
     const html = line(props(family, 'p', { open: true }), true, rail('Priya Shah · Test lead', '2 lanes'))
     expect(html).toMatch(/min-w-0 truncate[^>]*>Priya Shah · Test lead</)
-    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 lanes</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>.*<\/svg><\/span>2 lanes</)
     expect(html).not.toContain('2 children')
     expect(html.indexOf('Priya Shah')).toBeLessThan(html.indexOf('2 lanes'))
     expect(html.indexOf('2 lanes')).toBeLessThan(html.indexOf('b-p'))
@@ -272,12 +273,20 @@ describe('TreeLineTwo', () => {
   it('draws no trailing dot when no slot follows the rail', () => {
     const noSlot = render(createElement(TreeLineTwo, { tree: props(family, 'p'), metaFg: 'meta', slot: null, rollUpWins: true, rail: rail(null, '2 lanes') }))
     expect(noSlot).toContain('2 lanes')
-    expect(noSlot).not.toContain('aria-hidden')
+    expect(noSlot).toContain('2 lanes')
+    expect(noSlot).not.toContain('·')
+  })
+
+  it('draws a plain count with the list-tree icon: no border, no fill, and the text is the only accessible content', () => {
+    const html = line(props(family, 'p'))
+    expect(html).toContain('lucide-list-tree')
+    expect(html).not.toMatch(/\b(border|bg-|rounded)/)
+    expect(html.replace(/<[^>]*>/g, '')).toBe('2 children·b-p')
   })
 
   it('keeps its own line, such as an error, beside the plain count while collapsed when the roll-up does not win', () => {
     const html = line(props(family, 'p', { open: false }), false)
-    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 children</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>.*<\/svg><\/span>2 children</)
     expect(html).not.toContain('needs you')
     expect(html).not.toContain('title=')
     expect(html).toContain('b-p')
@@ -300,23 +309,42 @@ describe('a filtered tree', () => {
     expect(treeItemAttributes(props(matches, 'c'), 'c').style).toMatchObject({ '--tree-indent': '0px' })
   })
 
-  it('draws the from line for an orphaned match', () => {
-    const html = render(createElement(TreeFromLine, { from: fromLabel(matches[0]!, byId)!, metaFg: 'meta' }))
-    expect(html).toContain('Session p')
+  it('draws no from line for an orphaned match, and names its glyph by the parent', () => {
+    const html = render(createElement(TreeChildGlyph, { from: fromLabel(matches[0]!, byId)! }))
+    expect(html).toContain('aria-label="from Session p"')
+    expect(html).not.toContain('session-from-line')
   })
 })
 
-describe('TreeFromLine', () => {
-  it('keeps "from " and the state suffix non-shrinking and lets the parent name truncate', () => {
-    const html = render(createElement(TreeFromLine, { from: { name: 'Parent', suffix: '(hidden)' }, metaFg: 'meta' }))
-    expect(html).toMatch(/shrink-0[^>]*>from </)
-    expect(html).toMatch(/class="truncate">Parent</)
-    expect(html).toMatch(/shrink-0[^>]*> \(hidden\)</)
+describe('TreeChildGlyph', () => {
+  const glyph = (from: FromLabel) => render(createElement(TreeChildGlyph, { from }))
+
+  it('is a non-focusable image named and titled "from <parent>", in the secondary accent, with a hidden 12 px icon', () => {
+    const html = glyph({ name: 'Parent', suffix: null })
+    expect(html).toContain('role="img"')
+    expect(html).toContain('aria-label="from Parent"')
+    expect(html).toContain('title="from Parent"')
+    expect(html).toContain('text-accent-secondary')
+    expect(html).toMatch(/<svg[^>]*size-3[^>]*>/)
+    expect(html).toContain('lucide-corner-down-right')
+    expect(html).not.toContain('tabindex')
+    expect(html).not.toContain('<button')
   })
 
-  it('omits the suffix for a live parent', () => {
-    const html = render(createElement(TreeFromLine, { from: { name: 'Parent', suffix: null }, metaFg: 'meta' }))
-    expect(html).not.toContain('(')
+  it('adds the archived or hidden suffix to its name and title', () => {
+    expect(glyph({ name: 'Parent', suffix: '(archived)' })).toContain('aria-label="from Parent (archived)"')
+    expect(glyph({ name: 'Parent', suffix: '(hidden)' })).toContain('title="from Parent (hidden)"')
+  })
+
+  it('keeps the same text as the sr-only description, so the glyph and the description agree', () => {
+    const from: FromLabel = { name: 'Session p', suffix: '(hidden)' }
+    expect(glyph(from)).toContain(`aria-label="${treeDescription(props(family, 'c2', { from }))}"`)
+  })
+
+  it('is not drawn by a parent or root toggle, and no row markup carries a from line any more', () => {
+    const toggle = render(createElement(TreeToggle, { name: 'Alpha', sessionId: 'p', open: true, onToggle: () => undefined, onKeyDown: () => undefined }))
+    expect(toggle).not.toContain('session-child-glyph')
+    expect(glyph({ name: 'Parent', suffix: null })).not.toContain('session-from-line')
   })
 })
 

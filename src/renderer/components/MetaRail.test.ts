@@ -70,4 +70,24 @@ describe('MetaRail', () => {
     expect(textOnly.match(/data-testid="lead"/g)).toHaveLength(1)
     expect(textOnly.indexOf('data-testid="lead"')).toBeLessThan(textOnly.indexOf('Priya'))
   })
+
+  describe('countsIcon', () => {
+    const icon = createElement('svg', { 'data-testid': 'lead-icon' })
+
+    it('draws the same markup as before when no icon is given', () => {
+      const props = { text: 'Priya', counts: '2 lanes', trailing: 'feat/x', testId: 'lead' }
+      expect(draw({ ...props, countsIcon: undefined })).toBe(draw(props))
+      expect(draw(props)).not.toContain('<svg')
+    })
+
+    it('puts the icon before the counts inside the counts segment, hidden from assistive tech, with the text unchanged', () => {
+      const html = draw({ counts: '2 lanes', countsIcon: icon, testId: 'lead' })
+      expect(html).toMatch(/data-testid="lead"[^>]*><span aria-hidden="true" class="[^"]*size-3[^"]*shrink-0[^"]*"><svg[^>]*><\/svg><\/span>2 lanes<\/span>/)
+      expect(html.replace(/<[^>]*>/g, '')).toBe('2 lanes')
+    })
+
+    it('draws no icon while no counts show', () => {
+      expect(draw({ text: 'Priya', trailing: 'feat/x', countsIcon: icon })).not.toContain('<svg')
+    })
+  })
 })
