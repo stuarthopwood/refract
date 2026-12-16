@@ -40,7 +40,7 @@ function check(label, ok, detail) {
 }
 
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
-const activeSummary = (cdp) => cdp.evaluate(`(() => { const a = document.activeElement; return a ? { tag: a.tagName, role: a.getAttribute('role'), pill: a.hasAttribute('data-role-model-pill'), label: a.getAttribute('aria-label'), id: a.id } : null })()`);
+const activeSummary = (cdp) => cdp.evaluate(`(() => { const a = document.activeElement; return a ? { tag: a.tagName, role: a.getAttribute('role'), pill: a.hasAttribute('data-composer-mode-trigger'), label: a.getAttribute('aria-label'), id: a.id } : null })()`);
 const pillState = (cdp) => cdp.evaluate(`(() => { const p = ${PILL}; return p ? { text: p.textContent.trim(), name: p.getAttribute('aria-label'), glyph: !!${PENDING_GLYPH} } : null })()`);
 const key = async (cdp, code, name, mods = 0) => {
   const code2 = name.length === 1 ? `Key${name.toUpperCase()}` : name;
@@ -113,36 +113,36 @@ async function main() {
     await cdp.waitFor(`(() => { const el = document.querySelector('[aria-label="Message"]'); return !!el && !el.disabled; })()`, { timeoutMs: 60_000, label: 'composer enabled' });
 
     // Story-only DOM marker first: nothing below is meaningful without the new pill.
-    await cdp.waitFor(`!!${PILL}`, { timeoutMs: 20_000, label: 'story marker [data-role-model-pill] present' });
-    check('story marker [data-role-model-pill] present', true);
+    await cdp.waitFor(`!!${PILL}`, { timeoutMs: 20_000, label: 'story marker [data-composer-mode-trigger] present' });
+    check('story marker [data-composer-mode-trigger] present', true);
     check('old inert RoleChip + separate Model trigger are gone', await cdp.evaluate(`!Array.from(document.querySelectorAll('button')).some((b) => (b.getAttribute('aria-label') || '').endsWith(', role'))`));
     const sessionId = (await cdp.evaluate(`window.refract.sessions.list()`)).value[0].id;
 
     // 1. Pill at rest.
     await cdp.waitFor(`(${PILL}.textContent || '').includes('Default')`, { timeoutMs: 20_000, label: 'pill shows the role' }).catch(async () => console.log('session snapshot:', JSON.stringify((await cdp.evaluate('window.refract.sessions.list()')).value[0])));
     const rest = await pillState(cdp);
-    check('pill text is "<Role> · <Model>"', /^\S+\s*·\s*.*Fable 5/.test(rest.text), rest.text);
+    check('pill text is "<Mode> · <Role> · <Reasoning>" with the role shown alone', /^[^·]+·\s*Default\b/.test(rest.text), rest.text);
     const axName = await getAccessibleName(cdp, PILL);
-    check('pill accessible name (AX tree) is "<Role> role, Claude Fable 5 model"', /^(Default|Pinned)(?: role)?, Claude Fable 5 model$/.test(axName ?? ''), axName);
-    check('exactly one tab stop for role+model', await cdp.evaluate(`document.querySelectorAll('[data-role-model-pill]').length === 1`));
+    check('pill accessible name (AX tree) is "<text>, mode, role and reasoning"', /^.+ · .+, mode, role and reasoning$/.test(axName ?? ''), axName);
+    check('exactly one tab stop for mode, role and reasoning', await cdp.evaluate(`document.querySelectorAll('[data-composer-mode-trigger]').length === 1`));
     await shot('01-pill-at-rest.png');
 
-    // 2. Switcher: Enter opens, Left/Right move roles, Tab/Down go to the model filter, Esc returns focus.
+    // 2. Menu: Enter on the pill opens it; `/role` opens it on the Role row; Left/Right move roles, Tab/Down go to the model filter, Esc returns focus.
+    const switcherOpen = `document.querySelectorAll('[aria-orientation="horizontal"] [role="option"]').length > 1`;
     await cdp.evaluate(`${PILL}.focus()`);
     await key(cdp, 13, 'Enter');
-    const switcherOpen = `document.querySelectorAll('[aria-orientation="horizontal"] [role="option"]').length > 1`;
-    const opened = await cdp.waitFor(switcherOpen, { timeoutMs: 5_000, label: 'switcher open' }).then(() => true, () => false);
-    check('Enter on the pill opens the switcher', opened, await activeSummary(cdp));
-    if (!opened) console.log('listbox html:', await cdp.evaluate(`(document.querySelector('[role="listbox"]') || document.body).outerHTML.slice(0, 1500)`));
-    if (!opened) {
-      await cdp.click(PILL);
-      await cdp.waitFor(switcherOpen, { timeoutMs: 10_000, label: 'switcher open (click fallback)' });
-    }
+    const menuOpened = await cdp.waitFor(`!!document.querySelector('[role="menu"]')`, { timeoutMs: 5_000, label: 'merged menu open' }).then(() => true, () => false);
+    check('Enter on the pill opens the merged menu', menuOpened, await activeSummary(cdp));
+    await key(cdp, 27, 'Escape');
+    await cdp.waitFor(`!document.querySelector('[role="menu"]')`, { timeoutMs: 5_000, label: 'merged menu closed' });
+    await cdp.evaluate(`window.dispatchEvent(new CustomEvent('refract:open-role-switcher', { detail: ${JSON.stringify(sessionId)} }))`);
+    const opened = await cdp.waitFor(switcherOpen, { timeoutMs: 5_000, label: 'role row open' }).then(() => true, () => false);
+    check('/role opens the menu on the Role row', opened, await activeSummary(cdp));
     const roleOptionCount = await cdp.evaluate(`document.querySelectorAll('[aria-orientation="horizontal"] [role="option"]').length`);
     const roleRow = `document.querySelector('[role="listbox"][aria-orientation="horizontal"]')`;
     const activeRole = () => cdp.evaluate(`(() => { const r = ${roleRow}; const id = r && r.getAttribute('aria-activedescendant'); const el = id && document.getElementById(id); return el ? el.textContent.trim() : null })()`);
     await sleep(200);
-    const chipBoxes = await cdp.evaluate(`(() => { const pop = document.querySelector('[aria-label="Choose role or model"]').getBoundingClientRect(); return Array.from(document.querySelectorAll('[aria-label="Roles"] [role="option"]')).map((o) => { const r = o.getBoundingClientRect(); return { name: o.textContent.trim().slice(0, 12), inside: r.left >= pop.left - 0.5 && r.right <= pop.right + 0.5 && r.top >= pop.top - 0.5 && r.bottom <= pop.bottom + 0.5 && r.width > 0 } }) })()`);
+    const chipBoxes = await cdp.evaluate(`(() => { const pop = document.querySelector('[role="menu"]').getBoundingClientRect(); return Array.from(document.querySelectorAll('[aria-label="Roles"] [role="option"]')).map((o) => { const r = o.getBoundingClientRect(); return { name: o.textContent.trim().slice(0, 12), inside: r.left >= pop.left - 0.5 && r.right <= pop.right + 0.5 && r.top >= pop.top - 0.5 && r.bottom <= pop.bottom + 0.5 && r.width > 0 } }) })()`);
     check('all four role chips (incl. Plan) sit fully inside the popover', chipBoxes.length === 4 && chipBoxes.every((c) => c.inside) && chipBoxes.some((c) => /^Plan/.test(c.name)), chipBoxes);
     check('role chips row exists and has focus on open', await cdp.evaluate(`document.activeElement === ${roleRow}`), roleOptionCount);
     await shot('02-switcher-open.png');
@@ -208,23 +208,22 @@ async function main() {
     await cdp.waitFor(`window.refract.sessions.list().then((r) => r.value.find((s) => s.id === ${JSON.stringify(sessionId)}).status === 'working')`, { timeoutMs: 20_000, label: 'session status working' });
     const status = await cdp.evaluate(`window.refract.sessions.list().then((r) => r.value.find((s) => s.id === ${JSON.stringify(sessionId)}).status)`);
     check('session is working', status === 'working', status);
-    const enabled = await cdp.evaluate(`(() => { const p = ${PILL}; const t = Array.from(document.querySelectorAll('[data-composer-row] button')).find((b) => /reasoning|medium|low|high|minimal/i.test(b.getAttribute('aria-label') || '')); return { pill: !!p && !p.disabled && p.getAttribute('aria-disabled') !== 'true', think: !!t && !t.disabled && t.getAttribute('aria-disabled') !== 'true', pillReason: /idle/i.test(p?.getAttribute('aria-label') || '') } })()`);
-    check('pill and thinking picker are enabled while the turn streams', enabled.pill && enabled.think && !enabled.pillReason, enabled);
+    const enabled = await cdp.evaluate(`(() => { const p = ${PILL}; return { pill: !!p && !p.disabled && p.getAttribute('aria-disabled') !== 'true', pillReason: /idle/i.test(p?.getAttribute('aria-label') || '') } })()`);
+    check('the merged pill is enabled while the turn streams', enabled.pill && !enabled.pillReason, enabled);
     await cdp.evaluate(`document.querySelector('[aria-label="Message"]').focus()`);
     await key(cdp, 82, 'r', CTRL);
     await sleep(1200);
     await cdp.waitFor(`!!${PENDING_GLYPH}`, { timeoutMs: 10_000, label: 'pending clock glyph' }).catch(() => {});
     const pend = await pillState(cdp);
     check('pending clock glyph shown', pend.glyph === true, pend);
-    check('accessible name appends ", applies next turn"', /, applies next turn$/.test(pend.name ?? ''), pend.name);
+    check('accessible name appends ". A change applies next turn"', /\. A change applies next turn$/.test(pend.name ?? ''), pend.name);
     const pendAx = await getAccessibleName(cdp, PILL);
-    check('AX name (tree) appends ", applies next turn"', /, applies next turn$/.test(pendAx ?? ''), pendAx);
+    check('AX name (tree) appends ". A change applies next turn"', /\. A change applies next turn$/.test(pendAx ?? ''), pendAx);
     const live = await cdp.evaluate(`Array.from(document.querySelectorAll('[aria-live="polite"]')).map((e) => e.textContent.trim()).filter(Boolean)`);
     check('polite live region announces the queued change', live.some((t) => /queued for next turn/.test(t)), live);
     await shot('03-pending-glyph.png');
-    await cdp.evaluate(`${PILL}.focus()`);
-    await key(cdp, 13, 'Enter');
-    await cdp.waitFor(`document.querySelectorAll('[aria-orientation="horizontal"] [role="option"]').length > 1`, { timeoutMs: 10_000, label: 'switcher open (pending)' });
+    await cdp.evaluate(`window.dispatchEvent(new CustomEvent('refract:open-role-switcher', { detail: ${JSON.stringify(sessionId)} }))`);
+    await cdp.waitFor(switcherOpen, { timeoutMs: 10_000, label: 'role row open (pending)' });
     const tags = await cdp.evaluate(`({ keep: Array.from(document.querySelectorAll('[role="option"]')).some((o) => /^Keep current/.test(o.textContent.trim())), current: document.body.textContent.includes('current'), next: document.body.textContent.includes('next') })`);
     check('switcher shows "Keep current (…)" and current/next tags while pending', tags.keep && tags.current && tags.next, tags);
     await key(cdp, 27, 'Escape');

@@ -49,13 +49,22 @@ const THEMES = [
 // #924: every selectable level, in the Reasoning picker's menu order (Default first).
 const LEVEL_LABELS = ['Default', 'Off', 'Minimal', 'Low', 'Medium', 'High', 'Extra high', 'Max'];
 
-const REASONING_PICKER_FINDER =
-  `Array.from(document.querySelectorAll('button')).find((el) => { const l = el.getAttribute('aria-label') || ''; return l.includes(', reasoning') || /^reasoning\\b/i.test(l); })`;
+const REASONING_PICKER_FINDER = `document.querySelector('[data-composer-mode-trigger]')`;
 const CHANGES_CHIP_CONTAINER = `Array.from(document.querySelectorAll('[data-slot="readout-chip"]')).find((el) => /changed/.test(el.textContent))`;
 const DETAILS_CARD_FINDER = `document.querySelector('[data-slot="hover-card-content"]')`;
 const DETAILS_CARD_DIFF_CONTAINER = `Array.from(${DETAILS_CARD_FINDER}?.querySelectorAll('div') ?? []).find((el) => el.className.includes('text-muted-foreground') && /changed|Counting changes|Not available/.test(el.textContent))`;
 const DETAILS_CARD_GAUGE_SVG = `${DETAILS_CARD_FINDER}?.querySelector('svg[data-slot="reasoning-gauge"]')`;
-const PICKER_GAUGE_SVG = `(${REASONING_PICKER_FINDER})?.querySelector('svg[data-slot="reasoning-gauge"]')`;
+const SESSION_OPEN_FINDER = `document.querySelector('[data-session-open]')`;
+// The merged pill shows the level as text, so the needle is read from the Session details card the row opens on hover.
+async function hoverSessionDetails(cdp) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
+  const rect = await cdp.waitFor(
+    `(() => { const el = ${SESSION_OPEN_FINDER}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    { timeoutMs: 10_000, label: 'session row found (details card gauge)' }
+  );
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
+  await cdp.waitFor(`!!(${DETAILS_CARD_GAUGE_SVG})`, { timeoutMs: 10_000, label: 'details card gauge icon rendered' });
+}
 
 function spawnSync_(cmd, args, opts = {}) {
   return spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, ...opts });
@@ -187,8 +196,6 @@ async function main() {
     await createSessionViaQuickCreate(cdp, repoName);
     findings.push('Session created in the local scratch repo; REAL omp process attached (ambient signed-in profile, scratch cwd/worktree). No prompt sent anywhere in this run -- every #925/#924 check is a static DOM/computed-style read, or a local, token-free IPC action (New conversation, set_thinking_level).');
 
-    const SESSION_OPEN_FINDER = `document.querySelector('[data-session-open]')`;
-
     // Zero case, Dark only: "0 files changed +0 -0" is identical in every theme.
     await cdp.waitFor(`!!(${CHANGES_CHIP_CONTAINER})`, { timeoutMs: 25_000, label: 'Changes chip rendered (zero case)' });
     const zeroChip = await readDiffStatSpans(cdp, CHANGES_CHIP_CONTAINER);
@@ -275,19 +282,20 @@ async function main() {
     let anyLevelConfirmedAsRequested = false;
     for (const levelLabel of LEVEL_LABELS) {
       const settledLabel = await selectReasoningLevel(cdp, `(${REASONING_PICKER_FINDER})`, levelLabel);
+      await hoverSessionDetails(cdp);
       // Derive the expected level from the settled label text (the same `THINKING_LEVEL_LABEL`
       // map the component reads), not the requested one: `inherit`/Default may resolve to any level.
       const LABEL_TO_LEVEL = { Default: 'inherit', Off: 'off', Minimal: 'minimal', Low: 'low', Medium: 'medium', High: 'high', 'Extra high': 'xhigh', Max: 'max' };
       const settledLevel = settledLabel && Object.prototype.hasOwnProperty.call(LABEL_TO_LEVEL, settledLabel) ? LABEL_TO_LEVEL[settledLabel] : null;
       const expectedAngle = needleAngleDeg(settledLevel === 'inherit' ? null : settledLevel);
-      const actualAngle = await readGaugeNeedleAngle(cdp, PICKER_GAUGE_SVG);
+      const actualAngle = await readGaugeNeedleAngle(cdp, DETAILS_CARD_GAUGE_SVG);
       const angleOk = actualAngle !== null && Math.abs(angleDiffDeg(actualAngle, expectedAngle)) <= 0.5;
       // A 2x crop of the needle per named level ("Default" is skipped: it requests `inherit`).
       // Named after the settled level, not the requested one, and `screenshotCrop`'s return is
       // checked so a missing or zero-sized element cannot pass silently.
       if (levelLabel !== 'Default') {
         const cropName = (settledLabel ?? levelLabel).toLowerCase().replace(/\s+/g, '-');
-        const cropped = await screenshotCrop(cdp, PICKER_GAUGE_SVG, path.join(SHOTS_DIR, `dark-gauge-2x-${cropName}.png`));
+        const cropped = await screenshotCrop(cdp, DETAILS_CARD_GAUGE_SVG, path.join(SHOTS_DIR, `dark-gauge-2x-${cropName}.png`));
         if (!cropped) failures.push(`Requested "${levelLabel}" (settled "${settledLabel}"): could not capture a needle crop screenshot (element not found or zero-sized).`);
       }
       // When OMP settles on a different level (requesting "Minimal" settled on "Low"), the
@@ -305,6 +313,7 @@ async function main() {
         findings.push(`Requested "${levelLabel}": picker settled to "${settledLabel}", needle angle ${actualAngle.toFixed(2)}deg matches the formula's own ${expectedAngle.toFixed(2)}deg (mod 360).`);
         anyLevelConfirmedAsRequested = true;
       }
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 });
     }
     if (!anyLevelConfirmedAsRequested) {
       failures.push('Reasoning picker: no requested level EVER settled to itself exactly across all 8 requests this run -- every single one mismatched or failed outright; the picker drive mechanism itself may be broken, not only OMP\'s own level resolution.');

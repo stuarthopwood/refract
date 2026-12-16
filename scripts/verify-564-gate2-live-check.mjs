@@ -19,6 +19,9 @@ const BUILD_OUTPUT_DIR = requireSharedCargoTarget(REPO_ROOT);
 const CONFIG_DIR_NAME = process.env.PI_CONFIG_DIR || '.omp';
 // Hard-coded machine paths are avoided: falls back to the OS temp dir, overridable by env.
 const SHOTS_DIR = process.env.REFRACT_564_GATE2_SHOTS_DIR || path.join(tmpdir(), 'refract-564-gate2-shots');
+// The merged pill's text is "<Mode> · <Role> · <Reasoning>"; the level is the third part and is left out until one is reported.
+const TRIGGER = `document.querySelector('[data-composer-mode-trigger]')`;
+const REASONING_TEXT = `(() => { const parts = (${TRIGGER}?.textContent ?? '').trim().split(' · '); return parts.length >= 3 ? parts.at(-1) : null; })()`;
 
 function nowStamp() {
   return new Date().toISOString().replace(/[:.]/g, '-');
@@ -160,20 +163,19 @@ async function main() {
     );
     record('session created and opened via the UI, composer mounted', true);
 
-    // Fresh Session with nothing requested must show "Reasoning not reported", not "Default".
-    const freshLabel = await first.cdp.evaluate(
-      `Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning:'))?.textContent.trim()`,
-    );
-    record('A fresh Session (nothing ever requested) shows "Reasoning not reported", not "Default"', freshLabel === 'Reasoning not reported', { freshLabel });
+    // Fresh Session with nothing requested shows no Reasoning part, not "Default".
+    const freshLabel = await first.cdp.evaluate(REASONING_TEXT);
+    record('A fresh Session (nothing ever requested) shows no Reasoning level, not "Default"', freshLabel === null, { freshLabel });
     await first.cdp.screenshot(path.join(SHOTS_DIR, '1-composer-idle-fresh-not-reported.png'));
 
     // Screenshot the Model picker while still open.
-    await first.cdp.clickByLabel('Model: probe-fake/Probe Fake Model', { prefix: true });
-    await first.cdp.waitFor(`!!document.querySelector('input[aria-label="Filter models"]')`, { timeoutMs: 5000, label: 'model popover open' });
+    await first.cdp.click(TRIGGER);
+    await first.cdp.waitFor(`!!document.querySelector('input[aria-label="Filter models"]')`, { timeoutMs: 5000, label: 'model picker open in the merged menu' });
+    await first.cdp.evaluate(`document.querySelector('input[aria-label="Filter models"]').focus()`);
     const popoverLabelled = await first.cdp.evaluate(
-      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label')`,
+      `(() => { const id = document.querySelector('input[aria-label="Filter models"]')?.closest('[role="group"]')?.getAttribute('aria-labelledby'); return id ? document.getElementById(id)?.textContent.trim() : null; })()`,
     );
-    record('The Model popover has an accessible name ("Choose model")', popoverLabelled === 'Choose model', { popoverLabelled });
+    record('The model picker section has an accessible name ("Role and model")', popoverLabelled === 'Role and model', { popoverLabelled });
     await first.cdp.waitFor(
       `!Array.from(document.querySelectorAll('[role="option"]')).some(e => e.textContent.includes('Loading models'))`,
       { timeoutMs: 15_000, label: 'model catalog finished loading' },
@@ -250,13 +252,10 @@ async function main() {
 
     // Select Default: no toast, label flips to "Default".
     const toastsBefore = await first.cdp.evaluate(`document.querySelectorAll('[data-sonner-toast]').length`);
-    await first.cdp.click(`Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning:'))`);
+    await first.cdp.click(TRIGGER);
     await first.cdp.waitFor(`!!document.querySelector('[role="menuitemradio"]')`, { timeoutMs: 5000, label: 'reasoning menu open' });
-    await first.cdp.click(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(e => e.textContent.trim() === 'Default')`);
-    await first.cdp.waitFor(
-      `!!Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning: Default'))`,
-      { timeoutMs: 10_000, label: 'Reasoning picker shows Default' },
-    );
+    await first.cdp.click(`Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(e => e.textContent.trim().startsWith('Default'))`);
+    await first.cdp.waitFor(`(${REASONING_TEXT}) === 'Default'`, { timeoutMs: 10_000, label: 'Reasoning shows Default' });
     const toastsAfterDefault = await first.cdp.evaluate(`document.querySelectorAll('[data-sonner-toast]').length`);
     record('Selecting Default applies with no new toast', toastsAfterDefault === toastsBefore, { toastsBefore, toastsAfterDefault });
 
@@ -270,9 +269,7 @@ async function main() {
       )
       .catch(() => {});
     await sleep(500);
-    const labelAfterSettle = await first.cdp.evaluate(
-      `Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning:'))?.textContent.trim()`,
-    );
+    const labelAfterSettle = await first.cdp.evaluate(REASONING_TEXT);
     record('Default SURVIVES a settle (a real turn), not erased back to "Reasoning not reported"', labelAfterSettle === 'Default', { labelAfterSettle });
     await first.cdp.screenshot(path.join(SHOTS_DIR, '4-default-survives-settle.png'));
   } finally {
@@ -291,21 +288,19 @@ async function main() {
       await second.cdp.waitFor(`!!document.querySelector('[data-session-open]')`, { timeoutMs: 30_000, label: 'session row rendered after relaunch' });
       await second.cdp.click(`document.querySelector('[data-session-open=${JSON.stringify(relaunchedSession.id)}]')`);
       await second.cdp.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, { timeoutMs: 30_000, label: 'composer mounted after relaunch' });
-      const labelAfterRelaunch = await second.cdp.evaluate(
-        `Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning:'))?.textContent.trim()`,
-      );
+      const labelAfterRelaunch = await second.cdp.evaluate(REASONING_TEXT);
       record('Default SURVIVES a full app relaunch', labelAfterRelaunch === 'Default', { labelAfterRelaunch });
       await second.cdp.screenshot(path.join(SHOTS_DIR, '5-default-survives-relaunch.png'));
       await sleep(300);
 
-      // The agent is not restarted after a relaunch, so the pickers must refuse accessibly.
+      // The agent is not restarted after a relaunch: a level picked now queues for the next turn, and the pill says so.
       const triggerState = await second.cdp.evaluate(`(() => {
-        const btn = Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning:'));
+        const btn = ${TRIGGER};
         return btn ? { label: btn.getAttribute('aria-label'), disabled: btn.getAttribute('aria-disabled') } : null;
       })()`);
       record(
-        'Reasoning picker is accessibly disabled before the agent restarts after relaunch',
-        triggerState?.disabled === 'true' && /start the agent/i.test(triggerState?.label || ''),
+        'The merged pill stays operable before the agent restarts after relaunch',
+        triggerState !== null && triggerState.disabled !== 'true',
         triggerState,
       );
       await second.cdp.screenshot(path.join(SHOTS_DIR, '6-reasoning-disabled-before-restart.png'));
@@ -335,9 +330,7 @@ async function main() {
     await third.cdp.waitFor(`!!document.querySelector('[data-session-open]')`, { timeoutMs: 30_000, label: 'session row rendered (launch 3)' });
     await third.cdp.click(`document.querySelector('[data-session-open=${JSON.stringify(sessionId)}]')`);
     await third.cdp.waitFor(`!!document.querySelector('textarea[aria-label="Message"]')`, { timeoutMs: 30_000, label: 'composer mounted (launch 3)' });
-    const labelBeforeRestart = await third.cdp.evaluate(
-      `Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning:'))?.textContent.trim()`,
-    );
+    const labelBeforeRestart = await third.cdp.evaluate(REASONING_TEXT);
     record('The seeded stale "High" reads back before the agent restarts in this process', labelBeforeRestart === 'High', { labelBeforeRestart });
     const sessionStateBeforeRestart = await third.cdp.evaluate(
       `window.refract.sessions.list().then(r => r.ok ? r.value.find(s => s.id === ${JSON.stringify(sessionId)}) : r)`,
@@ -359,12 +352,10 @@ async function main() {
       `window.refract.sessions.list().then(r => r.ok ? r.value.find(s => s.id === ${JSON.stringify(sessionId)}) : r)`,
     );
     record('Session state after restart (diagnostic)', true, sessionStateAfterRestart);
-    const labelAfterRestart = await third.cdp.evaluate(
-      `Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label')||'').startsWith('Reasoning:'))?.textContent.trim()`,
-    );
+    const labelAfterRestart = await third.cdp.evaluate(REASONING_TEXT);
     record(
-      'A stale CONCRETE level (seeded "High") is cleared to "Reasoning not reported" once the restarted agent\'s get_state omits it (gate round 3 fix)',
-      labelAfterRestart === 'Reasoning not reported',
+      'A stale CONCRETE level (seeded "High") is cleared once the restarted agent\'s get_state omits it (gate round 3 fix)',
+      labelAfterRestart === null,
       { labelAfterRestart },
     );
     await third.cdp.screenshot(path.join(SHOTS_DIR, '7-stale-level-cleared-after-restart.png'));
