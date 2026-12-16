@@ -44,9 +44,11 @@ export function ListeningStatus({ phase, elapsedMs, motionReduced }: ListeningSt
 
 interface VoiceMessageAlertProps {
   message: string
-  /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel`, `null` shows the message alone. */
-  action: 'retry' | 'button' | null
+  /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel`, `useLocal` the same button carrying `actionAriaLabel`, `null` shows the message alone. */
+  action: 'retry' | 'button' | 'useLocal' | null
   actionLabel: string
+  /** The accessible name of the `useLocal` button; it must contain `actionLabel`. */
+  actionAriaLabel?: string
   onAction: () => void
   handoffTo: React.RefObject<HTMLElement | null>
   /** A failure is destructive; a wait (speech paused while recording) is not. */
@@ -54,7 +56,7 @@ interface VoiceMessageAlertProps {
 }
 
 /** The inline message under the composer controls, shared by dictation and spoken-reply errors. */
-export function VoiceMessageAlert({ message, action, actionLabel, onAction, handoffTo, destructive = true }: VoiceMessageAlertProps) {
+export function VoiceMessageAlert({ message, action, actionLabel, actionAriaLabel, onAction, handoffTo, destructive = true }: VoiceMessageAlertProps) {
   return (
     <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full">
       <OctagonXIcon aria-hidden />
@@ -64,7 +66,7 @@ export function VoiceMessageAlert({ message, action, actionLabel, onAction, hand
           {action === 'retry' ? (
             <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
           ) : (
-            <Button size="sm" variant="ghost" onClick={onAction}>
+            <Button size="sm" variant="ghost" aria-label={action === 'useLocal' ? actionAriaLabel : undefined} onClick={onAction}>
               {actionLabel}
             </Button>
           )}
@@ -84,5 +86,14 @@ interface VoiceErrorAlertProps {
 /** The inline dictation error, with the one action its code offers. */
 export function VoiceErrorAlert({ code, onAction, handoffTo }: VoiceErrorAlertProps) {
   const { message, action, actionLabel } = voiceMessageFor(code)
-  return <VoiceMessageAlert message={message} action={action === 'retry' ? 'retry' : 'button'} actionLabel={actionLabel} onAction={onAction} handoffTo={handoffTo} />
+  return (
+    <VoiceMessageAlert
+      message={message}
+      action={action === 'retry' || action === 'useLocal' ? action : 'button'}
+      actionLabel={actionLabel}
+      actionAriaLabel={`${actionLabel} for Dictation`}
+      onAction={onAction}
+      handoffTo={handoffTo}
+    />
+  )
 }

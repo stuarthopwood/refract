@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { SpeakErrorCode } from '../../../shared/ipc-voice'
+import { GEMINI_VOICE_ERROR_CODES } from './voiceMessages'
 import {
   ANNOUNCE_REPLY_CAPPED,
   ANNOUNCE_SPEAKING,
@@ -14,11 +15,22 @@ const quiet: SpeechObservation = { speakingReplyId: null, stopRequests: 0, cappe
 const speaking = (replyId: string, extra: Partial<SpeechObservation> = {}): SpeechObservation => ({ ...quiet, speakingReplyId: replyId, ...extra })
 
 describe('SPEAK_MESSAGES', () => {
-  const codes = Object.keys(SPEAK_MESSAGES) as SpeakErrorCode[]
+  const codes = Object.keys(SPEAK_MESSAGES) as (SpeakErrorCode | (typeof GEMINI_VOICE_ERROR_CODES)[number])[]
+  const localCodes = codes.filter((code) => !(GEMINI_VOICE_ERROR_CODES as readonly string[]).includes(code))
 
   test('Given each of the ten speech error codes, Then it has a message', () => {
-    expect(codes).toHaveLength(10)
+    expect(localCodes).toHaveLength(10)
     for (const code of codes) expect(SPEAK_MESSAGES[code].message).not.toBe('')
+  })
+
+  test('Given each Gemini error code, Then the message keeps the reply on screen and the only action is Use local this time', () => {
+    for (const code of GEMINI_VOICE_ERROR_CODES) {
+      const entry = speakMessageFor(code)
+      expect(entry).toMatchObject({ action: 'useLocal', actionLabel: 'Use local this time' })
+      expect(entry.message).toMatch(/ The reply is still on screen\.$/)
+    }
+    expect(speakMessageFor('gemini_invalid_key').message).toBe('Google rejected the Gemini API key. The reply is still on screen.')
+    expect(speakMessageFor('gemini_custom_voice_unavailable').message).toContain('paid Gemini API tier')
   })
 
   test('Given a code with an action, Then the button text names it', () => {
