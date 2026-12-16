@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 // sessionDisplay.tsx imports the store barrel, whose dev hook needs `window`.
 vi.mock('@/state', () => ({ useSettingsStore: () => undefined }))
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '../settings/markupText'
 import type { SessionSummary } from '../../../shared/ipc'
 import { buildSessionTree, fromLabel, type FromLabel, type SessionTreeNode } from './sessionTree'
 import type { SessionRail } from './sessionRail'
@@ -280,7 +281,7 @@ describe('TreeLineTwo', () => {
     const html = line(props(family, 'p'))
     expect(html).toContain('lucide-list-tree')
     expect(html).not.toMatch(/\b(border|bg-|rounded)/)
-    expect(html.replace(/<[^>]*>/g, '')).toBe('2 children·b-p')
+    expect(markupText(html)).toBe('2 children·b-p')
   })
 
   it('draws the icon before a rail that counts only lanes, which are the tree children', () => {

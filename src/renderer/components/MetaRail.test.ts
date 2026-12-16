@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { markupText } from '@/features/settings/markupText'
 import { MetaRail } from './MetaRail'
 
 const draw = (props: Parameters<typeof MetaRail>[0]) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MetaRail, props)))
@@ -87,7 +88,7 @@ describe('MetaRail', () => {
     it('puts the icon before the counts inside the counts segment, hidden from assistive tech, with the text unchanged', () => {
       const html = draw({ counts: '2 lanes', countsIcon: icon, testId: 'lead' })
       expect(html).toMatch(/data-testid="lead"[^>]*><span aria-hidden="true" class="[^"]*size-3[^"]*shrink-0[^"]*"><svg[^>]*><\/svg><\/span>2 lanes<\/span>/)
-      expect(html.replace(/<[^>]*>/g, '')).toBe('2 lanes')
+      expect(markupText(html)).toBe('2 lanes')
     })
 
     it('draws no icon while no counts show', () => {
