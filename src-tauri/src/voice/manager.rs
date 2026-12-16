@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use super::error::VoiceError;
 use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
+use super::gemini::live::sidecar_audio::live_route;
 use super::sidecar::{SidecarClient, SidecarEvent};
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
 use super::speak::SpeechState;
@@ -74,6 +75,8 @@ pub(super) struct State<W> {
     pub(super) active: Option<Active>,
     pub(super) idle: Option<JoinHandle<()>>,
     pub(super) speech: SpeechState,
+    /// Live conversations using the sidecar; while any is open the idle timer must not stop it.
+    pub(super) live_holds: usize,
 }
 
 impl<W> State<W> {
@@ -116,6 +119,7 @@ impl<S: Spawner> VoiceManager<S> {
             process: None,
             active: None,
             idle: None,
+            live_holds: 0,
             speech: SpeechState::default(),
         };
         Self {
@@ -487,6 +491,8 @@ impl<S: Spawner> Inner<S> {
 
     async fn pump(self: Arc<Self>, generation: u64, mut events: UnboundedReceiver<SidecarEvent>) {
         while let Some(event) = events.recv().await {
+            // Live audio has its own subscriber; every event is offered, it keeps the ones it needs.
+            live_route().deliver(&event);
             let consumed = self.on_speech_event(generation, &event);
             match event {
                 SidecarEvent::Error { error, .. } if !consumed => {
@@ -506,6 +512,8 @@ impl<S: Spawner> Inner<S> {
                 | SidecarEvent::Transcript { .. }
                 | SidecarEvent::SpeakStarted { .. }
                 | SidecarEvent::SpeakDone { .. }
+                | SidecarEvent::AudioChunk { .. }
+                | SidecarEvent::AudioEnd { .. }
                 | SidecarEvent::Error { .. } => {}
             }
         }
@@ -539,7 +547,7 @@ impl<S: Spawner> Inner<S> {
         tokio::time::sleep(IDLE_SHUTDOWN).await;
         let running = {
             let mut state = self.lock();
-            if state.active.is_some() || state.speech.busy() {
+            if state.active.is_some() || state.speech.busy() || state.live_holds > 0 {
                 return;
             }
             state.idle = None;

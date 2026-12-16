@@ -1,8 +1,9 @@
 import * as React from 'react'
-import { SquareIcon, Volume2Icon } from 'lucide-react'
+import { MicIcon, SquareIcon, Volume2Icon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import { cn } from '@/lib/utils'
 import { VoiceMessageAlert } from './ListeningStatus'
+import type { VoiceProvider } from '../../../shared/model'
 import { speakMessageFor } from './speakMessages'
 
 export interface SpeakingStatusProps {
@@ -13,6 +14,22 @@ export interface SpeakingStatusProps {
   errorCode: string | null
   onStop: () => void
   onErrorAction: () => void
+}
+
+/** The engine in force: Gemini or Local, with a one-off local start named as such. Also the End tooltip and the start announcement. */
+export function liveEngineText(provider: VoiceProvider, localOnce: boolean): string {
+  const engine = provider === 'gemini' ? 'Gemini' : localOnce ? 'Local (this session)' : 'Local'
+  return `Microphone on · ${engine}`
+}
+
+/** The Live line beside Start/End; unboxed metadata, text plus icon. The live region announcing it is the composer's. */
+export function LiveEngineStatus({ text }: { text: string }) {
+  return (
+    <span data-voice-status="live" className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-muted-foreground">
+      <MicIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+    </span>
+  )
 }
 
 /** The Session pane's composer input, found from any element inside that pane by the hook the composer sets on it (its label also names the side-question box). */
@@ -29,7 +46,7 @@ function StopSpeakingButton({ onStop }: { onStop: () => void }) {
     }
   }, [])
   return (
-    <IconButton ref={ref} label="Stop speaking" onClick={onStop}>
+    <IconButton ref={ref} label="Stop speaking" size="icon-xs" className="cursor-pointer border-composer-control-border" onClick={onStop}>
       <SquareIcon />
     </IconButton>
   )

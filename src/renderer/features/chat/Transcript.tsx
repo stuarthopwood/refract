@@ -36,6 +36,7 @@ import { toolStatusLabel } from './toolStatus'
 import { toolRunningAnnouncement, toolVerb } from './toolVerbs'
 import { resolveToolDisplay } from './toolDisplay'
 import { NO_PENDING, TranscriptRow, type ToolItem } from './TranscriptRow'
+import { useVoiceMergedItems } from './useVoiceMergedItems'
 import { newestRunningRowId } from './newestRunningRow'
 import { findPrecedingAskItem } from './findPrecedingAskItem'
 import { type UserItem } from './UserMessageRow'
@@ -128,7 +129,7 @@ export function Transcript({
   const rowDensity = useSettingsStore((state) => state.settings.chatRowDensity ?? DEFAULT_CHAT_ROW_DENSITY)
   // Issue #554: 'reading-column' caps at 64rem, centred, transcript only.
   const chatWidth = useActiveChatWidth()
-  const items = transcript.items
+  const items = useVoiceMergedItems(sessionId, transcript.items)
   const receivedAt = transcript.receivedAt
   const hasConversationStarted = isConversationStarted(items)
   const dimTranscript = Boolean(startNotice) && (hasHistory || hasConversationStarted)

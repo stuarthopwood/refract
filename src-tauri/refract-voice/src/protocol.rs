@@ -1,7 +1,9 @@
 //! Wire types and codec for the sidecar protocol: one JSON object per line on stdin (commands)
-//! and stdout (events). Every message carries `v` (1, or 2 with spoken replies); commands carry a
-//! numeric `id` that replies echo.
+//! and stdout (events). Every message carries `v` (1, 2 with spoken replies, or 3 with cloud
+//! audio); commands carry a numeric `id` that replies echo.
 
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,6 +36,32 @@ pub struct DeviceInfo {
     pub id: String,
     pub name: String,
     pub is_default: bool,
+}
+
+/// Largest PCM payload, in bytes before base64, one `playAudio` or `audioChunk` line carries.
+pub const AUDIO_CHUNK_BYTES: usize = 24 * 1024;
+
+/// Encodes samples as base64 of little-endian PCM16, the form audio takes on the wire.
+pub fn encode_pcm16(samples: &[i16]) -> String {
+    let mut bytes = Vec::with_capacity(samples.len() * 2);
+    for sample in samples {
+        bytes.extend_from_slice(&sample.to_le_bytes());
+    }
+    BASE64.encode(bytes)
+}
+
+/// Decodes `encode_pcm16`'s output; refuses bad base64 and an odd byte count.
+pub fn decode_pcm16(encoded: &str) -> Result<Vec<i16>, String> {
+    let bytes = BASE64
+        .decode(encoded)
+        .map_err(|e| format!("invalid base64 audio: {e}"))?;
+    if bytes.len() % 2 != 0 {
+        return Err("audio is not whole 16-bit samples".to_owned());
+    }
+    Ok(bytes
+        .chunks_exact(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+        .collect())
 }
 
 /// App to sidecar.
@@ -86,6 +114,26 @@ pub enum Command {
     SpeakStop {
         id: u64,
     },
+    /// Starts streaming the microphone to the app as `audioChunk` events, about 40 ms of 16 kHz
+    /// mono PCM16 each, until `stop` (live only; version 3).
+    #[serde(rename = "liveCaptureStart")]
+    LiveCaptureStart {
+        id: u64,
+    },
+    /// Plays PCM16 at `sampleRate` on the speaker at once, without the sentence queue; answered
+    /// by `busy` when the playback buffer is full (live only; version 3).
+    #[serde(rename = "livePlay")]
+    LivePlay {
+        id: u64,
+        seq: u32,
+        sample_rate: u32,
+        pcm: String,
+    },
+    /// Drops everything queued for playback, for barge-in (live only; version 3).
+    #[serde(rename = "playAudioFlush")]
+    PlayAudioFlush {
+        id: u64,
+    },
 }
 
 impl Command {
@@ -100,7 +148,10 @@ impl Command {
             | Command::Shutdown { id }
             | Command::LoadTts { id, .. }
             | Command::Speak { id, .. }
-            | Command::SpeakStop { id } => *id,
+            | Command::SpeakStop { id }
+            | Command::LiveCaptureStart { id }
+            | Command::LivePlay { id, .. }
+            | Command::PlayAudioFlush { id } => *id,
         }
     }
 }
@@ -155,6 +206,20 @@ pub enum Event {
         reason: SpeakDoneReason,
         audio_ms: u64,
         infer_ms: u64,
+    },
+    /// One chunk of the clip a `capture: audio` recording captured, answering its `stop`
+    /// (version 3). `pcm` is base64 little-endian 16 kHz mono PCM16.
+    #[serde(rename = "audioChunk")]
+    AudioChunk {
+        id: u64,
+        seq: u32,
+        pcm: String,
+    },
+    /// Ends the clip: no more `audioChunk`s follow for `id` (version 3).
+    #[serde(rename = "audioEnd")]
+    AudioEnd {
+        id: u64,
+        seconds: f64,
     },
 }
 

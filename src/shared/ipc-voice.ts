@@ -1,7 +1,7 @@
 // Voice channels: push-to-talk (#2500, specs/148-voice-push-to-talk-2500/contracts/voice-ipc.md) and spoken replies (#2502, specs/149-voice-spoken-replies-2502/contracts/voice-ipc-v2.md).
 
 import type { Result, Unsubscribe } from './ipc'
-import type { GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from './model'
+import type { GeminiErrorCode, GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from './model'
 
 export const IPC_VOICE_REQUESTS = {
   GET_STATUS: 'voice.getStatus',
@@ -27,7 +27,10 @@ export const IPC_VOICE_REQUESTS = {
   SET_PROVIDER: 'settings.setVoiceProvider',
   SET_MODEL: 'settings.setVoiceModel',
   SET_THINKING_LEVEL: 'settings.setVoiceThinkingLevel',
-  SET_PERSONA: 'settings.setVoicePersona'
+  SET_PERSONA: 'settings.setVoicePersona',
+  LIVE_START: 'voice.liveStart',
+  LIVE_STOP: 'voice.liveStop',
+  SET_LIVE_VOICE: 'settings.setVoiceLiveVoice'
 } as const
 
 export const IPC_VOICE_EVENTS = {
@@ -37,7 +40,12 @@ export const IPC_VOICE_EVENTS = {
   OUTCOME: 'voice:outcome',
   ERROR: 'voice:error',
   SPEAK_STATE: 'voice:speakState',
-  SPEAK_ERROR: 'voice:speakError'
+  SPEAK_ERROR: 'voice:speakError',
+  LIVE_STATE: 'voice:liveState',
+  LIVE_ERROR: 'voice:liveError',
+  LIVE_NOTICE: 'voice:liveNotice',
+  TURN_ADDED: 'voice:turnAdded',
+  DELEGATE_SENT: 'voice:delegateSent'
 } as const
 
 export type ModelState = 'missing' | 'downloading' | 'ready' | 'corrupt'
@@ -135,6 +143,58 @@ export interface VoiceErrorPayload {
   message: string
 }
 
+/** Why a Live conversation ended; `idle-timeout` and `limit` also arrive as a `voice:liveNotice`. */
+export type LiveEndReason = 'user' | 'toggle-off' | 'session-stopped' | 'idle-timeout' | 'model-removed' | 'limit' | 'error'
+
+export type LivePhase = 'preparing' | 'connecting' | 'reconnecting' | 'listening' | 'thinking-tool' | 'ended'
+
+/** `provider` is the engine in force, so a "Use local this time" start reads `local` while Gemini stays the saved choice. */
+export interface VoiceLiveState {
+  sessionId: string
+  state: LivePhase
+  provider: VoiceProvider
+  bargeIn?: 'voice' | 'key'
+  reason?: LiveEndReason
+  fallback?: 'echo-loop' | 'no-echo-canceller'
+}
+
+export type LiveErrorCode = GeminiErrorCode | 'gemini_voice_rejected' | 'live_local_unavailable' | 'live_agent_gone'
+
+export interface VoiceLiveError {
+  sessionId: string
+  code: LiveErrorCode
+  message: string
+  /** True only when the local Live engine can start; it gates "Use local this time". */
+  canUseLocal: boolean
+}
+
+/** `playback-dropped` is a warning during a run; the other kinds end it. */
+export interface VoiceLiveNotice {
+  sessionId: string
+  kind: 'idle-timeout' | 'limit' | 'playback-dropped'
+  message: string
+}
+
+/** One spoken turn of a Live conversation, as the backend stores it; `at` is milliseconds since the epoch. */
+export interface VoiceTurn {
+  id: string
+  liveSessionId: string
+  role: 'user' | 'model'
+  text: string
+  at: number
+}
+
+export interface VoiceTurnAdded {
+  sessionId: string
+  turn: VoiceTurn
+}
+
+/** `ask_personal_agent` forwarded this user message, so the renderer marks it "via Gemini Live". */
+export interface VoiceDelegateSent {
+  sessionId: string
+  messageId: string
+}
+
 /** The setters live here rather than on `settings` so `ipc.ts` and the bridge index stay under the file cap. */
 export interface VoiceApi {
   getStatus(): Promise<Result<VoiceStatus>>
@@ -157,6 +217,10 @@ export interface VoiceApi {
   setModel(mode: VoiceMode, model: string | null): Promise<Result<Settings>>
   setThinkingLevel(level: GeminiThinkingLevel): Promise<Result<Settings>>
   setPersona(persona: string): Promise<Result<Settings>>
+  setVoiceLiveVoice(voice: string): Promise<Result<Settings>>
+  /** Resolves once the backend accepted the start; a refusal is the request error, a Gemini connection failure a `voice:liveError`. */
+  liveStart(sessionId: string, options?: { localOnce?: boolean }): Promise<Result<void>>
+  liveStop(): Promise<Result<void>>
   speak(sessionId: string, replyId: string, index: number, text: string): Promise<Result<void>>
   stopSpeaking(): Promise<Result<void>>
   /** `null` when the dialog was cancelled. */
@@ -169,6 +233,11 @@ export interface VoiceApi {
   onError(handler: (payload: VoiceErrorPayload) => void): Unsubscribe
   onSpeakState(handler: (payload: VoiceSpeakState) => void): Unsubscribe
   onSpeakError(handler: (payload: VoiceSpeakError) => void): Unsubscribe
+  onLiveState(handler: (payload: VoiceLiveState) => void): Unsubscribe
+  onLiveError(handler: (payload: VoiceLiveError) => void): Unsubscribe
+  onLiveNotice(handler: (payload: VoiceLiveNotice) => void): Unsubscribe
+  onTurnAdded(handler: (payload: VoiceTurnAdded) => void): Unsubscribe
+  onDelegateSent(handler: (payload: VoiceDelegateSent) => void): Unsubscribe
 }
 
 declare module './ipc' {

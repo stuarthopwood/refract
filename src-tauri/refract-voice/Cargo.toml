@@ -25,6 +25,7 @@ default = ["sidecar"]
 sidecar = ["dep:cpal", "dep:libloading"]
 
 [dependencies]
+base64 = "0.23"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"

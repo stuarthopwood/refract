@@ -9,7 +9,12 @@ import type {
   VoiceSpeakState,
   TtsStatus,
   VoiceStatus,
-  VoiceTranscript
+  VoiceDelegateSent,
+  VoiceLiveError,
+  VoiceLiveNotice,
+  VoiceLiveState,
+  VoiceTranscript,
+  VoiceTurnAdded
 } from '../shared/ipc-voice'
 
 export function voiceBridge(
@@ -37,6 +42,9 @@ export function voiceBridge(
     setModel: (mode, model) => request(IPC_VOICE_REQUESTS.SET_MODEL, { mode, model }),
     setThinkingLevel: (level) => request(IPC_VOICE_REQUESTS.SET_THINKING_LEVEL, { level }),
     setPersona: (persona) => request(IPC_VOICE_REQUESTS.SET_PERSONA, { persona }),
+    setVoiceLiveVoice: (voice) => request(IPC_VOICE_REQUESTS.SET_LIVE_VOICE, { voice }),
+    liveStart: (sessionId, options) => request<void>(IPC_VOICE_REQUESTS.LIVE_START, { sessionId, localOnce: options?.localOnce === true }),
+    liveStop: () => request<void>(IPC_VOICE_REQUESTS.LIVE_STOP),
     speak: (sessionId, replyId, index, text) => request<void>(IPC_VOICE_REQUESTS.SPEAK, { sessionId, replyId, index, text }),
     stopSpeaking: () => request<void>(IPC_VOICE_REQUESTS.STOP_SPEAKING),
     pickReplyClip: () => request<TtsStatus | null>(IPC_VOICE_REQUESTS.PICK_REPLY_CLIP),
@@ -47,6 +55,11 @@ export function voiceBridge(
     onOutcome: (handler) => on<VoiceOutcome>(IPC_VOICE_EVENTS.OUTCOME, handler),
     onError: (handler) => on<VoiceErrorPayload>(IPC_VOICE_EVENTS.ERROR, handler),
     onSpeakState: (handler) => on<VoiceSpeakState>(IPC_VOICE_EVENTS.SPEAK_STATE, handler),
-    onSpeakError: (handler) => on<VoiceSpeakError>(IPC_VOICE_EVENTS.SPEAK_ERROR, handler)
+    onSpeakError: (handler) => on<VoiceSpeakError>(IPC_VOICE_EVENTS.SPEAK_ERROR, handler),
+    onLiveState: (handler) => on<VoiceLiveState>(IPC_VOICE_EVENTS.LIVE_STATE, handler),
+    onLiveError: (handler) => on<VoiceLiveError>(IPC_VOICE_EVENTS.LIVE_ERROR, handler),
+    onLiveNotice: (handler) => on<VoiceLiveNotice>(IPC_VOICE_EVENTS.LIVE_NOTICE, handler),
+    onTurnAdded: (handler) => on<VoiceTurnAdded>(IPC_VOICE_EVENTS.TURN_ADDED, handler),
+    onDelegateSent: (handler) => on<VoiceDelegateSent>(IPC_VOICE_EVENTS.DELEGATE_SENT, handler)
   }
 }

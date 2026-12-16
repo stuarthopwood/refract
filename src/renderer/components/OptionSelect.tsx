@@ -16,12 +16,15 @@ export interface OptionSelectProps {
   optionLabel?(option: string): string
   onChange(value: string | null): void
   className?: string
+  disabled?: boolean
+  /** Id of the element that describes the select (a status line saying why it is disabled). */
+  describedBy?: string
 }
 
-export function OptionSelect({ label, anyLabel, value, options, optionLabel, onChange, className }: OptionSelectProps) {
+export function OptionSelect({ label, anyLabel, value, options, optionLabel, onChange, className, disabled, describedBy }: OptionSelectProps) {
   return (
-    <Select value={value ?? ANY} onValueChange={(next) => onChange(next === ANY ? null : next)}>
-      <SelectTrigger aria-label={label} className={className ?? 'min-w-0 max-w-44'}>
+    <Select value={value ?? ANY} onValueChange={(next) => onChange(next === ANY ? null : next)} disabled={disabled}>
+      <SelectTrigger aria-label={label} aria-describedby={describedBy} className={className ?? 'min-w-0 max-w-44'}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

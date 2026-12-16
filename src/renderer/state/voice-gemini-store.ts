@@ -35,6 +35,7 @@ interface VoiceGeminiState {
   setProvider(mode: VoiceMode, provider: VoiceProvider | null): Promise<boolean>
   setModel(mode: VoiceMode, model: string | null): Promise<boolean>
   setThinkingLevel(level: GeminiThinkingLevel): Promise<boolean>
+  setLiveVoice(voice: string): Promise<boolean>
   setPersona(persona: string): Promise<boolean>
   /** Not a hook: the name follows the contract; call it from an event handler. */
   useLocalThisTime(mode: VoiceMode): void
@@ -44,8 +45,8 @@ interface VoiceGeminiState {
   resolveProvider(mode: VoiceMode): Promise<VoiceProvider | null>
 }
 
-/** Where a failed settings save shows inline: a mode row (provider or model), the thinking level or the persona. */
-export type GeminiSettingsErrorKey = VoiceMode | 'thinking' | 'persona'
+/** Where a failed settings save shows inline: a mode row (provider or model), the thinking level, the Live voice or the persona. */
+export type GeminiSettingsErrorKey = VoiceMode | 'thinking' | 'liveVoice' | 'persona'
 
 type SettingsErrors = Partial<Record<GeminiSettingsErrorKey, IpcError>>
 
@@ -136,6 +137,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
 
   setModel: async (mode, model) => commitSettings(mode, await voiceApi()?.setModel(mode, model), set),
   setThinkingLevel: async (level) => commitSettings('thinking', await voiceApi()?.setThinkingLevel(level), set),
+  setLiveVoice: async (voice) => commitSettings('liveVoice', await voiceApi()?.setVoiceLiveVoice(voice), set),
   setPersona: async (persona) => commitSettings('persona', await voiceApi()?.setPersona(persona), set),
 
   useLocalThisTime: (mode) => set((state) => ({ localOnce: { ...state.localOnce, [mode]: true }, errors: without(state.errors, mode) })),

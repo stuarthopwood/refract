@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 #[path = "voice_gemini.rs"]
 mod voice_gemini;
-pub use voice_gemini::{validate_model, validate_persona, VoiceGeminiSettings};
+pub use voice_gemini::{
+    validate_live_voice, validate_model, validate_persona, VoiceGeminiSettings,
+};
 
 use super::{Settings, SettingsStore};
 

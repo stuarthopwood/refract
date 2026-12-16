@@ -364,3 +364,37 @@ async fn the_persona_stays_in_settings_json_and_the_key_never_does() {
         "the persona is not a credential"
     );
 }
+
+#[tokio::test]
+async fn a_stock_live_voice_persists_and_a_custom_or_malformed_one_is_refused() {
+    let state = make_state().await;
+    let ok = set_voice_live_voice(state.clone(), vec![json!({ "voice": "Puck" })])
+        .await
+        .unwrap();
+    assert_eq!(ok["voiceLiveVoice"], json!("Puck"));
+    let on_disk: serde_json::Value = serde_json::from_str(&disk(&state).await).unwrap();
+    assert_eq!(on_disk["voiceLiveVoice"], json!("Puck"));
+
+    let custom = set_voice_live_voice(
+        state.clone(),
+        vec![json!({ "voice": "voice_1tonhl8ik79n" })],
+    )
+    .await
+    .expect_err("custom voices are refused");
+    assert_eq!(custom.code, "invalid-argument");
+    assert!(custom.message.contains("Paid Tier 3"), "{}", custom.message);
+
+    for bad in [
+        json!("Nobody"),
+        json!(""),
+        json!("a b"),
+        json!(3),
+        json!(null),
+    ] {
+        let err = set_voice_live_voice(state.clone(), vec![json!({ "voice": bad })])
+            .await
+            .expect_err(&bad.to_string());
+        assert_eq!(err.code, "invalid-argument", "{bad}");
+    }
+    assert_eq!(saved(&state).await.live_voice, "Puck");
+}

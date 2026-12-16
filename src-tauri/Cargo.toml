@@ -116,6 +116,12 @@ serde_norway = "0.9"
 # default features the sidecar-only dependencies (`cpal`, `libloading`) stay out of this crate.
 refract-voice = { path = "refract-voice", default-features = false }
 
+# Gemini Live (#2504): the `BidiGenerateContent` WebSocket client (`voice/gemini/live/transport.rs`).
+# TLS stays on the `rustls` already linked for `reqwest`; no `native-tls`.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+# `StreamExt`/`SinkExt` for that socket (`voice/gemini/live/ws.rs`); tokio-tungstenite does not re-export them.
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+
 [dev-dependencies]
 tempfile = "3.27.0"
 tokio = { version = "1.53.2", features = ["test-util"] }

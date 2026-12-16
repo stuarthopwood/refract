@@ -31,8 +31,11 @@ pub struct GeminiModelList {
     pub default_model_id: Option<String>,
 }
 
+/// The Live model a start uses when none is saved.
+pub const LIVE_FLAGSHIP: &str = "gemini-4-live";
+
 /// The preferred flagship per mode; a mode with no listed preference takes the first model.
-const FLAGSHIPS: [(VoiceMode, &str); 1] = [(VoiceMode::Live, "gemini-4-live")];
+const FLAGSHIPS: [(VoiceMode, &str); 1] = [(VoiceMode::Live, LIVE_FLAGSHIP)];
 
 /// Ids that are not general text transcription models.
 const NOT_DICTATION: [&str; 6] = ["tts", "embedding", "image", "live", "imagen", "veo"];

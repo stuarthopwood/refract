@@ -58,6 +58,16 @@ pub enum SidecarEvent {
     },
     /// The sidecar's output ended; every later request fails with `internal`.
     Exited,
+    /// About 40 ms of 16 kHz mono PCM16, base64, from a Live capture.
+    AudioChunk {
+        id: u64,
+        seq: u32,
+        pcm: String,
+    },
+    /// A Live capture ended and the microphone is released.
+    AudioEnd {
+        id: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,6 +203,11 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
         self.notify(|id| Command::SpeakStop { id }).await
     }
 
+    /// Sends a Live audio command; any failure arrives as a `SidecarEvent::Error` carrying the id returned here.
+    pub async fn send_live(&self, build: impl FnOnce(u64) -> Command) -> Result<u64, VoiceError> {
+        self.notify(build).await
+    }
+
     fn next_id(&self) -> u64 {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
@@ -263,6 +278,13 @@ async fn pump<R: AsyncRead + Unpin>(
 fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender<SidecarEvent>) {
     let waiter = |id: u64| lock(shared).pending.remove(&id);
     match event {
+        // Live audio events pass straight through to the one Live consumer.
+        Event::AudioChunk { id, seq, pcm } => {
+            let _ = events.send(SidecarEvent::AudioChunk { id, seq, pcm });
+        }
+        Event::AudioEnd { id, .. } => {
+            let _ = events.send(SidecarEvent::AudioEnd { id });
+        }
         // Level meters and device lists are not consumed here.
         Event::Level { .. } | Event::Devices { .. } => {}
         // Nothing waits for a load the caller gave up on.
