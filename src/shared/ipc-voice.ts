@@ -168,9 +168,10 @@ export interface VoiceLiveError {
   canUseLocal: boolean
 }
 
+/** `playback-dropped` is a warning during a run; the other kinds end it. */
 export interface VoiceLiveNotice {
   sessionId: string
-  kind: 'idle-timeout' | 'limit'
+  kind: 'idle-timeout' | 'limit' | 'playback-dropped'
   message: string
 }
 

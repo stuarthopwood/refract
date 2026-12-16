@@ -48,7 +48,7 @@ const transcript = (sessionId: string, text = 'hello') => ({ sessionId, text, au
 beforeEach(() => {
   useVoiceStore.setState({
     available: true, status: null, progress: null, ttsProgress: null, speaking: null, speakError: null, lastError: null, terminal: null, activeSessionId: null,
-    live: null, liveError: null, liveNotice: null, voiceTurns: {}, delegatedMessages: {}
+    live: null, liveError: null, liveNotices: {}, voiceTurns: {}, delegatedMessages: {}
   })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -193,12 +193,27 @@ describe('live events', () => {
     expect(useVoiceStore.getState().liveError).toBeNull()
   })
 
-  it('keeps a voice:liveNotice without touching the live state or error', () => {
+  it('keeps each voice:liveNotice per Session with its arrival time, without touching the live state or error', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1000)
     const { handlers } = stubVoice()
     initVoiceSubscription()
     handlers.liveState({ sessionId: 's1', state: 'listening', provider: 'gemini' } as never)
+    handlers.liveNotice({ sessionId: 's1', kind: 'playback-dropped', message: '' } as never)
+    vi.setSystemTime(2000)
     handlers.liveNotice({ sessionId: 's1', kind: 'idle-timeout', message: 'Stopped after silence.' } as never)
-    expect(useVoiceStore.getState()).toMatchObject({ liveNotice: { kind: 'idle-timeout' }, live: { state: 'listening' }, liveError: null })
+    vi.useRealTimers()
+    const state = useVoiceStore.getState()
+    expect(state.liveNotices.s1?.map((entry) => [entry.notice.kind, entry.at])).toEqual([['playback-dropped', 1000], ['idle-timeout', 2000]])
+    expect(state).toMatchObject({ live: { state: 'listening' }, liveError: null })
+  })
+
+  it('keeps a Live notice when the next run begins, since it is already a transcript row', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.liveNotice({ sessionId: 's1', kind: 'limit', message: 'Time limit reached.' } as never)
+    handlers.liveState({ sessionId: 's1', state: 'connecting', provider: 'gemini' } as never)
+    expect(useVoiceStore.getState().liveNotices.s1).toHaveLength(1)
   })
 
   it('collects voice:turnAdded per Session in arrival order and drops a repeated id', () => {

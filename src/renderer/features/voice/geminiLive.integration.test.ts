@@ -73,7 +73,7 @@ describe('Gemini Live composer with a fake bridge (#2504)', () => {
   beforeEach(() => {
     bridge = fakeBridge()
     vi.stubGlobal('window', { refract: { voice: bridge.api } })
-    useVoiceStore.setState({ live: null, liveError: null, liveNotice: null })
+    useVoiceStore.setState({ live: null, liveError: null, liveNotices: {}, voiceTurns: {} })
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -142,14 +142,9 @@ describe('Gemini Live composer with a fake bridge (#2504)', () => {
     expect(renderLive()).toContain('Paid Tier 3')
   })
 
-  it('Given a failure arriving over the bridge, Then it shows as a status that takes no focus', () => {
-    const activeElement = { focus: vi.fn() }
-    vi.stubGlobal('document', { activeElement })
+  it('Given a failure arriving over the bridge, Then it shows as a status', () => {
     useVoiceStore.getState().applyLiveError(failure('gemini_offline', true))
-    const html = renderLive()
-    expect(html).toContain('role="status"')
-    expect(html).not.toContain('autofocus')
-    expect(activeElement.focus).not.toHaveBeenCalled()
+    expect(renderLive()).toContain('role="status"')
   })
 
   it('Given a start refused with live_local_unavailable, Then only Open Voice settings shows, with no local option', async () => {

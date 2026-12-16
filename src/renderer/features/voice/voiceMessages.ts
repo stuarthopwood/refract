@@ -33,6 +33,8 @@ export function voiceMessageFor(code: string): VoiceMessage {
 export const ANNOUNCE_LISTENING = 'Listening'
 export const ANNOUNCE_TRANSCRIBING = 'Transcribing'
 export const ANNOUNCE_INSERTED = 'Dictation inserted'
+/** Announced once when a Live conversation ends. */
+export const ANNOUNCE_LIVE_ENDED = 'Live conversation ended'
 
 const OUTCOME_ANNOUNCEMENTS: Record<VoiceOutcome['kind'], string> = {
   cancelled: 'Dictation cancelled',

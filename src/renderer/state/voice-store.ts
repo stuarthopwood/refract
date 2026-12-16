@@ -124,7 +124,8 @@ interface VoiceState {
   live: VoiceLiveState | null
   /** The newest Live failure, event or refused start; the next start clears it. */
   liveError: LiveFailure | null
-  liveNotice: VoiceLiveNotice | null
+  /** Live notices per Session in arrival order, each with the time it arrived; they stay as transcript rows after the run. */
+  liveNotices: Record<string, LiveNoticeEntry[]>
   /** Spoken turns per Session, in arrival order; the transcript merges them by time. */
   voiceTurns: Record<string, VoiceTurn[]>
   /** Message ids `ask_personal_agent` forwarded, per Session, marked "via Gemini Live". */
@@ -138,6 +139,12 @@ interface VoiceState {
   applyLiveNotice(payload: VoiceLiveNotice): void
   applyTurnAdded(payload: VoiceTurnAdded): void
   applyDelegateSent(payload: VoiceDelegateSent): void
+}
+
+/** A backend Live notice and when the renderer received it, which places its transcript row. */
+export interface LiveNoticeEntry {
+  notice: VoiceLiveNotice
+  at: number
 }
 
 /** The failure the composer's dictation alert and push-to-talk react to: a reply-voice failure (its model, or a reference clip) has its own surfaces and is never one. */
@@ -296,13 +303,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
     live: null,
     liveError: null,
-    liveNotice: null,
+    liveNotices: {},
     voiceTurns: {},
     delegatedMessages: {},
     startLive: async (sessionId, localOnce = false) => {
       const api = voiceApi()
       if (!api) return false
-      set({ liveError: null, liveNotice: null })
+      set({ liveError: null })
       const result = await api.liveStart(sessionId, localOnce ? { localOnce } : undefined)
       if (result.ok) return true
       set({ liveError: { sessionId, code: result.error.code, message: result.error.message, canUseLocal: false } })
@@ -314,12 +321,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
     clearLiveError: () => set({ liveError: null }),
     applyLiveState: (payload) => {
-      // A new run starts clean, so a failure or notice from the last one never lingers beside it.
+      // A new run starts clean, so a failure from the last one never lingers beside it.
       const fresh = payload.state === 'preparing' || payload.state === 'connecting'
-      set(fresh ? { live: payload, liveError: null, liveNotice: null } : { live: payload })
+      set(fresh ? { live: payload, liveError: null } : { live: payload })
     },
     applyLiveError: (payload) => set({ liveError: payload }),
-    applyLiveNotice: (payload) => set({ liveNotice: payload }),
+    applyLiveNotice: (notice) => {
+      const known = get().liveNotices[notice.sessionId] ?? []
+      set({ liveNotices: { ...get().liveNotices, [notice.sessionId]: [...known, { notice, at: Date.now() }] } })
+    },
     applyTurnAdded: ({ sessionId, turn }) => {
       const turns = get().voiceTurns[sessionId] ?? []
       if (turns.some((known) => known.id === turn.id)) return

@@ -15,6 +15,7 @@ import { SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
 import {
   ANNOUNCE_INSERTED,
   ANNOUNCE_LISTENING,
+  ANNOUNCE_LIVE_ENDED,
   ANNOUNCE_TRANSCRIBING,
   createAnnouncementDeduper,
   createDownloadAnnouncer,
@@ -170,6 +171,12 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   engineAtStart.current = liveView.engineText
   React.useEffect(() => {
     if (liveView.active && engineAtStart.current) announceAgain(engineAtStart.current)
+  }, [liveView.active, announceAgain])
+  // Once when a run ends (true to false), so a reader who cannot see the End button hears the conversation stop.
+  const wasActive = React.useRef(liveView.active)
+  React.useEffect(() => {
+    if (wasActive.current && !liveView.active) announceAgain(ANNOUNCE_LIVE_ENDED)
+    wasActive.current = liveView.active
   }, [liveView.active, announceAgain])
   // Keyed on the store's error object, so the same failure twice in a row is heard twice.
   const failureHere = liveError?.sessionId === sessionId ? liveError : null

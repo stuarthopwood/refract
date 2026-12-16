@@ -25,9 +25,9 @@ export function liveEngineText(provider: VoiceProvider, localOnce: boolean): str
 /** The Live line beside Start/End; unboxed metadata, text plus icon. The live region announcing it is the composer's. */
 export function LiveEngineStatus({ text }: { text: string }) {
   return (
-    <span data-voice-status="live" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-      <MicIcon aria-hidden className="size-3.5" />
-      {text}
+    <span data-voice-status="live" className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-muted-foreground">
+      <MicIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
     </span>
   )
 }

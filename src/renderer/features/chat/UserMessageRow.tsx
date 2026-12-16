@@ -130,7 +130,7 @@ export function UserMessageRow({ item, sessionId, userName, userAvatarUrl, hideT
       {(source?.kind === 'session' || source?.kind === 'parent') && (
         <SessionSourceLine source={source} id={sourceLineId} sessionId={sessionId} />
       )}
-      {viaLive && <LiveDelegateLine id={`${sourceLineId}-live`} />}
+      {viaLive && <LiveDelegateLine />}
       {source?.kind === 'handoff' && <HandoffNoteLine id={sourceLineId} />}
       {source?.kind === 'developer' && <DeveloperSourceLine source={source} id={sourceLineId} />}
       {source?.kind === 'checklist-item' && <ChecklistItemSourceLine source={source} sessionId={sessionId} id={sourceLineId} />}
