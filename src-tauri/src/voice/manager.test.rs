@@ -4,6 +4,7 @@ use refract_voice::protocol::{decode_line, encode_line, Command, Event};
 use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::oneshot;
 
+use super::super::test_support::FakeUsage;
 use super::*;
 
 type Log = Arc<Mutex<Vec<(usize, Instant, String)>>>;
@@ -113,20 +114,24 @@ struct Harness {
     manager: VoiceManager<Arc<FakeSpawner>>,
     spawner: Arc<FakeSpawner>,
     events: Arc<Recorder>,
+    usage: Arc<FakeUsage>,
 }
 
 fn harness() -> Harness {
     let spawner = Arc::new(FakeSpawner::new());
     let events = Arc::new(Recorder::default());
+    let usage = Arc::new(FakeUsage::default());
     let manager = VoiceManager::new(
         Arc::clone(&spawner),
         Arc::new(Arc::clone(&events)),
         PathBuf::from("model"),
-    );
+    )
+    .with_usage(Arc::new(Arc::clone(&usage)));
     Harness {
         manager,
         spawner,
         events,
+        usage,
     }
 }
 
@@ -276,6 +281,25 @@ async fn the_120_s_cap_stops_and_transcribes() {
         }]
     );
     assert_eq!(h.manager.recording(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_transcript_records_one_local_dictation_row_of_its_audio_length() {
+    let h = harness();
+    h.start("a").await.unwrap();
+    advance(MAX_RECORDING).await;
+
+    assert_eq!(h.usage.rows(), [(VoiceMode::Dictation, 900)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_recording_records_no_usage() {
+    let h = harness();
+    h.start("a").await.unwrap();
+    h.manager.cancel_recording().await;
+    settle().await;
+
+    assert!(h.usage.rows().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
