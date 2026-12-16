@@ -78,3 +78,7 @@ impl<S: Spawner> Inner<S> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "usage_sink.test.rs"]
+mod tests;

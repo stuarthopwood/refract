@@ -18,6 +18,11 @@ impl FakeClock {
     fn at(date: &str) -> Arc<Self> {
         Arc::new(Self(AtomicI64::new(parse_iso_ms(date).unwrap())))
     }
+
+    /// Moves the clock; a started row keeps pricing from its own `started_at_ms`.
+    fn set(&self, date: &str) {
+        self.0.store(parse_iso_ms(date).unwrap(), Ordering::SeqCst);
+    }
 }
 
 impl Clock for FakeClock {
@@ -69,7 +74,9 @@ fn flush(rec: &VoiceUsageRecorder, db: &Path) {
     while std::time::Instant::now() < deadline {
         if let Ok(conn) = schema::open_db(db) {
             let found: Result<i64, _> =
-                conn.query_row("SELECT id FROM voice_usage WHERE id = ?1", [id], |r| r.get(0));
+                conn.query_row("SELECT id FROM voice_usage WHERE id = ?1", [id], |r| {
+                    r.get(0)
+                });
             if found.is_ok() {
                 return;
             }
@@ -275,4 +282,215 @@ fn an_unfinished_row_is_an_error_row_with_its_last_counts_after_a_restart() {
     assert_eq!(got[1].end_reason, "error");
     assert_eq!(got[1].counts, [5, 6, 7, 8]);
     assert_eq!(got[1].audio_seconds, 9.0);
+}
+
+const PROMO_DATE: &str = "2026-01-01";
+const NEW_RATE_DATE: &str = "2027-01-01";
+
+fn close(got: Option<f64>, want: f64) -> bool {
+    got.is_some_and(|g| (g - want).abs() < 1e-9)
+}
+
+#[test]
+fn update_and_finish_price_at_the_start_date_not_the_clock_now() {
+    let db = scratch_dir("rec-start-date").join("usage.db");
+    let clock = FakeClock::at("2026-12-31");
+    let rec = recorder(&db, clock.clone());
+    let used = counts(0, 10_000, 200, 0);
+    let replies = rec.start(
+        VoiceMode::Replies,
+        VoiceProvider::Gemini,
+        "gemini-3.8-flash-tts",
+    );
+    let live = rec.start(
+        VoiceMode::Live,
+        VoiceProvider::Gemini,
+        "gemini-3.8-flash-lite-tts",
+    );
+    rec.update(replies, 400.0, used);
+    rec.update(live, 400.0, used);
+    flush(&rec, &db);
+    let got = rows(&db);
+    assert!(close(got[0].cost, 0.0901), "{:?}", got[0].cost);
+    assert!(close(got[1].cost, 0.0601), "{:?}", got[1].cost);
+
+    clock.set("2027-01-01");
+    rec.finish(replies, 401.0, used, EndReason::Normal);
+    rec.finish(live, 401.0, used, EndReason::Normal);
+    flush(&rec, &db);
+    let got = rows(&db);
+    assert!(
+        close(got[0].cost, 0.0901),
+        "promo rate kept: {:?}",
+        got[0].cost
+    );
+    assert!(
+        close(got[1].cost, 0.0601),
+        "promo rate kept: {:?}",
+        got[1].cost
+    );
+    assert!(got
+        .iter()
+        .all(|r| r.price_date.as_deref() == Some(PROMO_DATE)));
+    assert!(got.iter().all(|r| r.end_reason == "normal"));
+
+    clock.set("2027-01-02");
+    let later = rec.start(
+        VoiceMode::Replies,
+        VoiceProvider::Gemini,
+        "gemini-3.8-flash-tts",
+    );
+    rec.finish(later, 400.0, used, EndReason::Normal);
+    flush(&rec, &db);
+    let got = rows(&db);
+    assert_eq!(got.len(), 3);
+    assert!(close(got[2].cost, 0.1802), "new rate: {:?}", got[2].cost);
+    assert_eq!(got[2].price_date.as_deref(), Some(NEW_RATE_DATE));
+}
+
+#[test]
+fn record_prices_at_the_clock_date_when_the_row_is_written() {
+    let db = scratch_dir("rec-record-date").join("usage.db");
+    let clock = FakeClock::at("2026-12-31");
+    let rec = recorder(&db, clock.clone());
+    let used = counts(0, 10_000, 200, 0);
+    rec.record(
+        VoiceMode::Replies,
+        VoiceProvider::Gemini,
+        "gemini-3.8-flash-tts",
+        400.0,
+        used,
+        EndReason::Normal,
+    );
+    clock.set("2027-01-02");
+    rec.record(
+        VoiceMode::Replies,
+        VoiceProvider::Gemini,
+        "gemini-3.8-flash-tts",
+        400.0,
+        used,
+        EndReason::Normal,
+    );
+    flush(&rec, &db);
+    let got = rows(&db);
+    assert!(close(got[0].cost, 0.0901));
+    assert_eq!(got[0].price_date.as_deref(), Some(PROMO_DATE));
+    assert!(close(got[1].cost, 0.1802));
+    assert_eq!(got[1].price_date.as_deref(), Some(NEW_RATE_DATE));
+}
+
+#[test]
+fn start_returns_at_once_when_the_database_cannot_be_opened() {
+    let dir = scratch_dir("rec-unopenable");
+    let blocker = dir.join("not-a-folder");
+    std::fs::write(&blocker, b"x").unwrap();
+    // A file where the parent folder should be: `open_db` can never succeed.
+    let rec = recorder(&blocker.join("usage.db"), FakeClock::at("2026-12-20"));
+
+    let began = std::time::Instant::now();
+    let ids: Vec<RowId> = (0..20)
+        .map(|_| rec.start(VoiceMode::Live, VoiceProvider::Local, "local"))
+        .collect();
+    rec.update(ids[0], 1.0, VoiceCounts::default());
+    rec.finish(ids[0], 1.0, VoiceCounts::default(), EndReason::Normal);
+    rec.record(
+        VoiceMode::Dictation,
+        VoiceProvider::Local,
+        "local",
+        1.0,
+        VoiceCounts::default(),
+        EndReason::Normal,
+    );
+    assert!(
+        began.elapsed() < std::time::Duration::from_millis(200),
+        "start waited on the writer: {:?}",
+        began.elapsed()
+    );
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "{ids:?}");
+}
+
+#[test]
+fn start_and_record_in_the_same_millisecond_get_distinct_rows() {
+    let db = scratch_dir("rec-same-ms").join("usage.db");
+    let rec = recorder(&db, FakeClock::at("2026-12-20"));
+    let first = rec.start(VoiceMode::Live, VoiceProvider::Local, "local-a");
+    rec.record(
+        VoiceMode::Dictation,
+        VoiceProvider::Local,
+        "local-b",
+        1.0,
+        VoiceCounts::default(),
+        EndReason::Normal,
+    );
+    let second = rec.start(VoiceMode::Live, VoiceProvider::Local, "local-c");
+    rec.record(
+        VoiceMode::Replies,
+        VoiceProvider::Local,
+        "local-d",
+        1.0,
+        VoiceCounts::default(),
+        EndReason::Normal,
+    );
+    flush(&rec, &db);
+    assert!(first < second);
+    let models: Vec<_> = rows(&db).into_iter().map(|r| r.model).collect();
+    assert_eq!(models, ["local-a", "local-b", "local-c", "local-d"]);
+}
+
+#[test]
+fn next_row_id_is_unique_within_a_millisecond_and_across_a_clock_step_back() {
+    let now = parse_iso_ms("2026-12-20").unwrap();
+    let a = next_row_id(now);
+    let b = next_row_id(now);
+    let c = next_row_id(now - 60_000);
+    assert!(
+        a >= now * 1000,
+        "an id is at least the clock in microseconds"
+    );
+    assert!(a < b && b < c, "{a} {b} {c}");
+}
+
+#[test]
+fn capped_model_cuts_long_labels_on_a_char_boundary_and_keeps_short_ones() {
+    assert_eq!(capped_model("gemini-4-live"), "gemini-4-live");
+    assert_eq!(capped_model(""), "");
+    let exact = "m".repeat(MAX_MODEL_CHARS);
+    assert_eq!(capped_model(&exact), exact);
+    assert_eq!(capped_model(&"m".repeat(100)), exact);
+    assert_eq!(capped_model(&"é".repeat(100)), "é".repeat(MAX_MODEL_CHARS));
+    assert_eq!(capped_model(&"🎙".repeat(65)), "🎙".repeat(MAX_MODEL_CHARS));
+}
+
+#[test]
+fn a_long_model_label_is_stored_capped() {
+    let db = scratch_dir("rec-long-model").join("usage.db");
+    let rec = recorder(&db, FakeClock::at("2026-12-20"));
+    rec.start(VoiceMode::Live, VoiceProvider::Local, &"x".repeat(100));
+    rec.record(
+        VoiceMode::Dictation,
+        VoiceProvider::Local,
+        &"é".repeat(100),
+        1.0,
+        VoiceCounts::default(),
+        EndReason::Normal,
+    );
+    flush(&rec, &db);
+    let got = rows(&db);
+    assert_eq!(got[0].model, "x".repeat(MAX_MODEL_CHARS));
+    assert_eq!(got[1].model, "é".repeat(MAX_MODEL_CHARS));
+}
+
+#[test]
+fn from_db_reads_back_only_the_providers_the_table_holds() {
+    assert_eq!(
+        VoiceProvider::from_db("gemini"),
+        Some(VoiceProvider::Gemini)
+    );
+    assert_eq!(VoiceProvider::from_db("local"), Some(VoiceProvider::Local));
+    for other in ["", "Gemini", "openai", "gemini "] {
+        assert_eq!(VoiceProvider::from_db(other), None, "{other:?}");
+    }
+    for provider in [VoiceProvider::Gemini, VoiceProvider::Local] {
+        assert_eq!(VoiceProvider::from_db(provider.as_str()), Some(provider));
+    }
 }

@@ -2,7 +2,7 @@
 use super::tests::{insert, open, Seed, DAY, T0};
 use super::*;
 
-const ALLOWED_COLUMNS: [&str; 12] = [
+const ALLOWED_COLUMNS: [&str; 13] = [
     "id",
     "started_at_ms",
     "mode",
@@ -15,6 +15,7 @@ const ALLOWED_COLUMNS: [&str; 12] = [
     "output_text_tokens",
     "est_cost_usd",
     "price_date",
+    "end_reason",
 ];
 
 const FORBIDDEN_WORDS: [&str; 8] = [
@@ -39,7 +40,6 @@ fn the_table_holds_only_the_allow_listed_columns() {
         .unwrap();
     columns.sort();
     let mut expected: Vec<String> = ALLOWED_COLUMNS.iter().map(|c| (*c).to_string()).collect();
-    expected.push("end_reason".into());
     expected.sort();
     assert_eq!(columns, expected);
 }

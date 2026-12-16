@@ -247,6 +247,29 @@ fn a_bad_range_is_an_invalid_argument() {
 }
 
 #[test]
+fn voice_follows_only_the_date_range_and_ignores_the_other_filters() {
+    let conn = open();
+    insert(&conn, Seed::default());
+    insert(
+        &conn,
+        Seed {
+            model: "gemini-4-tts",
+            mode: "replies",
+            ..Seed::default()
+        },
+    );
+    let narrowed = Filters {
+        project: Some("some-project".into()),
+        model: Some("no-such-model".into()),
+        reasoning: Some("high".into()),
+        ..custom(T0, T0 + DAY)
+    };
+    let s = voice_summary(&conn, &narrowed, &ctx(0)).unwrap();
+    assert_eq!((s.modes.live.rows, s.modes.replies.rows), (1, 1));
+    assert_eq!(voice_by_day(&conn, &narrowed, &ctx(0)).unwrap().len(), 2);
+}
+
+#[test]
 fn a_model_without_a_price_has_an_unknown_cost_never_zero() {
     let conn = open();
     insert(
