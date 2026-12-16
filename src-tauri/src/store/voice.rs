@@ -6,7 +6,9 @@ use serde_json::{Map, Value};
 mod voice_gemini;
 #[path = "voice_gemini_voices.rs"]
 mod voice_gemini_voices;
-pub use voice_gemini::{validate_model, validate_persona, VoiceGeminiSettings};
+pub use voice_gemini::{
+    validate_live_voice, validate_model, validate_persona, VoiceGeminiSettings,
+};
 pub use voice_gemini_voices::{
     validate_display_name, CustomVoice, CustomVoiceStatus, MAX_CUSTOM_VOICES,
 };

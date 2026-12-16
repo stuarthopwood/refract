@@ -33,6 +33,11 @@ function stubVoice(overrides: Partial<VoiceApi> = {}) {
     onSpeakState: subscribe('speakState'),
     onSpeakError: subscribe('speakError'),
     onGeminiError: subscribe('geminiError'),
+    onLiveState: subscribe('liveState'),
+    onLiveError: subscribe('liveError'),
+    onLiveNotice: subscribe('liveNotice'),
+    onTurnAdded: subscribe('turnAdded'),
+    onDelegateSent: subscribe('delegateSent'),
     ...overrides
   }
   vi.stubGlobal('window', { refract: { voice: api } })

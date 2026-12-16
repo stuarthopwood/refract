@@ -24,16 +24,17 @@ export interface OptionSelectProps {
   /** Ids of the notes that explain the control. */
   describedBy?: string
   className?: string
+  disabled?: boolean
 }
 
-export function OptionSelect({ label, anyLabel, value, options, groups, optionLabel, optionDescription, onChange, ariaDisabled, describedBy, className }: OptionSelectProps) {
+export function OptionSelect({ label, anyLabel, value, options, groups, optionLabel, optionDescription, onChange, ariaDisabled, describedBy, className, disabled }: OptionSelectProps) {
   const renderItem = (option: string) => (
     <SelectItem key={option} value={option} description={optionDescription?.(option)}>
       {optionLabel ? optionLabel(option) : option}
     </SelectItem>
   )
   return (
-    <Select value={value ?? ANY} onValueChange={(next) => onChange(next === ANY ? null : next)} {...(ariaDisabled ? { open: false } : {})}>
+    <Select value={value ?? ANY} onValueChange={(next) => onChange(next === ANY ? null : next)} disabled={disabled} {...(ariaDisabled ? { open: false } : {})}>
       <SelectTrigger aria-label={label} aria-disabled={ariaDisabled || undefined} aria-describedby={describedBy} className={className ?? 'min-w-0 max-w-44'}>
         <SelectValue />
       </SelectTrigger>

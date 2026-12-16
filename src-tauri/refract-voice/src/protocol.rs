@@ -146,6 +146,26 @@ pub enum Command {
         last: bool,
         pcm: String,
     },
+    /// Starts streaming the microphone to the app as `audioChunk` events, about 40 ms of 16 kHz
+    /// mono PCM16 each, until `stop` (live only; version 3).
+    #[serde(rename = "liveCaptureStart")]
+    LiveCaptureStart {
+        id: u64,
+    },
+    /// Plays PCM16 at `sampleRate` on the speaker at once, without the sentence queue; answered
+    /// by `busy` when the playback buffer is full (live only; version 3).
+    #[serde(rename = "livePlay")]
+    LivePlay {
+        id: u64,
+        seq: u32,
+        sample_rate: u32,
+        pcm: String,
+    },
+    /// Drops everything queued for playback, for barge-in (live only; version 3).
+    #[serde(rename = "playAudioFlush")]
+    PlayAudioFlush {
+        id: u64,
+    },
 }
 
 impl Command {
@@ -161,7 +181,10 @@ impl Command {
             | Command::LoadTts { id, .. }
             | Command::Speak { id, .. }
             | Command::PlayAudio { id, .. }
-            | Command::SpeakStop { id } => *id,
+            | Command::SpeakStop { id }
+            | Command::LiveCaptureStart { id }
+            | Command::LivePlay { id, .. }
+            | Command::PlayAudioFlush { id } => *id,
         }
     }
 }

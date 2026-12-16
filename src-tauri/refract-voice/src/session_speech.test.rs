@@ -369,7 +369,7 @@ fn version_of(line: &str) -> u64 {
 }
 
 #[test]
-fn speech_events_stay_version_2_after_a_version_1_command() {
+fn speech_events_stay_at_the_newest_version_after_a_version_1_command() {
     let mut rig = Rig::new();
     rig.load_tts();
     rig.speak(2, ENDLESS);
@@ -390,7 +390,7 @@ fn speech_events_stay_version_2_after_a_version_1_command() {
             ..
         }
     ));
-    assert_eq!(version_of(&done), 2);
+    assert_eq!(version_of(&done), u64::from(PROTOCOL_VERSION));
 }
 
 #[test]

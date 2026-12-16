@@ -19,6 +19,7 @@ use super::cloud_usage::{CloudUsage, RecorderCloudUsage};
 use super::download::{free_space_bytes, DownloadError, Downloader, Progress};
 use super::error::VoiceError;
 use super::events::{EventSink, RecordingInfo, VoiceEvent};
+use super::gemini::live::sidecar_audio::SidecarPort;
 use super::manager::VoiceManager;
 use super::manifest::Manifest;
 use super::model_dir;
@@ -265,6 +266,11 @@ impl VoiceService {
             removing: AtomicBool::new(false),
             tts,
         })
+    }
+
+    /// The running speech sidecar for a Gemini Live conversation, launched if needed.
+    pub fn live_port(&self) -> Result<Arc<dyn SidecarPort>, VoiceError> {
+        self.manager.live_port()
     }
 
     /// Reads the disk and manager state only; it never starts the sidecar.

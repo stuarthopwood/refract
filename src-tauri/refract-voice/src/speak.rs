@@ -145,6 +145,11 @@ impl Speech {
         })
     }
 
+    /// The device the speaker plays on, shared so Live's `livePlay` audio uses it too.
+    pub fn output(&self) -> Arc<dyn Output> {
+        Arc::clone(&self.output)
+    }
+
     /// Queues the model load; answered by `ttsReady` or an `error` carrying `id`.
     pub fn load(&self, id: u64, dir: PathBuf, clip: PathBuf, threads: u32) {
         let mut state = self.shared.lock();

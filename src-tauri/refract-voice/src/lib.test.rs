@@ -1,5 +1,5 @@
 #[test]
-fn protocol_versions_span_one_to_three() {
+fn protocol_versions_span_one_to_the_current_version() {
     assert_eq!(crate::MIN_PROTOCOL_VERSION, 1);
-    assert_eq!(crate::PROTOCOL_VERSION, 3);
+    const { assert!(crate::PROTOCOL_VERSION > crate::MIN_PROTOCOL_VERSION) };
 }

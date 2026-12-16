@@ -133,7 +133,12 @@ function fakeBridge(): FakeBridge {
     onError: (_: (payload: VoiceErrorPayload) => void) => () => {},
     onSpeakState: () => () => {},
     onSpeakError: () => () => {},
-    onGeminiError: () => () => {}
+    onGeminiError: () => () => {},
+    onLiveState: () => () => {},
+    onLiveError: () => () => {},
+    onLiveNotice: () => () => {},
+    onTurnAdded: () => () => {},
+    onDelegateSent: () => () => {}
   }
   return {
     api,

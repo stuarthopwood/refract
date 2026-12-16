@@ -119,7 +119,7 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "speak", "id": 4, "replyId": "r", "index": 0, "text": "t"})
+        json!({"v": PROTOCOL_VERSION, "type": "speak", "id": 4, "replyId": "r", "index": 0, "text": "t"})
     );
     let line = encode_line(&Command::LoadTts {
         id: 5,
@@ -130,7 +130,7 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "loadTts", "id": 5, "dir": "d", "clip": "c", "threads": 2})
+        json!({"v": PROTOCOL_VERSION, "type": "loadTts", "id": 5, "dir": "d", "clip": "c", "threads": 2})
     );
     let line = encode_line(&Event::SpeakDone {
         reply_id: "r".to_owned(),
@@ -142,8 +142,8 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "speakDone", "replyId": "r", "index": 1, "reason": "stopped",
-               "audioMs": 5, "inferMs": 6})
+        json!({"v": PROTOCOL_VERSION, "type": "speakDone", "replyId": "r", "index": 1,
+               "reason": "stopped", "audioMs": 5, "inferMs": 6})
     );
 }
 
@@ -216,7 +216,7 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 2, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
+        json!({"v": PROTOCOL_VERSION, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
     );
 
     let line = encode_line(&Event::Transcript {
@@ -229,7 +229,8 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 2, "type": "transcript", "id": 9, "text": "t", "audioMs": 10, "inferMs": 5})
+        json!({"v": PROTOCOL_VERSION, "type": "transcript", "id": 9, "text": "t", "audioMs": 10,
+               "inferMs": 5})
     );
 }
 
@@ -263,8 +264,9 @@ fn every_error_code_uses_its_snake_case_name() {
 
 #[test]
 fn unknown_version_is_rejected_as_internal() {
+    let too_new = format!(r#"{{"v":{},"type":"stop","id":1}}"#, PROTOCOL_VERSION + 1);
     for line in [
-        r#"{"v":4,"type":"stop","id":1}"#,
+        too_new.as_str(),
         r#"{"v":0,"type":"stop","id":1}"#,
         r#"{"v":"1","type":"stop","id":1}"#,
         r#"{"type":"stop","id":1}"#,
@@ -447,9 +449,77 @@ fn a_local_start_keeps_its_version_one_wire_form_and_audio_capture_is_explicit()
 }
 
 #[test]
+fn live_commands_and_audio_events_round_trip() {
+    round_trip_command(Command::LiveCaptureStart { id: 11 });
+    round_trip_command(Command::LivePlay {
+        id: 12,
+        seq: 3,
+        sample_rate: 24_000,
+        pcm: encode_pcm16(&[1, -2]),
+    });
+    round_trip_command(Command::PlayAudioFlush { id: 13 });
+    round_trip_event(Event::AudioChunk {
+        id: 5,
+        seq: 0,
+        pcm: encode_pcm16(&[7]),
+    });
+    round_trip_event(Event::AudioEnd {
+        id: 5,
+        seconds: 1.5,
+    });
+}
+
+#[test]
+fn live_wire_shape_matches_the_contract() {
+    let value = |line: String| serde_json::from_str::<serde_json::Value>(&line).unwrap();
+    assert_eq!(
+        value(encode_line(&Command::LiveCaptureStart { id: 1 }).unwrap()),
+        json!({"v": PROTOCOL_VERSION, "type": "liveCaptureStart", "id": 1})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Command::LivePlay {
+                id: 2,
+                seq: 4,
+                sample_rate: 24_000,
+                pcm: "AA==".to_owned()
+            })
+            .unwrap()
+        ),
+        json!({"v": PROTOCOL_VERSION, "type": "livePlay", "id": 2, "seq": 4, "sampleRate": 24000, "pcm": "AA=="})
+    );
+    assert_eq!(
+        value(encode_line(&Command::PlayAudioFlush { id: 3 }).unwrap()),
+        json!({"v": PROTOCOL_VERSION, "type": "playAudioFlush", "id": 3})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Event::AudioChunk {
+                id: 1,
+                seq: 5,
+                pcm: "AA==".to_owned()
+            })
+            .unwrap()
+        ),
+        json!({"v": PROTOCOL_VERSION, "type": "audioChunk", "id": 1, "seq": 5, "pcm": "AA=="})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Event::AudioEnd {
+                id: 1,
+                seconds: 1.5
+            })
+            .unwrap()
+        ),
+        json!({"v": PROTOCOL_VERSION, "type": "audioEnd", "id": 1, "seconds": 1.5})
+    );
+}
+
+#[test]
 fn version_three_messages_decode_and_a_full_chunk_fits_one_line() {
-    let (version, _) = decode_versioned::<Command>(r#"{"v":3,"type":"speakStop","id":1}"#).unwrap();
-    assert_eq!(version, 3);
+    let line = format!(r#"{{"v":{PROTOCOL_VERSION},"type":"speakStop","id":1}}"#);
+    let (version, _) = decode_versioned::<Command>(&line).unwrap();
+    assert_eq!(version, PROTOCOL_VERSION);
     let samples = vec![i16::MAX; AUDIO_CHUNK_BYTES / 2];
     let line = encode_line_at(
         &Event::AudioChunk {
@@ -457,7 +527,7 @@ fn version_three_messages_decode_and_a_full_chunk_fits_one_line() {
             seq: 0,
             pcm: encode_pcm16(&samples),
         },
-        3,
+        PROTOCOL_VERSION,
     )
     .unwrap();
     assert_eq!(line.matches('\n').count(), 1);

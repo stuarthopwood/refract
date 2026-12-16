@@ -6,6 +6,7 @@ import { Markdown } from './Markdown'
 import { AgentMessageRow, AgentSteerRow } from './AgentMessageRow'
 import { AdvisoryRow, AdvisoryRunRow } from './AdvisoryRow'
 import { isAdvisoryRun, type AdvisoryGroupedTranscriptItem } from './groupAdvisoryItems'
+import { voiceTurnKindOf } from '../../../shared/voiceLive'
 import { isAgentSteerGroup, isToolGroup, isThoughtRun } from './groupToolItems'
 import { ThoughtRunRow } from './ThoughtRunRow'
 import { MidTurnProseRow } from './MidTurnProseRow'
@@ -160,7 +161,7 @@ function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUr
       return <RequestItemRow item={item} sessionId={sessionId} pending={pending} resolvedAsk={resolvedAsk} />
 
     case 'notice':
-      return <NoticeRow level={item.level} text={item.text} source={item.source} commandOutput={item.id.startsWith(COMMAND_OUTPUT_NOTICE_PREFIX)} sessionId={sessionId} itemId={item.id} />
+      return <NoticeRow level={item.level} text={item.text} source={item.source} commandOutput={item.id.startsWith(COMMAND_OUTPUT_NOTICE_PREFIX)} sessionId={sessionId} itemId={item.id} context={voiceTurnKindOf(item.id) ?? undefined} />
 
     case 'turn-error':
       return <TurnErrorRow item={item} sessionId={sessionId} />

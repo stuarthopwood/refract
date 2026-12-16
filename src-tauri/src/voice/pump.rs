@@ -5,6 +5,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::error::VoiceError;
+use super::gemini::live::sidecar_audio::live_route;
 use super::manager::Inner;
 use super::sidecar::SidecarEvent;
 use super::spawn::Spawner;
@@ -16,6 +17,8 @@ impl<S: Spawner> Inner<S> {
         mut events: UnboundedReceiver<SidecarEvent>,
     ) {
         while let Some(event) = events.recv().await {
+            // Live audio has its own subscriber; every event is offered, it keeps the ones it needs.
+            live_route().deliver(&event);
             let consumed = self.on_speech_event(generation, &event);
             match event {
                 SidecarEvent::Error { error, .. } if !consumed => {

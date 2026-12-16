@@ -7,6 +7,7 @@ pub mod audio;
 pub mod client;
 pub mod errors;
 pub mod key_store;
+pub mod live;
 pub mod models;
 pub mod resolve;
 pub mod speech;

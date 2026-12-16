@@ -15,6 +15,7 @@ const bridge = {
   setModel: vi.fn(),
   setThinkingLevel: vi.fn(),
   setPersona: vi.fn(),
+  setVoiceLiveVoice: vi.fn(),
   geminiListVoices: vi.fn(),
   geminiAddCustomVoice: vi.fn(),
   geminiRemoveCustomVoice: vi.fn(),
@@ -342,6 +343,7 @@ describe('Saving Gemini settings (#2931, FR-004, FR-010, FR-011)', () => {
   it.each([
     ['setModel', () => store().setModel('replies', 'gemini-4-tts'), bridge.setModel, ['replies', 'gemini-4-tts'], { voiceRepliesModel: 'gemini-4-tts' }],
     ['setThinkingLevel', () => store().setThinkingLevel('high'), bridge.setThinkingLevel, ['high'], { voiceLiveThinkingLevel: 'high' }],
+    ['setLiveVoice', () => store().setLiveVoice('Puck'), bridge.setVoiceLiveVoice, ['Puck'], { voiceLiveVoice: 'Puck' }],
     ['setPersona', () => store().setPersona('Warm and brief.'), bridge.setPersona, ['Warm and brief.'], { voicePersona: 'Warm and brief.' }]
   ] as const)('%s_passes_exactly_its_arguments_to_the_bridge_and_commits_the_result', async (_name, act, fn, args, patch) => {
     fn.mockResolvedValue(ok({ ...DEFAULT_SETTINGS, ...patch }))
@@ -354,6 +356,15 @@ describe('Saving Gemini settings (#2931, FR-004, FR-010, FR-011)', () => {
     bridge.setPersona.mockResolvedValue(fail('invalid-argument'))
     expect(await store().setPersona('x')).toBe(false)
     expect(useSettingsStore.getState().settings).toBe(DEFAULT_SETTINGS)
+  })
+
+  it('a_refused_live_voice_is_recorded_under_the_live_voice_row_and_a_later_save_clears_it', async () => {
+    bridge.setVoiceLiveVoice.mockResolvedValue(fail('invalid-argument', 'Voice rejected'))
+    expect(await store().setLiveVoice('voice_custom')).toBe(false)
+    expect(store().settingsErrors.liveVoice?.message).toBe('Voice rejected')
+    bridge.setVoiceLiveVoice.mockResolvedValue(ok({ ...DEFAULT_SETTINGS, voiceLiveVoice: 'Kore' }))
+    expect(await store().setLiveVoice('Kore')).toBe(true)
+    expect(store().settingsErrors.liveVoice).toBeUndefined()
   })
 })
 

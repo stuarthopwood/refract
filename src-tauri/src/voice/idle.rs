@@ -25,7 +25,7 @@ impl<S: Spawner> Inner<S> {
         tokio::time::sleep(IDLE_SHUTDOWN).await;
         let running = {
             let mut state = self.lock();
-            if state.active.is_some() || state.speech.busy() {
+            if state.active.is_some() || state.speech.busy() || state.live_holds > 0 {
                 return;
             }
             state.idle = None;

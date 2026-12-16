@@ -160,7 +160,7 @@ async fn an_unsupported_protocol_version_fails_the_waiting_request() {
     let (client, _events, mut fake) = connect();
     let script = async {
         fake.command().await;
-        fake.send_raw(r#"{"v":4,"type":"ready","id":1,"loadMs":1}"#)
+        fake.send_raw(r#"{"v":99,"type":"ready","id":1,"loadMs":1}"#)
             .await;
     };
 

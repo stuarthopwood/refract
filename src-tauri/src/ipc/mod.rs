@@ -121,6 +121,7 @@ pub mod voice_gemini;
 pub mod voice_gemini_dictation;
 pub mod voice_gemini_speak;
 pub mod voice_gemini_voices;
+pub mod voice_live_gemini;
 pub mod working_mode;
 pub mod worktrees_leftover;
 
@@ -227,6 +228,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     voice_gemini::register(dispatcher);
     voice_gemini_voices::register(dispatcher);
     voice_gemini_speak::register(dispatcher);
+    voice_live_gemini::register(dispatcher);
     settings_voice_gemini::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);

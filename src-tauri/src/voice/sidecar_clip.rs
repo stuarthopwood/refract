@@ -7,6 +7,7 @@ use std::time::Duration;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use refract_voice::protocol::{encode_pcm16, CaptureMode, Command, AUDIO_CHUNK_BYTES};
+use refract_voice::PROTOCOL_VERSION;
 use tokio::io::AsyncWrite;
 use tokio::sync::oneshot;
 
@@ -18,8 +19,7 @@ use crate::voice::gemini::GeminiError;
 const MAX_CLIP_SECONDS: f64 = 300.0;
 /// 300 s of 16 kHz mono 16-bit PCM (9.6 MB).
 const MAX_CLIP_BYTES: usize = 300 * 16_000 * 2;
-/// Oldest protocol version whose sidecar understands cloud audio.
-const CLOUD_AUDIO_VERSION: u32 = 3;
+
 /// How long `stop_clip` waits for the sidecar to deliver the whole clip after `stop`.
 const CLIP_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a first cloud capture waits for the sidecar to say which version it speaks.
@@ -64,10 +64,11 @@ impl ClipWait {
 }
 
 /// One `audioChunk`. A chunk out of order, malformed, or past the cap fails the whole clip.
-pub(super) fn on_chunk(shared: &Mutex<Shared>, id: u64, seq: u32, pcm: &str) {
+/// False when `id` is no pending clip, so a Live capture's chunk goes on to its own consumer.
+pub(super) fn on_chunk(shared: &Mutex<Shared>, id: u64, seq: u32, pcm: &str) -> bool {
     let mut shared = lock(shared);
     let Some(wait) = shared.clips.get_mut(&id) else {
-        return;
+        return false;
     };
     let outcome = if seq != wait.next_seq {
         Err("the recording arrived out of order")
@@ -94,12 +95,14 @@ pub(super) fn on_chunk(shared: &Mutex<Shared>, id: u64, seq: u32, pcm: &str) {
             wait.abort(internal(reason));
         }
     }
+    true
 }
 
-/// `audioEnd`: hands the collected clip to the `stop_clip` that asked for it.
-pub(super) fn on_end(shared: &Mutex<Shared>, id: u64, seconds: f64) {
+/// `audioEnd`: hands the collected clip to the `stop_clip` that asked for it. False when `id` is
+/// no pending clip, so a Live capture's end goes on to its own consumer.
+pub(super) fn on_end(shared: &Mutex<Shared>, id: u64, seconds: f64) -> bool {
     let Some(wait) = lock(shared).clips.remove(&id) else {
-        return;
+        return false;
     };
     if seconds.is_finite() && (0.0..=MAX_CLIP_SECONDS).contains(&seconds) {
         let _ = wait.reply.send(Ok(ClipRecording {
@@ -109,6 +112,7 @@ pub(super) fn on_end(shared: &Mutex<Shared>, id: u64, seconds: f64) {
     } else {
         wait.abort(internal("the recording is too long"));
     }
+    true
 }
 
 /// An `error` naming a pending `stop_clip` ends it. False when `id` is not one.
@@ -122,11 +126,12 @@ pub(super) fn on_error(shared: &Mutex<Shared>, id: u64, error: &VoiceError) -> b
     }
 }
 
-/// The host speaks version 3, and a sidecar answers in the version of the command it last read.
-/// A line below 3 therefore comes from a build that rejected ours, and cannot do cloud audio.
+/// The host speaks the current protocol version, and a sidecar answers in the version of the
+/// command it last read. A line below it therefore comes from a build that rejected ours, and
+/// cannot do cloud audio.
 pub(super) fn note_version(shared: &Mutex<Shared>, version: u32) {
     let mut shared = lock(shared);
-    if version < CLOUD_AUDIO_VERSION {
+    if version < PROTOCOL_VERSION {
         shared.outdated = true;
     }
     if !shared.answered {

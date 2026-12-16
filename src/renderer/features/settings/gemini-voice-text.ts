@@ -1,5 +1,6 @@
 import type { IpcError } from '../../../shared/ipc'
 import type { AnyGeminiErrorCode } from '../../../shared/gemini-voice'
+import type { LiveErrorCode } from '../../../shared/ipc-voice'
 import type { GeminiThinkingLevel, Settings, VoiceMode } from '../../../shared/model'
 import { effectiveProvider } from '@/state/voice-gemini-store'
 
@@ -16,7 +17,7 @@ export const GEMINI_QUOTA_TIERS_URL = 'https://ai.google.dev/gemini-api/docs/rat
 /** Why the Gemini option is disabled while no key is saved. */
 export const GEMINI_NO_KEY_REASON = 'Add a Gemini API key first.'
 
-const ERROR_TEXT: Record<AnyGeminiErrorCode, string> = {
+const ERROR_TEXT: Record<AnyGeminiErrorCode | LiveErrorCode, string> = {
   gemini_missing_key: 'Add a Gemini API key in Settings.',
   gemini_invalid_key: 'Google rejected the Gemini API key.',
   gemini_offline: 'Could not reach Google. Check your connection.',
@@ -24,12 +25,15 @@ const ERROR_TEXT: Record<AnyGeminiErrorCode, string> = {
   gemini_error: 'Gemini returned an error.',
   keystore_unavailable: 'Windows Credential Manager is unavailable.',
   gemini_custom_voice_unavailable: 'Custom voices need a paid Gemini API tier (Tier 1 or higher for text to speech).',
-  gemini_sidecar_outdated: 'The voice component is out of date. Reinstall Refract.'
+  gemini_sidecar_outdated: 'The voice component is out of date. Reinstall Refract.',
+  gemini_voice_rejected: 'Gemini rejected the chosen voice because it needs Paid Tier 3. Pick another voice in Voice settings.',
+  live_local_unavailable: "Local Live isn't available yet. Add a Gemini key in Voice settings.",
+  live_agent_gone: 'Live conversation ended because the Personal Agent stopped.'
 }
 
-/** The sentence for a typed Gemini error; any other code shows the backend's own message. */
-export function geminiErrorText(error: IpcError): string {
-  return ERROR_TEXT[error.code as AnyGeminiErrorCode] ?? error.message
+/** The sentence for a typed Gemini or Live error; any other code shows the backend's own message. */
+export function geminiErrorText(error: Pick<IpcError, 'message'> & { code: string }): string {
+  return ERROR_TEXT[error.code as AnyGeminiErrorCode | LiveErrorCode] ?? error.message
 }
 
 type ModelKey = 'voiceLiveModel' | 'voiceDictationModel' | 'voiceRepliesModel'

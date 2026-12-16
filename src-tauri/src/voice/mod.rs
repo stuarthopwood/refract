@@ -14,6 +14,7 @@ pub mod extract;
 pub mod gemini;
 pub mod idle;
 pub mod manager;
+pub mod manager_live;
 pub mod manifest;
 pub mod manifest_tts;
 mod pump;

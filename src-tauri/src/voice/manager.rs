@@ -16,7 +16,8 @@ use super::cloud_dictation::{ClipJob, CloudTranscribe};
 use super::cloud_usage::{CloudUsage, UsageRow};
 use super::error::VoiceError;
 use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
-use super::sidecar::{CloudAudioError, SidecarClient};
+use super::gemini::live::sidecar_audio::live_route;
+use super::sidecar::{CloudAudioError, SidecarClient, SidecarEvent};
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
 use super::speak::SpeechState;
 use super::usage_sink::LocalUsage;
@@ -87,6 +88,8 @@ pub(super) struct State<W> {
     pub(super) active: Option<Active>,
     pub(super) idle: Option<JoinHandle<()>>,
     pub(super) speech: SpeechState,
+    /// Live conversations using the sidecar; while any is open the idle timer must not stop it.
+    pub(super) live_holds: usize,
 }
 
 impl<W> State<W> {
@@ -131,6 +134,7 @@ impl<S: Spawner> VoiceManager<S> {
             process: None,
             active: None,
             idle: None,
+            live_holds: 0,
             speech: SpeechState::default(),
         };
         Self {
@@ -568,6 +572,7 @@ impl<S: Spawner> Inner<S> {
         });
         self.emit(VoiceEvent::State(None));
     }
+
 }
 
 #[cfg(test)]

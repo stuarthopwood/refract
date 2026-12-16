@@ -47,7 +47,11 @@ async function settle(): Promise<void> {
 }
 
 interface FakeBridge {
-  api: Pick<VoiceApi, 'getStatus' | 'startRecording' | 'stopRecording' | 'cancelRecording' | 'speak' | 'stopSpeaking' | 'onState' | 'onTranscript' | 'onOutcome' | 'onDownloadProgress' | 'onError' | 'onSpeakState' | 'onSpeakError' | 'onGeminiError'>
+  api: Pick<
+    VoiceApi,
+    | 'getStatus' | 'startRecording' | 'stopRecording' | 'cancelRecording' | 'speak' | 'stopSpeaking' | 'onState' | 'onTranscript' | 'onOutcome' | 'onDownloadProgress' | 'onError' | 'onSpeakState' | 'onSpeakError' | 'onGeminiError'
+    | 'onLiveState' | 'onLiveError' | 'onLiveNotice' | 'onTurnAdded' | 'onDelegateSent'
+  >
   /** Every request in the order the backend saw it, e.g. `speak:0`, `stopSpeaking`, `start`. */
   calls: string[]
   emitSpeakError(payload: VoiceSpeakError): void
@@ -91,7 +95,12 @@ function fakeBridge(): FakeBridge {
     onError: () => () => {},
     onSpeakState: (handler: typeof on.speakState) => ((on.speakState = handler), () => {}),
     onSpeakError: (handler: typeof on.speakError) => ((on.speakError = handler), () => {}),
-    onGeminiError: () => () => {}
+    onGeminiError: () => () => {},
+    onLiveState: () => () => {},
+    onLiveError: () => () => {},
+    onLiveNotice: () => () => {},
+    onTurnAdded: () => () => {},
+    onDelegateSent: () => () => {}
   }
   return { api, calls, emitSpeakError: (payload) => on.speakError(payload), refuseSpeak: (code) => (refusal = code) }
 }
