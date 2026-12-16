@@ -258,6 +258,18 @@ describe('usage voice (#2933)', () => {
     expect(useUsageStore.getState().error).toBeNull()
   })
 
+  it('still raises the page banner when the summary fails, while the failed voice queries stay out of it', async () => {
+    summary.mockResolvedValue(failed)
+    voiceSummary.mockResolvedValue(failed)
+    voiceByDay.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().error).toBe('x')
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
+  })
+
   it('shows the section error state when only the by-day query fails, rather than cards beside an empty table', async () => {
     voiceByDay.mockResolvedValue(failed)
 

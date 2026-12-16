@@ -28,20 +28,21 @@ const COLUMNS: SortableColumn<VoiceDayRow>[] = [
   { key: 'cost', header: 'Est. cost', align: 'right', sortValue: (r) => r.estCostUsd ?? -1, render: (r) => (r.estCostUsd === null ? 'Unknown' : formatUsd(r.estCostUsd)) }
 ]
 
+// A local-only mode has no audio tokens and no cost, so the caption would only read "0 audio tokens · Est. $0.00".
+function modeCaption(totals: VoiceModeTotals): string | undefined {
+  if (totals.rows === 0) return 'No use in this range'
+  const hasGeminiFigures = totals.audioTokens > 0 || totals.estCostUsd !== 0 || totals.unknownCostCount > 0
+  if (!hasGeminiFigures) return undefined
+  return `${formatCompact(totals.audioTokens)} audio tokens · ${formatEstCost(totals.estCostUsd, totals.unknownCostCount)}`
+}
+
 function ModeCard({ label, totals }: { label: string; totals: VoiceModeTotals }) {
-  const used = totals.rows > 0
-  // A local-only mode has no audio tokens and no cost, so the Gemini caption would only read "0 audio tokens · Est. $0.00".
-  const caption = !used
-    ? 'No use in this range'
-    : totals.geminiMinutes > 0
-      ? `${formatCompact(totals.audioTokens)} audio tokens · ${formatEstCost(totals.estCostUsd, totals.unknownCostCount)}`
-      : undefined
   return (
     <StatCard
       label={label}
       value={formatMinutes(totals.geminiMinutes + totals.localMinutes)}
-      caption={caption}
-      detail={used ? `Gemini ${formatMinutes(totals.geminiMinutes)} · Local ${formatMinutes(totals.localMinutes)}` : undefined}
+      caption={modeCaption(totals)}
+      detail={totals.rows > 0 ? `Gemini ${formatMinutes(totals.geminiMinutes)} · Local ${formatMinutes(totals.localMinutes)}` : undefined}
     />
   )
 }
