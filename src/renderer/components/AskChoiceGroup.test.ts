@@ -419,10 +419,12 @@ describe.each([
     expect(markup).not.toContain('role="region"')
   })
 
-  it('draws a code block in a description embedded on the row fill, with a hairline and no chat card fill', () => {
+  it('draws a code block in a description on the code fill, with no hairline and no chat card fill', () => {
     const markup = render(multi, [{ value: 'a', label: 'Alpha', description: '```ts\nconst a = 1\n```' }])
     const tokens = markup.match(/<div[^>]*class="([^"]*not-prose[^"]*)"/)![1]!.split(' ')
-    expect(tokens).toContain('border-divider')
+    expect(tokens).not.toContain('border-divider')
+    expect(tokens).not.toContain('bg-transparent')
     expect(tokens).not.toContain('bg-chat-card-bg')
+    expect(markup).toContain('bg-code-block')
   })
 })

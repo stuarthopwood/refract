@@ -113,7 +113,7 @@ describe('accent-secondary pair rows', () => {
   it('gates_the_label_text_on_every_surface_a_consumer_paints_it_on', () => {
     const surfaces = ['background', 'card', 'sidebar', 'session-row-hover-bg', 'session-row-selected-bg', 'sidebar-right', 'chat-card-bg', 'approval-card-bg', 'popover', 'composer-control-hover-bg'];
     const textBgs = new Set(rows.filter((row) => row.min === 4.5 || row.min === 7).map((row) => row.bg));
-    expect([...textBgs].sort()).toEqual([...surfaces, 'composer-background'].sort());
+    expect([...textBgs].sort()).toEqual([...surfaces, 'composer-background', 'state-working-tint', 'surface-1'].sort());
     for (const bg of surfaces) {
       for (const theme of STANDARD_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toContain(4.5);
       for (const theme of HIGH_CONTRAST_THEMES) expect(minFor(bg, theme), `${theme} on ${bg}`).toContain(7);
