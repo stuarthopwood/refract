@@ -39,5 +39,5 @@ export function lineTwoKind(
 /** A collapsed parent's roll-up takes over only the activity and branch lines; an error, progress or delete line outranks it. */
 export const rollUpReplacesLineTwo = (kind: LineTwoKind): boolean => kind === 'activity' || kind === 'branch'
 
-/** A "from <parent>" line is a second line too, so it keeps the two-line height. */
-export const rowKeepsTwoLines = (kind: LineTwoKind, hasFromLine: boolean): boolean => kind !== 'none' || hasFromLine
+/** A row with no line-two content stays one line. */
+export const rowKeepsTwoLines = (kind: LineTwoKind): boolean => kind !== 'none'

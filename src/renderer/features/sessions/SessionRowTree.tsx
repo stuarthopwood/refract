@@ -1,7 +1,7 @@
 // The parts a Session row adds when its Project group is a tree (#1862). Kept out of `SessionRow.tsx`
 // so that file stays one row; each piece is a plain function or component so it renders to markup on its own.
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon, CornerDownRightIcon, ListTreeIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import { MetaRail } from '@/components/MetaRail'
 import { COMPOSER_BUTTON_FOCUS_CLASS } from '@/components/ui/composerFocus'
@@ -141,24 +141,33 @@ export function TreeLineTwo({
   const roll = rollUp(tree.node)
   const rollShowing = rollUpWins && rollUpHasAttention(roll, !tree.open)
   const railShowing = !rollShowing && rail !== null
+  // The icon names the tree's child count, so it stays off a rail that also counts something else (subagents).
+  const countIsTreeCount = !railShowing || rail.subagents === null
   return (
     <MetaRail
       testId="session-tree-count"
       className={cn('pl-6', metaFg)}
       text={rollShowing ? rollUpLabel(roll, true) : railShowing ? rail.text : null}
       counts={rollShowing ? null : railShowing ? rail.counts : rollUpLabel(roll, false)}
+      countsIcon={countIsTreeCount ? <ListTreeIcon /> : undefined}
       trailing={rollShowing ? null : slot}
     />
   )
 }
 
-/** The third line of a child row. "from " and the state suffix never shrink; the parent's name carries the ellipsis. */
-export function TreeFromLine({ from, metaFg }: { from: FromLabel; metaFg: string }) {
+/** The child marker in the toggle slot: a shape plus a name, never focusable, so it adds no tab stop. */
+export function TreeChildGlyph({ from }: { from: FromLabel }) {
+  const text = fromLabelText(from)
   return (
-    <span data-testid="session-from-line" className={cn('flex min-w-0 pl-6 text-xs', metaFg)}>
-      <span className="shrink-0 whitespace-pre">from </span>
-      <span className="truncate">{from.name}</span>
-      {from.suffix && <span className="shrink-0 whitespace-pre"> {from.suffix}</span>}
+    <span
+      role="img"
+      aria-label={text}
+      title={text}
+      data-testid="session-child-glyph"
+      // Same gutter slot and top offset as the parent's chevron; a flat list has no indent variable, so it falls back to 0.
+      className="absolute left-[var(--tree-indent,0px)] top-1 z-10 flex size-6 items-center justify-center text-accent-secondary"
+    >
+      <CornerDownRightIcon aria-hidden className="size-3" />
     </span>
   )
 }
