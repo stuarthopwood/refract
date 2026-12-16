@@ -7,7 +7,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::time::Instant;
 
 use super::super::events::{EventSink, VoiceEvent};
-use super::super::manager::IDLE_SHUTDOWN;
+use super::super::idle::IDLE_SHUTDOWN;
 use super::super::sidecar::SidecarClient;
 use super::super::spawn::Launched;
 use super::super::test_support::small_manifest;

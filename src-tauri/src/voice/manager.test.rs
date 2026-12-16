@@ -4,6 +4,7 @@ use refract_voice::protocol::{decode_line, encode_line, Command, Event};
 use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::oneshot;
 
+use super::super::idle::IDLE_SHUTDOWN;
 use super::*;
 
 type Log = Arc<Mutex<Vec<(usize, Instant, String)>>>;

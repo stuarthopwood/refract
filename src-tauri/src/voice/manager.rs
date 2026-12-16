@@ -25,9 +25,6 @@ pub const MIN_RECORDING: Duration = Duration::from_millis(300);
 pub const MAX_RECORDING: Duration = Duration::from_secs(120);
 /// A Gemini recording stops itself here, matching the clip length the app accepts back.
 pub const MAX_CLOUD_RECORDING: Duration = Duration::from_secs(300);
-pub const IDLE_SHUTDOWN: Duration = Duration::from_secs(120);
-/// How long a sidecar that was told to shut down gets before it is killed.
-const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -71,8 +68,8 @@ pub(super) struct Running<W> {
     pub(super) generation: u64,
     pub(super) client: Arc<SidecarClient<W>>,
     loaded: bool,
-    guard: Box<dyn Send>,
-    pump: JoinHandle<()>,
+    pub(super) guard: Box<dyn Send>,
+    pub(super) pump: JoinHandle<()>,
 }
 
 pub(super) struct State<W> {
@@ -582,34 +579,6 @@ impl<S: Spawner> Inner<S> {
             }
             let error = VoiceError::Internal("The speech sidecar stopped unexpectedly".to_owned());
             self.fail_active(state, error);
-        }
-    }
-
-    /// Arms the idle timer when a sidecar is up; a later start cancels it.
-    pub(super) fn arm_idle(self: &Arc<Self>, state: &mut State<S::Writer>) {
-        if let Some(idle) = state.idle.take() {
-            idle.abort();
-        }
-        if state.process.is_some() {
-            state.idle = Some(tokio::spawn(Arc::clone(self).idle_shutdown()));
-        }
-    }
-
-    async fn idle_shutdown(self: Arc<Self>) {
-        tokio::time::sleep(IDLE_SHUTDOWN).await;
-        let running = {
-            let mut state = self.lock();
-            if state.active.is_some() || state.speech.busy() {
-                return;
-            }
-            state.idle = None;
-            state.process.take()
-        };
-        if let Some(running) = running {
-            let _ = running.client.shutdown().await;
-            // The sidecar exits on its own; the guard kills it if it does not.
-            let _ = tokio::time::timeout(SHUTDOWN_GRACE, running.pump).await;
-            drop(running.guard);
         }
     }
 }

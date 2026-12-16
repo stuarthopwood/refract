@@ -11,6 +11,7 @@ pub mod error;
 pub mod events;
 pub mod extract;
 pub mod gemini;
+pub mod idle;
 pub mod manager;
 pub mod manifest;
 pub mod manifest_tts;
