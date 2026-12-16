@@ -338,7 +338,7 @@ async fn asks_to_different_agents_are_in_flight_at_the_same_time() {
     assert_eq!(b.await.unwrap(), Ok("reply to two".to_owned()));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_call_cancelled_while_waiting_on_the_agent_lock_never_sends_and_the_holder_completes() {
     use crate::voice::gemini::live::clock::FakeClock;
     use crate::voice::gemini::live::delegate::ToolRunner;
@@ -362,7 +362,11 @@ async fn a_call_cancelled_while_waiting_on_the_agent_lock_never_sends_and_the_ho
     assert_eq!(*agent.sent.lock().unwrap(), vec!["first"]);
 
     runner.cancel(&["c2".to_owned()]);
-    let cancelled = waiter.await.unwrap().response;
+    let cancelled = tokio::time::timeout(std::time::Duration::from_secs(5), waiter)
+        .await
+        .expect("a cancelled waiter must resolve, not hang")
+        .unwrap()
+        .response;
     assert_eq!(cancelled.id, "c2");
     assert!(cancelled.response["error"]
         .as_str()

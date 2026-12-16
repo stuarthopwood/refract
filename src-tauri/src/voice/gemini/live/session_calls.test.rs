@@ -114,7 +114,7 @@ async fn stopping_with_a_call_pending_discards_the_reply_that_arrives_afterwards
     assert!(rig.events.error().is_none());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_run_that_panics_still_marks_the_conversation_finished() {
     let panicking: TransportFactory = Arc::new(
         || -> BoxFuture<'static, Result<Box<dyn LiveTransport>, LiveFailure>> {
@@ -126,7 +126,9 @@ async fn a_run_that_panics_still_marks_the_conversation_finished() {
 
     // The registry prunes a conversation by `is_active`, so a stuck `true` would block every later start.
     assert!(!rig.handle.is_active());
-    rig.handle.stop().await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), rig.handle.stop())
+        .await
+        .expect("stop must return after the run panicked");
 }
 
 #[tokio::test]

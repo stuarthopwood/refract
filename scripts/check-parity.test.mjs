@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchModAfterAttr } from './check-parity-helpers.mjs';
+import { isRustTestSourcePath, matchModAfterAttr, stripCfgTestModules } from './check-parity-helpers.mjs';
 
 // Expected leading match text per input, or null when no `mod x {` block follows.
 const CASES = {
@@ -39,5 +39,26 @@ describe('matchModAfterAttr', () => {
     const start = performance.now();
     expect(matchModAfterAttr(input)).toBeNull();
     expect(performance.now() - start).toBeLessThan(100);
+  });
+});
+
+describe('test-only Rust is not shipped emit code', () => {
+  const PAIR = /\(\s*VOICE_LIVE_STATE\s*,\s*payload\b/;
+
+  it('treats sibling test files and tests/ directories as test sources', () => {
+    expect(isRustTestSourcePath('C:\\r\\src-tauri\\src\\ipc\\voice_live_gemini.test.rs')).toBe(true);
+    expect(isRustTestSourcePath('/r/src-tauri/src/tests/emit.rs')).toBe(true);
+    expect(isRustTestSourcePath('/r/src-tauri/src/ipc/voice_live_gemini.rs')).toBe(false);
+  });
+
+  it('blanks a cfg(test) module so its (CONST, payload) tuple does not count', () => {
+    const source = 'fn real() {}\n#[cfg(test)]\nmod tests {\n    let pair = (VOICE_LIVE_STATE, payload);\n}\n';
+    expect(PAIR.test(source)).toBe(true);
+    expect(PAIR.test(stripCfgTestModules(source))).toBe(false);
+  });
+
+  it('keeps a (CONST, payload) tuple outside the test module', () => {
+    const source = 'let pair = (VOICE_LIVE_STATE, payload);\n#[cfg(test)]\nmod tests {}\n';
+    expect(PAIR.test(stripCfgTestModules(source))).toBe(true);
   });
 });

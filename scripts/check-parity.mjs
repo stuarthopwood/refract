@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { matchModAfterAttr } from './check-parity-helpers.mjs';
+import { isRustTestSourcePath, stripCfgTestModules } from './check-parity-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -106,34 +106,6 @@ function stripLineComments(content) {
     .join('\n');
 }
 
-// Blanks (not slices) `#[cfg(test)] mod` spans to keep offsets stable. Only gates a module when `mod \w+ {` follows
-// the attribute, so an attribute on `fn`/`use` never blanks a later real module.
-function stripCfgTestModules(content) {
-  const attrRe = /#\[cfg\(test\)\]/g;
-  let result = content;
-  let m;
-  while ((m = attrRe.exec(result))) {
-    const afterAttr = m.index + m[0].length;
-    const modMatch = matchModAfterAttr(result.slice(afterAttr));
-    if (!modMatch) {
-      attrRe.lastIndex = afterAttr;
-      continue;
-    }
-    const braceStart = afterAttr + modMatch[0].length - 1;
-    let depth = 1;
-    let i = braceStart + 1;
-    while (i < result.length && depth > 0) {
-      if (result[i] === '{') depth += 1;
-      else if (result[i] === '}') depth -= 1;
-      i += 1;
-    }
-    const span = result.slice(m.index, i);
-    result = result.slice(0, m.index) + span.replace(/[^\n]/g, ' ') + result.slice(i);
-    attrRe.lastIndex = i;
-  }
-  return result;
-}
-
 // Comments and `#[cfg(test)]` modules are stripped first so neither inflates the registration count.
 function findRustRegisteredRequests() {
   const registered = new Set();
@@ -202,8 +174,8 @@ function isEventSentDirectlyFromLaneFile(constName, value) {
   const freeEmitRe = new RegExp(`\\bemit\\(\\s*[^,]+,\\s*(?:[\\w:]+::)?${constName}\\b`);
   const payloadPairRe = new RegExp(`\\(\\s*(?:[\\w:]+::)?${constName}\\s*,\\s*(?:json!|payload\\b)`);
   for (const file of walk(tauriSrcDir)) {
-    if (!file.endsWith('.rs') || path.basename(file) === 'events.rs') continue;
-    const content = stripLineComments(readFile(file));
+    if (!file.endsWith('.rs') || path.basename(file) === 'events.rs' || isRustTestSourcePath(file)) continue;
+    const content = stripCfgTestModules(stripLineComments(readFile(file)));
     if (methodCallRe.test(content) || freeEmitRe.test(content) || payloadPairRe.test(content)) return true;
   }
   return false;
