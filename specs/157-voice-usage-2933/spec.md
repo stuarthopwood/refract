@@ -78,7 +78,7 @@ The page fetches nothing remote; all data comes over existing IPC. The CSP is un
 
 ## Shared files with sibling lanes
 
-#2932 and #2504 also touch `settings.rs` known-keys, `store/voice.rs`, `ipc/voice.rs` and `src/shared/model.ts`. This slice changes those only additively (see tasks.md "Shared files").
+#2932 and #2504 also touch `settings.rs` known-keys, `store/voice.rs`, `ipc/voice.rs` and `src/shared/model.ts`. This slice changes those only additively and does not touch `src/shared/model.ts` (at its 600-line cap on #2932); new shared types go in `src/shared/ipc-usage.ts`, or `src/shared/voiceUsage.ts` if that file would pass the cap (see tasks.md "Shared files").
 
 Merge-order coordination is FR-012 and [contracts/voice-usage-recorder.md](contracts/voice-usage-recorder.md) "Merge-order rule"; it is posted on #2932 and #2504 and carried by tasks T035 and T036.
 
