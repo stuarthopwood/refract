@@ -154,3 +154,12 @@ describe('the Role section the /role command focuses', () => {
     expect(menuOf(render())).toContain('Choose role or model…')
   })
 })
+
+describe('the polite status region', () => {
+  const statusOf = (html: string): string => /<span role="status" class="sr-only">([^<]*)<\/span>/.exec(html)?.[1] ?? 'missing'
+
+  it('is empty while nothing waits, then names the mode change that waits for the end of the turn', () => {
+    expect(statusOf(render())).toBe('')
+    expect(statusOf(render({ workingModePending: 'grill' }))).toMatch(/^Grill.* after this turn$/)
+  })
+})
