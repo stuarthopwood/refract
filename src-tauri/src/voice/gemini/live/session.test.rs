@@ -458,10 +458,7 @@ async fn a_panicking_session_still_frees_the_slot_and_tells_the_sink_it_was_aban
     let rig = rig_with(vec![FakeTransport::new()], None, true);
     ready(&rig).await;
     rig.usage.panic_on_progress.store(true, Ordering::SeqCst);
-    push(
-        &rig.sockets[0],
-        json!({ "usageMetadata": { "totalTokenCount": 1 } }),
-    );
+    rig.sockets[0].push_text(r#"{"usageMetadata":{"totalTokenCount":1}}"#);
     settle().await;
     assert!(!rig.handle.is_active());
     assert_eq!(rig.usage.abandoned.load(Ordering::SeqCst), 1);
