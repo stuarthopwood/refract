@@ -37,9 +37,8 @@ pub struct SplitLayout {
     pub focused_index: u8,
 }
 
-/// Stores only the difference from the default: an id absent from `collapsed_repository_ids` is
-/// open; `archived_open` defaults `false` (#735). `collapsed_parent_ids` does the same for parent
-/// Sessions in the tree (#1862): absent means expanded.
+/// Stores only the difference from the default: an absent repository or parent id is open and
+/// `archived_open` defaults `false` (#735, #1862).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListCollapse {
@@ -51,10 +50,12 @@ pub struct SessionListCollapse {
     /// Absent in a pre-#1862 file reads as empty, so every parent starts expanded.
     #[serde(default)]
     pub collapsed_parent_ids: Vec<String>,
-    /// Sessions whose nested Conversation list is open (#472). Absent in an older file reads as
-    /// empty, so every Session starts collapsed.
+    /// Sessions whose nested Conversation list is open (#472); absent reads as empty.
     #[serde(default)]
     pub expanded_conversation_session_ids: Vec<String>,
+    /// The order inside each Project group; absent or unknown reads as Recent.
+    #[serde(default)]
+    pub sort: settings_parse::SessionSort,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,10 +142,14 @@ pub struct Settings {
     #[serde(flatten)]
     pub director: director_strict::DirectorSettings,
     #[serde(flatten)]
+    pub default_working_mode: default_working_mode::DefaultModeSettings,
+    #[serde(flatten)]
     pub agent_personas: agent_personas::AgentPersonaSettings,
     /// Voice input switch, push-to-talk chord and send-on-release (`voice.rs`, #2500).
     #[serde(flatten)]
     pub voice: voice::VoiceSettings,
+    #[serde(flatten)]
+    pub character_placements: personal_agent_character::placements::CharacterPlacements,
     /// Automatic handoff of a long Conversation; default on (#2670).
     pub auto_handoff: bool,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
@@ -155,12 +160,12 @@ pub struct Settings {
 // Per-setting modules (#806); parse helpers are in `settings_parse.rs`.
 #[path = "settings_parse.rs"]
 mod settings_parse;
-pub(crate) use settings_parse::sanitize_collapsed_ids;
 use settings_parse::{
-    clamp_pull_requests_list_width_px, default_session_list_collapse,
-    parse_pull_requests_list_width_px, parse_session_list_collapse, parse_session_readout,
-    parse_split_layout,
+    clamp_pull_requests_list_width_px, default_session_list_collapse, is_flattened_key,
+    parse_approval_mode, parse_chat_width, parse_custom_theme, parse_pull_requests_list_width_px,
+    parse_session_list_collapse, parse_session_readout, parse_split_layout,
 };
+pub(crate) use settings_parse::{sanitize_collapsed_ids, SessionSort};
 #[path = "activity_text.rs"]
 mod activity_text;
 #[path = "alarms.rs"]
@@ -198,8 +203,11 @@ pub use session_cleanup::SessionCleanup;
 mod agent_personas;
 #[path = "default_clone_folder.rs"]
 mod default_clone_folder;
+#[path = "default_working_mode.rs"]
+mod default_working_mode;
 #[path = "director_strict.rs"]
 mod director_strict;
+pub use default_working_mode::{is_valid_default, DefaultModeSettings};
 #[path = "finished_turn_times.rs"]
 mod finished_turn_times;
 #[path = "idle_stop.rs"]
@@ -209,7 +217,7 @@ pub mod mcp_policy;
 #[path = "notification_sounds.rs"]
 mod notification_sounds;
 #[path = "personal_agent_character.rs"]
-mod personal_agent_character;
+pub mod personal_agent_character;
 #[path = "personal_agent_orb.rs"]
 pub mod personal_agent_orb;
 #[path = "reduce_motion.rs"]
@@ -253,11 +261,7 @@ impl SettingsStore {
                 .await?;
         let object = raw.as_object().cloned().unwrap_or_default();
 
-        // A corrupt value falls back to `ask`; `ApprovalMode` is a real enum.
-        let approval_mode = object
-            .get("approvalMode")
-            .and_then(|v| serde_json::from_value::<ApprovalMode>(v.clone()).ok())
-            .unwrap_or(ApprovalMode::Ask);
+        let approval_mode = parse_approval_mode(&object);
 
         let session_readout = parse_session_readout(object.get("sessionReadout"));
 
@@ -274,10 +278,7 @@ impl SettingsStore {
         let raw_watermark_enabled = object.get("watermarkEnabled").and_then(Value::as_bool);
         let watermark_enabled = raw_watermark_enabled.unwrap_or(true);
 
-        let chat_width = object
-            .get("chatWidth")
-            .and_then(|v| serde_json::from_value::<ChatWidth>(v.clone()).ok())
-            .unwrap_or(ChatWidth::Full);
+        let chat_width = parse_chat_width(&object);
 
         let holiday_touches = super::holiday_touches::parse(&object);
         let status_style = status_style::parse(&object);
@@ -313,8 +314,6 @@ impl SettingsStore {
         let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
-        let personal_agent_character = personal_agent_character::parse(&object);
-        let personal_agent_character_id = personal_agent_character::parse_id(&object);
         let personal_agent_orb_composer =
             personal_agent_orb::parse(&object, personal_agent_orb::COMPOSER_KEY);
         let personal_agent_orb_row =
@@ -338,13 +337,9 @@ impl SettingsStore {
         let pull_requests_list_width_px = parse_pull_requests_list_width_px(&object);
         let right_pane = right_pane::parse_from_disk(&object);
 
-        let custom_theme = object
-            .get("customTheme")
-            .and_then(Value::as_str)
-            .filter(|id| !id.is_empty() && id.len() <= 48)
-            .map(str::to_string);
+        let custom_theme = parse_custom_theme(&object);
 
-        const KNOWN_FIELDS: [&str; 54] = [
+        const KNOWN_FIELDS: [&str; 51] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -393,16 +388,13 @@ impl SettingsStore {
             mcp_policy::KEY,
             agent_personas::KEY,
             agent_personas::TONE_KEY,
-            voice::ENABLED_KEY,
-            voice::CHORD_KEY,
-            voice::SEND_KEY,
-            voice::REPLIES_KEY,
-            voice::CLIP_KEY,
             auto_handoff::KEY,
+            default_working_mode::KEY,
+            default_working_mode::NOTICE_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
-            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !director_strict::owns(key))
+            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !is_flattened_key(key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
 
@@ -434,8 +426,8 @@ impl SettingsStore {
             show_scrollbar_map,
             show_finished_turn_times,
             stacked_pull_requests,
-            personal_agent_character,
-            personal_agent_character_id,
+            personal_agent_character: personal_agent_character::parse(&object),
+            personal_agent_character_id: personal_agent_character::parse_id(&object),
             personal_agent_orb_composer,
             personal_agent_orb_row,
             personal_agent_messageable: personal_agent_messageable::parse(&object),
@@ -453,8 +445,10 @@ impl SettingsStore {
             idle_stop_minutes,
             mcp_policy,
             director: director_strict::parse(&object),
+            default_working_mode: default_working_mode::parse(&object),
             agent_personas: agent_personas::parse(&object),
             voice: voice::parse(&object),
+            character_placements: personal_agent_character::placements::parse(&object),
             auto_handoff: auto_handoff::parse(&object),
             extra,
         };
@@ -558,6 +552,7 @@ impl SettingsStore {
         idle_stop::write(&mut map, self.data.idle_stop_minutes);
         mcp_policy::write(&mut map, &self.data);
         director_strict::write(&mut map, &self.data.director);
+        default_working_mode::write(&mut map, &self.data.default_working_mode);
         agent_personas::write(&mut map, &self.data.agent_personas);
         voice::write(&mut map, &self.data.voice);
         auto_handoff::write(&mut map, self.data.auto_handoff);

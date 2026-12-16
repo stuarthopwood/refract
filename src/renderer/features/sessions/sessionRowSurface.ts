@@ -13,8 +13,6 @@ export interface SessionRowSurface {
   announce(message: string): void
   /** An open request: plain click or Enter, Ctrl+click, or the "Open in split" menu item. */
   open(event: { ctrlKey: boolean; detail?: number }): void
-  /** A New session create succeeded; `isStillHere` and `focusOrigin` let it respect where focus is. */
-  created(created: Session, ctx: { isStillHere(): boolean; focusOrigin(): void }): void
 }
 
 /** Archive and restore for a row on a `SessionRowSurface`: focus fallback, an announcement held

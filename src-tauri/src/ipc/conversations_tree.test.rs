@@ -173,6 +173,7 @@ async fn rig_without_agent() -> Rig {
     let state = AppState {
         data_dir: dir.clone(),
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle: slot,

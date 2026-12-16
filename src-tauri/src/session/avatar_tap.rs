@@ -2,13 +2,14 @@
 // text-free frame types into `AvatarSignal`s. A Project Session never gets a tap. No frame text, tool
 // name or error text is read: only the frame's type and two enum-like fields.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tokio::sync::watch;
 
 use super::agent::{SessionAgent, SessionStatus};
+use super::SessionManager;
 use crate::avatar::driver::{AvatarDriver, AvatarSignal};
 use crate::store::registry::{RegistryStore, Session};
 
@@ -26,6 +27,7 @@ pub(super) fn start(agent: &SessionAgent) {
     let registry = agent.tool_registry().clone();
     let session_id = agent.session_id().to_owned();
     let status = agent.subscribe_status();
+    let manager = Arc::downgrade(&manager);
     // Settled here, not in the task, so a Personal Session is tracked before any frame can flow. A
     // contended registry falls back to the task.
     let known = registry
@@ -34,12 +36,13 @@ pub(super) fn start(agent: &SessionAgent) {
         .map(|store| is_personal_in(&store, &session_id));
     match known {
         Some(false) => return,
+        // Runs under get_or_create_agent's agents lock, which orders it against remove_agent.
         Some(true) => driver.track(&session_id, Instant::now()),
         None => {}
     }
     // `tauri`'s runtime, not `tokio::spawn`: agents are also created where no runtime is current.
     tauri::async_runtime::spawn(async move {
-        if known == Some(true) || is_personal(&registry, &session_id).await {
+        if known == Some(true) || settle_deferred(&manager, &registry, &session_id).await {
             run(driver, session_id, status, TICK, Instant::now).await;
         }
     });
@@ -51,14 +54,27 @@ fn is_personal_in(store: &RegistryStore, session_id: &str) -> bool {
         .is_some_and(Session::is_personal)
 }
 
-async fn is_personal(registry: &tokio::sync::Mutex<RegistryStore>, session_id: &str) -> bool {
-    let store = registry.lock().await;
-    is_personal_in(&store, session_id)
+/// Contended-registry path: tracks only a Personal Session whose agent is still registered, so a
+/// concurrent removal is not undone.
+async fn settle_deferred(
+    manager: &Weak<SessionManager>,
+    registry: &tokio::sync::Mutex<RegistryStore>,
+    session_id: &str,
+) -> bool {
+    let personal = {
+        let store = registry.lock().await;
+        is_personal_in(&store, session_id)
+    };
+    personal
+        && manager
+            .upgrade()
+            .is_some_and(|manager| manager.track_avatar_if_live(session_id))
 }
 
-/// Tracks the Session, seeds its pose from the current status (the watch only reports changes), then
-/// feeds each status change to the driver until the agent is gone, and untracks it on the way out.
-/// `clock` is injected so a test can move time without waiting 300 s.
+/// Seeds the pose from the current status (the watch only reports changes), then feeds each status
+/// change to the driver until the agent is gone, and untracks the Session on the way out. The caller
+/// has already tracked it: tracking here would undo a `remove_agent` that ran first. `clock` is
+/// injected so a test can move time without waiting 300 s.
 pub(super) async fn run(
     driver: Arc<AvatarDriver>,
     session_id: String,
@@ -66,7 +82,6 @@ pub(super) async fn run(
     tick: Duration,
     clock: impl Fn() -> Instant,
 ) {
-    driver.track(&session_id, clock());
     let initial = *status.borrow_and_update();
     driver.signal(&session_id, AvatarSignal::StatusChanged(initial), clock());
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick, tick);

@@ -19,7 +19,7 @@ import {
 } from '@/components/ComposerBox'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
-import { dismissSlashCommandRefusalToast, EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, useChatScrollStore, useCommandsStore, useDraftStore, useQueueStore, useSessionsStore, useSettingsStore, useSplitStore, useViewStore } from '@/state'
+import { EMPTY_QUEUE, notify, notifyComposerRefusal, notifyPersistentError, useCommandsStore, useDraftStore, useQueueStore, useSessionsStore, useSettingsStore, useSplitStore, useViewStore } from '@/state'
 import type { SessionStatusEvent, SlashCommand } from '../../../shared/ipc'
 import { isWakeableStop } from '../../../shared/idleStop'
 import { describeStopReason } from './ChatPane'
@@ -72,7 +72,8 @@ import type { ImagePathAttachFailureReason, ImagePathCandidate, PendingTextChip 
 import type { QueuedMessages } from './useQueuedMessages'
 import { computeEnterSendsQueuedFollowUp } from './enterSendsQueuedFollowUp'
 import { registerComposer, sendFromComposer } from './composerSend'
-import { draftUnchangedSinceSend, isNewConversationCommand, isNewPromptCommand, sendFailureRecovery, sendRefusal } from './newPromptCommand'
+import { submitPrompt } from './submitPrompt'
+import { isNewConversationCommand, isNewPromptCommand, sendRefusal } from './newPromptCommand'
 import { isLocalNativeCommand, parseSlashCommand } from '../../../shared/slash-commands'
 import { askSideQuestion } from './sideQuestion'
 import { composerModeFor, composerSrHint, SIDE_QUESTION_LABEL, sideQuestionRefusal } from './composer-mode'
@@ -350,8 +351,6 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
       return
     }
     const images = attachments.images.length > 0 ? attachments.images.map(toImageContent) : undefined
-    // A bare `/new` resets via `transcript:patch`, racing this call's result, so scroll memory is cleared before sending (#485).
-    // A failed send (e.g. SessionNotIdleError) restores the saved scroll position via `restoreIfAbsent`.
     const slashInvocation = parseSlashCommand(message)
     // `/btw` is handled locally and never forwarded to OMP: it opens the Side chat panel and asks through `useSideChatStore`.
     if (slashInvocation?.name === 'btw') {
@@ -371,40 +370,20 @@ export function MessageInput({ sessionId, stopReason, stopDetail, extraDescribed
       return
     }
     const newConversation = isNewConversationCommand(slashInvocation)
-    const previousScroll = newConversation ? useChatScrollStore.getState().bySession[sessionId] : undefined
-    if (newConversation) {
-      useChatScrollStore.getState().clear(sessionId)
-      // `inFlight` blocks `record()` until send settles so the old Conversation's scroll isn't inherited by the new one.
-      useChatScrollStore.getState().setInFlight(sessionId, true)
-    }
-    let result
     // #926: appended to the OUTGOING text only, never into `message` above, so `parseSlashCommand` keeps reading the developer's own typed text.
     const outgoingMessage = appendFileAttachmentText(message, attachments.files)
-    try {
-      result = await window.refract.chat.send(sessionId, outgoingMessage, images)
-    } finally {
-      if (newConversation) {
-        useChatScrollStore.getState().setInFlight(sessionId, false)
-      }
-    }
-    if (!result.ok) {
-      const recovery = sendFailureRecovery({
-        code: result.error.code,
-        newConversation,
-        draftText,
-        draftUnchanged: draftUnchangedSinceSend(useDraftStore.getState().bySession[sessionId], { text: draftText, attachments })
-      })
-      if (recovery.kind === 'restore-prompt') useDraftStore.getState().setText(sessionId, recovery.text)
-      else if (recovery.kind === 'restore-scroll') useChatScrollStore.getState().restoreIfAbsent(sessionId, previousScroll)
-      notify(result.error, sessionId)
-      return
-    }
-    dismissSlashCommandRefusalToast(sessionId)
-    if (imageOnly) useQueueStore.getState().setImageOnly(sessionId, result.value.queued ? imageDisplayNames(attachments.images) : null)
-    // Clear only if the store still holds what this send captured; the user may have kept typing during the await.
-    if (draftUnchangedSinceSend(useDraftStore.getState().bySession[sessionId], { text: draftText, attachments })) {
-      useDraftStore.getState().clear(sessionId)
-    }
+    // A bare `/new` resets via `transcript:patch`, racing this call's result, so scroll memory is cleared before sending (#485).
+    const accepted = await submitPrompt({
+      sessionId,
+      draftText,
+      attachments,
+      outgoingMessage,
+      images,
+      newConversation,
+      imageOnly,
+      imageNames: () => imageDisplayNames(attachments.images)
+    })
+    if (!accepted) return
     // The new Conversation's reset must not strand keyboard focus away from the composer (WCAG 2.4.3).
     if (isNewPromptCommand(slashInvocation)) textareaRef.current?.focus()
     // Typing during the awaits can schedule a ghost request against the wiped draft; invalidate again (#358/#359).

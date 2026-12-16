@@ -13,7 +13,7 @@ normally.
   check:parity` (generated IPC parity table, `src/shared/ipc.ts` against `src-tauri/src`).
   For `src-tauri/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
   (run with `--manifest-path src-tauri/Cargo.toml` from the repository root, or `cd src-tauri`
-  first). `pnpm ci:local` (`.github/ci-local.yml`) runs all of these and is the merge gate. GitHub
+  first). `pnpm ci:local` (`.github/ci-local.yml`) runs all of these, skipping the Rust ones when no Rust input changed (`--full` forces them), and is the merge gate. GitHub
   Actions runs only the fast tier (`.github/workflows/pr-fast.yml`) on every pull request to `main`:
   `pnpm typecheck`, `pnpm test`, and the `check:*` steps that need no cargo, Windows, or built
   bundle, on `ubuntu-latest`. It has no cargo, no Windows runner, no push trigger and no nightly
@@ -64,6 +64,22 @@ from the former Electron CDP skill (`scripts/verify-tauri-cdp.mjs`).
   keeps file and line numbers in backtraces but drops variable-level debug info, so a debugger
   cannot inspect locals. Neither setting removes existing artefacts; after changing them, run
   `pnpm cache:sweep` to drop the stale incremental data and the old full-debug dev build.
+- `pnpm ci:local` sets `CARGO_BUILD_JOBS` for every step from `REFRACT_CI_JOBS` (a positive
+  integer, default 2; anything else is an error) and leaves `RUST_TEST_THREADS` as you set it.
+  `REFRACT_CI_JOBS` always wins: a `CARGO_BUILD_JOBS` already exported in your shell is overridden,
+  never used, and the run's first line prints the source and what it overrode. Only the
+  build-slot holder runs cargo, so raise `REFRACT_CI_JOBS` above 1 for that lane alone; every
+  other lane sets `REFRACT_CI_JOBS=1` or runs no cargo. A run ends with a table of each step's status and wall
+  time, printed even when a step fails; steps the Rust tier skipped read `skipped (rust tier)` and
+  steps an earlier failure kept from running read `not run`. `tier: rust` steps are skipped when the
+  branch's changes touch no Rust input; `pnpm ci:local --full` forces them. The trigger list is in
+  `docs/development/test-strategy.md`; a `package.json` or `pnpm-lock.yaml` change triggers it only
+  when it touches an `@tauri-apps/*` package.
+- `REFRACT_CI_INCREMENTAL=1` sets `CARGO_INCREMENTAL=1` for the `tier: rust` steps of `pnpm ci:local`
+  only (default off, `.cargo/config.toml` unchanged; anything but 0 or 1 is an error). Those steps
+  run in the order voice build, clippy, `cargo test --no-run`, `cargo test`, Tauri build, so lint
+  and tests share one dev-profile target dir. After them the summary prints the shared target size
+  against the 10 GB warning limit (`cache:sweep` itself prunes by age, not by size).
 - `scripts/verify-tauri.mjs` (`pnpm verify:tauri`, issue #795) is the CDP harness: a scratch data
   directory (`REFRACT_DATA_DIR`, debug builds only, since Tauri has no `--user-data-dir`
   equivalent), a scratch git repository, and a recorded-frame fake `omp` on PATH ahead of the

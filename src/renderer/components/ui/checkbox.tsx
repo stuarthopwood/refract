@@ -68,5 +68,19 @@ export const CHECKBOX_BOX_ONLY_CLASS = [
   "focus-visible:border-muted-foreground focus-visible:ring-(length:--focus-ring-width)",
   "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:border-muted-foreground"
 ].join(" ")
+// A done tick drops the box for the done icon; hover and focus-visible bring the empty box back (still keyboard reachable) so the next press reads as "reopen".
+export const CHECKBOX_DONE_CLASS =
+  "data-[state=checked]:border-transparent data-[state=checked]:hover:border-muted-foreground data-[state=checked]:focus-visible:border-muted-foreground"
 
-export { CheckboxItem, CheckboxIndicator }
+/** The icon slot of a done tick; the caller passes the icon, and it hides while the box is hovered or focused. */
+function CheckboxDoneIndicator({ className, ...props }: React.ComponentProps<typeof CheckboxPrimitive.Indicator>) {
+  return (
+    <CheckboxPrimitive.Indicator
+      data-slot="checkbox-done-indicator"
+      className={cn("grid place-content-center place-items-center group-hover/checkbox-item:opacity-0 group-focus-visible/checkbox-item:opacity-0", className)}
+      {...props}
+    />
+  )
+}
+
+export { CheckboxItem, CheckboxIndicator, CheckboxDoneIndicator }

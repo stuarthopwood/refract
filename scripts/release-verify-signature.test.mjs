@@ -217,7 +217,8 @@ describe('command line', () => {
 
 // The signed path is covered by the release dry run; an unsigned file needs no certificate.
 describe.runIf(process.platform === 'win32')('readAuthenticode', () => {
-  // Windows PowerShell cold start alone can exceed vitest's 5 s default.
+  // The blocking spawn's exit is the only completion signal; a cold Windows PowerShell start took 39 s under load
+  // (3-11 s idle), so the budget covers that with margin.
   it('reports an unsigned file as NotSigned with no signer and no timestamp', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'release-verify-signature-'));
     try {
@@ -227,5 +228,5 @@ describe.runIf(process.platform === 'win32')('readAuthenticode', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 120_000);
 });

@@ -32,6 +32,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use refract_tauri_lib::events::EventSink;
 use refract_tauri_lib::ipc::{register_handlers, AppState, Dispatcher};
+use refract_tauri_lib::session::working_mode::WorkingMode;
 use refract_tauri_lib::session::{SessionManager, SessionStatus};
 use refract_tauri_lib::store::registry::RegistryStore;
 use refract_tauri_lib::store::settings::SettingsStore;
@@ -141,6 +142,7 @@ async fn make_state(dir: &Path) -> AppState {
         app_handle: app_handle_slot,
         session_manager,
         voice,
+        key_store: Arc::new(refract_tauri_lib::voice::gemini::key_store::MemoryKeyStore::default()),
     }
 }
 
@@ -464,6 +466,16 @@ async fn session_scenario_replays_against_the_fake_omp_tape() {
     let data_guard = scratch_dir("refract-contract-replay-data-");
     let data_dir = data_guard.path().to_path_buf();
     let state = make_state(&data_dir).await;
+    // The tape pins the wire, not the Director prompt: write the picker's own key (as the Settings
+    // picker does, minus its omp config write) so the root Session starts Interactive and the
+    // golden stays independent of the default mode.
+    state
+        .settings
+        .lock()
+        .await
+        .set_default_working_mode(WorkingMode::Interactive)
+        .await
+        .expect("pin the default working mode");
     let mut dispatcher = Dispatcher::new();
     register_handlers(&mut dispatcher);
 

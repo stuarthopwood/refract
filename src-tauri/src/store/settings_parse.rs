@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use super::{SessionListCollapse, SessionReadout, SplitLayout};
+use super::{ApprovalMode, ChatWidth, SessionListCollapse, SessionReadout, SplitLayout};
 
 /// Default session readout flags.
 fn default_session_readout() -> SessionReadout {
@@ -68,6 +68,41 @@ pub(super) fn parse_split_layout(value: &Value) -> Option<SplitLayout> {
     })
 }
 
+/// The session list's order inside a Project group; the wire value is the lowercase name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionSort {
+    #[default]
+    Recent,
+    Name,
+    Status,
+}
+
+impl SessionSort {
+    /// An absent, mistyped or unknown value (an older file, or a newer build's order) is Recent.
+    pub(crate) fn from_value(value: Option<&Value>) -> Self {
+        match value.and_then(Value::as_str) {
+            Some("name") => Self::Name,
+            Some("status") => Self::Status,
+            _ => Self::Recent,
+        }
+    }
+
+    /// The IPC write path: an absent key is Recent, a known string is itself, anything else is `None`.
+    pub(crate) fn from_wire(value: Option<&Value>) -> Option<Self> {
+        match value {
+            None => Some(Self::Recent),
+            Some(Value::String(name)) => match name.as_str() {
+                "recent" => Some(Self::Recent),
+                "name" => Some(Self::Name),
+                "status" => Some(Self::Status),
+                _ => None,
+            },
+            Some(_) => None,
+        }
+    }
+}
+
 /// A malformed `sessionListCollapse` resets to the default; duplicate ids are de-duplicated (#735).
 pub(super) fn default_session_list_collapse() -> SessionListCollapse {
     SessionListCollapse {
@@ -76,6 +111,7 @@ pub(super) fn default_session_list_collapse() -> SessionListCollapse {
         show_hidden: false,
         collapsed_parent_ids: Vec::new(),
         expanded_conversation_session_ids: Vec::new(),
+        sort: SessionSort::Recent,
     }
 }
 
@@ -129,6 +165,7 @@ pub(super) fn parse_session_list_collapse(value: &Value) -> Option<SessionListCo
         show_hidden,
         collapsed_parent_ids,
         expanded_conversation_session_ids,
+        sort: SessionSort::from_value(object.get("sort")),
     })
 }
 
@@ -152,4 +189,35 @@ pub(super) fn parse_pull_requests_list_width_px(object: &serde_json::Map<String,
         .and_then(Value::as_i64)
         .map(clamp_pull_requests_list_width_px)
         .unwrap_or(PULL_REQUESTS_LIST_WIDTH_PX_DEFAULT)
+}
+
+/// A corrupt value falls back to `ask`; `ApprovalMode` is a real enum.
+pub(super) fn parse_approval_mode(object: &serde_json::Map<String, Value>) -> ApprovalMode {
+    object
+        .get("approvalMode")
+        .and_then(|v| serde_json::from_value::<ApprovalMode>(v.clone()).ok())
+        .unwrap_or(ApprovalMode::Ask)
+}
+
+pub(super) fn parse_chat_width(object: &serde_json::Map<String, Value>) -> ChatWidth {
+    object
+        .get("chatWidth")
+        .and_then(|v| serde_json::from_value::<ChatWidth>(v.clone()).ok())
+        .unwrap_or(ChatWidth::Full)
+}
+
+/// A custom theme id is kept only when non-empty and at most 48 characters.
+pub(super) fn parse_custom_theme(object: &serde_json::Map<String, Value>) -> Option<String> {
+    object
+        .get("customTheme")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty() && id.len() <= 48)
+        .map(str::to_string)
+}
+
+/// Whether a flattened sub-struct owns `key`, so `Settings` does not also keep it as an unknown key.
+pub(super) fn is_flattened_key(key: &str) -> bool {
+    super::director_strict::owns(key)
+        || super::personal_agent_character::placements::owns(key)
+        || super::voice::owns(key)
 }

@@ -42,8 +42,8 @@ beforeEach(() => {
   accounts.setState({ github: [account('github.com', 'me', true, 'photo-me')] })
   repositories.setState({
     repositories: [
-      repository('on-github', { kind: 'has', host: 'GitHub.com' }),
-      repository('on-enterprise', { kind: 'has', host: 'ghe.example.com' }),
+      repository('on-github', { kind: 'has', host: 'GitHub.com', hasOriginRemote: true }),
+      repository('on-enterprise', { kind: 'has', host: 'ghe.example.com', hasOriginRemote: true }),
       repository('no-remote', { kind: 'unknown' })
     ]
   })

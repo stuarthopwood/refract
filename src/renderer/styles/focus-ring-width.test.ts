@@ -1,5 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readSourceFiles } from '../../../scripts/source-files.mjs'
 
 const rendererDir = new URL('..', import.meta.url)
 const css = readFileSync(new URL('styles/globals.css', rendererDir), 'utf8')
@@ -17,8 +20,8 @@ const RAW_FOCUS_WIDTH = /focus[^\s"'`]*:(?:outline|ring)-(?:[1-9]\d*|\[\d+px\])$
 // State rings share the `ring-N` name but mark invalid/checked/selected, not keyboard focus.
 const isStateRing = (token: string): boolean => /^aria-invalid:|data-\[|^[a-z-]*:?aria-/.test(token)
 
-const sourceFiles = (): string[] =>
-  (readdirSync(rendererDir, { recursive: true }) as string[]).filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file))
+// Every focus width token contains `focus…:outline-` or `focus…:ring-`; files without it need no line scan.
+const MAYBE_FOCUS_WIDTH = /focus[^\s"'`]*:(?:outline|ring)-/
 
 describe('focus ring width token', () => {
   it('root_is_2px_and_dark_high_contrast_is_3px', () => {
@@ -37,13 +40,14 @@ describe('focus ring width token', () => {
     expect(flagged('data-[state=checked]:ring-2')).toBe(false)
   })
 
-  it('no_renderer_source_hard_codes_a_focus_outline_or_ring_width', () => {
+  it('no_renderer_source_hard_codes_a_focus_outline_or_ring_width', async () => {
     const offenders: string[] = []
-    for (const file of sourceFiles()) {
-      const lines = readFileSync(new URL(file.replaceAll('\\', '/'), rendererDir), 'utf8').split(/\r?\n/)
-      for (const [index, line] of lines.entries()) {
+    const rendererRoot = fileURLToPath(rendererDir)
+    for (const [path, text] of await readSourceFiles(rendererRoot)) {
+      if (!MAYBE_FOCUS_WIDTH.test(text)) continue
+      for (const [index, line] of text.split(/\r?\n/).entries()) {
         for (const token of line.split(/[\s"'`]+/)) {
-          if (RAW_FOCUS_WIDTH.test(token) && !isStateRing(token)) offenders.push(`${file}:${index + 1} ${token}`)
+          if (RAW_FOCUS_WIDTH.test(token) && !isStateRing(token)) offenders.push(`${relative(rendererRoot, path)}:${index + 1} ${token}`)
         }
       }
     }

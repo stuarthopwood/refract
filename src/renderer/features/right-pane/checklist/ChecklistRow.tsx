@@ -1,7 +1,8 @@
 import { Spinner } from '@/components/ui/spinner'
+import { COMPLETE_LOOK } from '@/components/NodeStatusIcon'
 import { memo, useId } from 'react'
 import { InlineStatus } from '@/components/InlineStatus'
-import { CHECKBOX_BOX_ONLY_CLASS, CheckboxIndicator, CheckboxItem } from '@/components/ui/checkbox'
+import { CHECKBOX_BOX_ONLY_CLASS, CHECKBOX_DONE_CLASS, CheckboxDoneIndicator, CheckboxItem } from '@/components/ui/checkbox'
 import { INSET_FOCUS_RING_CLASS } from '@/components/ui/focus-classes'
 import { cn } from '@/lib/utils'
 import { clearHighlightUnlessFocusWithin, selectRowHighlight, useChecklistHighlightStore } from '@/state/checklist-highlight'
@@ -19,7 +20,7 @@ import { DependenciesTrigger } from './DependsOnDisclosure'
 import { useRowDrawerTriggers } from './row-drawers'
 import { timeLabel } from './time-box'
 import { needsValueToTick } from './checklist-tick'
-import { displayStatus } from './checklist-next'
+import { displayStatus, isWaitingRow } from './checklist-next'
 import { OwnerAvatar } from './OwnerAvatar'
 
 interface ChecklistRowProps {
@@ -58,7 +59,8 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const reasonId = `${id}-reason`
   const complete = item.status === 'complete'
   const needsValue = needsValueToTick(item)
-  const status = displayStatus(item, isNext ? item.id : null)
+  const nextId = isNext ? item.id : null
+  const status = displayStatus(item, nextId)
   const { Icon, className, word, showWord: glyphShowsWord } = CHECKLIST_STATUS_GLYPH[status]
   const timed = showsBell(item)
   // Only the chip's own state: a timed row whose chip renders nothing keeps its visible status word.
@@ -83,6 +85,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
   const depCount = item.dependsOn?.length ?? 0
   const showDeps = !complete
   const tookShown = complete && timeLabel(item, 0) !== null
+  const waitingMuted = isWaitingRow(item, nextId)
 
   return (
     <li
@@ -98,7 +101,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
         if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
       }}
       // The top padding is always the label's height, so the label never covers the first line and marking a row never moves its neighbours; the ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
-      className={cn('relative flex flex-col gap-1 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', INSET_FOCUS_RING_CLASS, highlight !== undefined && 'ring-2 ring-inset ring-ring')}
+      className={cn('relative flex flex-col gap-1 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', INSET_FOCUS_RING_CLASS, isNext && 'bg-checklist-next-bg', highlight !== undefined && 'ring-2 ring-inset ring-ring')}
     >
       {highlight !== undefined && (
         <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-accent-text forced-colors:text-[CanvasText]">
@@ -115,16 +118,22 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             aria-labelledby={runSentence === null ? `${numberId} ${textId}` : `${numberId} ${textId} ${runId}`}
             aria-describedby={describedBy}
             onCheckedChange={() => onTick(item.id)}
-            className={cn(CHECKBOX_BOX_ONLY_CLASS, 'relative after:absolute after:-inset-1 after:content-[""]')}
+            className={cn(CHECKBOX_BOX_ONLY_CLASS, CHECKBOX_DONE_CLASS, 'relative after:absolute after:-inset-1 after:content-[""]')}
           >
-            {pending ? <Spinner className="size-3" /> : <CheckboxIndicator className="text-severity-success" />}
+            {pending ? (
+              <Spinner className="size-3" />
+            ) : (
+              <CheckboxDoneIndicator>
+                <COMPLETE_LOOK.Icon aria-hidden className={cn('size-4', COMPLETE_LOOK.className, 'forced-colors:text-[CanvasText]')} />
+              </CheckboxDoneIndicator>
+            )}
           </CheckboxItem>
         </span>
         <span className="flex min-w-0 items-baseline gap-1">
           <span id={numberId} data-checklist-number className="shrink-0 text-xs text-muted-foreground">
             #{item.id}
           </span>
-          <span id={textId} className={cn(PLAIN_TEXT, 'min-w-0', complete && 'text-muted-foreground')}>
+          <span id={textId} className={cn(PLAIN_TEXT, 'min-w-0', (complete || waitingMuted) && 'text-muted-foreground')}>
             {item.text}
           </span>
           {runSentence !== null && (
@@ -163,7 +172,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
               tookShown && <TookLine key="took" item={item} />,
               (showWord || announceOnly || completedBy !== undefined) && (
                 <span key="status" id={statusId} className={cn('inline-flex items-center gap-1 text-xs', className)}>
-                  <Icon aria-hidden className="size-4 shrink-0" />
+                  {!complete && <Icon aria-hidden className="size-4 shrink-0" />}
                   {!showWord && <span className="sr-only">{word}</span>}
                   {showWord && <span>{word}</span>}
                   {completedBy !== undefined && <span className="text-muted-foreground">Completed by {completedBy === 'agent' ? 'the agent' : 'you'}</span>}

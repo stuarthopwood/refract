@@ -3,22 +3,20 @@ import { accentRgb, drawCharacter, initialAnimationState } from './drawCharacter
 import type { AnimationState, CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
 import { CALM_FRAME_INTERVAL_MS, createFrameLoop, MIN_FRAME_INTERVAL_MS } from './useCharacterLoopGate'
 import type { LoopMode } from './useCharacterLoopGate'
-
-/** The character's rendered size in CSS pixels. */
-export const CHARACTER_CSS_SIZE = 96
-// A 3x display would quadruple the strip draws for no visible gain at this size.
-const MAX_DPR = 2
+import { backingSize } from './characterSize'
 
 /** The drawing surfaces the renderer needs; the component supplies the real canvases. */
 export interface RenderTarget {
   ctx: CharacterCtx
   buffer: CharacterCtx
   bufferImage: CanvasImageSource
-  /** Sets the visible canvas's backing size in device pixels; this clears it. */
+  /** Sets the visible canvas's backing size in device pixels; this clears it and resets its context state. */
   resize(pxSize: number): void
 }
 
 export interface CharacterView {
+  /** The rendered size in CSS pixels; a change resizes the backing store. */
+  cssSize: number
   /** The selected character's decoded frames; a swap of character swaps these with the landmarks and accent, never one without the other. */
   images: Readonly<Record<AvatarFrameKey, FrameImage>>
   emotion: AvatarEmotion
@@ -51,10 +49,6 @@ export function frameIntervalMs(emotion: AvatarEmotion): number {
   return emotion === 'idle' || emotion === 'sleepy' ? CALM_FRAME_INTERVAL_MS : MIN_FRAME_INTERVAL_MS
 }
 
-export function backingSize(devicePixelRatio: number): number {
-  return Math.round(CHARACTER_CSS_SIZE * Math.min(devicePixelRatio || 1, MAX_DPR))
-}
-
 /** Calls `onChange` when the device pixel ratio changes (a window dragged to another display, a zoom); returns the stop. */
 export function watchDevicePixelRatio(read: () => number, onChange: () => void): () => void {
   if (typeof matchMedia !== 'function') return () => undefined
@@ -85,6 +79,7 @@ export function watchDevicePixelRatio(read: () => number, onChange: () => void):
  */
 export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
   const { target } = deps
+  let cssSize = 0
   let view: CharacterView | null = null
   let state: AnimationState | null = null
   let pxSize = 0
@@ -97,7 +92,7 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
     return {
       emotion: forced ? 'idle' : current.emotion,
       elapsed,
-      cssSize: CHARACTER_CSS_SIZE,
+      cssSize,
       frameKey: forced ? current.idleFrameKey : current.frameKey,
       glowRgb,
       landmarks: current.landmarks,
@@ -121,23 +116,31 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
     () => (view ? frameIntervalMs(view.emotion) : MIN_FRAME_INTERVAL_MS)
   )
 
-  const applyDpr = (): void => {
-    const next = backingSize(deps.devicePixelRatio())
-    if (next === pxSize) return
+  // Resizing clears the canvas and its context state, so smoothing is switched off again; the next frame must repaint even if the pose has not moved.
+  const resizeBacking = (): boolean => {
+    const next = backingSize(cssSize, deps.devicePixelRatio())
+    if (next === pxSize) return false
     pxSize = next
     target.resize(next)
-    // Resizing clears the canvas; the next frame must repaint even if the pose has not moved. A running loop does so itself, a static one now.
+    target.ctx.imageSmoothingEnabled = false
     if (state) state = { ...state, shown: null }
-    if (view && !view.animate) drawStatic()
+    return true
   }
-  applyDpr()
-  const stopDprWatch = watchDevicePixelRatio(deps.devicePixelRatio, applyDpr)
+  target.buffer.imageSmoothingEnabled = false
+  // Before the first view there is no size to follow.
+  const stopDprWatch = watchDevicePixelRatio(deps.devicePixelRatio, () => {
+    if (cssSize > 0 && resizeBacking() && view && !view.animate) drawStatic()
+  })
 
   return {
     update(next) {
       // The pose cache keys on the pose, not the frames, so a swap of character must repaint the same pose.
       if (view && view.images !== next.images && state) state = { ...state, shown: null }
       view = next
+      if (next.cssSize !== cssSize) {
+        cssSize = next.cssSize
+        resizeBacking()
+      }
       glowRgb = accentRgb(next.accentHex)
       loop.setRunning(next.animate)
       if (!next.animate) drawStatic()

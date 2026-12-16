@@ -2,7 +2,6 @@ import { memo, useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSessionListStore } from '@/state'
 import { useEnterOnAppear } from '@/components/useEnterOnAppear'
-import { PersonaName } from '@/components/PersonaName'
 import { HiddenMarker } from './HiddenMarker'
 import { MANAGER_ACCESSIBLE_PART, ManagerMarker } from './ManagerMarker'
 import { GoalMarker, goalAccessiblePart, useSessionGoal } from './GoalMarker'
@@ -33,7 +32,9 @@ import { StateIcon, displayLabel, displayStatus, formatRelativeTimeShort } from 
 import { useSessionRowActions } from './useSessionRowActions'
 import { handsOffFocusOnRemoval } from './sessionRemovalFocus'
 import { useRemovalFocusHandOff } from './useRemovalFocusHandOff'
-import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
+import { lineTwoKind, rollUpReplacesLineTwo, rowKeepsTwoLines } from './SessionRowLineTwo'
+import { runningSubagentCount, sessionRail } from './sessionRail'
+import { MetaRail } from '@/components/MetaRail'
 import { DeleteResidueLine, DeleteResidueRetry, residueStatusText } from './DeleteResidueRow'
 import { describeResidue } from '../../../shared/ipc-worktree-hygiene'
 import { useDeleteResidueStore, useRowFailedAgain, useRowResidue, useRowRetrying } from '@/state/delete-residue-store'
@@ -62,6 +63,7 @@ import {
   treeDescription,
   treeItemAttributes,
   treeNamePart,
+  treeRollUpIcon,
   treeOpenButtonId
 } from './SessionRowTree'
 import type { SessionRowTreeProps } from './SessionRowTree'
@@ -115,7 +117,6 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { session } = props
   const row = useSessionRowActions(
     session,
-    props.repository,
     props.layout === 'table' ? props.surface : undefined,
     props.layout === 'table' ? undefined : props.tree
   )
@@ -137,7 +138,7 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   // The first hover or focus on the row starts the History button's count read (no read for rows nobody touches).
   const [rowTouched, setRowTouched] = useState(false)
   const touchRow = useCallback(() => setRowTouched(true), [])
-  const runningAgents = session.status === 'stopped' ? 0 : (session.activity?.runningSubagents ?? 0)
+  const runningAgents = runningSubagentCount(session)
   const activityText = useSessionRowActivity(session)
   const rowOrb = useAgentOrb(session, 'row')
   const goal = useSessionGoal(session.id)
@@ -150,7 +151,11 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   const { repository } = props
   const fg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-fg'
   const metaFg = isVisible ? 'text-session-row-selected-fg' : 'text-session-row-meta-fg'
-  const lineTwo = lineTwoKind(session, activityText, deleting, Boolean(props.tree && hasTreeChildren(props.tree)), residue)
+  const rail = sessionRail(session, props.tree?.node.children.length ?? 0)
+  const lineTwo = lineTwoKind(session, activityText, deleting, Boolean(props.tree && hasTreeChildren(props.tree)), residue, rail !== null)
+  const railShows = lineTwo === 'branch' && rail !== null
+  const parentTree = props.tree && hasTreeChildren(props.tree) ? props.tree : null
+  const ownStatus = displayStatus(session)
   // Nothing runs on an incomplete delete, so the row stops looking busy while it stays unopenable.
   const incompleteResidue = lineTwo === 'delete-incomplete' ? residue : null
   const busyDeleting = deleting && !incompleteResidue
@@ -171,6 +176,9 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
   ]
     .filter((part): part is string => Boolean(part))
     .join(', ')
+  // A collapsed parent's roll-up already carries its children, so its description adds only the subagents.
+  const rollUpShows = parentTree !== null && rollUpReplacesLineTwo(lineTwo) && !retrying && treeNamePart(parentTree) !== null
+  const railDescription = railShows ? (rollUpShows ? rail?.subagents : rail?.counts) : null
   // An archived row's line 2 is the Project name, which the hover card doesn't expose to screen readers
   // and which tells rows apart in the cross-Project Archived list (#527).
   const activityDescription = [
@@ -184,18 +192,22 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
           ? (repository?.name ?? '')
           : lineTwo === 'activity'
             ? (activityText ?? undefined)
-            : undefined,
+            : (railDescription ?? undefined),
     // The count and the "from" line are in the sr-only description, not the name, so the name stays short (FR-008).
-    props.tree ? treeDescription(props.tree) : props.from ? fromLabelText(props.from) : null
+    props.tree ? treeDescription(props.tree, railShows) : props.from ? fromLabelText(props.from) : null
   ]
     .filter((part): part is string => Boolean(part))
     .join('. ') || undefined
 
   const { tree, children } = props
   const from = tree ? tree.from : props.from
-  const parentTree = tree && hasTreeChildren(tree) ? tree : null
   // A parent's count shares line 2 with the slot, so the slot drops its own indent there.
   const linePad = parentTree ? undefined : 'pl-6'
+  const branchNode = session.branch ? (
+    <span className="font-code">
+      <RowBranchText branch={session.branch} repository={repository} sessionId={session.id} />
+    </span>
+  ) : null
   // A collapsed parent takes the open-Session state while a hidden descendant is the selected Session.
   const showSelected = isVisible || Boolean(tree?.selectedBelow && !tree.open)
   const lineTwoSlot =
@@ -219,13 +231,16 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         {activityText}
       </span>
     ) : (
-      session.branch && (
-        <span className={cn('truncate font-code text-xs', linePad, metaFg)}>
-          <RowBranchText branch={session.branch} repository={repository} sessionId={session.id} />
-        </span>
-      )
+      branchNode
     )
-  const lineTwoNode = parentTree ? <TreeLineTwo tree={parentTree} metaFg={metaFg} slot={lineTwoSlot} /> : lineTwoSlot
+  // The retry button sits at the row's bottom-right, so the roll-up never shares its line.
+  const lineTwoNode = parentTree ? (
+    <TreeLineTwo tree={parentTree} metaFg={metaFg} slot={lineTwoSlot} rollUpWins={rollUpReplacesLineTwo(lineTwo) && !retrying} rail={railShows ? rail : null} />
+  ) : lineTwo === 'branch' || lineTwo === 'none' ? (
+    <MetaRail className={cn(linePad, metaFg)} text={railShows ? rail?.text : null} counts={railShows ? rail?.counts : null} trailing={lineTwoSlot} />
+  ) : (
+    lineTwoSlot
+  )
 
   const body = (
     <>
@@ -294,10 +309,9 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                     {busyDeleting || session.startProgress ? (
                       <Spinner className="size-4 shrink-0" />
                     ) : (
-                      rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={displayStatus(session)} />
+                      rowOrb ? <AgentOrb state={rowOrb} /> : <StateIcon status={(parentTree && treeRollUpIcon(parentTree, ownStatus)) || ownStatus} />
                     )}
                     <span className={cn('truncate text-sm font-normal', session.hiddenAt ? metaFg : fg)}>{session.name}</span>
-                    {session.persona && <PersonaName displayName={session.persona.displayName} title={session.persona.title} className="max-w-[50%] shrink-0 text-xs font-normal text-muted-foreground" />}
                     {session.hiddenAt && <HiddenMarker compact />}
                     {session.manager && <ManagerMarker compact />}
                     <GoalMarker sessionId={session.id} compact />

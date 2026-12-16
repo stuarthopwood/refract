@@ -57,7 +57,7 @@ export function TimeChip({ item, trigger }: { item: ChecklistItem; trigger: Draw
 /** The row's way into the Schedule drawer while the step has no time box, so there is no chip or bell to open it from. */
 export function ScheduleButton({ item, trigger }: { item: ChecklistItem; trigger: DrawerTrigger }) {
   return (
-    <Button id={trigger.id} type="button" variant="ghost" size="xs-compact" aria-label={`Schedule for ${item.text}`} aria-expanded={trigger.expanded} aria-controls={trigger.controls} onClick={trigger.onOpen}>
+    <Button id={trigger.id} type="button" variant="ghost-muted" size="xs-compact" aria-label={`Schedule for ${item.text}`} aria-expanded={trigger.expanded} aria-controls={trigger.controls} onClick={trigger.onOpen}>
       Schedule
     </Button>
   )

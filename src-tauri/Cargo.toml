@@ -1,6 +1,6 @@
 [package]
 name = "refract-tauri"
-version = "0.80.0"
+version = "0.81.0"
 description = "Rust (Tauri v2) backend of Refract (spec 016, issue #780, the architecture spec\nsince the parity gate and cutover, issue #796). The only desktop shell: the Electron build\n(src/main, src/preload) was deleted at the cutover."
 edition = "2021"
 rust-version = "1.90"
@@ -51,6 +51,10 @@ base64 = "0.23"
 png = "0.18"
 thiserror = "2.0.21"
 log = "0.4.34"
+# Gemini API key: the store trait and mock live in keyring-core; Windows Credential Manager
+# is the production back end; `zeroize` wipes the key on drop.
+keyring-core = "1.1.0"
+zeroize = "1.9"
 dirs = "7.0.0"
 which = "8.0.6"
 # Lane R9 (#792): `github/profile.rs`'s bounded HTTPS requests to api.github.com/
@@ -130,6 +134,7 @@ debug = "line-tables-only"
 # `WinVerifyTrust` and the `WTHelper*` chain-inspection helpers `updates/signature.rs` uses to
 # check the update installer's Authenticode signature and pin its signer certificate.
 [target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = "1.1.0"
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
   "Win32_System_JobObjects",

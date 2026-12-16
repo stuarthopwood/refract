@@ -11,7 +11,6 @@ import { useClearedAnnouncement } from '@/lib/use-cleared-announcement'
 import { FilterToggleButton } from '@/components/FilterToggleButton'
 import { effectiveFilterQuery } from '@/components/filterQueryRule'
 import { SearchField } from '@/components/SearchField'
-import { AddProjectMenu } from '@/features/sessions/AddProjectMenu'
 import { ViewsNavGroup } from './ViewsNavGroup'
 import { TOOLBAR_BUTTON_CLASS } from '@/components/toolbarButtonClass'
 import { useChatAreaAnnouncer } from '@/features/chat/chatAreaAnnouncer'
@@ -19,11 +18,12 @@ import { useRepositoriesStore, useSessionListStore, useSessionsStore } from '@/s
 import { useFilterBarOpen } from '@/state/filter-bar-store'
 import { isProjectSession } from '../../../shared/model'
 import { PersonalAgentRow } from './PersonalAgentRow'
+import { SessionListFooter } from './SessionListFooter'
 import { ArchivedGroup } from './ArchivedGroup'
 import { RepositoryGroup } from './RepositoryGroup'
 import { ShowHiddenToggle } from './ShowHiddenToggle'
-import type { SessionSummary } from '../../../shared/ipc'
-import { archivedCountByRepository, searchSessions, showingCountLabel } from './sessionDisplay'
+import { SessionSortMenu } from './SessionSortMenu'
+import { expandableProjectIds, searchSessions, showingCountLabel, visibleProjectEntries } from './sessionDisplay'
 import { createdSessionAnnouncement, newSessionAnnouncements, wasHiddenByFilter } from './createdSessionAnnouncement'
 import { SESSION_FILTER_TOGGLE_ATTR, SESSION_SEARCH_INPUT_ATTR, focusSessionSearch } from './sessionSearchSelector'
 
@@ -47,24 +47,19 @@ export function SessionList() {
     (session) => session.archivedAt && isProjectSession(session) && repositoriesById.has(session.repositoryId) && (!session.hiddenAt || showHidden)
   )
   const archivedVisible = archivedSessions.length > 0
-  const archivedCounts = archivedCountByRepository(sessions)
   // `searchSessions` is the one place that computes query matches, shared with the debounced announcement so they cannot disagree.
   // A group renders only when one of its non-archived Sessions matches (#559).
   const { matchingByRepository, matchingArchived, shownCount, totalCount } = searchSessions(sessions, repositories, query, showHidden)
-  // Issue #748: a Project whose every non-archived Session is hidden disappears while Show hidden is off.
-  const hasListedSessions = (repositoryId: string, listed: SessionSummary[]): boolean =>
-    showHidden || hasQuery || listed.length > 0 || !sessions.some((s) => s.repositoryId === repositoryId && s.hiddenAt && !s.archivedAt)
-  const visibleRepositoryEntries = repositories
-    .map((repository) => ({ repository, sessions: matchingByRepository.get(repository.id) ?? [] }))
-    .filter((entry) => !hasQuery || entry.sessions.length > 0)
-    .filter((entry) => hasListedSessions(entry.repository.id, entry.sessions))
+  const visibleRepositoryEntries = visibleProjectEntries(repositories, sessions, matchingByRepository, hasQuery, showHidden)
   const visibleArchivedSessions = matchingArchived
   const noMatches = hasQuery && shownCount === 0
-  const groupCount = repositories.length + (archivedVisible ? 1 : 0)
+  const expandableIds = expandableProjectIds(visibleRepositoryEntries)
+  const groupCount = expandableIds.length + (archivedVisible ? 1 : 0)
   // Use the store's `isGroupOpen`/`isArchivedGroupOpen` selectors so the open rule has one definition; returns a number to limit re-renders.
+  // Empty Projects cannot open, so they count toward neither "all collapsed" nor "all expanded".
   const collapsedCount = useSessionListStore(
     (state) =>
-      repositories.filter((repository) => !state.isGroupOpen(repository.id)).length +
+      expandableIds.filter((id) => !state.isGroupOpen(id)).length +
       (archivedVisible && !state.isArchivedGroupOpen() ? 1 : 0)
   )
   // With zero groups both are vacuously true, so both buttons read as a no-op.
@@ -72,13 +67,13 @@ export function SessionList() {
   const allExpanded = collapsedCount === 0
   function handleCollapseAll(): void {
     if (allCollapsed) return
-    useSessionListStore.getState().collapseAll(repositories.map((repository) => repository.id), archivedVisible)
+    useSessionListStore.getState().collapseAll(expandableIds, archivedVisible)
     // One polite announcement for Collapse/Expand all; `useChatAreaAnnouncer` survives the view swapping to Settings.
     useChatAreaAnnouncer.getState().announce('All groups collapsed')
   }
   function handleExpandAll(): void {
     if (allExpanded) return
-    useSessionListStore.getState().expandAll(repositories.map((repository) => repository.id), archivedVisible)
+    useSessionListStore.getState().expandAll(expandableIds, archivedVisible)
     useChatAreaAnnouncer.getState().announce('All groups expanded')
   }
   // The search input ref (Ctrl+N's fallback focuses it) and a debounced polite result-count announcement.
@@ -140,7 +135,7 @@ export function SessionList() {
     <nav
       aria-label="Sessions"
       tabIndex={-1}
-      className="flex h-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+      className="flex h-full flex-col overflow-y-auto overflow-x-hidden bg-sidebar text-sidebar-foreground focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
     >
       <ViewsNavGroup />
       {restored && (
@@ -151,77 +146,83 @@ export function SessionList() {
             <div className="px-2">
               <Separator className="bg-divider" />
             </div>
-            <SectionHeading>Projects</SectionHeading>
-          </div>
-          {/* Pinned above the ScrollArea; no border, fill or `role="toolbar"` (#567 rules out arrow-key roving). */}
-          <div className="mt-4 flex shrink-0 items-center justify-end gap-1 px-4">
-            <FilterToggleButton
-              ref={filterToggleRef}
-              size="icon-xs"
-              tooltipSide="right"
-              label={hasQuery ? 'Filter sessions, filter active' : 'Filter sessions'}
-              open={searchOpen}
-              active={hasQuery}
-              panelId={searchPanelId}
-              onToggle={() => setSearchOpen((open) => !open)}
-              className={TOOLBAR_BUTTON_CLASS}
-              {...{ [SESSION_FILTER_TOGGLE_ATTR]: '' }}
-            />
-            <ShowHiddenToggle />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
+            {/* One row: the heading takes the slack, the toolbar keeps its 24px buttons; add a button inside the toolbar group. */}
+            <div className="flex items-center gap-1">
+              <SectionHeading count={visibleRepositoryEntries.length} className="min-w-0 flex-1">
+                Projects
+              </SectionHeading>
+              {/* Pinned above the ScrollArea; no border, fill or `role="toolbar"` (#567 rules out arrow-key roving). */}
+              <div className="flex shrink-0 items-center gap-1 pe-2">
+                <FilterToggleButton
+                  ref={filterToggleRef}
                   size="icon-xs"
-                  aria-label="Collapse all groups"
-                  data-collapse-all-groups=""
-                  aria-disabled={allCollapsed || undefined}
-                  aria-describedby={allCollapsed ? collapseAllReasonId : undefined}
+                  tooltipSide="right"
+                  label={hasQuery ? 'Filter sessions, filter active' : 'Filter sessions'}
+                  open={searchOpen}
+                  active={hasQuery}
+                  panelId={searchPanelId}
+                  onToggle={() => setSearchOpen((open) => !open)}
                   className={TOOLBAR_BUTTON_CLASS}
-                  onClick={handleCollapseAll}
-                >
-                  <ChevronsDownUpIcon aria-hidden />
-                  {/* The `aria-describedby` target stays mounted even when the tooltip is closed. */}
-                  {allCollapsed && (
-                    <span id={collapseAllReasonId} className="sr-only">
-                      All groups are collapsed
-                    </span>
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="right">
-                <div className="flex flex-col gap-1">
-                  <span>Collapse all groups</span>
-                  {allCollapsed && <span aria-hidden>All groups are collapsed</span>}
-                </div>
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Expand all groups"
-                  aria-disabled={allExpanded || undefined}
-                  aria-describedby={allExpanded ? expandAllReasonId : undefined}
-                  className={TOOLBAR_BUTTON_CLASS}
-                  onClick={handleExpandAll}
-                >
-                  <ChevronsUpDownIcon aria-hidden />
-                  {allExpanded && (
-                    <span id={expandAllReasonId} className="sr-only">
-                      All groups are expanded
-                    </span>
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="right">
-                <div className="flex flex-col gap-1">
-                  <span>Expand all groups</span>
-                  {allExpanded && <span aria-hidden>All groups are expanded</span>}
-                </div>
-              </TooltipContent>
-            </Tooltip>
+                  {...{ [SESSION_FILTER_TOGGLE_ATTR]: '' }}
+                />
+                <SessionSortMenu />
+                <ShowHiddenToggle />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Collapse all groups"
+                      data-collapse-all-groups=""
+                      aria-disabled={allCollapsed || undefined}
+                      aria-describedby={allCollapsed ? collapseAllReasonId : undefined}
+                      className={TOOLBAR_BUTTON_CLASS}
+                      onClick={handleCollapseAll}
+                    >
+                      <ChevronsDownUpIcon aria-hidden />
+                      {/* The `aria-describedby` target stays mounted even when the tooltip is closed. */}
+                      {allCollapsed && (
+                        <span id={collapseAllReasonId} className="sr-only">
+                          All groups are collapsed
+                        </span>
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    <div className="flex flex-col gap-1">
+                      <span>Collapse all groups</span>
+                      {allCollapsed && <span aria-hidden>All groups are collapsed</span>}
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Expand all groups"
+                      aria-disabled={allExpanded || undefined}
+                      aria-describedby={allExpanded ? expandAllReasonId : undefined}
+                      className={TOOLBAR_BUTTON_CLASS}
+                      onClick={handleExpandAll}
+                    >
+                      <ChevronsUpDownIcon aria-hidden />
+                      {allExpanded && (
+                        <span id={expandAllReasonId} className="sr-only">
+                          All groups are expanded
+                        </span>
+                      )}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    <div className="flex flex-col gap-1">
+                      <span>Expand all groups</span>
+                      {allExpanded && <span aria-hidden>All groups are expanded</span>}
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+            </div>
           </div>
           {/* Always mounted, so the result count is announced whether or not the filter panel is open. */}
           <div aria-live="polite" aria-atomic="true" data-session-search-announcer="" className="sr-only">
@@ -244,7 +245,8 @@ export function SessionList() {
               />
             </div>
           )}
-          <ScrollArea className="min-h-0 flex-1">
+          {/* The minimum height keeps the list usable on a short window; the nav scrolls the pinned rows and footer instead of clipping them. */}
+          <ScrollArea className="min-h-32 flex-1">
             <div className="flex flex-col gap-2 p-2">
               {noMatches ? (
                 <Empty>
@@ -269,7 +271,7 @@ export function SessionList() {
               ) : (
                 <>
                   {visibleRepositoryEntries.map(({ repository, sessions }) => (
-                    <RepositoryGroup key={repository.id} repository={repository} sessions={sessions} archivedCount={archivedCounts.get(repository.id) ?? 0} />
+                    <RepositoryGroup key={repository.id} repository={repository} sessions={sessions} />
                   ))}
                   <ArchivedGroup sessions={visibleArchivedSessions} repositoriesById={repositoriesById} />
                 </>
@@ -284,13 +286,7 @@ export function SessionList() {
           <ListRowsSkeleton rows={4} className="divide-y-0" />
         </div>
       )}
-      {/* The one persistent footer for adding a repository; its divider is inset like the Views separator (#1385). */}
-      <div className="shrink-0">
-        <div aria-hidden className="mx-2 border-t border-divider" />
-        <div className="p-2">
-          <AddProjectMenu variant="footer" />
-        </div>
-      </div>
+      <SessionListFooter />
     </nav>
   )
 }

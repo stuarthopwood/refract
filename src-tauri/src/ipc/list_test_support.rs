@@ -85,6 +85,7 @@ pub(crate) async fn state_with_projects(label: &str, projects: &[(&str, &str)]) 
     AppState {
         data_dir: dir,
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle,

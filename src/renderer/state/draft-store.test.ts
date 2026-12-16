@@ -144,3 +144,28 @@ describe('insertText for dictation (#2500)', () => {
     expect(store().restoreEscapeCleared('s1')).toBeNull()
   })
 })
+
+describe('prompts in flight', () => {
+  it('survives clear(), so sending and clearing the draft cannot release the Conversation tree hold', () => {
+    store().setText('s1', 'hello')
+    store().incrementPromptsInFlight('s1')
+
+    store().clear('s1')
+
+    expect(draft().text).toBe('')
+    expect(draft().promptsInFlight).toBe(1)
+  })
+
+  it('never counts below zero when a decrement has no matching increment', () => {
+    store().decrementPromptsInFlight('s1')
+    expect(draft().promptsInFlight).toBe(0)
+
+    store().incrementPromptsInFlight('s1')
+    store().decrementPromptsInFlight('s1')
+    store().decrementPromptsInFlight('s1')
+    expect(draft().promptsInFlight).toBe(0)
+
+    store().incrementPromptsInFlight('s1')
+    expect(draft().promptsInFlight).toBe(1)
+  })
+})

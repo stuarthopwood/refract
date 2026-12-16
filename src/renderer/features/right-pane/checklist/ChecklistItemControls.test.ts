@@ -533,6 +533,21 @@ describe('ChecklistItemControls', () => {
   })
 })
 
+describe('ChecklistItemControls muted variants', () => {
+  const tagOf = (markup: string, label: string): string => new RegExp(`<button[^>]*aria-label="${label}[^"]*"[^>]*>`).exec(markup)?.[0] ?? ''
+
+  it('the_note_control_is_muted_and_run_with_agent_keeps_its_own_variant', () => {
+    // Mutation: mute Run with agent too, or restore the note control's full-strength variant.
+    const markup = html(makeItem({ id: 'a', text: 'Write', owner: 'agent' }))
+    const note = tagOf(markup, 'Ask or provide a value for')
+    expect(note).toContain('data-variant="ghost-muted"')
+    const run = runTag(markup)
+    expect(run).not.toBe('')
+    expect(run).toContain('data-variant="ghost"')
+    expect(run).not.toContain('ghost-muted')
+  })
+})
+
 describe('ChecklistItemControls Run now', () => {
   const scheduled = (overrides: Partial<ChecklistItem> = {}): ChecklistItem => makeItem({ id: 'a', owner: 'agent', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' }, ...overrides })
   const isRunNow = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Run now:')

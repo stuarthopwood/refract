@@ -11,9 +11,12 @@ interface NodeStateLook {
   word: string
 }
 
-// Every state has its own shape, so colour is never the only difference; a complete step is muted like the list's, not green.
+/** A complete step's icon and colour: the one place the circle-check rule lives, shared by the Graph, step cards and the checklist row's tick. */
+export const COMPLETE_LOOK = { Icon: CircleCheckIcon, className: 'text-severity-success' }
+
+// Every state has its own shape, so colour is never the only difference.
 const LOOK: Record<NodeState, NodeStateLook> = {
-  complete: { Icon: CircleCheckIcon, className: 'text-muted-foreground', word: 'Complete' },
+  complete: { ...COMPLETE_LOOK, word: 'Complete' },
   blocked: { Icon: CircleAlertIcon, className: 'text-severity-warning', word: 'Blocked' },
   awaiting_you: { Icon: UserRoundIcon, className: 'text-accent-text', word: 'Waiting on you' },
   agent_working: { Icon: BotIcon, className: 'text-state-working', word: 'Agent working' },

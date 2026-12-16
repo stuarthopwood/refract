@@ -1,21 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DiffStat, SessionSummary } from '../../../shared/ipc'
+import type { Repository } from '../../../shared/model'
 
 vi.mock('@/state', () => ({
   useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} })
 }))
 
 import {
+  activeSessionCount,
   activeSessionEntries,
   activeSessionLine,
   activeSessionsAccessibleText,
   activeSessionText,
-  archivedCountByRepository,
   collapsedActiveSessions,
-  emptyGroupText,
+  expandableProjectIds,
   formatDiffStatAccessible,
   formatDiffStatFiles,
-  isActiveSession
+  isActiveSession,
+  openChangeWrite,
+  projectGroupOpen,
+  visibleProjectEntries
 } from './sessionDisplay'
 
 function session(over: Partial<SessionSummary> & { id: string }): SessionSummary {
@@ -130,38 +134,79 @@ describe('diff stat wording (issue #2111, FR-221)', () => {
   })
 })
 
-describe('emptyGroupText (issue #2840, FR-928)', () => {
-  it('reads "No sessions yet" for a Project with no Sessions in the registry', () => {
-    expect(emptyGroupText(0, 0)).toBe('No sessions yet')
+describe('projectGroupOpen (issue #2785, FR-944)', () => {
+  it('is closed with no active Session, whatever the saved choice', () => {
+    expect(projectGroupOpen(0, true)).toBe(false)
+    expect(projectGroupOpen(0, false)).toBe(false)
   })
 
-  it('reads "No active sessions" for a Project whose only Sessions are archived', () => {
-    expect(emptyGroupText(0, 1)).toBe('No active sessions')
-    expect(emptyGroupText(0, 3)).toBe('No active sessions')
-  })
-
-  it('reads "No active sessions" when listed Sessions exist but none is active, as before', () => {
-    expect(emptyGroupText(2, 0)).toBe('No active sessions')
-    expect(emptyGroupText(2, 1)).toBe('No active sessions')
+  it('follows the saved choice once there is an active Session', () => {
+    expect(projectGroupOpen(1, true)).toBe(true)
+    expect(projectGroupOpen(3, false)).toBe(false)
   })
 })
 
-describe('archivedCountByRepository (issue #2840, FR-928)', () => {
-  const sessionsOf = (...items: Array<[string, string, Partial<SessionSummary>?]>) =>
-    items.map(([id, repositoryId, over]) => session({ id, kind: 'project', repositoryId, ...over } as Partial<SessionSummary> & { id: string }))
-
-  it('counts a Project\'s archived Sessions, hidden ones included, and ignores live ones and other Projects', () => {
-    const counts = archivedCountByRepository(
-      sessionsOf(['a', 'r1', { archivedAt: '2026-12-01T00:00:00Z' }], ['b', 'r1', { archivedAt: '2026-12-01T00:00:00Z', hiddenAt: '2026-12-02T00:00:00Z' }], ['c', 'r1'], ['d', 'r2'])
-    )
-    expect(counts.get('r1')).toBe(2)
-    expect(counts.has('r2')).toBe(false)
+describe('openChangeWrite (issue #2785, FR-944)', () => {
+  it('persists nothing for an empty Project, whichever way it is toggled', () => {
+    expect(openChangeWrite(0, true)).toBeNull()
+    expect(openChangeWrite(0, false)).toBeNull()
   })
 
-  it('does not count an archived personal Session, which is not a Project Session', () => {
-    const counts = archivedCountByRepository([
-      session({ id: 'p', kind: 'personal', repositoryId: null, archivedAt: '2026-12-01T00:00:00Z' } as Partial<SessionSummary> & { id: string })
-    ])
-    expect(counts.size).toBe(0)
+  it('persists the requested state for a Project with an active Session', () => {
+    expect(openChangeWrite(1, true)).toBe(true)
+    expect(openChangeWrite(2, false)).toBe(false)
+  })
+})
+
+describe('expandableProjectIds (issue #2785, FR-944)', () => {
+  const entry = (id: string, ...sessions: SessionSummary[]) => ({ repository: { id } as unknown as Repository, sessions })
+
+  it('lists only Projects with an active Session', () => {
+    const archived = session({ id: 'x', archivedAt: '2026-12-01T00:00:00Z' })
+    expect(expandableProjectIds([entry('empty'), entry('archived-only', archived), entry('live', session({ id: 'a' }), archived)])).toEqual(['live'])
+  })
+
+  it('is empty when no Project has an active Session', () => {
+    expect(expandableProjectIds([entry('a'), entry('b')])).toEqual([])
+    expect(expandableProjectIds([])).toEqual([])
+  })
+})
+
+describe('activeSessionCount', () => {
+  it('excludes archived Sessions and follows archiving and adding', () => {
+    const a = session({ id: 'a' })
+    const b = session({ id: 'b' })
+    expect(activeSessionCount([a, b, session({ id: 'c', archivedAt: '2026-01-01T00:00:00Z' })])).toBe(2)
+    expect(activeSessionCount([a, { ...b, archivedAt: '2026-01-01T00:00:00Z' }])).toBe(1)
+    expect(activeSessionCount([a, b, session({ id: 'd' })])).toBe(3)
+    expect(activeSessionCount([])).toBe(0)
+  })
+})
+
+describe('visibleProjectEntries (issue #2784, FR-943)', () => {
+  const repo = (id: string) => ({ id, name: id }) as unknown as Repository
+  const repos = [repo('r1'), repo('r2'), repo('r3')]
+  const mine = (id: string, repositoryId: string, over: Partial<SessionSummary> = {}) =>
+    session({ id, kind: 'project', repositoryId, ...over } as Partial<SessionSummary> & { id: string })
+  const listed = (...entries: Array<[string, SessionSummary[]]>) => new Map(entries)
+
+  it('counts every Project when there is no filter, including one with no Sessions', () => {
+    const entries = visibleProjectEntries(repos, [], listed(), false, false)
+    expect(entries.map((entry) => entry.repository.id)).toEqual(['r1', 'r2', 'r3'])
+  })
+
+  it('is empty with no Projects', () => {
+    expect(visibleProjectEntries([], [], listed(), false, false)).toEqual([])
+  })
+
+  it('drops a Project whose only live Sessions are hidden until Show hidden is on', () => {
+    const hidden = mine('h', 'r2', { hiddenAt: '2026-12-01T00:00:00Z' })
+    expect(visibleProjectEntries(repos, [hidden], listed(), false, false).map((entry) => entry.repository.id)).toEqual(['r1', 'r3'])
+    expect(visibleProjectEntries(repos, [hidden], listed(['r2', [hidden]]), false, true)).toHaveLength(3)
+  })
+
+  it('counts only the Projects with a matching Session while a filter is active', () => {
+    const match = mine('a', 'r1')
+    expect(visibleProjectEntries(repos, [match], listed(['r1', [match]]), true, false).map((entry) => entry.repository.id)).toEqual(['r1'])
   })
 })

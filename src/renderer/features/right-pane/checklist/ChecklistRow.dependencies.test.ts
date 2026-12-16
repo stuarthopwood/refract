@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChecklistRow } from './ChecklistRow'
 import { dependsOnLabel } from './DependsOnDisclosure'
+import { waitingChipText, waitingLabel } from './checklist-dependencies'
 import { makeItem } from './checklist-fixtures'
 import { canRunWithAgent, runWithAgentReason } from './item-controls'
 import type { ChecklistItem } from '../../../../shared/checklist'
@@ -40,7 +41,9 @@ describe('ChecklistRow dependencies', () => {
     for (const [item, line] of [[chain, 'Waiting on #i1'], [join, 'Waiting on #i2, #i3']] as const) {
       const html = render(item)
       expect(html).not.toContain('data-waiting-line')
-      expect(html).toContain(`aria-label="${dependsOnLabel(item.dependsOn?.length ?? 0)} for ${item.text}. ${line}"`)
+      const ids = item.waitingOn ?? []
+      const count = dependsOnLabel(item.dependsOn?.length ?? 0)
+      expect(html).toContain(`aria-label="${waitingChipText(ids)}. ${count} for ${item.text}${ids.length > 1 ? `; ${waitingLabel(ids)}` : ''}"`)
       expect(canRunWithAgent(item)).toBe(false)
       expect(runWithAgentReason(item, true)).toBe(line)
     }
@@ -83,7 +86,8 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
       const count = (item.dependsOn ?? []).length
       expect(html.includes('Waiting on #'), item.id).toBe(waiting.length > 0)
       expect(canRunWithAgent(item), item.id).toBe(waiting.length === 0)
-      expect(html, item.id).toContain(count === 0 ? `aria-label="Depends on for ${item.text}"` : `>${count} ${count === 1 ? 'dep' : 'deps'}</button>`)
+      const label = waiting.length > 0 ? waitingChipText(waiting) : `${count} ${count === 1 ? 'dep' : 'deps'}`
+      expect(html, item.id).toContain(count === 0 ? `aria-label="Depends on for ${item.text}"` : `>${label}</button>`)
     }
   })
 

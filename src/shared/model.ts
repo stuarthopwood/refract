@@ -4,6 +4,7 @@ import type { ChatWidth } from './chatWidth'; import type { HolidayTouches } fro
 import type { TranscriptDisplaySettings } from './transcriptDisplay'; import type { UsageLimit } from './usageLimit'
 import type { TodoPhase } from './todo'; import type { TranscriptImageRef } from './ipc-images'; import type { ProjectTrustFields, SessionTrustFields } from './trust';
 import type { McpPolicy } from './mcpPolicy';
+import type { DefaultWorkingMode } from './workingMode';
 
 /** A local git project the developer has added to Refract. */
 export interface Repository extends ProjectTrustFields {
@@ -29,7 +30,8 @@ export type ProjectColor = { kind: 'preset'; id: string } | { kind: 'custom'; he
 export type RepositoryRemote =
   | { kind: 'none' }
   // `owner` and `repo` come from the remote URL path (no credentials); absent when it holds fewer than two segments.
-  | { kind: 'has'; host: string; owner?: string; repo?: string }
+  // `hasOriginRemote` is true only when a remote named `origin` exists (Pull from origin needs it).
+  | { kind: 'has'; host: string; owner?: string; repo?: string; hasOriginRemote: boolean }
   | { kind: 'unknown' };
 
 /** Fields shared by both Session kinds. */
@@ -96,6 +98,8 @@ export const MAX_ALARMS = 20; export const MAX_ALARM_LABEL_CHARS = 80
 
 /** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
 export type PersonalAgentOrbPlacement = 'composer' | 'row';
+/** Size of the Personal Agent character in one placement (64, 128 or 256 CSS px). */
+export type CharacterSize = 'small' | 'medium' | 'large';
 
 export interface Settings {
   version: 1;
@@ -111,13 +115,33 @@ export interface Settings {
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; aiCommitMessage?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
   personalAgentCharacter?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean; personalAgentMessageable?: boolean; // #2512: the corner character; absent reads as on.
   personalAgentCharacterId?: string; // #2512: absent or unknown reads as bot-1.
+  personalAgentCharacterRow?: boolean; personalAgentCharacterFooter?: boolean; // #2874: extra placements; absent reads as off.
+  personalAgentCharacterCornerSize?: CharacterSize; personalAgentCharacterRowSize?: CharacterSize; personalAgentCharacterFooterSize?: CharacterSize; // absent or unknown reads as medium.
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
+  defaultWorkingMode?: DefaultWorkingMode; // #2826: the mode a root Session you start begins in; absent reads as Director.
   autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
+  voiceLiveProvider?: VoiceProvider; voiceDictationProvider?: VoiceProvider; voiceRepliesProvider?: VoiceProvider; // absent reads as Local.
+  voiceLiveModel?: string; voiceDictationModel?: string; voiceRepliesModel?: string; // absent reads as the flagship.
+  voiceLiveThinkingLevel?: GeminiThinkingLevel; voicePersona?: string; // absent reads as minimal and the built-in persona.
 }
-export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; }
-export const DEFAULT_SESSION_LIST_COLLAPSE: Readonly<SessionListCollapse> = Object.freeze({ collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [] });
+/** The three voice features that each choose Local or Gemini. */
+export type VoiceMode = 'live' | 'dictation' | 'replies';
+export type VoiceProvider = 'local' | 'gemini';
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
+export interface GeminiModel { id: string; displayName: string }
+export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }
+export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable';
+export const SESSION_SORTS = ['recent', 'name', 'status'] as const;
+export type SessionSort = (typeof SESSION_SORTS)[number];
+export const DEFAULT_SESSION_SORT: SessionSort = 'recent';
+/** Reads a stored sort; anything absent or unknown (an older file, a newer build's value) is the default. */
+export function sessionSortOf(value: unknown): SessionSort {
+  return SESSION_SORTS.find((sort) => sort === value) ?? DEFAULT_SESSION_SORT;
+}
+export interface SessionListCollapse { collapsedRepositoryIds: string[]; archivedOpen: boolean; collapsedParentIds: string[]; sort?: SessionSort; }
+export const DEFAULT_SESSION_LIST_COLLAPSE: Readonly<SessionListCollapse> = Object.freeze({ collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [], sort: DEFAULT_SESSION_SORT });
 export { type TranscriptDisplaySettings, type TranscriptDisplayFlag, type ToolTargets, DEFAULT_TRANSCRIPT_DISPLAY } from './transcriptDisplay';
 
 /** OMP model-role ids: built-in chat roles plus model-kind roles. */
@@ -377,8 +401,8 @@ export type MessageSource =
   | { kind: 'developer'; managerId: string; managerName: string; developer: string }
   | { kind: 'checklist-item'; checklistId: string; itemId: string; action: 'ask' | 'value' | 'complete'; trigger?: 'scheduled' | 'runNow' };
 
-/** Where a notice came from when Refract did not write it: an OMP extension's `notify` request (#2114), or OMP's auto-prewalk judge (#2563). Absent for Refract's own notices. */
-export type NoticeSource = 'extension' | 'prewalk';
+/** A notice injected by OMP or Refract whose source must survive the history merge: an OMP extension's `notify` request (#2114), OMP's auto-prewalk judge (#2563), or Refract's own one-time Director default notice (`default-mode`), which the renderer shows with a link to Settings. */
+export type NoticeSource = 'extension' | 'prewalk' | 'default-mode';
 
 /** Built in the main process from OMP frames; the renderer only renders items. */
 export type TranscriptItem =

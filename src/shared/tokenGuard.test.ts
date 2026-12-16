@@ -47,6 +47,7 @@ describe('the rare-tools row', () => {
     expect(row?.label).toBe('Load rare tools on demand')
     expect(row?.kind).toBe('toggle')
     expect(TOKEN_GUARD_KEYS.some((info) => info.key === 'tools.xdev')).toBe(false)
+    expect(TOKEN_GUARD_KEYS.some((info) => info.key === 'plan.defaultOnStartup')).toBe(false)
   })
 })
 

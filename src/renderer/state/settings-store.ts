@@ -1,8 +1,10 @@
 import { create } from 'zustand'
 import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { Alarm, ApprovalMode, CharacterSize, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { CharacterPlacement, CharacterSizePlacement } from '../../shared/ipc-avatar'
 import type { McpPolicy } from '../../shared/mcpPolicy'
 import type { AgentPersonaTone } from '../../shared/agentPersonas'
+import type { DefaultWorkingMode } from '../../shared/workingMode'
 import type { ActivityText } from '../../shared/activity'
 import type { StatusStyle } from '../../shared/statusStyle'
 import type { ChatRowDensity } from '../../shared/chatRowDensity'
@@ -37,6 +39,8 @@ interface SettingsState {
   setAiCommitMessage(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; applies from the next Director launch. */
   setDirectorStrict(enabled: boolean): Promise<boolean>
+  /** Resolves `true` on success; applies to Sessions started afterwards, never one already running. */
+  setDefaultWorkingMode(mode: DefaultWorkingMode): Promise<boolean>
   /** Resolves `true` on success; ON applies from the next Conversation, OFF at once. */
   setAutoHandoff(enabled: boolean): Promise<boolean>
   /** Resolves `true` on success; changes only what a Director may create from then on. */
@@ -54,6 +58,8 @@ interface SettingsState {
   setPersonalAgentOrb(placement: PersonalAgentOrbPlacement, enabled: boolean): Promise<void>
   setPersonalAgentCharacter(enabled: boolean): Promise<void>
   setPersonalAgentCharacterId(id: string): Promise<void>
+  setPersonalAgentCharacterPlacement(placement: CharacterPlacement, enabled: boolean): Promise<void>
+  setPersonalAgentCharacterSize(placement: CharacterSizePlacement, size: CharacterSize): Promise<void>
   setPersonalAgentMessageable(enabled: boolean): Promise<void>
   /** #2500: each resolves `true` on success; `false` when Rust refused or the shell ships no voice bridge. */
   setVoiceInputEnabled(enabled: boolean): Promise<boolean>
@@ -281,6 +287,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     else notify(result.error)
     return result.ok
   },
+  setDefaultWorkingMode: async (mode) => {
+    const result = await window.refract.settings.setDefaultWorkingMode(mode)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+    return result.ok
+  },
   setAutoHandoff: async (enabled) => {
     const result = await window.refract.settings.setAutoHandoff(enabled)
     if (result.ok) set({ settings: result.value })
@@ -342,6 +354,16 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setPersonalAgentCharacterId: async (id) => {
     const result = await window.refract.settings.setPersonalAgentCharacterId(id)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentCharacterPlacement: async (placement, enabled) => {
+    const result = await window.refract.settings.setPersonalAgentCharacterPlacement(placement, enabled)
+    if (result.ok) set({ settings: result.value })
+    else notify(result.error)
+  },
+  setPersonalAgentCharacterSize: async (placement, size) => {
+    const result = await window.refract.settings.setPersonalAgentCharacterSize(placement, size)
     if (result.ok) set({ settings: result.value })
     else notify(result.error)
   },

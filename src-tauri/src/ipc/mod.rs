@@ -63,6 +63,7 @@ pub mod readiness;
 pub mod repositories;
 pub mod repositories_clone;
 pub mod repositories_color;
+pub mod repositories_pull;
 pub mod repositories_restricted;
 pub mod repositories_trust;
 pub mod session_kickoff;
@@ -85,6 +86,7 @@ pub mod settings_code_ligatures;
 pub mod settings_collapse;
 pub mod settings_conversation_retention;
 pub mod settings_default_clone_folder;
+pub mod settings_default_working_mode;
 pub mod settings_director_mcp_allow;
 pub mod settings_director_strict;
 pub mod settings_finished_turn_times;
@@ -92,6 +94,7 @@ pub mod settings_idle_stop;
 pub mod settings_mcp_policy;
 pub mod settings_notification_sounds;
 pub mod settings_personal_agent_character;
+pub mod settings_personal_agent_character_placements;
 pub mod settings_personal_agent_messageable;
 pub mod settings_personal_agent_orb;
 pub mod settings_reduce_motion;
@@ -102,6 +105,7 @@ pub mod settings_status_style;
 pub mod settings_typography;
 pub mod settings_use_managers;
 pub mod settings_voice;
+pub mod settings_voice_gemini;
 pub mod side_chat;
 pub mod spellcheck;
 pub mod subagents;
@@ -112,6 +116,7 @@ pub mod updates;
 pub mod usage;
 pub mod usage_prefs;
 pub mod voice;
+pub mod voice_gemini;
 pub mod working_mode;
 pub mod worktrees_leftover;
 
@@ -125,6 +130,8 @@ pub struct AppState {
     pub app_handle: Arc<StdMutex<Option<tauri::AppHandle>>>,
     pub session_manager: Arc<crate::session::SessionManager>,
     pub voice: Arc<crate::voice::service::VoiceService>,
+    /// Where the Gemini API key lives; the key never leaves Rust.
+    pub key_store: Arc<dyn crate::voice::gemini::key_store::KeyStore>,
 }
 
 /// The `error` field of the `Result<T>` envelope, matching the renderer's `IpcError`.
@@ -213,6 +220,8 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_idle_stop::register(dispatcher);
     settings_voice::register(dispatcher);
     voice::register(dispatcher);
+    voice_gemini::register(dispatcher);
+    settings_voice_gemini::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);
@@ -222,8 +231,10 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_personal_agent_messageable::register(dispatcher);
     settings_personal_agent_orb::register(dispatcher);
     settings_personal_agent_character::register(dispatcher);
+    settings_personal_agent_character_placements::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
+    settings_default_working_mode::register(dispatcher);
     settings_use_managers::register(dispatcher);
     sessions_tell_director::register(dispatcher);
     settings_agent_personas::register(dispatcher);
@@ -236,6 +247,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     repositories_color::register(dispatcher);
     repositories_restricted::register(dispatcher);
     repositories_trust::register(dispatcher);
+    repositories_pull::register(dispatcher);
     repositories_clone::register(dispatcher);
     settings_default_clone_folder::register(dispatcher);
     sessions_lifecycle::register(dispatcher);

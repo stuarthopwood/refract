@@ -37,6 +37,7 @@ export type CharacterCtx = Pick<
   | 'fillStyle'
   | 'strokeStyle'
   | 'lineWidth'
+  | 'imageSmoothingEnabled'
 >
 
 export type FrameImage = CanvasImageSource & { readonly complete: boolean; readonly naturalWidth: number }

@@ -171,6 +171,7 @@ export function ChecklistItemControlsView({
             <IconButton
               ref={disclosureRef}
               id={triggerIds.ask}
+              variant="ghost-muted"
               size="icon-xs"
               label={`Ask or provide a value for ${item.text}`}
               aria-expanded={open}

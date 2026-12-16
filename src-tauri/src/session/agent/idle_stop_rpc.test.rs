@@ -6,9 +6,12 @@ use std::time::Duration;
 use super::*;
 use crate::session::agent::pause_subagents::fixture::{fixture_with, Fixture, Stub};
 
+// Generous: a parallel run can starve the `node` stub; an answered probe returns at once.
+const PROBE_BUDGET_MS: u64 = 300_000;
+
 async fn probe(stub: Stub<'_>) -> bool {
     let fx = fixture_with(stub).await;
-    let settled = fx.agent.settle_probe().await;
+    let settled = fx.agent.settle_probe_within(PROBE_BUDGET_MS).await;
     fx.finish().await;
     settled
 }
@@ -64,18 +67,26 @@ async fn an_agent_with_no_process_is_not_settled() {
     );
 }
 
-// Waits out the real 3 s probe budget: the stub holds its answer, and a stop must not wait on a
-// busy agent.
+// Only the probe budget can end the wait; the stub is warmed first so it times the held answer.
 #[tokio::test]
 async fn a_probe_that_gets_no_answer_in_time_counts_as_not_settled() {
-    assert!(
-        !probe(Stub {
-            settled: Some(true),
-            gated: Some("get_state"),
-            ..Stub::default()
-        })
+    let fx = fixture_with(Stub {
+        settled: Some(true),
+        gated: Some("get_state"),
+        ..Stub::default()
+    })
+    .await;
+    fx.agent
+        .request_rpc(
+            serde_json::json!({ "type": "get_messages" }),
+            PROBE_BUDGET_MS,
+        )
         .await
-    );
+        .unwrap();
+
+    assert!(!fx.agent.settle_probe_within(200).await);
+    fx.until_rpc("get_state").await;
+    fx.finish().await;
 }
 
 /// Ends the idle stop in progress the way `mark_idle_stopped` does, leaving the given outcome.

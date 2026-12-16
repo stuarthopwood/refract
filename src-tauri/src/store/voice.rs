@@ -2,6 +2,9 @@
 // (on/off, the reply-voice clip's display name). Child module of `settings.rs` for the size cap.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+#[path = "voice_gemini.rs"]
+mod voice_gemini;
+pub use voice_gemini::{validate_model, validate_persona, VoiceGeminiSettings};
 
 use super::{Settings, SettingsStore};
 
@@ -10,6 +13,12 @@ pub(super) const CHORD_KEY: &str = "voicePushToTalkKey";
 pub(super) const SEND_KEY: &str = "voiceSendOnRelease";
 pub(super) const REPLIES_KEY: &str = "voiceRepliesEnabled";
 pub(super) const CLIP_KEY: &str = "voiceReplyClip";
+
+/// Whether `key` is one of the voice settings this module parses, so it stays out of `extra`.
+pub(super) fn owns(key: &str) -> bool {
+    [ENABLED_KEY, CHORD_KEY, SEND_KEY, REPLIES_KEY, CLIP_KEY].contains(&key)
+        || voice_gemini::owns(key)
+}
 
 /// The longest clip display name a file system allows.
 const MAX_CLIP_NAME: usize = 255;
@@ -31,6 +40,9 @@ pub struct VoiceSettings {
     /// The chosen clip's file name only; the copy itself lives at `voice/reference/voice.wav`.
     #[serde(rename = "voiceReplyClip")]
     pub reply_clip: Option<String>,
+    /// Gemini provider, model, thinking level and persona.
+    #[serde(flatten)]
+    pub gemini: VoiceGeminiSettings,
 }
 
 impl Default for VoiceSettings {
@@ -41,6 +53,7 @@ impl Default for VoiceSettings {
             send_on_release: false,
             replies_enabled: false,
             reply_clip: None,
+            gemini: VoiceGeminiSettings::default(),
         }
     }
 }
@@ -126,6 +139,7 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceSettings {
             .and_then(Value::as_str)
             .filter(|name| is_valid_clip_name(name))
             .map(str::to_string),
+        gemini: voice_gemini::parse(object),
     }
 }
 
@@ -147,6 +161,7 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceSettings) {
             .as_deref()
             .map_or(Value::Null, Value::from),
     );
+    voice_gemini::write(map, &settings.gemini);
 }
 
 impl SettingsStore {

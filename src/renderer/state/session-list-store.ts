@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { DEFAULT_SESSION_LIST_COLLAPSE } from '../../shared/model'
-import type { SessionListCollapse } from '../../shared/model'
+import { DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_SORT, sessionSortOf } from '../../shared/model'
+import type { SessionListCollapse, SessionSort } from '../../shared/model'
 
 function overrideOpen(override: { repositories: Map<string, boolean> }, repositoryId: string): boolean {
   return override.repositories.get(repositoryId) ?? true
@@ -24,6 +24,9 @@ interface SessionListState {
   // Issue #748: the Show hidden toggle. #1850: a filter, so it is held in memory only and starts off on every launch.
   showHidden: boolean
   setShowHidden(show: boolean): void
+  // The order inside each Project group; saved with the collapse state, and unaffected by a search.
+  sort: SessionSort
+  setSort(sort: SessionSort): void
   // False until `restore` has run once at startup (decision 19): `SessionList` renders only its
   // own fixed chrome until this flips true, so a Repository group never paints open and then
   // immediately snaps shut once the persisted state loads a moment later -- Repositories load in a
@@ -84,11 +87,12 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
       persistTimer = undefined
     }
     const run = (): void => {
-      const { collapsedRepositoryIds, collapsedParentIds, archivedOpen } = get()
+      const { collapsedRepositoryIds, collapsedParentIds, archivedOpen, sort } = get()
       const value: SessionListCollapse = {
         collapsedRepositoryIds: [...collapsedRepositoryIds],
         archivedOpen,
-        collapsedParentIds: [...collapsedParentIds]
+        collapsedParentIds: [...collapsedParentIds],
+        sort
       }
       window.refract.settings.setSessionListCollapse(value).then(
         (result) => {
@@ -123,6 +127,12 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
     setShowHidden: (show) => {
       if (get().showHidden === show) return
       set({ showHidden: show })
+    },
+    sort: DEFAULT_SESSION_SORT,
+    setSort: (sort) => {
+      if (get().sort === sort) return
+      set({ sort })
+      persist()
     },
     restored: false,
     query: '',
@@ -209,15 +219,16 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
       if (override) {
         set({
           searchOverride: {
-            repositories: new Map(repositoryIds.map((id) => [id, false])),
+            repositories: new Map([...override.repositories, ...repositoryIds.map((id): [string, boolean] => [id, false])]),
             parents: override.parents,
             archivedOpen: archivedVisible ? false : override.archivedOpen
           }
         })
         return
       }
+      // Adds only the given ids, so a Project left out (empty, cannot open) keeps its saved choice.
       set((state) => ({
-        collapsedRepositoryIds: new Set(repositoryIds),
+        collapsedRepositoryIds: new Set([...state.collapsedRepositoryIds, ...repositoryIds]),
         archivedOpen: archivedVisible ? false : state.archivedOpen
       }))
       persist()
@@ -227,7 +238,7 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
       if (override) {
         set({
           searchOverride: {
-            repositories: new Map(repositoryIds.map((id) => [id, true])),
+            repositories: new Map([...override.repositories, ...repositoryIds.map((id): [string, boolean] => [id, true])]),
             parents: override.parents,
             archivedOpen: archivedVisible ? true : override.archivedOpen
           }
@@ -235,7 +246,7 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
         return
       }
       set((state) => ({
-        collapsedRepositoryIds: new Set(),
+        collapsedRepositoryIds: new Set([...state.collapsedRepositoryIds].filter((id) => !repositoryIds.includes(id))),
         archivedOpen: archivedVisible ? true : state.archivedOpen
       }))
       persist()
@@ -262,6 +273,7 @@ export const useSessionListStore = create<SessionListState>((set, get) => {
         collapsedRepositoryIds: new Set(value.collapsedRepositoryIds),
         collapsedParentIds: new Set(value.collapsedParentIds ?? []),
         archivedOpen: value.archivedOpen,
+        sort: sessionSortOf(value.sort),
         restored: true
       })
     },

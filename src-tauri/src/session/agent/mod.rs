@@ -274,9 +274,38 @@ impl SessionAgent {
         state.status = status;
     }
 
+    /// The transcript's notices as (text, source), in order, for tests outside this module.
+    #[cfg(test)]
+    pub(crate) async fn notices_for_test(
+        &self,
+    ) -> Vec<(String, Option<crate::omp::transcript::NoticeSource>)> {
+        let state = self.state.lock().await;
+        state
+            .transcript
+            .items()
+            .iter()
+            .filter_map(|item| match &**item {
+                TranscriptItem::Notice { text, source, .. } => Some((text.clone(), *source)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Runs the merge `launch` does with fetched history, for tests outside this module.
+    #[cfg(test)]
+    pub(crate) async fn merge_launch_history_for_test(&self, messages: &[Value]) {
+        let mut state = self.state.lock().await;
+        checklist_cards::merge_relaunch_history(&mut state, messages, false, &[]);
+    }
+
     /// Needs the registry row to record and clear the termination marker.
     pub(super) fn registry(&self) -> &SharedRegistry {
         &self.registry
+    }
+
+    /// The shared Settings store, for a lane that reads a global setting.
+    pub(super) fn settings(&self) -> &SharedSettings {
+        &self.settings
     }
 
     /// Lets `shutdown()` abort a `start()` that is still waiting for a slot.

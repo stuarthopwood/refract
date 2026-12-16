@@ -1,8 +1,13 @@
 // #1862: the parent collapse state. `environment: 'node'` has no `window`, so the settings bridge is
 // a stub on `globalThis`; the store's debounced write runs on fake timers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SESSION_LIST_COLLAPSE } from '../../shared/model';
+import { projectGroupOpen } from '../features/sessions/sessionDisplay';
+import { DEFAULT_SESSION_LIST_COLLAPSE, SESSION_SORTS } from '../../shared/model';
 import { useSessionListStore } from './session-list-store';
+
+vi.mock('@/state', () => ({
+  useSettingsStore: (select: (state: { settings: object }) => unknown) => select({ settings: {} }),
+}));
 
 const setSessionListCollapse = vi.fn(() => Promise.resolve({ ok: true, value: {} }));
 
@@ -15,6 +20,7 @@ beforeEach(() => {
     collapsedParentIds: new Set(),
     archivedOpen: false,
     showHidden: false,
+    sort: 'recent',
     query: '',
     searchOverride: null,
     restored: false,
@@ -41,6 +47,7 @@ describe('parent collapse', () => {
       collapsedRepositoryIds: [],
       archivedOpen: false,
       collapsedParentIds: ['p'],
+      sort: 'recent',
     });
   });
 
@@ -105,7 +112,60 @@ describe('a settings file saved before the Conversation list moved into a popove
       collapsedRepositoryIds: [],
       archivedOpen: false,
       collapsedParentIds: ['p', 'q'],
+      sort: 'recent',
     });
+  });
+});
+
+describe('session sort', () => {
+  const savedBeforeTheKeyExisted = { collapsedRepositoryIds: [], archivedOpen: false, collapsedParentIds: [] };
+
+  it('loads a stored state without the sort key as Recent and does not write it back', () => {
+    useSessionListStore.setState({ sort: 'name' });
+    useSessionListStore.getState().restore(savedBeforeTheKeyExisted);
+    expect(useSessionListStore.getState().sort).toBe('recent');
+    expect(useSessionListStore.getState().restored).toBe(true);
+
+    vi.advanceTimersByTime(300);
+    expect(setSessionListCollapse).not.toHaveBeenCalled();
+  });
+
+  it.each(SESSION_SORTS)('restores a saved %s order', (sort) => {
+    useSessionListStore.getState().restore({ ...savedBeforeTheKeyExisted, sort });
+    expect(useSessionListStore.getState().sort).toBe(sort);
+  });
+
+  it('loads an unknown stored order as Recent', () => {
+    useSessionListStore.getState().restore({ ...savedBeforeTheKeyExisted, sort: 'oldest' as never });
+    expect(useSessionListStore.getState().sort).toBe('recent');
+  });
+
+  it('saves a chosen order with the rest of the collapse state', () => {
+    useSessionListStore.setState({ collapsedRepositoryIds: new Set(['r']), archivedOpen: true });
+    useSessionListStore.getState().setSort('status');
+    expect(useSessionListStore.getState().sort).toBe('status');
+
+    vi.advanceTimersByTime(300);
+    expect(setSessionListCollapse).toHaveBeenCalledTimes(1);
+    expect(setSessionListCollapse).toHaveBeenCalledWith({
+      collapsedRepositoryIds: ['r'],
+      archivedOpen: true,
+      collapsedParentIds: [],
+      sort: 'status',
+    });
+  });
+
+  it('writes nothing when the chosen order is already active', () => {
+    useSessionListStore.getState().setSort('recent');
+    vi.advanceTimersByTime(300);
+    expect(setSessionListCollapse).not.toHaveBeenCalled();
+  });
+
+  it('keeps the chosen order while a search is active', () => {
+    useSessionListStore.getState().setSort('name');
+    useSessionListStore.getState().setQuery('abc');
+    useSessionListStore.getState().setQuery('');
+    expect(useSessionListStore.getState().sort).toBe('name');
   });
 });
 
@@ -148,6 +208,47 @@ describe('parent collapse during a search', () => {
     expect(useSessionListStore.getState().isParentOpen('q')).toBe(false);
     useSessionListStore.getState().expandAll(['r'], false);
     expect(useSessionListStore.getState().isParentOpen('q')).toBe(false);
+  });
+});
+
+describe('Collapse all and Expand all leave a Project they are not given alone (issue #2785, FR-944)', () => {
+  it('keeps an empty Project\'s saved choice through Collapse all and Expand all', () => {
+    useSessionListStore.setState({ collapsedRepositoryIds: new Set(['empty']) });
+    useSessionListStore.getState().collapseAll(['live'], false);
+    expect([...useSessionListStore.getState().collapsedRepositoryIds].sort()).toEqual(['empty', 'live']);
+    useSessionListStore.getState().expandAll(['live'], false);
+    expect([...useSessionListStore.getState().collapsedRepositoryIds]).toEqual(['empty']);
+    expect(useSessionListStore.getState().isGroupOpen('empty')).toBe(false);
+  });
+
+  it('keeps an empty Project saved as open open through Collapse all', () => {
+    useSessionListStore.getState().collapseAll(['live'], false);
+    expect(useSessionListStore.getState().isGroupOpen('empty')).toBe(true);
+    expect(useSessionListStore.getState().isGroupOpen('live')).toBe(false);
+  });
+
+  it('hands the saved choice back through the open rule when the first Session arrives', () => {
+    useSessionListStore.setState({ collapsedRepositoryIds: new Set(['p']) });
+    const saved = () => useSessionListStore.getState().isGroupOpen('p');
+    expect(projectGroupOpen(0, saved())).toBe(false);
+    expect(projectGroupOpen(1, saved())).toBe(false);
+    useSessionListStore.setState({ collapsedRepositoryIds: new Set() });
+    expect(projectGroupOpen(0, saved())).toBe(false);
+    expect(projectGroupOpen(1, saved())).toBe(true);
+  });
+
+  it('merges Collapse all and Expand all into the search override and keeps a Project not given', () => {
+    useSessionListStore.getState().setQuery('abc');
+    useSessionListStore.getState().setRepositoryOpen('extra', false);
+    useSessionListStore.getState().collapseAll(['live'], false);
+    const afterCollapse = useSessionListStore.getState().searchOverride?.repositories;
+    expect(afterCollapse?.get('live')).toBe(false);
+    expect(afterCollapse?.get('extra')).toBe(false);
+    useSessionListStore.getState().expandAll(['live'], false);
+    const afterExpand = useSessionListStore.getState().searchOverride?.repositories;
+    expect(afterExpand?.get('live')).toBe(true);
+    expect(afterExpand?.get('extra')).toBe(false);
+    expect(useSessionListStore.getState().collapsedRepositoryIds.size).toBe(0);
   });
 });
 

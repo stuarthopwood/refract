@@ -2,7 +2,7 @@
 // specs/152-personal-agent-character-2512/contracts/avatar-ipc.md.
 
 import type { Result, Unsubscribe } from './ipc'
-import type { Settings } from './model'
+import type { CharacterSize, Settings } from './model'
 
 export const IPC_AVATAR_REQUESTS = {
   AVATAR_GET_CHARACTERS: 'avatar.getCharacters',
@@ -10,7 +10,9 @@ export const IPC_AVATAR_REQUESTS = {
   AVATAR_GET_STATE: 'avatar.getState',
   AVATAR_USER_ACTIVE: 'avatar.userActive',
   SETTINGS_SET_PERSONAL_AGENT_CHARACTER: 'settings.setPersonalAgentCharacter',
-  SETTINGS_SET_PERSONAL_AGENT_CHARACTER_ID: 'settings.setPersonalAgentCharacterId'
+  SETTINGS_SET_PERSONAL_AGENT_CHARACTER_ID: 'settings.setPersonalAgentCharacterId',
+  SETTINGS_SET_PERSONAL_AGENT_CHARACTER_PLACEMENT: 'settings.setPersonalAgentCharacterPlacement',
+  SETTINGS_SET_PERSONAL_AGENT_CHARACTER_SIZE: 'settings.setPersonalAgentCharacterSize'
 } as const
 
 export const IPC_AVATAR_EVENTS = {
@@ -63,10 +65,17 @@ export interface AvatarCharactersView {
   characters: AvatarManifestView[]
 }
 
+export type CharacterPlacement = 'row' | 'footer'
+export type CharacterSizePlacement = 'corner' | CharacterPlacement
+
 export interface AvatarSettingsApi {
   setPersonalAgentCharacter(enabled: boolean): Promise<Result<Settings>>
   /** Rejects an id the bundled catalog does not hold with `invalid-argument`. */
   setPersonalAgentCharacterId(id: string): Promise<Result<Settings>>
+  /** `row` or `footer` only; the corner has its own switch. Anything else is `invalid-argument`. */
+  setPersonalAgentCharacterPlacement(placement: CharacterPlacement, enabled: boolean): Promise<Result<Settings>>
+  /** Rejects an unknown placement or size with `invalid-argument`. */
+  setPersonalAgentCharacterSize(placement: CharacterSizePlacement, size: CharacterSize): Promise<Result<Settings>>
 }
 
 export interface AvatarApi {

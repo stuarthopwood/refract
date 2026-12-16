@@ -1,7 +1,7 @@
 // #2152: the My Agent row has no branch to show, so its line 2 is empty and the row drops to one line; Project rows keep theirs.
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '../../../shared/ipc'
-import { lineTwoKind, rowKeepsTwoLines } from './SessionRowLineTwo'
+import { lineTwoKind, rollUpReplacesLineTwo, rowKeepsTwoLines } from './SessionRowLineTwo'
 
 function session(over: Partial<SessionSummary> = {}): SessionSummary {
   return {
@@ -42,6 +42,22 @@ describe('lineTwoKind', () => {
 
   it('keeps the line of a branchless tree parent, which carries the child count', () => {
     expect(kind({}, { parent: true })).toBe('branch')
+  })
+
+  it('keeps the branch line for a branchless row that has a metadata rail', () => {
+    const withRail = (over: Partial<SessionSummary> = {}) => lineTwoKind(session(over), null, false, false, null, true)
+    expect(withRail()).toBe('branch')
+    expect(rowKeepsTwoLines(withRail(), false)).toBe(true)
+  })
+
+  it('lets the activity, error, progress, delete and archived lines outrank the rail', () => {
+    const withRail = (over: Partial<SessionSummary>, activity: string | null = null, deleting = false) => lineTwoKind(session(over), activity, deleting, false, null, true)
+    expect(withRail({ status: 'working' }, 'Reading files')).toBe('activity')
+    expect(withRail({ status: 'stopped', terminatedUnexpectedly: true } as Partial<SessionSummary>)).toBe('terminated')
+    expect(withRail({ startProgress: { kind: 'queued' } } as Partial<SessionSummary>)).toBe('start-progress')
+    expect(withRail({}, null, true)).toBe('deleting')
+    expect(withRail({ archivedAt: '2026-01-02T00:00:00Z' })).toBe('archived')
+    expect(lineTwoKind(session(), null, true, false, ['worktree'], true)).toBe('delete-incomplete')
   })
 
   it('keeps two lines while deleting, starting, terminated or archived', () => {
@@ -107,5 +123,16 @@ describe('lineTwoKind', () => {
     const starting = { startProgress: { kind: 'queued' }, status: 'working' } as Partial<SessionSummary>
     expect(kind(starting, { deleting: true, activity: 'Reading files' })).toBe('deleting')
     expect(kind(starting, { activity: 'Reading files' })).toBe('start-progress')
+  })
+})
+
+describe('rollUpReplacesLineTwo', () => {
+  it('lets a collapsed parent roll-up replace only the activity and branch lines', () => {
+    expect((['activity', 'branch'] as const).map(rollUpReplacesLineTwo)).toEqual([true, true])
+  })
+
+  it('leaves the error, progress, delete and archived lines in place', () => {
+    const kept = ['terminated', 'delete-incomplete', 'deleting', 'start-progress', 'archived', 'none'] as const
+    expect(kept.map(rollUpReplacesLineTwo)).toEqual(kept.map(() => false))
   })
 })

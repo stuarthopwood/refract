@@ -7,6 +7,7 @@ import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 import { useVoiceStore } from '@/state/voice-store'
 import { ChordField } from './ChordField'
+import { GeminiVoiceGroup } from './GeminiVoiceGroup'
 import { CC_BY_4_URL, VoiceModelPanel } from './VoiceModelPanel'
 
 export const VOICE_CREDIT = 'Fluid Speech Pro by FluidVoice. Built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra.'
@@ -20,7 +21,7 @@ export function VoiceSection() {
   const setSendOnRelease = useSettingsStore((state) => state.setVoiceSendOnRelease)
 
   return (
-    <SettingsPage title="Voice" intro="Dictate into a Session composer by holding a key. Speech is turned into text on this computer; no audio leaves it.">
+    <SettingsPage title="Voice" intro="Dictate into a Session composer by holding a key. Speech is turned into text on this computer unless you choose Gemini for a mode below.">
       <SettingsGroup title="Dictation">
         <SettingSwitchRow
           id="voice-input"
@@ -47,6 +48,7 @@ export function VoiceSection() {
         />
       </SettingsGroup>
       <VoiceModelPanel />
+      <GeminiVoiceGroup />
       <SettingsGroup title="About">
         <SettingRow
           id="voice-credit"

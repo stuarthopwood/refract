@@ -1,0 +1,63 @@
+import type { IpcError } from '../../../shared/ipc'
+import type { GeminiErrorCode, GeminiThinkingLevel, Settings, VoiceMode } from '../../../shared/model'
+import { effectiveProvider } from '@/state/voice-gemini-store'
+
+/** Google's Gemini API terms, opened through ExternalLink. */
+export const GEMINI_TERMS_URL = 'https://aistudio.google.com/docs/terms'
+
+/** The label of the link to Google's explanation of how it uses the data. */
+export const GEMINI_DATA_LINK_LABEL = 'How Google uses this data'
+
+/** Why the Gemini option is disabled while no key is saved. */
+export const GEMINI_NO_KEY_REASON = 'Add a Gemini API key first.'
+
+const ERROR_TEXT: Record<GeminiErrorCode, string> = {
+  gemini_missing_key: 'Add a Gemini API key in Settings.',
+  gemini_invalid_key: 'Google rejected the Gemini API key.',
+  gemini_offline: 'Could not reach Google. Check your connection.',
+  gemini_rate_limited: 'Gemini is rate limited or out of quota.',
+  gemini_error: 'Gemini returned an error.',
+  keystore_unavailable: 'Windows Credential Manager is unavailable.'
+}
+
+/** The sentence for a typed Gemini error; any other code shows the backend's own message. */
+export function geminiErrorText(error: IpcError): string {
+  return ERROR_TEXT[error.code as GeminiErrorCode] ?? error.message
+}
+
+type ModelKey = 'voiceLiveModel' | 'voiceDictationModel' | 'voiceRepliesModel'
+
+/** One voice mode: its id, its label and blurb, and the setting that stores its model. */
+export interface VoiceModeDescriptor {
+  mode: VoiceMode
+  label: string
+  description: string
+  modelKey: ModelKey
+}
+
+/** The three voice modes in the order they show. */
+export const VOICE_MODES: VoiceModeDescriptor[] = [
+  { mode: 'live', label: 'Live conversation', description: 'Talk with the Personal Agent and hear it answer.', modelKey: 'voiceLiveModel' },
+  { mode: 'dictation', label: 'Dictation', description: 'Turn push-to-talk speech into message text.', modelKey: 'voiceDictationModel' },
+  { mode: 'replies', label: 'Spoken replies', description: 'Read the Personal Agent replies aloud.', modelKey: 'voiceRepliesModel' }
+]
+
+/** The Live thinking levels in the order they show. */
+export const THINKING_LEVELS: { value: GeminiThinkingLevel; label: string }[] = [
+  { value: 'minimal', label: 'Minimal' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' }
+]
+
+/** The modes whose effective provider is Gemini; empty hides the privacy notice. */
+export function geminiModesInUse(settings: Settings, keySet: boolean): VoiceModeDescriptor[] {
+  return VOICE_MODES.filter(({ mode }) => effectiveProvider(settings, keySet, mode) === 'gemini')
+}
+
+/** "Live conversation", "Live conversation and Dictation", "A, B and C". */
+export function geminiNoticeText(modes: VoiceModeDescriptor[]): string {
+  const names = modes.map((entry) => entry.label)
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('')
+  return `${list} ${names.length > 1 ? 'send' : 'sends'} audio and text to Google while set to Gemini.`
+}

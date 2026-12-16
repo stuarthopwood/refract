@@ -163,6 +163,7 @@ Dependencies (issue #2167):
 | `settings.setDirectorMcpAllow(names)` | `Settings`. Replaces the list `directorMcpAllow` (default empty; issue #2672, FR-687) of exact `mcp__<server>__<tool>` names a Director launch leaves callable. Names are trimmed and stored once each; `invalid-argument` for a non-array, a non-string entry, a name that does not start with `mcp__` or exceeds 256 characters, or more than 500 names. Applies from the next Director launch and never restarts a running Session. Emits `settings:changed`. |
 | `settings.setAgentPersonas(enabled)` | `Settings`. Persists the boolean `agentPersonas` (default on; issue #2675, FR-740), used by the Settings > Sessions "Agent personas" switch. A non-boolean is `invalid-argument`. Same whole-row pattern as `setDirectorStrict`; emits `settings:changed`. A change never renames a running agent. |
 | `settings.setAgentPersonaTone(tone)` | `Settings`. Persists `agentPersonaTone`: `'serious' \| 'normal' \| 'silly'` (default `'normal'`; issue #2675, FR-740). Any other value is `invalid-argument`; an invalid stored value reads as `'normal'`. Emits `settings:changed`. |
+| `settings.setDefaultWorkingMode(mode)` | `Settings`. Persists `defaultWorkingMode`: `'interactive' \| 'plan' \| 'grill' \| 'director'` (default `'director'`; issue #2826, FR-936), used by the Settings > Sessions "Default mode for new Sessions" picker. Any other value, `'away'` included, is `invalid-argument`. In the same call it writes the OMP setting `plan.defaultOnStartup` `true` for `'plan'` and `false` otherwise. Applies to Sessions that start afterwards and never changes a running Session. Emits `settings:changed`. The notice flag `defaultModeNoticeSeen` (FR-938) is Rust-owned and has no setter. |
 ### Model (lane RM, issues #454/#740/#741/#762/#766/#760/#564)
 
 Per-Session model/role/reasoning actions over the live RPC connection (never OMP's persisted
@@ -220,6 +221,7 @@ Every method returns the whole list as it now stands, `PreinstalledCommand[]` = 
 | Method | Returns | Notes |
 |---|---|---|
 | `repositories.setTrusted(id, trusted)` | `Repository` | Records the decision and refreshes the Session list. A running Session keeps its launch; the next launch reads the new value. Refuses an unknown id with `not-found` and restores the stored value when the write fails. |
+| `repositories.pullOrigin(repositoryId)` | `PullOriginResult` | Pull from origin (FR-942). Fast-forwards the Project's main checkout, never a Session worktree, from its current branch's `origin` counterpart. `{ outcome: 'pulled', branch, commits }`, `{ outcome: 'upToDate', branch }` or `{ outcome: 'refused', reason, message }` with `reason` one of `dirty`, `detached`, `noUpstream`, `diverged`, `sessionWorking`, `noOrigin`: a refusal changes nothing. Git never prompts. Any other failure is an IPC error with git's message; an unknown id is `not-found`. |
 
 `omp commit` generation returns `untrusted-project` when the Session does not load Project config.
 

@@ -1,8 +1,13 @@
 // Settings > Personal Agent > Spoken replies: the switch stays off until the reply voice model is verified. A reference
 // clip is optional because a default British voice downloads with the model; the picker follows so a user can swap it.
+import { useEffect } from 'react'
+import { SettingRow } from '@/components/settings/SettingRow'
+import { Button } from '@/components/ui/button'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
+import { useViewStore } from '@/state/view-store'
+import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
 import type { TtsModelState } from '../../../shared/ipc-voice'
 import { ReplyClipPicker } from './ReplyClipPicker'
@@ -25,6 +30,14 @@ export function SpokenRepliesGroup() {
   const model = useVoiceStore((state) => state.status?.tts.model ?? null)
   const enabled = useSettingsStore((state) => state.settings.voiceRepliesEnabled === true)
   const setEnabled = useSettingsStore((state) => state.setVoiceRepliesEnabled)
+  const keySet = useVoiceGeminiStore((state) => state.keySet)
+  const keyStatusError = useVoiceGeminiStore((state) => state.keyStatusError)
+  const refreshKeyStatus = useVoiceGeminiStore((state) => state.refreshKeyStatus)
+  const provider = useSettingsStore((state) => effectiveProvider(state.settings, keySet === true, 'replies'))
+  // This page may open before the Voice page has read the key status, and the key decides an unset provider.
+  useEffect(() => {
+    if (keySet === null) void refreshKeyStatus()
+  }, [keySet, refreshKeyStatus])
   const blocker = spokenRepliesBlocker({ available, model })
 
   return (
@@ -39,6 +52,22 @@ export function SpokenRepliesGroup() {
           disabled={blocker !== null}
           onCheckedChange={(checked) => void setEnabled(checked)}
         />
+        <SettingRow
+          id="voice-replies-provider"
+          label="Provider"
+          labelAsText
+          description={
+            keySet === null
+              ? keyStatusError
+                ? "Couldn't check which provider spoken replies use."
+                : 'Checking which provider spoken replies use…'
+              : `Spoken replies use ${provider === 'gemini' ? 'Gemini' : 'Local'}.`
+          }
+        >
+          <Button type="button" variant="link" size="xs" onClick={() => useViewStore.getState().openSettings('voice')}>
+            Change in Settings &gt; Voice
+          </Button>
+        </SettingRow>
       </SettingsGroup>
       <VoiceModelPanel kind="tts" />
       <ReplyClipPicker />

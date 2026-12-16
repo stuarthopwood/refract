@@ -32,6 +32,11 @@ export function isNeedsYouSession(s: Pick<SessionSummary, 'status' | 'archivedAt
   return s.status === 'needs-you' && !s.archivedAt && !s.hiddenAt
 }
 
+/** A live (not archived or hidden) Session that is working and not paused; a pausing one still works, so it counts. */
+export function isWorkingSession(s: Pick<SessionSummary, 'status' | 'pause' | 'archivedAt' | 'hiddenAt'>): boolean {
+  return s.status === 'working' && s.pause !== 'paused' && !s.archivedAt && !s.hiddenAt
+}
+
 /** A Session whose agent process is alive (anything but `stopped`): the ones archive-with-children stops, so the dialog names them (#1862). */
 export function isRunning(s: Pick<SessionSummary, 'status'>): boolean {
   return s.status !== 'stopped'
@@ -104,18 +109,53 @@ export function searchSessions(sessions: SessionSummary[], repositories: Reposit
   return { matchingByRepository, matchingArchived, totalCount, shownCount }
 }
 
-/** The empty line of a Project group with no live Session; "yet" is wrong when the only Sessions are archived (#2840). */
-export function emptyGroupText(sessionCount: number, archivedCount: number): string {
-  return sessionCount === 0 && archivedCount === 0 ? 'No sessions yet' : 'No active sessions'
+/** Why a Project with no active Session cannot open; it names the header trigger and its tooltip. */
+export const EMPTY_PROJECT_REASON = 'No active sessions'
+
+/** A Project with no active Session has nothing to show, so it renders closed whatever the saved choice says. */
+export function projectGroupOpen(activeCount: number, savedOpen: boolean): boolean {
+  return activeCount > 0 && savedOpen
 }
 
-/** Archived Sessions per Project, hidden ones included: the registry's count, not the list's (#2840). */
-export function archivedCountByRepository(sessions: SessionSummary[]): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const session of sessions) {
-    if (session.archivedAt && isProjectSession(session)) counts.set(session.repositoryId, (counts.get(session.repositoryId) ?? 0) + 1)
-  }
-  return counts
+/** The open state a toggle should save, or null when the Project is empty and ignores toggles. */
+export function openChangeWrite(activeCount: number, next: boolean): boolean | null {
+  return activeCount > 0 ? next : null
+}
+
+/** The ids Collapse all and Expand all act on: Projects with an active Session, since an empty one cannot open. */
+export function expandableProjectIds(entries: readonly ProjectEntry[]): string[] {
+  return entries.filter((entry) => activeSessionCount(entry.sessions) > 0).map((entry) => entry.repository.id)
+}
+
+/** The Sessions a group's count shows: its listed Sessions less archived ones, which live in the Archived group. */
+export function activeSessionCount(sessions: SessionSummary[]): number {
+  return sessions.reduce((n, s) => (s.archivedAt ? n : n + 1), 0)
+}
+
+export interface ProjectEntry {
+  repository: Repository
+  sessions: SessionSummary[]
+}
+
+/** The Project groups the list renders; the Projects heading counts these, so it follows Show hidden and the filter. */
+export function visibleProjectEntries(
+  repositories: Repository[],
+  sessions: SessionSummary[],
+  matchingByRepository: Map<string, SessionSummary[]>,
+  hasQuery: boolean,
+  showHidden: boolean
+): ProjectEntry[] {
+  return repositories
+    .map((repository) => ({ repository, sessions: matchingByRepository.get(repository.id) ?? [] }))
+    .filter((entry) => !hasQuery || entry.sessions.length > 0)
+    .filter(
+      (entry) =>
+        showHidden ||
+        hasQuery ||
+        entry.sessions.length > 0 ||
+        // Issue #748: a Project whose every non-archived Session is hidden disappears while Show hidden is off.
+        !sessions.some((s) => s.repositoryId === entry.repository.id && s.hiddenAt && !s.archivedAt)
+    )
 }
 
 // ISO timestamps sort and compare lexically, so no Date parsing is needed until formatting.

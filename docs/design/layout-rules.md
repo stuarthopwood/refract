@@ -98,8 +98,8 @@ Each blueprint applies the rules to one surface. A bullet that names an issue is
 
 ### A. Session list (280px to 360px)
 
-- **Personal Agent row.** Stays on the 44px row. It does not shrink to a shorter special row.
-- **Projects header (R8).** One row: the Projects label and total count on the left, the icon controls on the right.
+- **Personal Agent row.** Stays on the 44px row. It does not shrink to a shorter special row. The character may grow the Personal Agent entry beneath the 44px row; the slot is bounded by the height budget (25% of the list's height, nothing below 32px), so the list keeps room for Projects.
+- **Projects header (R8).** One row: the Projects label and the count of Projects shown on the left, the icon controls on the right.
 - **Project group row.** Chevron, project icon, name and the group's own count, including `0`, on the left. Hover or focus reveals `+` and `⋮` in their fixed slot. An empty group stays collapsed and shows `0` (R10).
 - **Session row (R1, R2, R4, R7).** Line 1 is the status icon, the title (`min-w-0 truncate`) and a relative time that the `⋮` button replaces on hover. Line 2 is one slot, first match wins, as [Product layout](product-layout.md) defines it. Persona and role, subagent count and lane count join by ` · ` on line 2; they never appear on line 1. A task ratio waits for a data source.
 - **Conversations (R4).** A History icon opens a popover before the ellipsis (#2483). There is no wrapper row and no inline "2 threads" expansion.
@@ -112,8 +112,8 @@ Panel and row layout: #2755. Drawers: #2756. Row action: #2757.
 
 - **Header.** The title, one summary line (`26/29 · 90%`), a thin progress bar and the filter control.
 - **Collapsed row (R1, R3, R10).**
-  - Line 1: checkbox, `#id` and the full title, and the owner word.
-  - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps ready` or "Waiting on #i23", a supplied value).
+  - Line 1: the tick, `#id` and the full title, and the owner word. The computed Next row has a resting `--checklist-next-bg` fill and an accent-coloured **Next** chip (a fill, never a stripe: R6). A waiting `upcoming` row has a muted title; In progress, Blocked and Next stay bright, and Next wins when both apply. A done row's tick is a green circle-check that swaps to the empty box on hover and focus (Space reopens it).
+  - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps` or "Waiting on #17" with `+N` for more while a dependency is open, a supplied value). The Schedule, note and dependencies triggers use the quiet `ghost-muted` variant and brighten on hover, focus and open; **Run with agent** stays bright.
   - Line 2, right: Ask or Value and **Run with agent**. **Run with agent** is shown on an open Shared or Agent item; disabled with its reason when waiting, the agent is stopped or a value is missing; hidden on Human and done items. In the working state the button stays as the in-flight indicator (busy, disabled). Disabled and its reason work as in the Ownership rule above.
 - **Drawers (R3, R5).** Schedule, Dependencies and Ask or Value open one at a time.
   - Ask or Value: a two-way segmented control, a compact text field, and the byte counter (`0/4096 B`, `tabular-nums`) beside Send on one footer line.

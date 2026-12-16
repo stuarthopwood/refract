@@ -9,6 +9,7 @@ vi.mock('@/state', () => ({ useSettingsStore: () => undefined }))
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { SessionSummary } from '../../../shared/ipc'
 import { buildSessionTree, fromLabel, type FromLabel, type SessionTreeNode } from './sessionTree'
+import type { SessionRail } from './sessionRail'
 import { hasConversationList } from './conversationTreeFocus'
 import {
   TreeFromLine,
@@ -19,6 +20,7 @@ import {
   treeIndentPx,
   treeItemAttributes,
   treeNamePart,
+  treeRollUpIcon,
   treeOpenButtonId,
   type SessionRowTreeProps
 } from './SessionRowTree'
@@ -111,9 +113,17 @@ describe('treeItemAttributes', () => {
 
 describe('treeNamePart and treeDescription', () => {
   it('puts the roll-up in a collapsed parent name only', () => {
-    expect(treeNamePart(props(family, 'p', { open: false }))).toBe('1 needs you')
+    expect(treeNamePart(props(family, 'p', { open: false }))).toBe('1 needs you, 2 children')
     expect(treeNamePart(props(family, 'p', { open: true }))).toBeNull()
     expect(treeNamePart(props(family, 'c1'))).toBeNull()
+  })
+
+  it('carries working in the name too, and nothing when nothing waits or works', () => {
+    const busy = [session('p'), session('c1', { parentSessionId: 'p', status: 'working' }), session('c2', { parentSessionId: 'p', status: 'working' })]
+    expect(treeNamePart(props(busy, 'p', { open: false }))).toBe('2 working, 2 children')
+    expect(treeNamePart(props(busy, 'p', { open: true }))).toBeNull()
+    const idle = [session('p'), session('c', { parentSessionId: 'p' })]
+    expect(treeNamePart(props(idle, 'p', { open: false }))).toBeNull()
   })
 
   it('describes the count and the from line, and nothing for a plain root', () => {
@@ -121,6 +131,55 @@ describe('treeNamePart and treeDescription', () => {
     expect(treeDescription(props(family, 'p'))).toBe('2 children')
     expect(treeDescription(props(family, 'c2', { from }))).toBe('from Session p (archived)')
     expect(treeDescription(props([session('solo')], 'solo'))).toBeNull()
+    expect(treeDescription(props(family, 'p'), true)).toBeNull()
+    expect(treeDescription(props(family, 'c2', { from }), true)).toBe('from Session p (archived)')
+  })
+
+  it('leaves the count out of the description while the name already carries it', () => {
+    expect(treeDescription(props(family, 'p', { open: false }))).toBeNull()
+    const idle = [session('p'), session('c', { parentSessionId: 'p' })]
+    expect(treeDescription(props(idle, 'p', { open: false }))).toBe('1 child')
+  })
+})
+
+describe('treeRollUpIcon', () => {
+  const working = [session('p'), session('g', { parentSessionId: 'c', status: 'working' }), session('c', { parentSessionId: 'p' })]
+  const mixed = [...working, session('n', { parentSessionId: 'p', status: 'needs-you' })]
+
+  it('borrows the working icon from a grandchild while collapsed', () => {
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'idle')).toBe('working')
+  })
+
+  it('puts needs-you ahead of working', () => {
+    expect(treeRollUpIcon(props(mixed, 'p', { open: false }), 'idle')).toBe('needs-you')
+  })
+
+  it('lets an idle parent follow its descendants', () => {
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'idle')).toBe('working')
+  })
+
+  it('keeps a parent that is itself working or needing you', () => {
+    expect(treeRollUpIcon(props(mixed, 'p', { open: false }), 'working')).toBeNull()
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'needs-you')).toBeNull()
+  })
+
+  it('keeps a parent that is terminated unexpectedly, unread, or paused', () => {
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'unread-response')).toBeNull()
+    expect(treeRollUpIcon(props(working, 'p', { open: false }), 'paused')).toBeNull()
+    const dead = [session('p', { status: 'stopped', terminatedUnexpectedly: true } as Partial<SessionSummary>), session('c', { parentSessionId: 'p', status: 'working' })]
+    expect(treeRollUpIcon(props(dead, 'p', { open: false }), 'stopped')).toBeNull()
+  })
+
+  it('still follows the descendants for a stopped parent that did not die unexpectedly', () => {
+    const stopped = [session('p', { status: 'stopped' }), session('c', { parentSessionId: 'p', status: 'working' })]
+    expect(treeRollUpIcon(props(stopped, 'p', { open: false }), 'stopped')).toBe('working')
+  })
+
+  it('does nothing for an open parent, a leaf, or a parent with only idle descendants', () => {
+    expect(treeRollUpIcon(props(mixed, 'p', { open: true }), 'idle')).toBeNull()
+    expect(treeRollUpIcon(props(working, 'g'), 'idle')).toBeNull()
+    const idle = [session('p'), session('c', { parentSessionId: 'p' })]
+    expect(treeRollUpIcon(props(idle, 'p', { open: false }), 'idle')).toBeNull()
   })
 })
 
@@ -143,24 +202,84 @@ describe('TreeToggle', () => {
 
 describe('TreeLineTwo', () => {
   const slot = createElement('span', null, 'b-p')
-  const line = (tree: SessionRowTreeProps) => render(createElement(TreeLineTwo, { tree, metaFg: 'meta', slot }))
+  const line = (tree: SessionRowTreeProps, rollUpWins = true, rail: SessionRail | null = null) =>
+    render(createElement(TreeLineTwo, { tree, metaFg: 'meta', slot, rollUpWins, rail }))
+  const rail = (text: string | null, counts: string | null): SessionRail => ({ text, counts, subagents: null })
 
   it('leads with the count in a non-shrinking segment, then the existing slot', () => {
     const html = line(props(family, 'p'))
-    expect(html).toMatch(/shrink-0[^>]*>2 children</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 children</)
+    expect(html).not.toContain('title=')
     expect(html.indexOf('2 children')).toBeLessThan(html.indexOf('b-p'))
   })
 
-  it('shows the roll-up alone for a collapsed parent with something waiting', () => {
+  it('shows the roll-up alone for a collapsed parent with something waiting, in a truncating text segment', () => {
     const html = line(props(family, 'p', { open: false }))
-    expect(html).toContain('1 needs you, 2 children')
+    expect(html).toMatch(/min-w-0 truncate[^>]*>1 needs you · 2 children</)
+    expect(html).not.toContain('shrink-0 whitespace-nowrap')
     expect(html).not.toContain('b-p')
   })
 
-  it('keeps the slot for a collapsed parent when nothing waits', () => {
+  it('shows working and needs-you together on one line, and still one line', () => {
+    const mixed = [session('p'), session('a', { parentSessionId: 'p', status: 'needs-you' }), session('b', { parentSessionId: 'p', status: 'working' }), session('c', { parentSessionId: 'p', status: 'working' }), session('d', { parentSessionId: 'p' })]
+    const html = line(props(mixed, 'p', { open: false }))
+    expect(html).toContain('1 needs you · 2 working · 4 children')
+    expect(html).not.toContain('b-p')
+    expect(html.match(/session-tree-count/g)).toHaveLength(1)
+  })
+
+  it('shows only working and the count when nothing needs you', () => {
+    const busy = [session('p'), session('a', { parentSessionId: 'p', status: 'working' }), session('b', { parentSessionId: 'p' })]
+    expect(line(props(busy, 'p', { open: false }))).toContain('1 working · 2 children')
+  })
+
+  it('keeps the slot for a collapsed parent when nothing waits or works', () => {
     const idle = [session('p'), session('c', { parentSessionId: 'p' })]
     const html = line(props(idle, 'p', { open: false }))
     expect(html).toContain('1 child<')
+    expect(html).toContain('b-p')
+  })
+
+  it('keeps the plain count and the slot for an open parent whatever its children do', () => {
+    const html = line(props(family, 'p', { open: true }))
+    expect(html).toContain('2 children<')
+    expect(html).toContain('b-p')
+  })
+
+  it('lets the rail stand for the plain count: text may truncate, the lane count never does, and the slot follows', () => {
+    const html = line(props(family, 'p', { open: true }), true, rail('Priya Shah · Test lead', '2 lanes'))
+    expect(html).toMatch(/min-w-0 truncate[^>]*>Priya Shah · Test lead</)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 lanes</)
+    expect(html).not.toContain('2 children')
+    expect(html.indexOf('Priya Shah')).toBeLessThan(html.indexOf('2 lanes'))
+    expect(html.indexOf('2 lanes')).toBeLessThan(html.indexOf('b-p'))
+    expect(html.match(/session-tree-count/g)).toHaveLength(1)
+  })
+
+  it('keeps the roll-up alone over the rail while a collapsed parent has something waiting', () => {
+    const html = line(props(family, 'p', { open: false }), true, rail('Priya Shah', '2 lanes'))
+    expect(html).toContain('1 needs you · 2 children')
+    expect(html).not.toContain('Priya Shah')
+    expect(html).not.toContain('b-p')
+  })
+
+  it('shows the rail when the roll-up may not replace line 2', () => {
+    const html = line(props(family, 'p', { open: false }), false, rail(null, '2 lanes'))
+    expect(html).toContain('2 lanes')
+    expect(html).not.toContain('needs you')
+  })
+
+  it('draws no trailing dot when no slot follows the rail', () => {
+    const noSlot = render(createElement(TreeLineTwo, { tree: props(family, 'p'), metaFg: 'meta', slot: null, rollUpWins: true, rail: rail(null, '2 lanes') }))
+    expect(noSlot).toContain('2 lanes')
+    expect(noSlot).not.toContain('aria-hidden')
+  })
+
+  it('keeps its own line, such as an error, beside the plain count while collapsed when the roll-up does not win', () => {
+    const html = line(props(family, 'p', { open: false }), false)
+    expect(html).toMatch(/shrink-0 whitespace-nowrap tabular-nums[^>]*>2 children</)
+    expect(html).not.toContain('needs you')
+    expect(html).not.toContain('title=')
     expect(html).toContain('b-p')
   })
 })

@@ -144,7 +144,7 @@ describe('Checklist row drawers', () => {
     const html = render(timed)
     expect(opening(html, drawerTriggerId('bell', 'a'))).toContain('aria-label="Bell on, schedule for Write the spec"')
     expect(html).toContain('schedule for Write the spec</span>')
-    expect(opening(html, drawerTriggerId('deps', 'a'))).toContain('aria-label="1 dep for Write the spec')
+    expect(opening(html, drawerTriggerId('deps', 'a'))).toMatch(/aria-label="(Waiting on #[^".]*\. )?1 dep for Write the spec/)
   })
 
   it.each([

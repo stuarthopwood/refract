@@ -24,6 +24,7 @@ async fn make_state(label: &str) -> AppState {
     AppState {
         data_dir: dir,
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle: app_handle_slot,

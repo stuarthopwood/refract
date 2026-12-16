@@ -382,12 +382,15 @@ fn a_trigger_on_an_ask_or_value_is_refused_and_changes_nothing() {
     }
 }
 
+const PINNED_NOW: &str = "2026-12-14T16:00:00.000Z";
+
+/// Every call reads the same pinned clock, so `startedAt` cannot differ between two calls.
 fn complete_with(
     file: &mut ChecklistFile,
     trigger: Option<Trigger>,
 ) -> Result<Prepared, ChecklistError> {
     let base = rev_of(file);
-    prepare(
+    prepare_at(
         file,
         "p1",
         "i1",
@@ -396,6 +399,7 @@ fn complete_with(
         None,
         "s1",
         trigger,
+        || PINNED_NOW.to_string(),
     )
 }
 
@@ -403,6 +407,10 @@ fn complete_with(
 fn every_trigger_changes_the_item_exactly_as_the_button_does() {
     let mut by_button = file_with(vec![item("i1")]);
     let button = complete_with(&mut by_button, None).unwrap();
+    assert_eq!(
+        button.checklist.items[0].started_at.as_deref(),
+        Some(PINNED_NOW)
+    );
     for trigger in [Trigger::Scheduled, Trigger::RunNow] {
         let mut file = file_with(vec![item("i1")]);
 

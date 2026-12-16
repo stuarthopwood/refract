@@ -71,6 +71,27 @@ describe('buttonVariants ghost-destructive-muted', () => {
   })
 })
 
+describe('buttonVariants ghost-muted', () => {
+  const classes = tokens(buttonVariants({ variant: 'ghost-muted' }))
+
+  it('rests_muted_and_brightens_on_hover_keyboard_focus_and_an_open_drawer', () => {
+    // Mutation: drop one of the brighten states; the control would stay dim while its drawer is open or under the keyboard.
+    expect(classes).toContain('text-muted-foreground')
+    for (const state of ['hover:text-foreground', 'focus-visible:text-foreground', 'aria-expanded:text-foreground']) expect(classes).toContain(state)
+  })
+
+  it('a_disabled_control_is_dimmed_to_80_percent_never_50_which_fails_contrast', () => {
+    // Mutation: use `disabled:opacity-50` or leave only the base opacity-50.
+    expect(classes).toContain('aria-disabled:opacity-80')
+    expect(classes).toContain('disabled:opacity-80')
+    expect(classes).not.toContain('aria-disabled:opacity-50')
+  })
+
+  it('an_aria_disabled_control_stays_muted_and_unfilled_on_hover_and_focus', () => {
+    for (const state of ['aria-disabled:hover:text-muted-foreground', 'aria-disabled:focus-visible:text-muted-foreground', 'aria-disabled:hover:bg-transparent']) expect(classes).toContain(state)
+  })
+})
+
 describe('buttonVariants ghost-menu', () => {
   const classes = tokens(buttonVariants({ variant: 'ghost-menu' }))
 

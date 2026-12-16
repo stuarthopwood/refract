@@ -11,6 +11,7 @@ vi.mock('@/state', () => ({
 }))
 vi.mock('@/features/chat/chatAreaAnnouncer', () => ({ useChatAreaAnnouncer: { getState: () => ({ announce: () => undefined }) } }))
 vi.mock('./SessionRow', () => ({ SessionRow: ({ session }: { session: { name: string } }) => createElement('li', null, session.name) }))
+vi.mock('./CharacterSlot', () => ({ CharacterSlot: ({ placement }: { placement: string }) => createElement('div', { 'data-slot-mock': placement }) }))
 
 import { PersonalAgentRow } from './PersonalAgentRow'
 
@@ -29,5 +30,12 @@ describe('PersonalAgentRow placeholder', () => {
     const html = render()
     expect(html).toContain('<li>Skippy</li>')
     expect(html).not.toContain('My Agent')
+  })
+
+  it('Given the Personal Agent Session, Then the row character slot follows its list; the placeholder has none', () => {
+    mocks.sessions = [{ id: 'p', kind: 'personal', name: 'Skippy' }]
+    expect(render()).toContain('data-slot-mock="row"')
+    mocks.sessions = []
+    expect(render()).not.toContain('data-slot-mock')
   })
 })
