@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 
 pub mod clip;
+pub mod cloud_dictation;
+pub mod cloud_speak;
 pub mod download;
 pub mod download_tts;
 pub mod error;

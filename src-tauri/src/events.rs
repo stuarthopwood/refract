@@ -84,6 +84,8 @@ pub const VOICE_ERROR: &str = "voice:error";
 /// Spoken replies (`src/shared/ipc-voice.ts`), sent by `voice::speak` through the same emitter.
 pub const VOICE_SPEAK_STATE: &str = "voice:speakState";
 pub const VOICE_SPEAK_ERROR: &str = "voice:speakError";
+/// A Gemini-backed voice call failed: `{ sessionId, mode, code, message }`.
+pub const VOICE_GEMINI_ERROR: &str = "voice-gemini-error";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";

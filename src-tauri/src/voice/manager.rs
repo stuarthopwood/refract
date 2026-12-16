@@ -6,13 +6,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use refract_voice::protocol::CaptureMode;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use super::cloud_dictation::CloudTranscribe;
 use super::error::VoiceError;
 use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
-use super::sidecar::{SidecarClient, SidecarEvent};
+use super::sidecar::{CloudAudioError, SidecarClient, SidecarEvent};
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
 use super::speak::SpeechState;
 
@@ -33,7 +35,7 @@ enum Stage {
 }
 
 pub(super) struct Active {
-    seq: u64,
+    pub(super) seq: u64,
     session_id: String,
     stage: Stage,
     started_at_ms: u64,
@@ -42,6 +44,8 @@ pub(super) struct Active {
     cancel_requested: bool,
     /// A start failure that arrived before `start` returned.
     early_error: Option<VoiceError>,
+    /// Set for a Gemini dictation: stop collects a clip and runs this instead of the local model.
+    cloud: Option<CloudTranscribe>,
     cap: Option<JoinHandle<()>>,
 }
 
@@ -84,6 +88,7 @@ impl<W> State<W> {
 enum Next<W> {
     Cancel(Option<Arc<SidecarClient<W>>>),
     Transcribe(Arc<SidecarClient<W>>, u64, String),
+    Clip(Arc<SidecarClient<W>>, u64, String, CloudTranscribe),
 }
 
 pub(super) struct Inner<S: Spawner> {
@@ -137,7 +142,23 @@ impl<S: Spawner> VoiceManager<S> {
         session_id: String,
         enabled: bool,
     ) -> Result<(), VoiceError> {
-        self.inner.start(session_id, enabled).await
+        self.inner
+            .start(session_id, enabled, None)
+            .await
+            .map_err(|error| match error {
+                CloudAudioError::Voice(error) => error,
+                CloudAudioError::Outdated => VoiceError::Internal(error.to_string()),
+            })
+    }
+
+    /// Starts a recording the sidecar captures as audio; `transcribe` turns the clip into text on
+    /// stop. An outdated sidecar is refused here, and `CloudAudioError::gemini` names it.
+    pub async fn start_recording_cloud(
+        &self,
+        session_id: String,
+        transcribe: CloudTranscribe,
+    ) -> Result<(), CloudAudioError> {
+        self.inner.start(session_id, true, Some(transcribe)).await
     }
 
     /// Ends the capture; the transcript, or why there is none, arrives as an event.
@@ -171,7 +192,7 @@ impl<S: Spawner> Inner<S> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn emit(&self, event: VoiceEvent) {
+    pub(super) fn emit(&self, event: VoiceEvent) {
         self.sink.emit(event);
     }
 
@@ -193,19 +214,24 @@ impl<S: Spawner> Inner<S> {
         Ok(())
     }
 
-    async fn start(self: &Arc<Self>, session_id: String, enabled: bool) -> Result<(), VoiceError> {
+    async fn start(
+        self: &Arc<Self>,
+        session_id: String,
+        enabled: bool,
+        cloud: Option<CloudTranscribe>,
+    ) -> Result<(), CloudAudioError> {
         if !enabled {
-            return Err(VoiceError::VoiceDisabled(
-                "Voice input is turned off".to_owned(),
-            ));
+            return Err(VoiceError::VoiceDisabled("Voice input is turned off".to_owned()).into());
         }
+        let audio = cloud.is_some();
         let (generation, client, needs_load) = {
             let mut guard = self.lock();
             let state = &mut *guard;
             if state.active.is_some() {
                 return Err(VoiceError::Busy(
                     "Another dictation is already in progress".to_owned(),
-                ));
+                )
+                .into());
             }
             if state.process.is_none() {
                 self.launch(state)?;
@@ -230,6 +256,7 @@ impl<S: Spawner> Inner<S> {
                 cancel_requested: false,
                 early_error: None,
                 cap: None,
+                cloud,
             });
             process
         };
@@ -260,7 +287,7 @@ impl<S: Spawner> Inner<S> {
                     {
                         state.process = None;
                     }
-                    return Err(err);
+                    return Err(err.into());
                 }
             }
         }
@@ -268,7 +295,11 @@ impl<S: Spawner> Inner<S> {
         if self.cancelled_while_starting() {
             return Ok(());
         }
-        let started = client.start(None).await;
+        let started = if audio {
+            client.start_with(None, CaptureMode::Audio).await
+        } else {
+            client.start(None).await.map_err(Into::into)
+        };
 
         // `None`: the recording was cancelled while the start was in flight.
         let running = {
@@ -281,7 +312,7 @@ impl<S: Spawner> Inner<S> {
                 .as_ref()
                 .err()
                 .cloned()
-                .or_else(|| active.early_error.take());
+                .or_else(|| active.early_error.take().map(Into::into));
             if let Some(err) = failure {
                 state.active = None;
                 self.arm_idle(state);
@@ -374,9 +405,14 @@ impl<S: Spawner> Inner<S> {
                 let active = state.active.as_mut().expect("checked above");
                 active.stage = Stage::Transcribing;
                 self.emit(VoiceEvent::State(Some(active.info())));
-                match client {
-                    Some(client) => Next::Transcribe(client, active.seq, active.session_id.clone()),
-                    None => Next::Cancel(None),
+                match (client, active.cloud.clone()) {
+                    (Some(client), Some(cloud)) => {
+                        Next::Clip(client, active.seq, active.session_id.clone(), cloud)
+                    }
+                    (Some(client), None) => {
+                        Next::Transcribe(client, active.seq, active.session_id.clone())
+                    }
+                    (None, _) => Next::Cancel(None),
                 }
             }
         };
@@ -389,6 +425,9 @@ impl<S: Spawner> Inner<S> {
             Next::Transcribe(client, seq, session_id) => {
                 let result = client.stop().await;
                 self.finish_transcription(seq, session_id, result);
+            }
+            Next::Clip(client, seq, session_id, transcribe) => {
+                self.finish_clip(client, seq, session_id, transcribe).await;
             }
         }
     }

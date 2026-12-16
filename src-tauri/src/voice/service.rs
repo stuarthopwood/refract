@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::events::{
-    VOICE_DOWNLOAD_PROGRESS, VOICE_ERROR, VOICE_OUTCOME, VOICE_STATE, VOICE_TRANSCRIPT,
+    VOICE_DOWNLOAD_PROGRESS, VOICE_ERROR, VOICE_GEMINI_ERROR, VOICE_OUTCOME, VOICE_STATE,
+    VOICE_TRANSCRIPT,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -146,6 +147,14 @@ impl EventSink for Sink {
             VoiceEvent::Error { session_id, error } => self.send(
                 VOICE_ERROR,
                 json!({ "sessionId": session_id, "code": error.code(), "message": error.to_string() }),
+            ),
+            VoiceEvent::GeminiError {
+                session_id,
+                code,
+                message,
+            } => self.send(
+                VOICE_GEMINI_ERROR,
+                json!({ "sessionId": session_id, "mode": "dictation", "code": code, "message": message }),
             ),
         }
     }
