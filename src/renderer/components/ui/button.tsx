@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       // Each variant ends with an `aria-disabled:hover:` neutraliser: it outranks a caller's plain `hover:` override, so a busy button never looks clickable.
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover-bg aria-disabled:hover:bg-primary",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover-bg aria-disabled:opacity-80 aria-disabled:hover:bg-primary",
         // Solid neutral, never red: stopping a turn keeps the work. Hover mixes 15% background
         // (no token exists for this mix).
         invert: "bg-foreground text-background hover:bg-[color-mix(in_oklch,var(--foreground),var(--background)_15%)] aria-disabled:hover:bg-foreground",
@@ -19,7 +19,7 @@ const buttonVariants = cva(
         secondary:
           "bg-button-secondary-bg text-button-secondary-fg hover:bg-button-secondary-hover-bg aria-expanded:bg-button-secondary-bg aria-expanded:text-button-secondary-fg aria-disabled:hover:bg-button-secondary-bg",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-[current=true]:aria-disabled:hover:bg-muted dark:aria-[current=true]:aria-disabled:hover:bg-muted font-normal",
+          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-(--ghost-hover-bg,var(--row-hover-bg)) aria-disabled:opacity-80 aria-disabled:hover:bg-transparent dark:aria-disabled:hover:bg-transparent aria-[current=true]:aria-disabled:hover:bg-muted dark:aria-[current=true]:aria-disabled:hover:bg-muted font-normal",
         destructive:
           "bg-button-destructive-bg text-button-destructive-fg hover:bg-button-destructive-hover-bg focus-visible:border-invalid-ring focus-visible:ring-destructive-hover-bg aria-disabled:hover:bg-button-destructive-bg",
         // Borderless, red label: a destructive action that must not compete with the surface's one filled button (#1387).
@@ -39,7 +39,7 @@ const buttonVariants = cva(
         text: "min-h-6 rounded-md text-foreground hover:underline focus-visible:underline focus-visible:ring-(length:--focus-ring-width) underline-offset-2 aria-disabled:hover:no-underline",
         // Same shape as `text`, red label, for actions that open a confirm dialog.
         "text-destructive":
-          "min-h-6 rounded-md text-destructive hover:underline focus-visible:underline focus-visible:ring-(length:--focus-ring-width) underline-offset-2 aria-disabled:hover:no-underline",
+          "min-h-6 rounded-md text-destructive hover:underline focus-visible:underline focus-visible:ring-(length:--focus-ring-width) underline-offset-2 aria-disabled:opacity-80 aria-disabled:hover:no-underline",
       },
       size: {
         default:

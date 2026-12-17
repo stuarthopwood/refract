@@ -13,6 +13,7 @@ import { useSyntaxTheme } from '@/state'
 import { copyLinkText } from './linkClipboard'
 import { getHighlighter, highlightToHtml } from './shikiHighlighter'
 import { TranscriptKebab, TranscriptMenu } from './TranscriptMenu'
+import { blockSurface, chatBlockFill, isChatSurface, type BlockSurface } from './chatBlockFill'
 
 interface CodeBlockHeaderProps {
   label: string
@@ -22,18 +23,25 @@ interface CodeBlockHeaderProps {
   wrap: { on: boolean; onChange: (on: boolean) => void } | null
   /** The menu's items, shown by the trailing kebab; null hides it. */
   items: ((kind: MenuKind) => React.ReactNode) | null
-  /** Drops the divider under the header: an embedded block has no outline, so the header shares the body's fill. */
-  embedded: boolean
+  /** A framed block rules its header off from the body; an embedded one keeps the fill without the rule; a chat block has neither. */
+  surface: BlockSurface
 }
 
 // Header above every code block: the language when known and highlighted, else "text", so it never
 // claims a highlight the body lacks. `copyText` is the full value to copy (a caller may show a
 // truncated body, #524); the Copy button is always visible, hidden when empty so it never clears
 // the clipboard, and its label names the language so blocks are distinguishable to a screen reader.
-function CodeBlockHeader({ label, copyText, hideCopy, wrap, items, embedded }: CodeBlockHeaderProps) {
+function CodeBlockHeader({ label, copyText, hideCopy, wrap, items, surface }: CodeBlockHeaderProps) {
+  const onChatCard = isChatSurface(surface)
   return (
-    <div className={cn('flex items-center justify-between gap-2 bg-code-block px-2 py-1 font-code text-xs text-muted-foreground', !embedded && 'border-b border-border')}>
-      <span className="truncate text-md-code-label">{label}</span>
+    <div
+      className={cn(
+        'flex items-center justify-between gap-2 py-1 font-code text-xs text-muted-foreground',
+        onChatCard ? 'pl-4 pr-2' : 'bg-code-block px-2',
+        surface === 'framed' && 'border-b border-border'
+      )}
+    >
+      <span className={cn('truncate', onChatCard ? 'text-accent-secondary' : 'text-md-code-label')}>{label}</span>
       <div className="flex items-center gap-1">
         {wrap && (
           <Tooltip>
@@ -88,7 +96,11 @@ export interface CodeBlockProps {
   streaming?: boolean
   // Set by a caller that collapses the block (the 200-line cap); adds Expand/Collapse to the menu.
   expandable?: { expanded: boolean; onToggle: () => void }
-  // A block nested inside a card that already draws one outline: no border of its own, only the `bg-code-block` step (#2235).
+  // Chat blocks pass `chat`: borderless on the chat card fill. With `chat`, `embedded` (a block on a translucent card host
+  // such as Ask, approval, the tool dialog or an advisory) keeps the host's fill with a divider hairline. `embedded` alone
+  // keeps the code fill with no outer border (the composer preview, document locked blocks). Omitted gives the outlined
+  // look of the issue, pull-request, document and file-preview surfaces.
+  chat?: boolean
   embedded?: boolean
 }
 
@@ -103,6 +115,7 @@ export function CodeBlock({
   hideWrap = false,
   streaming = false,
   expandable,
+  chat = false,
   embedded = false
 }: CodeBlockProps) {
   const syntaxTheme = useSyntaxTheme()
@@ -125,7 +138,7 @@ export function CodeBlock({
           await highlighter.loadLanguage(lang as Parameters<Highlighter['loadLanguage']>[0])
         }
         if (cancelled) return
-        // #975/#456: the body shares `bg-code-block` with the header/gutter; `highlightToHtml` neutralises Shiki's own root background.
+        // #975/#456: `highlightToHtml` neutralises Shiki's own root background so the wrapper's fill shows through.
         setHtml(highlightToHtml(highlighter, code, lang, syntaxTheme))
       } catch {
         if (!cancelled) setHtml(null)
@@ -136,6 +149,8 @@ export function CodeBlock({
     }
   }, [code, lang, syntaxTheme])
 
+  const surface = blockSurface(chat, embedded)
+  const framed = !isChatSurface(surface)
   const label = html ? lang! : 'text'
   const fullText = copyText ?? code
   // Named and keyboard-reachable so a wide block is its own scrollable region.
@@ -152,7 +167,10 @@ export function CodeBlock({
   const gutter = showLineNumbers ? (
     <pre
       aria-hidden
-      className="m-0 select-none border-r border-border bg-code-block py-4 pl-4 pr-2 text-right leading-chat text-muted-foreground tabular-nums"
+      className={cn(
+        'm-0 select-none py-4 pl-4 pr-2 text-right leading-chat text-muted-foreground tabular-nums',
+        framed ? 'border-r border-border bg-code-block' : 'border-r border-divider'
+      )}
     >
       {Array.from({ length: lineCount }, (_, i) => i + 1).join('\n')}
     </pre>
@@ -165,7 +183,8 @@ export function CodeBlock({
       role="region"
       aria-label={regionLabel}
       className={cn(
-        'min-w-0 flex-1 bg-code-block',
+        'min-w-0 flex-1',
+        framed && 'bg-code-block',
         wrapOn ? wrapClassName : scrollableClassName,
         '[&>pre]:m-0 [&>pre]:p-4 [&>pre]:leading-chat',
         wrapOn && '[&>pre]:whitespace-pre-wrap [&>pre]:break-words'
@@ -177,7 +196,7 @@ export function CodeBlock({
       tabIndex={0}
       role="region"
       aria-label={regionLabel}
-      className={cn('min-w-0 flex-1', wrapOn ? wrapClassName : scrollableClassName, 'bg-code-block p-4 leading-chat')}
+      className={cn('min-w-0 flex-1', wrapOn ? wrapClassName : scrollableClassName, framed ? 'bg-code-block p-4 leading-chat' : 'p-4 leading-chat')}
     >
       <code>{code}</code>
     </pre>
@@ -201,14 +220,18 @@ export function CodeBlock({
   }
 
   return (
-    <TranscriptMenu disabled={menuDisabled} className={cn('not-prose max-w-none overflow-hidden rounded-lg text-xs', embedded ? 'forced-colors:border' : 'border border-border')} items={items}>
+    <TranscriptMenu
+      disabled={menuDisabled}
+      className={cn('not-prose max-w-none overflow-hidden rounded-lg text-xs', chatBlockFill(surface))}
+      items={items}
+    >
       <CodeBlockHeader
         label={label}
         copyText={fullText}
         hideCopy={hideCopy || streaming}
         wrap={hideWrap || streaming ? null : { on: wrapOn, onChange: setWrapOn }}
         items={menuDisabled ? null : items}
-        embedded={embedded}
+        surface={surface}
       />
       <div className="flex">
         {gutter}

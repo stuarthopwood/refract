@@ -111,8 +111,12 @@ function SelectLabel({
 function SelectItem({
   className,
   children,
+  description,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+}: React.ComponentProps<typeof SelectPrimitive.Item> & {
+  /** Muted hint beside the name; it sits outside the item text, so the trigger shows only the name. */
+  description?: string
+}) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -129,6 +133,11 @@ function SelectItem({
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      {description && (
+        <span data-slot="select-item-description" className="min-w-0 truncate text-xs text-muted-foreground">
+          {description}
+        </span>
+      )}
     </SelectPrimitive.Item>
   )
 }

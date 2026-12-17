@@ -80,6 +80,33 @@ every theme by `scripts/theme-contrast-pairs.mjs`; Dark (high contrast) uses bri
 
 `--sidebar-right` (Tailwind `bg-sidebar-right`) is the right pane's and the icon rail's surface (spec 035, #674): in every theme block it is the oklab 50% midpoint of that theme's `--background` and `--sidebar`, `color-mix(in oklab, var(--background) 50%, var(--sidebar))`, so it sits between the chat canvas and the left sidebar. `scripts/theme-contrast-pairs.mjs` checks `foreground`, `muted-foreground` and `accent-text` on it in every theme, resolving the `color-mix` through `scripts/derived-tokens.mjs`.
 
+### Secondary accent token (#2979, spec 007 FR-024)
+
+`--accent-secondary` is a per-theme label colour defined in every built-in theme and allowed in custom themes (`src/shared/theme-tokens.json`). A custom theme that omits it takes its `base` preset's value (spec 078). In forced-colours mode it is `CanvasText`, so a label keeps its text, shape or name and never relies on colour.
+
+**Use it as `text-accent-secondary`, and `currentColor`/`fill-current` for a glyph inside that text.** No other utility is documented or allowed.
+
+**Never used for:** a fill, border or stripe (row accent stripes are R6), a link, button, a hover or focus style (the focus ring stays achromatic), selection, state (layout rule R9), error, overdue, or chat role colours (`--role-default`, `--role-smol`, `--role-slow`, `--role-plan`, and `--agent-message`, which stays on chat role cards). The role colours are not gated against the token, so a palette can still exist in every theme; the rule is a documented never-use.
+
+**The composer mode marker is an identity label, not a state.** It always carries its own word or glyph, so the colour only tints it. A heading that sits next to the Next chip (`--accent-text`) differs from it by more than colour, for example its size, weight or position.
+
+**Only these four placements.**
+
+| Use | Slot | Surfaces it sits on | Rule |
+|---|---|---|---|
+| Session-tree child glyph (#2981) | The glyph that marks a child Session row (`SessionRowTree`) | The Session list (`--sidebar`), and the row on hover (`--session-row-hover-bg`) and when selected (`--session-row-selected-bg`) | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+| Code block language label in chat (#2983) | The label in `CodeBlockHeader` (`CodeBlock.tsx`); tables have no language label and no use | The code block header (`--color-code-block` over `--background`) | #2983 changes only the label's class on `CodeBlockHeader` (`CodeBlock.tsx:36`) and leaves the `--md-code-label` token alone, because the document editor (`src/renderer/features/documents/markdown-editor/editorTheme.ts:43`) also reads it. A code block on a card or chat-card surface is not measured, so #2983 extends the surface list in `scripts/theme-contrast-pairs.mjs` if it renders there. Colour only |
+| Checklist section labels (#2980) | The `StepCard` heading, the list section labels and the graph group labels (the Checklist views in `src/renderer/features/right-pane/checklist/`) all use it, so they match | The right pane (`--sidebar-right`) | Colour only: never changes size, weight or position, so R1/R2/R8 behaviour holds |
+| Working-mode marker in the composer pill (#2982) | An opt-in marker on `ModePill` for the working mode only; never `ApprovalModePill` or `GoalPrewalkMenu` | The page (`--background`), the opaque composer fill in the high-contrast themes (`--composer-background`), and the pill on hover (`--composer-control-hover-bg`) | Opt-in, so a `ModePill` without it is unchanged. It always carries its own word or glyph. The tint is the same for every mode value and marks which control it is, not which mode; the pill's own label names the current mode. Colour only |
+
+**Selected and disabled rows keep the token** unless a surface fails the limits below in some theme. `session-row-selected-bg` is gated in every theme, so the selected row keeps the token. Disabled or dimmed rows use `text-muted-foreground`, because the gate covers full-opacity text only.
+
+**Limits in every theme:** at least 4.5:1 as text (7:1 in Dark (high contrast) and Light (high contrast)) on `--background`, `--card` and each surface in the table above, at least 3:1 as non-text, and, on the error row only, OKLCH chroma at least 0.05. Light (high contrast) is near-neutral (chroma 0.06). Distinctness is by hue (circular OKLCH): at least 60 degrees from `--severity-error`, and at least 30 degrees from `--severity-success`, `--severity-warning`, `--severity-info`, `--state-working`, `--pr-merged` and `--accent-text`, so a label never reads as a state, a merged pull request or a link. Luminance contrast against the status colours is not required: they sit above 4.5:1 on the same surfaces, so hue carries the difference. `pnpm check:theme-contrast` enforces all of it.
+
+**Teal picks sit near `--role-default`** (cyan, hue 197) by design: role cards are told apart by card chrome, not by label colour.
+
+**Colour-vision caveat.** The hue check covers normal colour vision only. Under protanopia and deuteranopia the token and `--severity-error` can look near-identical (OKLab deltaE as low as about 0.04 (protanopia) and 0.07 (deuteranopia)), so a consumer never relies on the token to tell a label from an error; keep text, shape or name. The checker reports the minimum protan and deutan deltaE for information only.
+
 ### Reserved hues
 
 Each categorical colour that carries meaning, so a new one is checked against the others first.
@@ -97,6 +124,7 @@ Each categorical colour that carries meaning, so a new one is checked against th
 | Per theme: 101 (Cyber Amber 233) | Chat role: slow | `--role-slow` |
 | Per theme: 131 (Cyber Amber 262) | Chat role: plan | `--role-plan` |
 | Per-theme accent | Links and primary fills, never a state | `--accent-text`, `--primary` |
+| Per-theme secondary accent | Structural labels in four placements only (#2979); distinct by hue from error (60 degrees) and the other status hues, `--pr-merged` and `--accent-text` (30 degrees), never a state | `--accent-secondary` |
 
 ## Theme files
 

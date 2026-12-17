@@ -98,12 +98,14 @@
   --surface-3: #d8d8d8;
   --surface-hover: var(--surface-3);
   --divider: oklch(0 0 0 / 60%);
+  --composer-rule: var(--divider);
   --titlebar: var(--card);
   --pane-focused: #ffffff;
   --pane-focused-edge: var(--active-indicator);
   --focused-badge-bg: color-mix(in oklab, var(--active-indicator) 14%, transparent);
   --border-strong: var(--border);
   --accent-text: #1a1aa6;
+  --accent-secondary: #01444b;
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
   --md-quote-bar: var(--accent-text);

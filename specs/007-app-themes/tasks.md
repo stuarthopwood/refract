@@ -1338,3 +1338,62 @@ one genuinely new pair per theme (872 -> 877, see that task's own entry).
   exeSha256 `2e7cd008ea99…`. `notExercised` unchanged (5, all genuine). PR #1104 body updated
   with the final confirmation.
 
+## Phase 11: Convergence — #2979 Secondary accent token `--accent-secondary` (append-only, `/speckit.converge`)
+
+Spec.md already carries the 2026-12-16 Clarifications session and FR-024. Adds one token and its
+checks; no consumer UI (the four consumers land in #2980-#2983). T059-T061 (checker and tests)
+ship on the same branch as T057-T058 (token and allowlist).
+
+- [X] T056 Add acceptance scenario 7 (secondary-accent label, contrast, distinctness, forced
+  colours) to User Story 3 in `spec.md` per FR-024 (missing).
+- [X] T057 Define `--accent-secondary` in all 25 built-in themes (`globals.css`: dark,
+  obsidian, dark-high-contrast, nordic-frost, cyber-amber; `themes/*.css`: the other 20), each
+  at least 4.5:1 on `--background` and `--card` (7:1 in the two high-contrast themes), at least
+  3:1 non-text, at least 60 degrees OKLCH hue from `--severity-error` and chroma at least 0.05;
+  add `--color-accent-secondary` to the Tailwind `@theme inline` map; map the token to
+  `CanvasText` in the forced-colours blocks per FR-024 (missing).
+- [X] T058 Add `--accent-secondary` to `src/shared/theme-tokens.json` and
+  `src/shared/theme-token-docs.json`, then regenerate `src/shared/theme.schema.json`
+  (`pnpm theme-schema`) so a custom theme may set it per FR-024 (missing).
+- [X] T059 Add `--accent-secondary` text pairs (background, card; 4.5:1, 7:1 in the high-contrast
+  themes) and a non-text 3:1 pair to `scripts/theme-contrast-pairs.mjs`, per FR-024 (missing).
+- [X] T060 Add an OKLCH hue-difference (at least 60 degrees from error, 30 from the other status
+  hues, circular) and chroma (at least 0.05) check in `scripts/accent-secondary-contrast.mjs`,
+  wired into `scripts/check-theme-contrast.mjs`, with its test in
+  `scripts/accent-secondary-contrast.test.mjs`, per FR-024 (missing).
+- [X] T061 Test that a custom theme omitting `--accent-secondary` takes its base preset's value
+  per FR-024 and the Clarifications 2026-12-16 fallback (spec 078) (missing).
+- [X] T062 Document the token in `docs/design/foundations-tokens-theming.md` (name, CSS variable,
+  Tailwind utilities, the four allowed uses, never-uses, the distinctness rule) and list the new
+  pairs in `docs/design/accessibility.md` per FR-024 (missing).
+- [ ] T063 Mark the #2979 row in `docs/PLAN.md` in progress, then done on merge, per the plan
+  convention (partial). In progress since 2026-12-16 (branch `feat/2979-accent-secondary`).
+
+Review round 2 (2026-12-16): gate every consumer surface, widen the hue gate, and fix the four
+placements to the decided set.
+
+- [X] T064 Add `--pr-merged` and `--accent-text` (30 degrees) to `HUE_GAP_TOKENS` in
+  `scripts/accent-secondary-contrast.mjs`, retune any theme that fails, and cover it in
+  `scripts/accent-secondary-contrast.test.mjs`, per FR-024 (missing).
+- [X] T065 Add `--accent-secondary` text pairs on every consumer surface (Session list, session
+  row hover and selected, right pane, code block header, composer pill; 4.5:1, 7:1 in the
+  high-contrast themes) to `scripts/theme-contrast-pairs.mjs` with tests, per FR-024 (missing).
+- [X] T066 Reword layout rule R9 so it allows the one structural-label colour, and point its
+  `--accent-secondary` bullet at the four placements in `foundations-tokens-theming.md`, per
+  FR-024 (missing).
+- [ ] T067 Rewrite the placement table in `docs/design/foundations-tokens-theming.md` with a
+  Surface column: chat is the code block language label only (`CodeBlockHeader`, #2983 decides
+  the class or `--md-code-label`), composer is an opt-in `ModePill` marker for the working mode
+  only, checklist covers the `StepCard` heading, list section labels and graph group labels; add
+  the chat role colours as never-uses, the "differ by more than colour" rule beside the Next
+  chip, the `--pr-merged` and `--accent-text` hue gaps, the selected and disabled row rule, and
+  the CVD figure (about 0.04 (protanopia) and 0.07 (deuteranopia)), then align `accessibility.md` and `components.md`, per FR-024
+  (missing).
+- [X] T068 Update spec.md: the Clarifications 2026-12-16 round 2 entry, the use and limits
+  Q&As, acceptance scenario 7 and FR-024 (only `text-accent-secondary`, full never-use list, new
+  hue tokens and surfaces, CVD figure), per FR-024 (missing).
+- [X] T069 Correct the #2979 row in `docs/PLAN.md` to the round-2 wording (hue distance, not a
+  luminance ratio from error), per the plan convention (partial).
+- [ ] T070 Run `pnpm check:theme-contrast`, `pnpm check:file-size` and the theme-contrast tests
+  green on the final branch head (missing).
+

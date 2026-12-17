@@ -12,6 +12,8 @@ export interface SpeakingStatusProps {
   motionReduced: boolean
   /** The speech error of this Session's newest reply, else null. */
   errorCode: string | null
+  /** The failed reply can be spoken locally once; without a retry, "Use local this time" would do nothing, so it is not offered. */
+  canUseLocal?: boolean
   onStop: () => void
   onErrorAction: () => void
 }
@@ -53,7 +55,7 @@ function StopSpeakingButton({ onStop }: { onStop: () => void }) {
 }
 
 /** The Speaking line with its Stop button and the one inline speech error; text plus icon, never colour alone. The live region is the composer's. */
-export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onErrorAction }: SpeakingStatusProps) {
+export function SpeakingStatus({ speaking, motionReduced, errorCode, canUseLocal = false, onStop, onErrorAction }: SpeakingStatusProps) {
   const anchor = React.useRef<HTMLSpanElement>(null)
   const errorHandoff = React.useRef<HTMLElement | null>(null)
   // The error's Retry button goes away with the alert, so the composer is where focus lands.
@@ -61,7 +63,8 @@ export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onE
     errorHandoff.current = composerOf(anchor.current)
   })
   if (!speaking && !errorCode) return null
-  const failure = errorCode ? speakMessageFor(errorCode) : null
+  const spoken = errorCode ? speakMessageFor(errorCode) : null
+  const failure = spoken && spoken.action === 'useLocal' && !canUseLocal ? { ...spoken, action: null } : spoken
   return (
     <span ref={anchor} className="contents">
       {speaking && (
@@ -74,8 +77,9 @@ export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onE
       {failure && errorCode && (
         <VoiceMessageAlert
           message={failure.message}
-          action={failure.action === null ? null : failure.action === 'retry' ? 'retry' : 'button'}
+          action={failure.action === null ? null : failure.action === 'retry' || failure.action === 'useLocal' ? failure.action : 'button'}
           actionLabel={failure.actionLabel}
+          actionAriaLabel={`${failure.actionLabel} for Spoken replies`}
           destructive={errorCode !== 'recording-active'}
           onAction={onErrorAction}
           handoffTo={errorHandoff}

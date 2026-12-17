@@ -84,6 +84,8 @@ pub const VOICE_ERROR: &str = "voice:error";
 /// Spoken replies (`src/shared/ipc-voice.ts`), sent by `voice::speak` through the same emitter.
 pub const VOICE_SPEAK_STATE: &str = "voice:speakState";
 pub const VOICE_SPEAK_ERROR: &str = "voice:speakError";
+/// A Gemini-backed voice call failed: `{ sessionId, mode, code, message }`.
+pub const VOICE_GEMINI_ERROR: &str = "voice-gemini-error";
 
 /// Clone progress and terminal events, `{ cloneId, phase, ... }`.
 pub const REPOSITORIES_CLONE_PROGRESS: &str = "repositories:clone-progress";
@@ -547,7 +549,6 @@ pub fn emit_github_changed(app: &AppHandle, repository_id: Option<&str>, kind: &
 #[cfg(test)]
 mod tests {
     use super::*;
-
     /// Must not panic before the `setup` closure has set an `AppHandle`.
     #[tokio::test]
     async fn emit_settings_changed_does_not_panic_before_a_window_exists() {

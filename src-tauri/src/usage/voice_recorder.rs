@@ -21,6 +21,17 @@ pub struct RowId {
     started_at_ms: i64,
 }
 
+#[cfg(test)]
+impl RowId {
+    /// A row id for the fakes that stand in for the recorder.
+    pub(crate) fn for_test(id: i64) -> Self {
+        Self {
+            id,
+            started_at_ms: 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceMode {
     Live,

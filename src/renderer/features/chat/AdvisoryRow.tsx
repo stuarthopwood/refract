@@ -174,11 +174,11 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
         meta={meta}
       >
         <div className="space-y-2">
-          <Markdown text={item.text} id={`${item.id}-text`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
+          <Markdown text={item.text} id={`${item.id}-text`} variant="chat" chat className={ADVISORY_MARKDOWN_CLASS} />
           {item.guidance && (
             <div>
               <div className="mb-1 text-xs text-muted-foreground">Guidance</div>
-              <Markdown text={item.guidance} id={`${item.id}-guidance`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
+              <Markdown text={item.guidance} id={`${item.id}-guidance`} variant="chat" chat className={ADVISORY_MARKDOWN_CLASS} />
             </div>
           )}
         </div>
@@ -204,11 +204,11 @@ export const AdvisoryRow = React.forwardRef<HTMLElement, AdvisoryRowProps>(funct
         contentClassName={cn(LABEL_COLUMN_CONTENT_CLASS, STRIPE_CLASS[item.severity])}
       >
         {/* Decision 2 order: note, guidance, locations, then the actions row. */}
-        <Markdown text={item.text} id={`${item.id}-text`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
+        <Markdown text={item.text} id={`${item.id}-text`} variant="chat" chat className={ADVISORY_MARKDOWN_CLASS} />
         {item.guidance && (
           <div>
             <div className="mb-1 text-xs text-muted-foreground">Guidance</div>
-            <Markdown text={item.guidance} id={`${item.id}-guidance`} variant="chat" className={ADVISORY_MARKDOWN_CLASS} />
+            <Markdown text={item.guidance} id={`${item.id}-guidance`} variant="chat" chat className={ADVISORY_MARKDOWN_CLASS} />
           </div>
         )}
         {locations.length > 0 && (

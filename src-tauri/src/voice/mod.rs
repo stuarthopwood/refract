@@ -3,16 +3,21 @@
 use std::path::{Path, PathBuf};
 
 pub mod clip;
+pub mod cloud_dictation;
+pub mod cloud_speak;
+pub mod cloud_usage;
 pub mod download;
 pub mod download_tts;
 pub mod error;
 pub mod events;
 pub mod extract;
 pub mod gemini;
+pub mod idle;
 pub mod manager;
 pub mod manager_live;
 pub mod manifest;
 pub mod manifest_tts;
+mod pump;
 pub mod service;
 pub mod service_tts;
 pub mod sidecar;

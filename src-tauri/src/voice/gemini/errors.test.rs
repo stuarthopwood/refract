@@ -54,3 +54,66 @@ fn a_non_json_rate_limit_body_is_still_truncated() {
     };
     assert_eq!(reason.chars().count(), 200);
 }
+
+const VOICE_REFUSAL: &str = r#"{"error":{"message":"The requested voice is not available."}}"#;
+
+#[test]
+fn a_custom_voice_refusal_naming_the_voice_is_the_tier_error() {
+    for status in [400, 403, 404] {
+        assert_eq!(
+            map_speech_failure(&http(status, VOICE_REFUSAL), "k", true),
+            GeminiError::CustomVoiceUnavailable,
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn the_same_refusal_without_a_custom_voice_keeps_the_generic_error() {
+    assert_eq!(
+        map_speech_failure(&http(403, VOICE_REFUSAL), "k", false),
+        GeminiError::InvalidKey
+    );
+    assert_eq!(
+        map_speech_failure(&http(404, VOICE_REFUSAL), "k", false),
+        GeminiError::Other { status: 404 }
+    );
+}
+
+#[test]
+fn a_custom_voice_failure_that_is_not_about_the_voice_keeps_the_generic_error() {
+    assert_eq!(
+        map_speech_failure(&http(403, "permission denied"), "k", true),
+        GeminiError::InvalidKey
+    );
+    assert_eq!(
+        map_speech_failure(&http(400, "bad request"), "k", true),
+        GeminiError::Other { status: 400 }
+    );
+    assert_eq!(
+        map_speech_failure(&http(500, VOICE_REFUSAL), "k", true),
+        GeminiError::Other { status: 500 }
+    );
+    assert_eq!(
+        map_speech_failure(&TransportFailure::Network, "k", true),
+        GeminiError::Offline
+    );
+}
+
+#[test]
+fn an_invalid_key_is_never_reported_as_a_voice_problem() {
+    let body =
+        r#"{"error":{"message":"voice request failed","details":[{"reason":"API_KEY_INVALID"}]}}"#;
+    assert_eq!(
+        map_speech_failure(&http(400, body), "k", true),
+        GeminiError::InvalidKey
+    );
+}
+
+#[test]
+fn a_rate_limit_on_a_custom_voice_stays_a_rate_limit() {
+    assert!(matches!(
+        map_speech_failure(&http(429, VOICE_REFUSAL), "k", true),
+        GeminiError::RateLimited { .. }
+    ));
+}

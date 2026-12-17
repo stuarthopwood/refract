@@ -5,7 +5,7 @@ import { sleep } from './verify-tauri-cdp.mjs';
 import { getAccessibleNameAndRole } from './verify-tauri-scratch-helpers.mjs';
 import { pressTab } from './verify-tauri-session-list-helpers.mjs';
 
-export const PILL = `document.querySelector('[data-role-model-pill]')`;
+export const PILL = `document.querySelector('[data-composer-mode-trigger]')`;
 export const PROVIDER = 'GitHub Copilot';
 export const LONG_MODEL_ID = 'claude-fable-5-the-sixty-plus-character-example-model-name';
 const MESSAGE = `document.querySelector('[aria-label="Message"]')`;

@@ -72,6 +72,11 @@
           "description": "Semantic role token. Text and icons drawn on the accent fill.",
           "x-refract-layer": "semantic"
         },
+        "accent-secondary": {
+          "$ref": "#/definitions/colour",
+          "description": "Semantic role token. Secondary accent for structural labels only: the session-tree child glyph, code and table language labels in chat, checklist section titles and the composer mode marker. Never state, error, focus or selection.",
+          "x-refract-layer": "semantic"
+        },
         "accent-text": {
           "$ref": "#/definitions/colour",
           "description": "Semantic role token. Accent colour used for text and links on the page background.",

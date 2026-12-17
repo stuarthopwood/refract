@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { GeminiVoiceErrorEvent } from '../../shared/gemini-voice'
 import type { VoiceApi, VoiceStatus } from '../../shared/ipc-voice'
+import { useVoiceGeminiStore } from './voice-gemini-store'
 import { initVoiceSubscription, useVoiceStore } from './voice-store'
 
 const idle: VoiceStatus = { model: 'ready', downloadedBytes: 10, totalBytes: 10, freeBytes: 99, recording: null, tts: { model: 'missing', downloadedBytes: 0, totalBytes: 98_337_865, freeBytes: 99, clip: null, speaking: null } }
 
 type Handlers = Record<
-  'state' | 'progress' | 'transcript' | 'outcome' | 'error' | 'speakState' | 'speakError' | 'liveState' | 'liveError' | 'liveNotice' | 'turnAdded' | 'delegateSent',
+  'state' | 'progress' | 'transcript' | 'outcome' | 'error' | 'speakState' | 'speakError' | 'geminiError' | 'liveState' | 'liveError' | 'liveNotice' | 'turnAdded' | 'delegateSent',
   (payload: never) => void
 >
 
@@ -30,6 +32,7 @@ function stubVoice(overrides: Partial<VoiceApi> = {}) {
     onError: subscribe('error'),
     onSpeakState: subscribe('speakState'),
     onSpeakError: subscribe('speakError'),
+    onGeminiError: subscribe('geminiError'),
     onLiveState: subscribe('liveState'),
     onLiveError: subscribe('liveError'),
     onLiveNotice: subscribe('liveNotice'),
@@ -50,6 +53,7 @@ beforeEach(() => {
     available: true, status: null, progress: null, ttsProgress: null, speaking: null, speakError: null, lastError: null, terminal: null, activeSessionId: null,
     live: null, liveStartedAt: null, liveError: null, liveNotices: {}, voiceTurns: {}, delegatedMessages: {}
   })
+  useVoiceGeminiStore.setState(useVoiceGeminiStore.getInitialState(), true)
 })
 
 afterEach(() => {
@@ -92,6 +96,49 @@ describe('voice events', () => {
     handlers.error({ sessionId: 's1', code: 'mic_unavailable', message: 'no mic' } as never)
     expect(useVoiceStore.getState().terminal).toMatchObject({ kind: 'error', sessionId: 's1' })
     expect(useVoiceStore.getState().lastError?.code).toBe('mic_unavailable')
+  })
+})
+
+describe('Gemini Dictation (#2932, FR-E1, FR-E4)', () => {
+  const failure = (code: GeminiVoiceErrorEvent['code'] = 'gemini_offline'): GeminiVoiceErrorEvent => ({ mode: 'dictation', code, message: 'Could not reach Google.' })
+
+  it('a_start_with_no_one_shot_flag_sends_only_the_session_id', async () => {
+    const { api } = stubVoice()
+    await useVoiceStore.getState().startRecording('s1')
+    expect(api.startRecording).toHaveBeenCalledExactlyOnceWith('s1')
+  })
+
+  it('use_local_this_time_for_Dictation_applies_to_the_next_start_only_and_leaves_Live_and_Replies_alone', async () => {
+    const startRecording = vi.fn(async () => ({ ok: true, value: undefined }))
+    stubVoice({ startRecording: startRecording as never })
+    useVoiceGeminiStore.getState().useLocalThisTime('dictation')
+    await useVoiceStore.getState().startRecording('s1')
+    await useVoiceStore.getState().startRecording('s2')
+    expect(startRecording.mock.calls).toEqual([['s1', true], ['s2']])
+    useVoiceGeminiStore.getState().useLocalThisTime('live')
+    await useVoiceStore.getState().startRecording('s3')
+    expect(startRecording).toHaveBeenLastCalledWith('s3')
+    expect(useVoiceGeminiStore.getState().localOnce).toEqual({ live: true })
+  })
+
+  it('a_dictation_error_after_the_call_returned_fills_the_dictation_error_slot_and_ends_the_recording', async () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    await useVoiceStore.getState().startRecording('s1')
+    handlers.geminiError(failure() as never)
+    const state = useVoiceStore.getState()
+    expect(state.lastError).toEqual({ code: 'gemini_offline', message: 'Could not reach Google.' })
+    expect(state.lastErrorModel).toBeNull()
+    expect(state.activeSessionId).toBeNull()
+    expect(state.terminal).toMatchObject({ kind: 'error', sessionId: 's1', error: { code: 'gemini_offline' } })
+  })
+
+  it('a_dictation_error_with_no_recording_here_still_shows_without_inventing_a_terminal', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError(failure('gemini_invalid_key') as never)
+    expect(useVoiceStore.getState().lastError?.code).toBe('gemini_invalid_key')
+    expect(useVoiceStore.getState().terminal).toBeNull()
   })
 })
 

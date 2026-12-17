@@ -62,6 +62,17 @@ describe('ComposerCodePreview', () => {
     expect(html).not.toContain('line13')
     expect(html).toContain('max-h-[min(12rem,30vh)]')
   })
+
+  it('keeps the earlier embedded look: no outer border, code-block fills, header rule off', () => {
+    const html = render('```ts\nconst a = 1\n```')
+    const classes = (pattern: RegExp) => html.match(pattern)![1]!.split(' ').sort()
+    expect(classes(/<div[^>]*class="([^"]*not-prose[^"]*)"/)).toEqual(['forced-colors:border', 'group/transcript-menu', 'max-w-none', 'not-prose', 'overflow-hidden', 'rounded-lg', 'select-text', 'text-xs'])
+    expect(classes(/<div class="([^"]*)"><span class="truncate[^"]*">text<\/span>/)).toEqual([
+      'bg-code-block', 'flex', 'font-code', 'gap-2', 'items-center', 'justify-between', 'px-2', 'py-1', 'text-muted-foreground', 'text-xs'
+    ])
+    expect(classes(/<span class="(truncate[^"]*)">text<\/span>/)).toEqual(['text-md-code-label', 'truncate'])
+    expect(classes(/<pre[^>]*class="([^"]*)"/)).toEqual(expect.arrayContaining(['bg-code-block', 'p-4', 'leading-chat']))
+  })
 })
 
 describe('capPreviewBlock', () => {

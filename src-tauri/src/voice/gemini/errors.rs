@@ -14,6 +14,28 @@ pub enum TransportFailure {
     Malformed,
 }
 
+/// A Gemini call that failed, with what it spent: the model, the audio seconds known at failure
+/// (0 when none) and the raw `usageMetadata` when Google answered before the failure.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FailedCall {
+    pub error: GeminiError,
+    pub model: String,
+    pub audio_seconds: f64,
+    pub usage_metadata: Option<serde_json::Value>,
+}
+
+impl FailedCall {
+    /// A call that failed after `model` was chosen but before any audio or answer was known.
+    pub fn unsent(error: GeminiError, model: &str) -> Self {
+        Self {
+            error,
+            model: model.to_owned(),
+            audio_seconds: 0.0,
+            usage_metadata: None,
+        }
+    }
+}
+
 /// The reason text for a rate limit: the body's `error.message` (or the raw body), cleaned of the
 /// key and of anything URL-shaped, cut to 200 characters.
 fn reason_text(body: &str, key: &str) -> String {
@@ -52,6 +74,25 @@ pub fn map_failure(failure: &TransportFailure, key: &str) -> GeminiError {
             other => GeminiError::Other { status: other },
         },
     }
+}
+
+/// Like `map_failure`, but a refusal naming the voice on a request for a custom voice is the tier
+/// error, so the cause is not hidden behind a generic one.
+pub fn map_speech_failure(
+    failure: &TransportFailure,
+    key: &str,
+    custom_voice: bool,
+) -> GeminiError {
+    if let TransportFailure::Http { status, body } = failure {
+        if custom_voice
+            && matches!(*status, 400 | 403 | 404)
+            && !body.contains("API_KEY_INVALID")
+            && body.to_ascii_lowercase().contains("voice")
+        {
+            return GeminiError::CustomVoiceUnavailable;
+        }
+    }
+    map_failure(failure, key)
 }
 
 #[cfg(test)]

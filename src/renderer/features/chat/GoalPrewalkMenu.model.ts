@@ -15,6 +15,8 @@ export interface GoalPrewalkContext {
   plan: boolean
   /** No OMP process to talk to; the pill keeps the last known state and its actions wait for a start. */
   stopped: boolean
+  /** Why Goal and Prewalk cannot be armed in this working mode (Director, Away); a live goal's own controls stay usable. */
+  armingBlockedReason?: string
 }
 
 export type GoalOp = 'pause' | 'resume' | 'drop'
@@ -29,8 +31,8 @@ export function currentChoice({ goal, prewalk }: GoalPrewalkContext): GoalPrewal
 }
 
 export function goalPrewalkItems(ctx: GoalPrewalkContext): ModePillItem<GoalPrewalkChoice>[] {
-  const goalReason = ctx.plan ? GOAL_PLAN_REFUSAL : ctx.stopped ? GOAL_STOPPED_REASON : undefined
-  const prewalkReason = ctx.stopped ? GOAL_STOPPED_REASON : ctx.goal ? PREWALK_BLOCKED_BY_GOAL_REASON : undefined
+  const goalReason = ctx.armingBlockedReason ?? (ctx.plan ? GOAL_PLAN_REFUSAL : ctx.stopped ? GOAL_STOPPED_REASON : undefined)
+  const prewalkReason = ctx.armingBlockedReason ?? (ctx.stopped ? GOAL_STOPPED_REASON : ctx.goal ? PREWALK_BLOCKED_BY_GOAL_REASON : undefined)
   return [
     { value: 'none', label: 'None', hint: 'No goal and no prewalk.', icon: BanIcon },
     {

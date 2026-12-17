@@ -6,6 +6,8 @@
 #[cfg(feature = "sidecar")]
 pub mod capture;
 #[cfg(feature = "sidecar")]
+pub mod cloud_audio;
+#[cfg(feature = "sidecar")]
 pub mod engine;
 #[cfg(feature = "sidecar")]
 pub mod engine_tts;

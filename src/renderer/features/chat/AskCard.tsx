@@ -446,7 +446,7 @@ const AskQuestionBody = React.forwardRef<HTMLDivElement, AskQuestionBodyProps>(f
       {heading && (
         <CardHeader>
           <CardTitle id={headingId}>
-            <Markdown id={`${safeId}-heading-md`} text={heading} className="font-medium" />
+            <Markdown id={`${safeId}-heading-md`} text={heading} className="font-medium" chat embedded />
           </CardTitle>
         </CardHeader>
       )}
@@ -460,7 +460,7 @@ const AskQuestionBody = React.forwardRef<HTMLDivElement, AskQuestionBodyProps>(f
           aria-label="Question"
           className={`max-h-56 overflow-y-auto ${INSET_FOCUS_RING_CLASS}`}
         >
-          <Markdown id={`${safeId}-body-md`} text={body} className="[&_p]:whitespace-pre-line" />
+          <Markdown id={`${safeId}-body-md`} text={body} className="[&_p]:whitespace-pre-line" chat embedded />
         </CardContent>
       )}
       <CardContent className="space-y-2">

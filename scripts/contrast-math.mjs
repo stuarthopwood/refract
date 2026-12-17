@@ -58,6 +58,24 @@ export function oklabToLinearSrgb(L, a, b) {
   ].map(clamp01)
 }
 
+// Forward counterpart of `oklabToLinearSrgb`; out-of-gamut channels are clipped like a display would.
+export function linearToOklab(linear) {
+  const [r, g, b] = linear.map(clamp01)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return {
+    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  }
+}
+
+export function linearToOklch(linear) {
+  const { L, a, b } = linearToOklab(linear)
+  return { L, C: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }
+}
+
 // Parses a computed colour string into `{ raw, alpha, linear }`. WebView2 reports `@theme`/`color-mix()`
 // tokens as oklch()/oklab(), which convert straight to linear; only rgb()/rgba() bytes need `srgbGammaDecode`.
 export function parseComputedColorToEntry(raw) {

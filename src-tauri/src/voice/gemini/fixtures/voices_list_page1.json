@@ -1,0 +1,22 @@
+{
+  "voices": [
+    {
+      "type": "prebuilt",
+      "id": "Zephyr",
+      "displayName": "Zephyr",
+      "description": "Bright, upbeat and clear."
+    },
+    {
+      "type": "prebuilt",
+      "id": "Puck",
+      "displayName": "Puck",
+      "description": "Upbeat and playful."
+    },
+    {
+      "type": "prebuilt",
+      "id": "Charon",
+      "displayName": "Charon"
+    }
+  ],
+  "nextPageToken": "page-two"
+}

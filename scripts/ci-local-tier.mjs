@@ -9,6 +9,7 @@ const RUST_FILES = new Set([
   '.github/ci-local.yml',
   'scripts/fetch-voice-binaries.mjs',
   'scripts/cargo-cache-helpers.mjs',
+  'scripts/cargo-target-guard.mjs',
   'scripts/verify-tauri-scratch-helpers.mjs',
   'rust-toolchain.toml',
   'rust-toolchain',

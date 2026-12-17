@@ -28,6 +28,7 @@ vi.mock('@/state/voice-store', () => ({ useVoiceStore: (select: (state: object) 
 vi.mock('@/state', () => ({ useSettingsStore: (select: (state: object) => unknown) => select(mocks.settings) }))
 vi.mock('./VoiceModelPanel', () => ({ VoiceModelPanel: () => null }))
 vi.mock('./ReplyClipPicker', () => ({ ReplyClipPicker: () => null }))
+vi.mock('./RepliesGeminiVoiceGroup', () => ({ RepliesGeminiVoiceGroup: () => null }))
 vi.mock('@/state/view-store', () => ({ useViewStore: { getState: () => ({ openSettings: mocks.openSettings }) } }))
 vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
   ...(await importOriginal<object>()),

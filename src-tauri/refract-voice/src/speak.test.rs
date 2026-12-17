@@ -659,3 +659,160 @@ fn a_stop_between_the_lead_and_the_remainder_never_buffers_the_remainder() {
     ));
     assert_eq!(pushed_lengths(&output), [RATE as usize / 20]);
 }
+
+fn play(rig: &Rig, index: u32, seq: u32, last: bool, pcm: Vec<i16>) -> Result<(), String> {
+    rig.speech
+        .play_audio(7, "r".into(), index, RATE, seq, last, pcm)
+}
+
+fn chunks(output: &FakeOutput) -> Vec<Vec<f32>> {
+    output
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            FakeEvent::Chunk(samples) => Some(samples),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn cloud_audio_plays_in_order_under_one_reply_without_a_load() {
+    let rig = Rig::new();
+    play(&rig, 0, 0, false, vec![16_384; 4]).unwrap();
+    play(&rig, 0, 1, true, vec![-32_768; 4]).unwrap();
+    play(&rig, 1, 0, true, vec![0; 2]).unwrap();
+
+    assert!(started(0)(&rig.next()));
+    assert!(done(0, SpeakDoneReason::Finished)(&rig.next()));
+    assert!(started(1)(&rig.next()));
+    assert!(done(1, SpeakDoneReason::Finished)(&rig.next()));
+    assert_eq!(
+        chunks(&rig.output),
+        [
+            vec![0.5, 0.5, 0.5, 0.5, -1.0, -1.0, -1.0, -1.0],
+            vec![0.0, 0.0]
+        ]
+    );
+    assert_eq!(rig.output.events().last(), Some(&FakeEvent::Drain));
+    assert_eq!(*rig.built.lock().unwrap(), 0);
+}
+
+#[test]
+fn a_long_cloud_sentence_is_one_started_and_one_done() {
+    let rig = Rig::new();
+    let samples = RATE as usize / 2;
+    play(&rig, 0, 0, true, vec![1_000; samples]).unwrap();
+
+    assert!(started(0)(&rig.next()));
+    assert!(matches!(
+        rig.next(),
+        Event::SpeakDone {
+            reason: SpeakDoneReason::Finished,
+            audio_ms: 500,
+            infer_ms: 0,
+            ..
+        }
+    ));
+    rig.assert_quiet();
+    let lengths: Vec<usize> = chunks(&rig.output).iter().map(Vec::len).collect();
+    assert!(lengths.len() > 1, "{lengths:?}");
+    assert_eq!(lengths.iter().sum::<usize>(), samples);
+}
+
+#[test]
+fn stop_drops_queued_cloud_audio_and_the_one_in_flight_ends_stopped() {
+    let (entered_tx, entered) = channel();
+    let (gate, gate_rx) = channel::<()>();
+    let entered_tx = Mutex::new(entered_tx);
+    let gate_rx = Mutex::new(gate_rx);
+    let hook: Hook = Arc::new(move |text, chunk| {
+        if text == "head" && chunk == 0 {
+            entered_tx.lock().unwrap().send(()).unwrap();
+            gate_rx.lock().unwrap().recv_timeout(TIMEOUT).unwrap();
+        }
+    });
+    let rig = Rig::with(Some(hook), None, FakeOutput::default()).loaded();
+    rig.say(2, 0, "head");
+    entered.recv_timeout(TIMEOUT).unwrap();
+    play(&rig, 1, 0, true, vec![1; 8]).unwrap();
+    play(&rig, 2, 0, true, vec![1; 8]).unwrap();
+    assert!(rig.speech.is_active());
+    rig.speech.stop();
+    gate.send(()).unwrap();
+
+    assert!(done(0, SpeakDoneReason::Stopped)(&rig.next()));
+    rig.assert_quiet();
+    assert!(chunks(&rig.output).is_empty());
+    assert!(!rig.speech.is_active());
+}
+
+#[test]
+fn stop_drops_a_half_assembled_cloud_sentence_and_is_acknowledged_once() {
+    let rig = Rig::new();
+    play(&rig, 3, 0, false, vec![1; 4]).unwrap();
+    assert!(rig.speech.is_active());
+    rig.speech.stop();
+
+    assert!(done(3, SpeakDoneReason::Stopped)(&rig.next()));
+    rig.assert_quiet();
+    assert!(!rig.speech.is_active());
+    assert!(play(&rig, 3, 1, true, vec![1; 4]).is_err());
+    rig.assert_quiet();
+    assert!(chunks(&rig.output).is_empty());
+}
+
+#[test]
+fn refused_cloud_chunks_are_errors_for_the_caller_and_play_nothing() {
+    let rig = Rig::new();
+    assert!(rig
+        .speech
+        .play_audio(7, "r".into(), 0, 0, 0, true, vec![1])
+        .is_err());
+    assert!(play(&rig, 0, 1, true, vec![1]).is_err());
+    play(&rig, 0, 0, false, vec![1]).unwrap();
+    assert!(rig
+        .speech
+        .play_audio(7, "r".into(), 0, 48_000, 1, true, vec![1])
+        .is_err());
+    assert!(!rig.speech.is_active());
+    rig.assert_quiet();
+    assert!(chunks(&rig.output).is_empty());
+}
+
+#[test]
+fn a_stop_after_the_cloud_lead_never_buffers_the_remainder() {
+    let output = Arc::new(FakeOutput::default());
+    let (tx, events) = channel();
+    let tx = Mutex::new(tx);
+    let (at_start, start_seen) = channel();
+    let at_start = Mutex::new(at_start);
+    let (gate, gate_rx) = channel::<()>();
+    let gate_rx = Mutex::new(gate_rx);
+    let speech = Speech::new(
+        || Ok(LongChunkSynth),
+        Arc::clone(&output) as Arc<dyn Output>,
+        Arc::new(move |event| {
+            let is_start = started(0)(&event);
+            let _ = tx.lock().unwrap().send(event);
+            if is_start {
+                at_start.lock().unwrap().send(()).unwrap();
+                gate_rx.lock().unwrap().recv_timeout(TIMEOUT).unwrap();
+            }
+        }),
+        Arc::new(|_: &str| {}),
+    )
+    .expect("the speech thread starts");
+    speech
+        .play_audio(7, "r".into(), 0, RATE, 0, true, vec![100; RATE as usize])
+        .unwrap();
+    start_seen.recv_timeout(TIMEOUT).unwrap();
+    speech.stop();
+    gate.send(()).unwrap();
+
+    assert!(started(0)(&events.recv_timeout(TIMEOUT).unwrap()));
+    assert!(done(0, SpeakDoneReason::Stopped)(
+        &events.recv_timeout(TIMEOUT).unwrap()
+    ));
+    assert_eq!(pushed_lengths(&output), [RATE as usize / 20]);
+}

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PAIRS, MARKDOWN_PAIRS, mermaidAccentRows, searchFieldContrastRows, menuDestructiveFocusContrastRows, userBubbleContrastRows, sidebarBorderContrastRows, shikiTokenContrastRows } from './theme-contrast-pairs.mjs'
+import { accentSecondaryDistinctRows } from './accent-secondary-contrast.mjs'
 import { swatchMetadataDriftCheck } from './theme-swatch-drift.mjs'
 import { switchTrackContrastRows } from './switch-track-contrast.mjs'
 import { composerSelectionContrastRows, COMMAND_PILL_PAIRS } from './composer-selection-contrast.mjs'
@@ -455,7 +456,7 @@ for (const [themeId, props] of Object.entries(themes)) {
 
 // These composited checks live in theme-contrast-pairs.mjs to keep this file at its #806 size baseline; merged into one loop.
 // The OKLCH blend, composer-selection, focused-badge and context-usage rows each live in their own module, merged here too.
-for (const row of [...searchFieldContrastRows(themes), ...menuDestructiveFocusContrastRows(themes), ...userBubbleContrastRows(themes), ...sidebarBorderContrastRows(themes), ...switchTrackContrastRows(themes), ...composerSelectionContrastRows(themes), ...focusedBadgeContrastRows(themes), ...contextUsageContrastRows(themes), ...findNavContrastRows(themes), ...recommendedHoverContrastRows(themes), ...optionStateContrastRows(themes), ...(await shikiTokenContrastRows(themes, themeMetadata))]) {
+for (const row of [...accentSecondaryDistinctRows(themes), ...searchFieldContrastRows(themes), ...menuDestructiveFocusContrastRows(themes), ...userBubbleContrastRows(themes), ...sidebarBorderContrastRows(themes), ...switchTrackContrastRows(themes), ...composerSelectionContrastRows(themes), ...focusedBadgeContrastRows(themes), ...contextUsageContrastRows(themes), ...findNavContrastRows(themes), ...recommendedHoverContrastRows(themes), ...optionStateContrastRows(themes), ...(await shikiTokenContrastRows(themes, themeMetadata))]) {
   if (!row.informational) checkedCount++
   if (!row.pass && !row.informational) failCount++
   rows.push(row)
@@ -520,7 +521,8 @@ for (const r of rows) {
   }
   const result = r.informational ? 'INFO' : r.pass ? 'PASS' : 'FAIL'
   const suffix = r.note ? `  (${r.fgHex} on ${r.bgHex}, ${r.note})` : `  (${r.fgHex} on ${r.bgHex})`
-  console.log(row([r.themeId, pairLabel, r.ratio.toFixed(2) + ':1', r.min, result]) + suffix)
+  const shown = r.unit === 'deg' ? `${r.ratio.toFixed(1)}deg` : r.unit === 'dE' ? `${r.ratio.toFixed(3)}dE` : r.ratio.toFixed(2) + ':1'
+  console.log(row([r.themeId, pairLabel, shown, r.min, result]) + suffix)
 }
 
 console.log('')
