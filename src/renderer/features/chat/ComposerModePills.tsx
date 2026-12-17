@@ -58,6 +58,11 @@ export function ComposerModePills({ sessionId }: { sessionId: string }) {
 
   return (
     <>
+      {visibility.approvalPill && (
+        <ReturnFocusOnHide>
+          <ApprovalModePill sessionId={sessionId} control={approval} />
+        </ReturnFocusOnHide>
+      )}
       {visibility.goalPill && (
         <ReturnFocusOnHide>
           <GoalPrewalkMenuView
@@ -67,11 +72,6 @@ export function ComposerModePills({ sessionId }: { sessionId: string }) {
             triggerRef={triggerRef}
             onChoose={(choice) => chooseGoalPrewalk(sessionId, ctx, choice, () => triggerRef.current?.focus())}
           />
-        </ReturnFocusOnHide>
-      )}
-      {visibility.approvalPill && (
-        <ReturnFocusOnHide>
-          <ApprovalModePill sessionId={sessionId} control={approval} />
         </ReturnFocusOnHide>
       )}
       <span role="status" className="sr-only">

@@ -182,6 +182,7 @@ export const PAIRS = [
   { fg: 'foreground', bg: 'chat-card-bg', on: 'background', min: 4.5 },
   { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 1.39 },
   { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'composer-rule', bg: 'background', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   { fg: 'chat-card-bg', bg: 'background', min: 1.04 },
   // #2318 (FR-179, SC-023): the redesigned Subagents card. Titles and the 78% `--chat-foreground` outcome text sit on the card fill and on
   // the sub-card's `--surface-1` step; muted labels, the green tick and the running accent text share those two surfaces.

@@ -1,6 +1,6 @@
-export type RoleRowAction = 'previous' | 'next' | 'first' | 'last' | 'filter' | 'select' | 'close' | 'type'
+export type RoleRowAction = 'previous' | 'next' | 'first' | 'last' | 'filter' | 'entry' | 'select' | 'close' | 'type'
 
-/** What a key does on the role chip row; null leaves the key to the menu. A printable key moves to the model filter and types there. */
+/** What a key does on the role chip row; null leaves the key to the menu. ArrowUp returns to the menu item that led in; a printable key moves to the model filter and types there. */
 export function roleRowKeyAction(key: string): RoleRowAction | null {
   switch (key) {
     case 'ArrowLeft':
@@ -11,6 +11,8 @@ export function roleRowKeyAction(key: string): RoleRowAction | null {
       return 'first'
     case 'End':
       return 'last'
+    case 'ArrowUp':
+      return 'entry'
     case 'ArrowDown':
     case 'Tab':
       return 'filter'

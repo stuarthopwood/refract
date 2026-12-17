@@ -50,10 +50,12 @@ interface RolePickerBodyProps {
   rowRef: RefObject<HTMLDivElement | null>
   /** Closes the menu and returns focus to its trigger. */
   onDone: () => void
+  /** ArrowUp on the role row: returns focus to the menu item that led into this section. */
+  onLeaveUp: () => void
 }
 
 /** The Role section body: role chips, a model filter and the model list, applying a pick to the Session. */
-export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAndReturnFocus }: RolePickerBodyProps) {
+export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAndReturnFocus, onLeaveUp }: RolePickerBodyProps) {
   const { session, current } = useRoleModelDisplay(sessionId)
   const cycling = useCyclingRole(sessionId)
   const roles = useSessionRoles(sessionId)
@@ -187,6 +189,7 @@ export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAnd
     else if (action === 'first') moveRole(0, 'first')
     else if (action === 'last') moveRole(0, 'last')
     else if (action === 'filter') filterInputRef.current?.focus()
+    else if (action === 'entry') onLeaveUp()
     else if (action === 'select') {
       if (activeRoleItem && !activeRoleItem.disabled) void selectRole(activeRoleItem.role)
     } else if (action === 'close') closeAndReturnFocus()

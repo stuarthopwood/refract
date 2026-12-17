@@ -100,12 +100,12 @@ describe('the Goal and Prewalk pill', () => {
     expect(render()).not.toContain('goal and prewalk')
   })
 
-  it('mounts before Approval', () => {
+  it('mounts Approval before Goal, as the menu and FR-961 order them', () => {
     setSession({ launchedMode: 'auto' })
     stores.prewalk = 'armed'
     const html = render()
     expect(html).toContain('goal and prewalk')
-    expect(html.indexOf('goal and prewalk')).toBeLessThan(html.indexOf('approval mode'))
+    expect(html.indexOf('approval mode')).toBeLessThan(html.indexOf('goal and prewalk'))
   })
 
   it('does not announce at first render: the live region starts empty', () => {

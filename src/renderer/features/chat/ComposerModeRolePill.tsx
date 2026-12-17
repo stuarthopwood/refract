@@ -25,6 +25,7 @@ export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
   const goalSection = useGoalPrewalkSection(sessionId)
   const [open, setOpen] = useState(false)
   const roleRowRef = useRef<HTMLDivElement>(null)
+  const roleEntryRef = useRef<HTMLDivElement>(null)
   const focusRoleOnOpen = useRef(false)
 
   useEffect(() => {
@@ -81,8 +82,8 @@ export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
 
   const roleSection: ModePillCustomSection = {
     label: 'Role and model',
-    entry: { label: 'Choose role or model…', icon: CpuIcon, onSelect: () => roleRowRef.current?.focus() },
-    render: () => <RolePickerBody sessionId={sessionId} rowRef={roleRowRef} onDone={() => setOpen(false)} />
+    entry: { label: 'Choose role or model…', icon: CpuIcon, onSelect: () => roleRowRef.current?.focus(), ref: roleEntryRef },
+    render: () => <RolePickerBody sessionId={sessionId} rowRef={roleRowRef} onDone={() => setOpen(false)} onLeaveUp={() => roleEntryRef.current?.focus()} />
   }
   const reasoningItems: ModePillItem<string>[] = THINKING_LEVELS.map((value) => ({
     value,
@@ -96,7 +97,8 @@ export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
     value: session?.lastThinkingLevel ?? '',
     onSelect: (next) => void handleReasoningSelect(next)
   }
-  const sections = [roleSection, reasoningSection, ...(approvalSection ? [approvalSection] : []), ...(goalSection ? [goalSection] : [])]
+  // Reasoning sits above the Role section: its model list is tall and would otherwise bury the levels.
+  const sections = [reasoningSection, roleSection, ...(approvalSection ? [approvalSection] : []), ...(goalSection ? [goalSection] : [])]
 
   return (
     <ModePill
@@ -124,7 +126,7 @@ export function ComposerModeRolePill({ sessionId }: { sessionId: string }) {
         focusRoleOnOpen.current = false
         roleRowRef.current?.focus()
       }}
-      className="max-w-80"
+      className="min-w-0 max-w-full shrink"
     />
   )
 }

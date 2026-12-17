@@ -210,12 +210,12 @@ Depth between in-flow surfaces (cards, panes, rows, the composer) comes from the
 
 `ComposerFooter` (`src/renderer/components/ComposerBox.tsx`) is the composer's bottom row. Its props:
 
-- `rule`: draws a subtle top rule inside the box, with a forced-colours fallback. It is off by default, so `MarkdownEditor` keeps its plain row. The main composer and Side Chat turn it on.
+- `rule`: draws a subtle top rule inside the box, with a forced-colours fallback. It is off by default, so `MarkdownEditor` keeps its plain row. The main composer and Side Chat turn it on. The colour is the `composer-rule` token (`--composer-rule`): `--divider` at 60% by default and the full `--divider` in the high-contrast themes, which hold it to 3:1.
 - `end`: a right-hand cluster that never shrinks and sits at the right edge. `children` become the left cluster, which wraps and truncates. Put the pickers and the branch label in `children`, and Pull, Attach, Voice and Send or Stop (in that order) in `end`. DOM order is the visual order, so Tab follows what the eye sees. Without `end`, the row renders as before.
 
 `ModePill` (`src/renderer/components/ModePill.tsx`) takes two opt-in props for the merged Mode, Role and Reasoning pill:
 
-- `marker`: shows the secondary accent on the working mode only. Never use it on the Approval or Goal pills.
+- `marker`: shows the secondary accent on the working mode only. Never use it on the Approval or Goal pills. It anchors the working-mode pill; it does not encode which mode is active.
 - `sections`: extra menu sections after the main list. Each is either a radio group (`label`, `items`, `value`, `onSelect`) or a custom section (`label`, `render`).
 
 Icon-only buttons in the row keep an accessible name and a tooltip.

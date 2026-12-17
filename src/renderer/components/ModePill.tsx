@@ -42,7 +42,7 @@ export interface ModePillCustomSection {
   label: string
   render: () => ReactNode
   /** A menu item above the body: the arrow keys rove past the body, so this is how a keyboard user gets in. It runs `onSelect` and leaves the menu open. */
-  entry?: { label: string; icon: LucideIcon; onSelect: () => void }
+  entry?: { label: string; icon: LucideIcon; onSelect: () => void; ref?: Ref<HTMLDivElement> }
 }
 
 interface ModePillProps<T extends string> {
@@ -175,6 +175,7 @@ export function ModePillMenuBody<T extends string>({ items, value, onSelect, men
                 {section.entry && (
                   <DropdownMenuItem
                     icon={section.entry.icon}
+                    ref={section.entry.ref}
                     onSelect={(event) => {
                       event.preventDefault()
                       section.entry?.onSelect()
@@ -225,7 +226,7 @@ export function ModePill<T extends string>({ scope, noun, items, value, pendingL
             type="button"
             variant="ghost"
             size="xs"
-            aria-label={`${label}, ${noun}${pendingLabel ? `. ${pendingLabel}` : ''}${queued ? '. A change applies next turn' : ''}`}
+            aria-label={`${label}, ${noun}${pendingLabel ? `. ${pendingLabel}` : ''}${pinned ? '. Pinned model' : ''}${queued ? '. A change applies next turn' : ''}`}
             data-composer-mode-trigger={focusTarget ? '' : undefined}
             className={cn(PICKER_TRIGGER_CLASS, triggerLabel && 'max-w-64', className)}
           >

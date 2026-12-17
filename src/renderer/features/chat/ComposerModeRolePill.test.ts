@@ -92,6 +92,19 @@ describe('the merged Mode · Role · Reasoning trigger', () => {
     expect(triggerOf(html)).toContain('data-pinned-glyph')
   })
 
+  it('names a pinned model in the accessible name, since the pin glyph is hidden from assistive tech', () => {
+    expect(triggerOf(render({ pinned: true }))).toContain('aria-label="Plan · Opus 5.5 · Medium, mode, role and reasoning. Pinned model"')
+    expect(triggerOf(render({ pinned: false }))).not.toContain('Pinned model')
+  })
+
+  it('can shrink and truncate in a narrow row instead of holding a fixed width', () => {
+    const classes = (/<button[^>]*class="([^"]*)"/.exec(triggerOf(render())) ?? [])[1]?.split(' ') ?? []
+    expect(classes).toEqual(expect.arrayContaining(['min-w-0', 'max-w-full', 'shrink']))
+    expect(classes).not.toContain('shrink-0')
+    expect(classes).not.toContain('max-w-64')
+    expect(classes).not.toContain('max-w-80')
+  })
+
   it('shows the clock glyph and says so while a change waits for the next turn', () => {
     const html = render({ pendingSelection: { thinkingLevel: 'high' } })
     expect(triggerOf(html)).toContain('Plan · Slow · High')
@@ -137,6 +150,11 @@ describe('the merged menu', () => {
 
   it('says a queued Reasoning level applies next turn', () => {
     expect(menuOf(render({ pendingSelection: { thinkingLevel: 'high' } }))).toContain('Applies next turn')
+  })
+
+  it('puts Reasoning above the tall model list so the levels are not buried', () => {
+    const menu = menuOf(render())
+    expect(menu.indexOf('>Reasoning<')).toBeLessThan(menu.indexOf('>Role and model<'))
   })
 })
 

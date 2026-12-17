@@ -21,6 +21,7 @@ describe('roleRowKeyAction', () => {
     ['Home', 'first'],
     ['End', 'last'],
     ['ArrowDown', 'filter'],
+    ['ArrowUp', 'entry'],
     ['Tab', 'filter'],
     ['Enter', 'select'],
     [' ', 'select'],
@@ -30,8 +31,7 @@ describe('roleRowKeyAction', () => {
     expect(roleRowKeyAction(key)).toBe(action)
   })
 
-  it('leaves ArrowUp and other named keys to the menu', () => {
-    expect(roleRowKeyAction('ArrowUp')).toBeNull()
+  it('leaves other named keys to the menu', () => {
     expect(roleRowKeyAction('F2')).toBeNull()
   })
 })
