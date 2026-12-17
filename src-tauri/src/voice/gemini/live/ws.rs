@@ -2,6 +2,7 @@
 // The key travels only in the `x-goog-api-key` upgrade header, never in the URL, and no error here
 // carries it.
 use std::fmt;
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -26,6 +27,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 /// RFC 6455: a close frame with no status code reads as 1005.
 const NO_STATUS_CODE: u16 = 1005;
+const REDACTED: &str = "<redacted>";
+/// Shortest key prefix treated as a cut-off key: shorter tails are likely ordinary words.
+const MIN_KEY_FRAGMENT: usize = 8;
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -65,14 +69,54 @@ impl ConnectError {
     }
 }
 
-/// `text` with every copy of `key` replaced; the session never holds the key, so the transport that
-/// does must scrub what it hands upward.
-fn scrub_key(text: String, key: &str) -> String {
+/// `text` with every copy of `key` replaced, raw and percent-encoded (a server may echo the URL
+/// form), plus a key cut short at the end of `text` by the 123-byte close-reason limit. The
+/// session never holds the key, so the transport that does must scrub what it hands upward.
+fn scrub_key(mut text: String, key: &str) -> String {
     if key.is_empty() {
-        text
-    } else {
-        text.replace(key, "<redacted>")
+        return text;
     }
+    let encoded = percent_encode(key);
+    let mut forms = vec![key];
+    if encoded != key {
+        forms.insert(0, &encoded);
+    }
+    for form in &forms {
+        text = text.replace(form, REDACTED);
+    }
+    for form in &forms {
+        redact_cut_tail(&mut text, form);
+    }
+    text
+}
+
+/// Replaces a trailing prefix of `form` (at least `MIN_KEY_FRAGMENT` bytes) with `REDACTED`.
+fn redact_cut_tail(text: &mut String, form: &str) {
+    let start = text
+        .char_indices()
+        .map(|(index, _)| index)
+        .skip_while(|&index| text.len() - index > form.len())
+        .find(|&index| {
+            let tail = &text[index..];
+            tail.len() >= MIN_KEY_FRAGMENT && form.starts_with(tail)
+        });
+    if let Some(start) = start {
+        text.truncate(start);
+        text.push_str(REDACTED);
+    }
+}
+
+/// RFC 3986 percent-encoding: everything but the unreserved characters becomes `%XX`.
+fn percent_encode(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
 }
 
 impl fmt::Display for ConnectError {
