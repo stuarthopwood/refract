@@ -42,6 +42,7 @@ export default defineConfig({
       'scripts/ci-local.test.mjs',
       'scripts/ci-local-tier.test.mjs',
       'scripts/ci-local-run.test.mjs',
+      'scripts/worktrees-reap.test.mjs',
       'scripts/test-fast.test.mjs',
     ],
   },
