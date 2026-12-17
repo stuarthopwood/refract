@@ -142,6 +142,24 @@ async fn the_server_close_code_and_reason_surface() {
 }
 
 #[tokio::test]
+async fn a_close_reason_naming_the_key_arrives_with_it_replaced() {
+    let reason = format!("Duplicate session {KEY}");
+    let (url, _) = serve(None, move |mut socket: Served| async move {
+        socket.send(close_message(1008, &reason)).await.unwrap();
+        while socket.next().await.is_some() {}
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    assert_eq!(
+        transport.recv().await,
+        Incoming::Closed(Some(CloseInfo {
+            code: 1008,
+            reason: "Duplicate session <redacted>".to_owned(),
+        }))
+    );
+}
+
+#[tokio::test]
 async fn a_close_frame_with_no_status_reads_as_1005() {
     let (url, _) = serve(None, |mut socket: Served| async move {
         socket.send(Message::Close(None)).await.unwrap();

@@ -18,6 +18,8 @@ async fn dropping_the_live_port_releases_the_hold_and_rearms_idle_shutdown() {
     );
 
     drop(port);
+    // The idle timer's sleep starts when its task first runs, so let it run before the clock moves.
+    settle().await;
     let released = Instant::now();
     assert_eq!(live_holds(&h), 0);
     advance(IDLE_SHUTDOWN).await;
@@ -75,6 +77,7 @@ async fn a_live_audio_connect_that_fails_releases_the_hold_and_rearms_idle_shutd
         tokio::time::sleep(Duration::from_millis(1)).await;
         route.deliver(&SidecarEvent::Exited);
     });
+    settle().await;
     let released = Instant::now();
 
     assert!(result.is_err());

@@ -26,7 +26,8 @@ pub struct SendFailed;
 pub trait LiveTransport: Send + Sync {
     /// Sends one JSON text frame.
     fn send_text(&mut self, text: String) -> BoxFuture<'_, Result<(), SendFailed>>;
-    /// Waits for the next frame or the close.
+    /// Waits for the next frame or the close. A close reason arrives with the API key already
+    /// replaced, because the session never holds the key.
     fn recv(&mut self) -> BoxFuture<'_, Incoming>;
     /// Closes the socket and waits until it reports closed.
     fn close(&mut self) -> BoxFuture<'_, ()>;
@@ -57,12 +58,21 @@ mod fake {
     pub struct FakeTransport {
         state: Arc<Mutex<State>>,
         wake: Arc<Notify>,
+        key: Option<String>,
     }
 
     impl FakeTransport {
         /// An open socket with nothing queued.
         pub fn new() -> Self {
             Self::default()
+        }
+
+        /// A socket that, like the production one, replaces `key` in every close reason it queues.
+        pub fn holding_key(key: &str) -> Self {
+            Self {
+                key: Some(key.to_owned()),
+                ..Self::default()
+            }
         }
 
         /// Queues a server text frame.
@@ -83,7 +93,10 @@ mod fake {
                 .incoming
                 .push_back(Incoming::Closed(Some(CloseInfo {
                     code,
-                    reason: reason.to_owned(),
+                    reason: match &self.key {
+                        Some(key) => reason.replace(key.as_str(), "<redacted>"),
+                        None => reason.to_owned(),
+                    },
                 })));
             self.wake.notify_one();
         }

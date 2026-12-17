@@ -12,6 +12,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::{connect_async_with_config, MaybeTlsStream, WebSocketStream};
+use zeroize::Zeroize;
 
 use super::super::errors::TransportFailure;
 use super::clock::BoxFuture;
@@ -51,12 +52,7 @@ impl ConnectError {
     }
 
     fn http(status: u16, body: &[u8], key: &str) -> Self {
-        let body = String::from_utf8_lossy(body).into_owned();
-        let body = if key.is_empty() {
-            body
-        } else {
-            body.replace(key, "<redacted>")
-        };
+        let body = scrub_key(String::from_utf8_lossy(body).into_owned(), key);
         Self {
             failure: TransportFailure::Http { status, body },
         }
@@ -66,6 +62,16 @@ impl ConnectError {
         Self {
             failure: TransportFailure::Network,
         }
+    }
+}
+
+/// `text` with every copy of `key` replaced; the session never holds the key, so the transport that
+/// does must scrub what it hands upward.
+fn scrub_key(text: String, key: &str) -> String {
+    if key.is_empty() {
+        text
+    } else {
+        text.replace(key, "<redacted>")
     }
 }
 
@@ -93,9 +99,16 @@ impl std::error::Error for ConnectError {}
 /// One open Live WebSocket.
 pub struct WsTransport {
     socket: Socket,
+    key: String,
     /// Set once the socket reported its end, so a later `recv` repeats it instead of polling a
     /// finished stream.
     ended: Option<Option<CloseInfo>>,
+}
+
+impl Drop for WsTransport {
+    fn drop(&mut self) {
+        self.key.zeroize();
+    }
 }
 
 impl WsTransport {
@@ -124,6 +137,7 @@ impl WsTransport {
         match connected {
             Ok(Ok((socket, _response))) => Ok(Self {
                 socket,
+                key: key.to_owned(),
                 ended: None,
             }),
             Ok(Err(WsError::Http(response))) => Err(ConnectError::http(
@@ -169,7 +183,7 @@ impl LiveTransport for WsTransport {
                         let info = match frame {
                             Some(frame) => CloseInfo {
                                 code: u16::from(frame.code),
-                                reason: frame.reason.to_string(),
+                                reason: scrub_key(frame.reason.to_string(), &self.key),
                             },
                             None => CloseInfo {
                                 code: NO_STATUS_CODE,
