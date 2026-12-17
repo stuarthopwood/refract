@@ -503,6 +503,9 @@ fn every_event_has_the_contract_name_and_camel_case_fields() {
                 code: "gemini_invalid_key".into(),
                 message: "The key was refused.".into(),
                 can_use_local: false,
+                model: None,
+                status: None,
+                reason: None,
             },
             VOICE_LIVE_ERROR,
             json!({
@@ -578,6 +581,9 @@ fn the_ended_state_carries_why_the_conversation_ended() {
         code: "gemini_offline".into(),
         message: "Offline.".into(),
         can_use_local: false,
+        model: None,
+        status: None,
+        reason: None,
     });
     events.emit(ended());
 
@@ -616,6 +622,9 @@ async fn no_refusal_or_event_ever_carries_the_key() {
             code: "gemini_invalid_key".into(),
             message: "The key was refused.".into(),
             can_use_local: false,
+            model: None,
+            status: None,
+            reason: None,
         },
         "error",
     );

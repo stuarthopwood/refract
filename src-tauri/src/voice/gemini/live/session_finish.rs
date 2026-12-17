@@ -13,12 +13,37 @@ fn end_reason(end: &End) -> EndReason {
     }
 }
 
-fn failure_event(session_id: String, failure: LiveFailure) -> LiveEvent {
+/// The error event for a failure; the model, status and reason are only set when Google was
+/// reached, so a client-side failure names none.
+pub(super) fn failure_event(session_id: String, failure: &LiveFailure, model: &str) -> LiveEvent {
+    let shown = failure.shown_detail(model);
     LiveEvent::Error {
         session_id,
         code: failure.code().to_owned(),
         message: failure.message(),
         can_use_local: false,
+        model: shown.model,
+        status: shown.status,
+        reason: shown.reason,
+    }
+}
+
+/// One line per failure for the log: code, model, status and reason, never the key or a URL.
+fn log_failure(session_id: &str, event: &LiveEvent) {
+    if let LiveEvent::Error {
+        code,
+        model,
+        status,
+        reason,
+        ..
+    } = event
+    {
+        log::warn!(
+            "voice live failed: session={session_id} code={code} model={} status={} reason={}",
+            model.as_deref().unwrap_or("-"),
+            status.map_or_else(|| "-".to_owned(), |s| s.to_string()),
+            reason.as_deref().unwrap_or("-"),
+        );
     }
 }
 
@@ -55,7 +80,11 @@ impl Session {
                 kind: LiveNoticeKind::Limit,
                 message: "The Gemini Live session reached its limit.".to_owned(),
             }),
-            End::Failed(failure) => self.emit(failure_event(session_id.clone(), failure)),
+            End::Failed(failure) => {
+                let event = failure_event(session_id.clone(), &failure, &self.params.model);
+                log_failure(&session_id, &event);
+                self.emit(event);
+            }
         }
         if let Some(sink) = &self.deps.usage {
             report(&**sink, self.tracker.finish(now_ms(), reason));

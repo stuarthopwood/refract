@@ -99,23 +99,94 @@ fn no_message_contains_the_key_or_a_url() {
     }
 }
 
-#[test]
-fn a_1011_close_reason_never_reaches_the_failure_text_or_code() {
-    let reason = "RESOURCE_EXHAUSTED quota for key AIzaFAKEKEY123 on project p-42";
-    let outcome = classify_close(Some(1011), reason, true, "Orus", "AIzaFAKEKEY123");
-    let CloseOutcome::Fail(failure) = outcome else {
-        panic!("expected a failure");
-    };
-    for text in [
-        failure.message(),
-        failure.code().to_owned(),
-        format!("{failure:?}"),
-    ] {
-        assert!(!text.contains("AIzaFAKEKEY123"), "{text}");
-        assert!(!text.contains("p-42"), "{text}");
-        assert!(!text.contains("RESOURCE_EXHAUSTED"), "{text}");
-        assert!(!text.contains(reason), "{text}");
+fn failed(outcome: CloseOutcome) -> LiveFailure {
+    match outcome {
+        CloseOutcome::Fail(failure) => failure,
+        other => panic!("expected a failure, got {other:?}"),
     }
+}
+
+#[test]
+fn a_quota_close_names_its_code_and_redacts_the_key_in_the_sentence() {
+    let reason = "RESOURCE_EXHAUSTED quota for key AIzaFAKEKEY123 on project p-42";
+    let failure = failed(classify_close(
+        Some(1011),
+        reason,
+        true,
+        "Orus",
+        "AIzaFAKEKEY123",
+    ));
+
+    let shown = failure.shown_detail("gemini-live-x");
+    assert_eq!(shown.status, Some(1011));
+    assert_eq!(shown.model.as_deref(), Some("gemini-live-x"));
+    // A rate limit's own sentence carries the reason, so the detail does not repeat it.
+    assert_eq!(shown.reason, None);
+    assert!(failure.message().contains("<redacted>"));
+    assert!(!failure.message().contains("AIzaFAKEKEY123"));
+    assert!(!format!("{failure:?}").contains("AIzaFAKEKEY123"));
+    assert_eq!(failure.code(), "gemini_rate_limited");
+}
+
+#[test]
+fn an_other_close_names_the_close_code_and_a_redacted_reason() {
+    let failure = failed(classify_close(
+        Some(1008),
+        "Duplicate session AIzaFAKEKEY123 https://example.com/x",
+        true,
+        "Orus",
+        "AIzaFAKEKEY123",
+    ));
+
+    let shown = failure.shown_detail("gemini-live-x");
+    assert_eq!(shown.status, Some(1008));
+    assert_eq!(shown.reason.as_deref(), Some("Duplicate session <redacted>"));
+}
+
+#[test]
+fn a_voice_rejection_keeps_its_close_code_and_reason() {
+    let failure = failed(close(1007, "voice not found", true));
+    let shown = failure.shown_detail("gemini-live-x");
+    assert_eq!(shown.status, Some(1007));
+    assert_eq!(shown.reason.as_deref(), Some("voice not found"));
+}
+
+#[test]
+fn an_upgrade_refusal_carries_its_status_and_reason() {
+    let body = r#"{"error":{"message":"API key not valid. sk-secret"}}"#;
+    let failure = upgrade_failure(
+        &TransportFailure::Http {
+            status: 400,
+            body: body.to_owned(),
+        },
+        "sk-secret",
+    );
+    let shown = failure.shown_detail("gemini-live-x");
+    assert_eq!(shown.status, Some(400));
+    assert_eq!(shown.reason.as_deref(), Some("API key not valid. <redacted>"));
+}
+
+#[test]
+fn a_failure_that_never_reached_google_names_no_model_status_or_reason() {
+    for failure in [
+        LiveFailure::missing_key(),
+        LiveFailure::Gemini(GeminiError::KeyStore),
+        LiveFailure::Gemini(GeminiError::ClientSetup),
+        LiveFailure::LocalUnavailable,
+        LiveFailure::AgentGone,
+    ] {
+        assert_eq!(
+            failure.shown_detail("gemini-live-x"),
+            ShownDetail::default(),
+            "{failure:?}"
+        );
+    }
+}
+
+#[test]
+fn an_unusable_model_id_is_left_out() {
+    let failure = failed(close(1008, "Duplicate session", true));
+    assert_eq!(failure.shown_detail("not a model!").model, None);
 }
 
 #[test]
