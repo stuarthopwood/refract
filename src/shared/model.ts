@@ -130,7 +130,7 @@ export interface Settings {
 export type VoiceMode = 'live' | 'dictation' | 'replies';
 export type VoiceProvider = 'local' | 'gemini';
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
-export interface GeminiModel { id: string; displayName: string }
+export interface GeminiModel { id: string; displayName: string; /** Set on the one newest model of a mode that marks its newest (Dictation). */ latest?: boolean }
 export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }
 export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable';
 export const SESSION_SORTS = ['recent', 'name', 'status'] as const;

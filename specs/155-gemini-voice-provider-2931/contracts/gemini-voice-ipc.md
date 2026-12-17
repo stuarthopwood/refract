@@ -9,7 +9,7 @@ The join point between the Rust slice and the renderer slice. Each side builds a
 | `voice.gemini.keyStatus` | `{}` | `{ "set": boolean }` |
 | `voice.gemini.setKey` | `{ "key": string }` | `{ "set": true }` |
 | `voice.gemini.clearKey` | `{}` | `{ "set": false }` (idempotent) |
-| `voice.gemini.listModels` | `{ "mode": "live" \| "dictation" \| "replies" }` | `{ "mode": VoiceMode, "models": [{ "id": string, "displayName": string }], "defaultModelId": string \| null }` |
+| `voice.gemini.listModels` | `{ "mode": "live" \| "dictation" \| "replies" }` | `{ "mode": VoiceMode, "models": [{ "id": string, "displayName": string, "latest"?: true }], "defaultModelId": string \| null }`; `latest` is set on exactly one Dictation model (the newest) and is absent elsewhere |
 | `voice.gemini.resolveProvider` | `{ "mode": VoiceMode, "localOnce": boolean }` | `{ "provider": "local" \| "gemini" }` |
 | `settings.setVoiceProvider` | `{ "mode": VoiceMode, "provider": "local" \| "gemini" \| null }` | the full `Settings` object (`null` clears to unset) |
 | `settings.setVoiceModel` | `{ "mode": VoiceMode, "model": string \| null }` | full `Settings` (`null` clears to the flagship) |

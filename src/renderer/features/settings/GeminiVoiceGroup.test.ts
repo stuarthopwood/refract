@@ -310,6 +310,45 @@ describe('Model picker (#2931, FR-007, FR-008, SC-004, US3)', () => {
     expect(picker.optionLabel?.('gemini-4-live')).toBe('Name of gemini-4-live')
   })
 
+  it('marks_only_the_newest_dictation_model_with_the_shared_Latest_marker', () => {
+    const dictation: GeminiModelList = {
+      mode: 'dictation',
+      models: [
+        { id: 'gemini-3.5-transcribe', displayName: 'Old' },
+        { id: 'gemini-transcribe-1', displayName: 'New', latest: true }
+      ],
+      defaultModelId: 'gemini-transcribe-1'
+    }
+    render({ models: { dictation } })
+    const picker = pickerFor('Dictation Gemini model')
+    const marker = (option: string) => renderToStaticMarkup(createElement('span', null, picker.optionMarker?.(option)))
+    expect(marker('gemini-transcribe-1')).toContain('data-recommended-badge')
+    expect(marker('gemini-transcribe-1')).toContain('Latest')
+    expect(marker('gemini-transcribe-1')).not.toContain('Recommended')
+    expect(marker('gemini-3.5-transcribe')).not.toContain('data-recommended-badge')
+  })
+
+  it('a_saved_unlisted_dictation_model_keeps_its_no_longer_listed_label_and_no_marker', () => {
+    const dictation: GeminiModelList = { mode: 'dictation', models: [{ id: 'gemini-transcribe-1', displayName: 'New', latest: true }], defaultModelId: null }
+    render({ settings: { voiceDictationModel: 'gemini-2-old' }, models: { dictation } })
+    const picker = pickerFor('Dictation Gemini model')
+    expect(picker.optionLabel?.('gemini-2-old')).toBe('gemini-2-old (no longer listed)')
+    expect(picker.optionMarker?.('gemini-2-old')).toBeNull()
+  })
+
+  it('an_empty_list_says_no_speech_models_were_reported_without_an_error_and_keeps_the_saved_model', () => {
+    const html = render({ settings: { voiceLiveModel: 'gemini-4-live' }, models: { live: modelList('live', [], null) } })
+    expect(textOf(html, 'gemini-provider-live-no-models')).toBe('No speech models were reported for this key')
+    expect(alerts(html).some((inner) => inner.includes('No speech models'))).toBe(false)
+    expect(pickerFor('Live conversation Gemini model').value).toBe('gemini-4-live')
+  })
+
+  it('shows_no_empty_state_before_the_list_loads_or_when_models_exist_or_the_mode_is_on_Local', () => {
+    expect(render({ models: {} })).not.toContain('No speech models')
+    expect(render({ models: live(['gemini-4-live'], null) })).not.toContain('No speech models')
+    expect(render({ settings: { voiceLiveProvider: 'local' }, models: { live: modelList('live', [], null) } })).not.toContain('No speech models')
+  })
+
   it('a_failed_refresh_keeps_the_last_known_list_and_shows_the_error_inline', () => {
     const html = render({ models: live(['gemini-4-live'], 'gemini-4-live'), errors: { live: { code: 'gemini_offline', message: 'x' } } })
     expect(pickerFor('Live conversation Gemini model').options).toEqual(['gemini-4-live'])
