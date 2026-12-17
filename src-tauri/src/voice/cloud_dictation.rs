@@ -5,6 +5,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -61,6 +62,8 @@ pub(super) struct ClipJob<W> {
     pub(super) model: Option<String>,
     /// Set by the length cap, so a clean finish reads as `Limit`.
     pub(super) hit_limit: Arc<AtomicBool>,
+    /// How long the recording ran, which sets how long the sidecar may take to hand the clip back.
+    pub(super) recorded: Duration,
 }
 
 impl<S: Spawner> Inner<S> {
@@ -76,9 +79,10 @@ impl<S: Spawner> Inner<S> {
             abort,
             model,
             hit_limit,
+            recorded,
         } = job;
         let work = async {
-            let clip = client.stop_clip().await?;
+            let clip = client.stop_clip(recorded).await?;
             let seconds = clip.seconds;
             // Opened only now: a use that never reaches Gemini is not a Gemini use.
             let usage = self.open_clip_row(seq, model.as_deref());

@@ -1,11 +1,12 @@
 //! The app's end of the sidecar's newline-delimited JSON protocol (ADR 0022): sends commands,
 //! pairs replies with the command that caused them, and passes everything else to one consumer.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use refract_voice::protocol::{
     decode_versioned, encode_line, CaptureMode, Command, Event, ProtocolError, SpeakDoneReason,
@@ -30,6 +31,18 @@ type Waiter = oneshot::Sender<Result<Event, VoiceError>>;
 
 /// A command pipe whose type is erased, so the app holds one manager type for the real process and for test fakes.
 pub type DynWriter = Box<dyn AsyncWrite + Unpin + Send>;
+
+/// A `stop` waits this long plus the recorded time, so a slow sidecar under memory pressure still answers.
+const STOP_BASE: Duration = Duration::from_secs(60);
+/// The longest a `stop` waits, however long the recording ran.
+const STOP_CAP: Duration = Duration::from_secs(180);
+/// How long the best-effort `cancel` after a timed-out `stop` may take to write.
+const CANCEL_WRITE: Duration = Duration::from_secs(2);
+
+/// How long a `stop` after `recorded` of audio waits for its transcript or clip.
+pub(super) fn stop_deadline(recorded: Duration) -> Duration {
+    (STOP_BASE + recorded).min(STOP_CAP)
+}
 
 /// What the consumer sees: events no waiting request claimed, plus the end of the process.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +105,8 @@ struct Shared {
     answered: bool,
     /// Woken by the first line, for a caller waiting to learn the sidecar's version.
     first_line: Arc<Notify>,
+    /// Ids of `stop`s that timed out; their late replies are dropped so they cannot end a newer recording.
+    abandoned: HashSet<u64>,
     closed: bool,
 }
 
@@ -156,9 +171,13 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
         .await
     }
 
-    /// Ends the capture and waits for its transcript.
-    pub async fn stop(&self) -> Result<Transcript, VoiceError> {
-        match self.call(|id| Command::Stop { id }).await? {
+    /// Ends the capture and waits for its transcript, at most `stop_deadline(recorded)` from the
+    /// write. On expiry the sidecar is told to cancel and its late reply is ignored.
+    pub async fn stop(&self, recorded: Duration) -> Result<Transcript, VoiceError> {
+        let reply = self
+            .call_within(stop_deadline(recorded), |id| Command::Stop { id })
+            .await?;
+        match reply {
             Event::Transcript {
                 text,
                 audio_ms,
@@ -247,6 +266,33 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
 
     async fn call(&self, build: impl FnOnce(u64) -> Command) -> Result<Event, VoiceError> {
         let id = self.next_id();
+        let reply = self.send_awaiting(id, &build(id)).await?;
+        reply.await.unwrap_or_else(|_| Err(exited()))
+    }
+
+    /// Like `call`, but gives up after `deadline`: the waiter is dropped, the sidecar told to
+    /// cancel, and a late reply to `id` ignored.
+    async fn call_within(
+        &self,
+        deadline: Duration,
+        build: impl FnOnce(u64) -> Command,
+    ) -> Result<Event, VoiceError> {
+        let id = self.next_id();
+        let reply = self.send_awaiting(id, &build(id)).await?;
+        match tokio::time::timeout(deadline, reply).await {
+            Ok(reply) => reply.unwrap_or_else(|_| Err(exited())),
+            Err(_) => {
+                self.abandon(id).await;
+                Err(internal("transcription timed out"))
+            }
+        }
+    }
+
+    async fn send_awaiting(
+        &self,
+        id: u64,
+        command: &Command,
+    ) -> Result<oneshot::Receiver<Result<Event, VoiceError>>, VoiceError> {
         let (waiter, reply) = oneshot::channel();
         {
             let mut shared = lock(&self.shared);
@@ -255,12 +301,32 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
             }
             shared.pending.insert(id, waiter);
         }
-        if let Err(err) = self.write(&build(id)).await {
+        if let Err(err) = self.write(command).await {
             lock(&self.shared).pending.remove(&id);
             return Err(err);
         }
-        reply.await.unwrap_or_else(|_| Err(exited()))
+        Ok(reply)
     }
+
+    /// Stops waiting on `id`: its late replies are dropped, and the sidecar is asked to cancel.
+    async fn abandon(&self, id: u64) {
+        {
+            let mut shared = lock(&self.shared);
+            shared.pending.remove(&id);
+            shared.clips.remove(&id);
+            shared.abandoned.insert(id);
+        }
+        let _ = tokio::time::timeout(CANCEL_WRITE, self.cancel()).await;
+    }
+}
+
+fn is_abandoned(shared: &Mutex<Shared>, id: u64) -> bool {
+    lock(shared).abandoned.contains(&id)
+}
+
+/// True for the last reply to an abandoned id, which is dropped.
+fn forget_abandoned(shared: &Mutex<Shared>, id: u64) -> bool {
+    lock(shared).abandoned.remove(&id)
 }
 
 async fn pump<R: AsyncRead + Unpin>(
@@ -304,6 +370,11 @@ async fn pump<R: AsyncRead + Unpin>(
 fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender<SidecarEvent>) {
     let waiter = |id: u64| lock(shared).pending.remove(&id);
     match event {
+        Event::AudioChunk { id, .. } if is_abandoned(shared, id) => {}
+        Event::AudioEnd { id, .. }
+        | Event::Transcript { id, .. }
+        | Event::Error { id: Some(id), .. }
+            if forget_abandoned(shared, id) => {}
         // A pending clip claims its chunks; any other capture is Live, and goes to its consumer.
         Event::AudioChunk { id, seq, pcm } => {
             if !clip::on_chunk(shared, id, seq, &pcm) {

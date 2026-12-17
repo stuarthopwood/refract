@@ -100,7 +100,7 @@ impl<W> State<W> {
 
 enum Next<W> {
     Cancel(Option<Arc<SidecarClient<W>>>),
-    Transcribe(Arc<SidecarClient<W>>, u64, String),
+    Transcribe(Arc<SidecarClient<W>>, u64, String, Duration),
     Clip(ClipJob<W>),
 }
 
@@ -435,7 +435,8 @@ impl<S: Spawner> Inner<S> {
             if let Some(cap) = active.cap.take() {
                 cap.abort();
             }
-            let too_short = active.started.elapsed() < MIN_RECORDING;
+            let recorded = active.started.elapsed();
+            let too_short = recorded < MIN_RECORDING;
             let client = state.process.as_ref().map(|p| Arc::clone(&p.client));
             if too_short {
                 let done = state.active.take().expect("checked above");
@@ -459,10 +460,14 @@ impl<S: Spawner> Inner<S> {
                         abort: Arc::clone(&active.abort),
                         model: active.model.clone(),
                         hit_limit: Arc::clone(&active.hit_limit),
+                        recorded,
                     }),
-                    (Some(client), None) => {
-                        Next::Transcribe(client, active.seq, active.session_id.clone())
-                    }
+                    (Some(client), None) => Next::Transcribe(
+                        client,
+                        active.seq,
+                        active.session_id.clone(),
+                        recorded,
+                    ),
                     (None, _) => Next::Cancel(None),
                 }
             }
@@ -473,8 +478,8 @@ impl<S: Spawner> Inner<S> {
                     let _ = client.cancel().await;
                 }
             }
-            Next::Transcribe(client, seq, session_id) => {
-                let result = client.stop().await;
+            Next::Transcribe(client, seq, session_id, recorded) => {
+                let result = client.stop(recorded).await;
                 self.finish_transcription(seq, session_id, result);
             }
             Next::Clip(job) => self.finish_clip(job).await,
