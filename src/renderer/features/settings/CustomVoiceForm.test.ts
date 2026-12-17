@@ -235,4 +235,11 @@ describe('CustomVoiceForm', () => {
     await submit(view)
     expect(mocks.add).not.toHaveBeenCalled()
   })
+
+  it('points Add at the failure line only while the store holds an add error', () => {
+    expect(read().add['aria-describedby']).toBeUndefined()
+    mocks.gemini = { addCustomVoice: mocks.add, settingsErrors: { customVoices: { code: 'x', message: 'no' } } }
+    expect(read().add['aria-describedby']).toBe('voice-custom-error')
+    expect(read({ unavailableReasonId: 'why' }).add['aria-describedby']).toBe('why voice-custom-error')
+  })
 })

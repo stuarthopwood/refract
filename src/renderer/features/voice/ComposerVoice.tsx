@@ -6,7 +6,7 @@ import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
-import { failureDetailLine, geminiFailureText } from '../settings/gemini-voice-text'
+import { failureDetailLine, geminiFailureText, type FailureDetail } from '../settings/gemini-voice-text'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
@@ -24,6 +24,11 @@ import {
   percentOf,
   voiceMessageFor
 } from './voiceMessages'
+
+/** The model, status and reason line of a failure, or null when there is no failure or none is known. */
+export function detailLineOf(error: FailureDetail | null | undefined): string | null {
+  return error ? failureDetailLine(error) : null
+}
 
 export interface ComposerVoiceViewProps {
   enabled: boolean
@@ -257,7 +262,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
         motionReduced={isMotionReduced()}
         errorCode={errorCode}
         errorMessage={focused && lastError ? lastError.message : null}
-        errorDetail={focused && lastError ? failureDetailLine(lastError) : null}
+        errorDetail={detailLineOf(focused ? lastError : null)}
         downloadPercent={downloadPercent}
         onStart={onToggle}
         onStop={phase === 'listening' ? onToggle : onStop}
@@ -269,7 +274,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
                 speaking: speakingHere,
                 motionReduced: isMotionReduced(),
                 errorCode: errorHere?.code ?? null,
-                errorDetail: errorHere ? failureDetailLine(errorHere.error) : null,
+                errorDetail: detailLineOf(errorHere?.error),
                 canUseLocal: errorHere?.retry !== undefined,
                 onStop: () => void useVoiceStore.getState().stopSpeaking(),
                 onErrorAction: onSpeechErrorAction

@@ -86,6 +86,12 @@ describe('AuditionButton', () => {
     expect(mocks.audition).not.toHaveBeenCalled()
   })
 
+  it('points at the failure line, and at the reason first while blocked', () => {
+    expect(view({ errorId: 'e' }).button['aria-describedby']).toBe('e')
+    expect(view({ unavailableReasonId: 'why', errorId: 'e' }).button['aria-describedby']).toBe('why e')
+    expect(view().button['aria-describedby']).toBeUndefined()
+  })
+
   it('plays the chosen voice, and announces it once playback started', async () => {
     await click(view({ voiceId: 'voice_aaa', voiceName: 'Mum' }).button)
     expect(mocks.audition).toHaveBeenCalledExactlyOnceWith('voice_aaa')

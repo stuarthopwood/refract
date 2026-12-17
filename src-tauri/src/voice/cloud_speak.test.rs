@@ -349,6 +349,11 @@ async fn an_audition_plays_the_sample_under_a_fresh_reply_id_with_the_chosen_voi
     assert_eq!(rig.synth.voices(), ["Puck", DEFAULT_REPLIES_VOICE]);
 }
 
+#[test]
+fn a_fresh_audition_id_keeps_the_prefix_the_renderer_routes_failures_on() {
+    assert!(CloudSpeaker::fresh_audition_id().starts_with("audition-"));
+}
+
 #[tokio::test]
 async fn a_failed_sentence_ends_its_reply_after_the_earlier_ones_played() {
     let rig = Rig::new();

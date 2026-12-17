@@ -104,6 +104,7 @@ function view() {
     form: props<{ unavailableReasonId?: string; keySet: boolean | null; describedBy: string }>(CustomVoiceForm),
     list: props<{ disabled: boolean; describedBy?: string; onRemove(voice: CustomVoice): Promise<boolean>; focusIdField(): void }>(CustomVoiceList),
     statuses: all.filter((child) => child.type === InlineStatus).map((child) => ({ id: (child.props as { id?: string }).id, tone: (child.props as { tone?: string }).tone, text: String((child.props as { children: ReactNode }).children) })),
+    errorKeys: all.filter((child) => child.type === InlineStatus && (child.props as { tone?: string }).tone === 'error').map((child) => child.key),
     live: all.find((child) => child.type === 'div' && (child.props as { role?: string }).role === 'status')
   }
 }
@@ -204,14 +205,12 @@ describe('Spoken replies Gemini voice group', () => {
     expect(view().audition.errorId).toBeUndefined()
   })
 
-  it('Keeps two failures that share a code and message apart when their details differ', () => {
-    setup({
-      error: {
-        voicesError: { code: 'gemini_error', message: 'm', status: 500 },
-        auditionError: { code: 'gemini_error', message: 'm', status: 400 }
-      }
-    })
-    expect(view().statuses.filter((status) => status.tone === 'error')).toHaveLength(2)
+  it('Gives every failure line its own React key even when code, message and detail are identical', () => {
+    const same = { code: 'gemini_error', message: 'm', status: 400 }
+    setup({ error: { voicesError: same, auditionError: same, settingsErrors: { repliesVoice: same, customVoicesCheck: same } } })
+    const keys = view().errorKeys
+    expect(keys).toHaveLength(4)
+    expect(new Set(keys).size).toBe(4)
   })
 
   it('Puts the failure lines in the row note so they never squeeze the Voice label', () => {

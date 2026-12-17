@@ -172,10 +172,12 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   checkCustomVoices: async () => commitSettings('customVoicesCheck', await voiceApi()?.geminiCheckCustomVoices(), set),
   setRepliesVoice: async (voiceId) => commitSettings('repliesVoice', await voiceApi()?.setRepliesGeminiVoice(voiceId), set),
 
+  // The previous failure is cleared on press, not on the result, so a failure event that lands while the call is pending is not wiped.
   auditionVoice: async (voiceId) => {
+    set({ auditionError: null })
     const result = await voiceApi()?.geminiAudition(voiceId)
     if (!result) return false
-    set({ auditionError: result.ok ? null : result.error })
+    if (!result.ok) set({ auditionError: result.error })
     return result.ok
   },
 

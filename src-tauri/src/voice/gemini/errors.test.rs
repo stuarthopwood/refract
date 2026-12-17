@@ -176,6 +176,15 @@ fn a_message_names_the_model_the_status_and_googles_reason() {
 }
 
 #[test]
+fn an_invalid_key_message_still_reports_its_status() {
+    let failed = FailedCall::unsent(GeminiError::InvalidKey, "gemini-x-1")
+        .with_detail(detail_of(403, r#"{"error":{"message":"Permission denied"}}"#));
+    let message = failed.message();
+    assert!(message.starts_with("Google rejected the Gemini API key."), "{message}");
+    assert!(message.contains("Model gemini-x-1, status 403."), "{message}");
+}
+
+#[test]
 fn an_offline_message_says_no_connection_and_names_the_model() {
     let failed = FailedCall::unsent(GeminiError::Offline, "gemini-x-1");
     assert_eq!(
