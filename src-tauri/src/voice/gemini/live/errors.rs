@@ -115,16 +115,8 @@ impl LiveFailure {
         }
     }
 
-    fn sentence_has_reason(&self) -> bool {
-        match self {
-            Self::Gemini(GeminiError::RateLimited { .. }) => true,
-            Self::Detailed(inner, _) => inner.sentence_has_reason(),
-            _ => false,
-        }
-    }
-
     /// The model, status and reason to show beside the sentence. A failure that never reached
-    /// Google names none of them, and a rate limit's own sentence already carries its reason.
+    /// Google names none of them.
     pub fn shown_detail(&self, model: &str) -> ShownDetail {
         if !self.reached_google() {
             return ShownDetail::default();
@@ -133,9 +125,7 @@ impl LiveFailure {
         ShownDetail {
             model: is_valid_model_id(model).then(|| model.to_owned()),
             status: detail.and_then(|d| d.status),
-            reason: detail
-                .and_then(|d| d.reason.clone())
-                .filter(|_| !self.sentence_has_reason()),
+            reason: detail.and_then(|d| d.reason.clone()),
         }
     }
 }

@@ -120,8 +120,10 @@ fn a_quota_close_names_its_code_and_redacts_the_key_in_the_sentence() {
     let shown = failure.shown_detail("gemini-live-x");
     assert_eq!(shown.status, Some(1011));
     assert_eq!(shown.model.as_deref(), Some("gemini-live-x"));
-    // A rate limit's own sentence carries the reason, so the detail does not repeat it.
-    assert_eq!(shown.reason, None);
+    assert_eq!(
+        shown.reason.as_deref(),
+        Some("RESOURCE_EXHAUSTED quota for key <redacted> on project p-42")
+    );
     assert!(failure.message().contains("<redacted>"));
     assert!(!failure.message().contains("AIzaFAKEKEY123"));
     assert!(!format!("{failure:?}").contains("AIzaFAKEKEY123"));

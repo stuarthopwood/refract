@@ -13,8 +13,8 @@ fn end_reason(end: &End) -> EndReason {
     }
 }
 
-/// The error event for a failure; the model, status and reason are only set when Google was
-/// reached, so a client-side failure names none.
+/// The error event for a failure; the model, status and reason come from `shown_detail`, so a
+/// failure raised before any connection was tried names none, and `Offline` names only the model.
 pub(super) fn failure_event(session_id: String, failure: &LiveFailure, model: &str) -> LiveEvent {
     let shown = failure.shown_detail(model);
     LiveEvent::Error {

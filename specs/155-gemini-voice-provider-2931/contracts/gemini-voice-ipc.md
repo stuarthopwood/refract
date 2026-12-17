@@ -40,7 +40,7 @@ Returned as `IpcError`; `message` is plain English with no key, URL or raw body.
 | `invalid-argument` | bad request field (existing code) | shown as the message |
 | `settings-write-failed` | save failed (existing code) | shown as the message |
 
-A failure that reached Google may also carry `model` (string), `status` (the HTTP status or WebSocket close code, number) and `reason` (Google's own words, redacted of the key, URLs and raw bodies). Each is omitted when unknown; the Live `voice:liveError` event carries the same three fields (spec 158 contract).
+A failure raised after a connection was tried may also carry `model` (string), `status` (the HTTP status or WebSocket close code, number) and `reason` (the body's `error.message`, or the plain text of a non-JSON body or close reason, with the key and URLs removed and cut to 200 characters). Each is omitted when unknown; `offline` (connect, DNS or timeout) carries `model` only. A failure raised before any connection was tried carries none. The Live `voice:liveError` event carries the same three fields (spec 158 contract).
 
 ## Settings keys (flat in `Settings`; see data-model.md for validation)
 
