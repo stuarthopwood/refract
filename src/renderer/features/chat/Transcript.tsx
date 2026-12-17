@@ -27,7 +27,6 @@ import { useSessionStageNumbers } from './useSessionStageNumbers'
 import { useStageSettleAnnouncement } from './useStageSettleAnnouncement'
 import { useApprovalAnnouncement } from './useApprovalAnnouncement'
 import { SubagentChainRow } from './SubagentChainRow'
-import { UpNextList } from './UpNextList'
 import { formatElapsed } from './formatElapsed'
 import { ToolGroupRow } from './ToolRow'
 import { CHAT_ROW_GAP_CLASS, DEFAULT_CHAT_ROW_DENSITY } from '../../../shared/chatRowDensity'
@@ -373,7 +372,6 @@ export function Transcript({
                     })}
                     {announceThinking && <span className="sr-only">{toolVerb('thinking', 'running')}</span>}
                     <SubagentChainRow stages={stages} sessionId={sessionId} />
-                    <UpNextList sessionId={sessionId} stagesCount={stages.length} isLastTurn={turnIndex === visibleTurns.length - 1} />
                     <TurnTotalLine
                       turn={turn}
                       isLastTurn={turnIndex === visibleTurns.length - 1}

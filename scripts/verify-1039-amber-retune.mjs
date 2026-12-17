@@ -25,7 +25,7 @@ import { buildOmpShim, worktreesDirFor } from './verify-tauri-560-helpers.mjs';
 import { launchBuiltExe } from './verify-926-launch-helpers.mjs';
 import { hueDistanceDegrees, describeHueLightness, requireResolvedCssVarColor, linearSrgbToOklab } from './verify-551-helpers.mjs';
 import { parseComputedColorToEntry } from './contrast-math.mjs';
-import { settleForScreenshot, waitTwoFrames } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot, waitTwoFrames } from './verify-settle-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');

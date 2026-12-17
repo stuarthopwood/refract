@@ -23,7 +23,7 @@ import {
 import { buildOmpShim, launchBuiltExeWithEnv, titleSelector, stageContentSelector, stageTriggerSelector, expandRow, clickScrolled } from './verify-941-stage-naming-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate, pressTab, pressEscape, pressKey } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName, pressRealEnter } from './verify-tauri-560-helpers.mjs';
-import { settleForScreenshot } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot } from './verify-settle-helpers.mjs';
 import {
   toggleButtonSelector,
   toggleContentSelector,

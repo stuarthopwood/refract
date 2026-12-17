@@ -30,7 +30,7 @@ import { pressKey } from './verify-tauri-session-list-helpers.mjs';
 import { PILL, clearAndType } from './verify-1050-command-pill-helpers.mjs';
 import { requireResolvedCssVarColor } from './verify-551-helpers.mjs';
 import { parseComputedColorToEntry, compositeOverLinear, resolvedLinear, relativeLuminance, srgbGammaEncode } from './contrast-math.mjs';
-import { settleForScreenshot } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot } from './verify-settle-helpers.mjs';
 import {
   SEND_BUTTON_FINDER,
   HEADER_FINDER,

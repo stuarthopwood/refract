@@ -6,4 +6,9 @@ describe('ComposerAboveStack', () => {
   it('mounts the banner slot exactly once', () => {
     expect(source.match(/<ComposerBannerSlot\b/g)).toHaveLength(1)
   })
+
+  it('mounts no todo panel, so no focus target sits between the transcript and the composer', () => {
+    expect(source).not.toMatch(/Todo/)
+    expect(source.match(/<QueuedPanel\b/g)).toHaveLength(1)
+  })
 })

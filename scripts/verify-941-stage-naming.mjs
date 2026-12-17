@@ -205,7 +205,7 @@ async function main() {
     }
 
     notExercised.push(
-      'PR2 scope (Subagent panel Stage grouping, Up next) is not built yet and is not exercised here.'
+      'PR2 scope (Subagent panel Stage grouping) is not built yet and is not exercised here.'
     );
 
     const report = {

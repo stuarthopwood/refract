@@ -1,5 +1,5 @@
 // CDP-interaction helpers for verify-1074-text-opacity.mjs, split out to stay under the #806 file-size cap.
-import { waitTwoFrames } from './verify-700-todo-pin-helpers.mjs';
+import { waitTwoFrames } from './verify-settle-helpers.mjs';
 
 export const SEND_BUTTON_FINDER = `document.querySelector('button[aria-label="Send message"]')`;
 export const HEADER_FINDER = `document.querySelector('header .truncate.text-sm.font-medium')`;

@@ -5,7 +5,6 @@ import {
   ChangesReadout,
   CurrentTimeReadout,
   SubagentsReadout,
-  TodoProgressReadout,
   TurnTimeReadout
 } from './readout/Readouts'
 import { ContextUsageReadout } from './readout/ContextUsageReadout'
@@ -20,7 +19,6 @@ export function ComposerStatusLine({ sessionId, textareaRef }: { sessionId: stri
   return (
     <div data-slot="composer-status-line" className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 empty:hidden tabular-nums">
       <ComposerOrb sessionId={sessionId} />
-      {sessionReadout['todo-progress'] && <TodoProgressReadout sessionId={sessionId} />}
       {sessionReadout.changes && <ChangesReadout sessionId={sessionId} />}
       {sessionReadout['context-usage'] && <ContextUsageReadout sessionId={sessionId} />}
       <AiCreditsReadout sessionId={sessionId} />

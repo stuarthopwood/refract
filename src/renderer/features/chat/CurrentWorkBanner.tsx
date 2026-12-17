@@ -1,26 +1,22 @@
 import { StateIcon } from '../sessions/sessionDisplay'
-import { EMPTY_READOUT_ENTRY, useReadoutStore, useSessionsStore, useSettingsStore, useTodoPinStore } from '@/state'
+import { EMPTY_READOUT_ENTRY, useReadoutStore, useSessionsStore, useSettingsStore } from '@/state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FadeCollapse } from '@/components/FadeCollapse'
 import { ShimmerText } from '@/components/ShimmerText'
 import { deriveActivity } from '../../../shared/activity'
-import { deriveCurrentTask, deriveTodoTotals } from './readout/todoDerive'
 import { useHeldActivityText, usePendingActivity } from './useHeldActivityText'
 
 export function CurrentWorkBanner({ sessionId }: { sessionId: string }) {
   const enabled = useSettingsStore((s) => s.settings.sessionReadout['current-work'])
   const status = useSessionsStore((s) => s.sessions.find((x) => x.id === sessionId)?.status)
   const readout = useReadoutStore((s) => (s.bySession[sessionId] ?? EMPTY_READOUT_ENTRY).readout)
-  const pinned = useTodoPinStore((s) => s.pinnedBySession[sessionId] ?? false)
   const pending = usePendingActivity(sessionId)
 
   const visible = enabled && (status === 'working' || status === 'needs-you')
-  const totals = pinned ? null : deriveTodoTotals(readout.todoTree)
-  const current = pinned ? null : deriveCurrentTask(readout.todoTree)
   const activity = deriveActivity({
     needsYou: status === 'needs-you',
     pending,
-    todo: totals && current ? { number: totals.done + 1, total: totals.total, content: current.task.content } : null,
+    todo: null, // the banner names the live tool and intent; the task list lives in the checklist
     latestIntent: readout.latestIntent,
     latestTool: readout.latestTool,
     retry: null, // the Retry banner (`useRetryBanner.ts`) owns the retry text

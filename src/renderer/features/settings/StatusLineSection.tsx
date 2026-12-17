@@ -24,8 +24,7 @@ const CHIP_TOGGLES: ReadoutToggleDescriptor[] = [
   },
   { kind: 'turn-time', label: 'Turn time', description: 'Elapsed time while a turn is running.' },
   { kind: 'current-time', label: 'Current time', description: 'The current time of day, updating at the top of each minute.' },
-  { kind: 'subagents', label: 'Subagents', description: 'How many subagents are running or finished for the current turn.' },
-  { kind: 'todo-progress', label: 'Todo progress', description: "How many of the agent's current tasks are done." }
+  { kind: 'subagents', label: 'Subagents', description: 'How many subagents are running or finished for the current turn.' }
 ]
 
 const CURRENT_WORK_TOGGLE: ReadoutToggleDescriptor = {

@@ -5,7 +5,6 @@ import { ComposerBannerSlot } from './ComposerBannerSlot'
 import { collectBanners } from './composerBanners'
 import { CurrentWorkBanner } from './CurrentWorkBanner'
 import { useLongConversationBanners } from './LongConversation'
-import { PinnedTodoPanel } from './PinnedTodoPanel'
 import { QueuedPanel } from './QueuedPanel'
 import { useAgentStoppedBanner } from './useAgentStoppedBanner'
 import { useCostCapBanner } from './useCostCapBanner'
@@ -24,7 +23,6 @@ export function ComposerAboveStack({ sessionId, stoppedBarAllowed, queued }: { s
   const entries = collectBanners({ retry, costCap, stopped, pause, longConversation })
   return (
     <>
-      <PinnedTodoPanel sessionId={sessionId} />
       <QueuedPanel queued={queued} />
       <AdvisorRosterNotice sessionId={sessionId} />
       <CurrentWorkBanner sessionId={sessionId} />

@@ -458,19 +458,19 @@ Bounds: `sendRecords` keeps the newest 500 (hash-only, about 45 KB at most), `re
 
 **Open question for #2011.** Whether OMP host tools stay callable in OMP's plan mode is `[INFERENCE]` and unverified. #2011 verifies it live. If they do not, the tool description tells the agent to leave plan mode to edit the Checklist, and the panel stays usable by the developer.
 
-## Coexistence with the OMP todo
+## Replaces the OMP todo
 
-Confirmed: the checklist and the OMP todo coexist, and neither replaces the other.
+The checklist is the plan. Refract starts every OMP child with `todo.enabled: false`, so OMP drops its `todo` tool and the agent plans in `refract_checklist`.
 
-| | OMP todo | Checklist |
+| | OMP todo (removed) | Checklist |
 |---|---|---|
 | Owner | The agent (OMP `todo` tool) | Refract, edited by agent and developer |
-| Lifetime | Live state only (`CONTEXT.md`: Up next) | Durable per Session |
+| Lifetime | Live state only | Durable per Session |
 | Item identity | None (by task name) | Stable id |
-| Surface | Todo pill, Todo panel, Up next | Right-pane checklist panel |
-| Developer writes | Only name-matched `/todo` verbs | Tick, value, ask, complete, edit |
+| Surface | None: the pinned panel, the pill and the pending-phase list are gone | Right-pane checklist panel |
+| Developer writes | None | Tick, value, ask, complete, edit |
 
-Nothing in the todo path changes: `todoPhases` ingestion (`readout.rs:118-129`), the pinned Todo panel and the `/todo` allowlist stay as they are. The `refract_checklist` description tells the model to use the todo for its own scratch tracking and the checklist for work the developer will see and take part in.
+Old transcripts still load: the `todo` frame parser (`readout.rs`, `todoPhases`), the shared IPC types and the hidden-tool list stay, but no panel, pill or banner line renders the todo any more. Where focus used to return to the todo pill it lands on the composer.
 
 ## Failure cases
 
