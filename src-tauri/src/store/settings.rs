@@ -190,10 +190,10 @@ pub use chat_row_density::ChatRowDensity;
 #[path = "checklist_view.rs"]
 mod checklist_view;
 pub use checklist_view::ChecklistView;
-#[path = "checklist_show_completed.rs"]
-mod checklist_show_completed;
 #[path = "animated_status_text.rs"]
 mod animated_status_text;
+#[path = "checklist_show_completed.rs"]
+mod checklist_show_completed;
 #[path = "code_ligatures.rs"]
 mod code_ligatures;
 #[path = "conversation_retention.rs"]

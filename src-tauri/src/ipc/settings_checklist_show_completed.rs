@@ -13,19 +13,14 @@ pub fn register(d: &mut Dispatcher) {
 
 pub fn settings_set_checklist_show_completed(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        let enabled = require_bool(
-            &args,
-            0,
-            "settings.setChecklistShowCompleted",
-            "enabled",
-        )?;
+        let enabled = require_bool(&args, 0, "settings.setChecklistShowCompleted", "enabled")?;
         let value = state
             .settings
             .lock()
             .await
             .set_checklist_show_completed(enabled)
             .await
-            .map_err(|err| super::IpcError::new("git-failed", err.to_string()))?;
+            .map_err(|err| super::IpcError::new("settings-write-failed", err.to_string()))?;
         let value_json = serde_json::to_value(value).expect("Settings is always JSON-serialisable");
         state.session_manager.emit_settings_changed(&value_json);
         Ok(value_json)
