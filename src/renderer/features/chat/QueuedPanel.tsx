@@ -1,5 +1,5 @@
-// The Queued panel (#1145): queued messages as rows in a panel above the composer, directly above
-// the composer, so the next message to send sits next to Send. Built on the shared ComposerPanel;
+// The Queued panel (#1145): queued messages as rows in a panel directly above the composer, so
+// the next message to send sits next to Send. Built on the shared ComposerPanel;
 // collapsed, the header names the next message. The scroller spans the pane so its scrollbar sits
 // on the pane edge (#1130), with the row padding inside it.
 import { ComposerPanel, ComposerPanelBody } from '@/components/ComposerPanel'

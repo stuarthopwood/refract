@@ -73,6 +73,14 @@ describe('non-builtin slash command sources', () => {
   });
 });
 
+// The OMP todo tool is off in Refract Sessions; the Checklist is the plan, so `/todo` is not offered.
+describe('the retired /todo command', () => {
+  it('is dropped from the slash list even when OMP reports it as a builtin', () => {
+    const todo: SlashCommandDescriptor = { name: 'todo', description: 'Show todos', source: 'builtin' };
+    expect(filterSupportedCommands([todo]).map((command) => command.name)).not.toContain('todo');
+  });
+});
+
 // #2046: pre-installed commands join the slash list; the same four cases as the Rust `filter_supported_commands` tests.
 describe('pre-installed commands in the slash list', () => {
   const macro = (over: Partial<PreinstalledCommand> = {}): PreinstalledCommand => ({

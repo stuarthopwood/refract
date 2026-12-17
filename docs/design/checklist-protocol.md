@@ -15,7 +15,7 @@ Claims cite a file and line as of `origin/main` at `dd56b639`. Anything not read
 - Rust **owns the checklist** and **persists** it per Session in the Refract data directory. The OMP transcript is not the source of truth.
 - The agent **learns of developer edits** from a persisted `agentSeenRev` watermark, which moves when the agent quotes a `seenRev` or calls a plain `get`. A lost result frame never loses an edit, except for a plain `get`, whose result carries the changes it marks seen.
 - Everything ships on **today's rpc-ui wire**. No OMP-upstream capability is required, so no upstream request is raised.
-- The checklist **coexists** with the OMP todo pill and panel.
+- The checklist **replaces** the OMP todo (#3030): Refract turns the todo tool off in every Session, so the checklist is the plan. The sections below that describe the todo record how it worked before.
 
 ## Background: what exists today
 

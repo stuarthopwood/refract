@@ -89,7 +89,7 @@ export type ReadoutKind =
   | 'turn-time'
   | 'current-time'
   | 'subagents'
-  | 'todo-progress' | 'current-work';
+  | 'current-work';
 
 /** One-shot composer-clock alarm (#1426); `fireAtMs` is a UTC epoch in ms and `active` turns false once it fires. */
 export interface Alarm { id: string; label: string; fireAtMs: number; active: boolean }
@@ -228,7 +228,7 @@ export const DEFAULT_SESSION_READOUT: Record<ReadoutKind, boolean> = {
   'turn-time': true,
   'current-time': false,
   subagents: true,
-  'todo-progress': true, 'current-work': true,
+  'current-work': true,
 };
 
 /** Maps Settings.approvalMode to the value OMP's `--approval-mode` flag expects. */

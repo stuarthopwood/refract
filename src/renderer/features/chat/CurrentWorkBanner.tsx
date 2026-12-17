@@ -16,7 +16,6 @@ export function CurrentWorkBanner({ sessionId }: { sessionId: string }) {
   const activity = deriveActivity({
     needsYou: status === 'needs-you',
     pending,
-    todo: null, // the banner names the live tool and intent; the task list lives in the checklist
     latestIntent: readout.latestIntent,
     latestTool: readout.latestTool,
     retry: null, // the Retry banner (`useRetryBanner.ts`) owns the retry text
