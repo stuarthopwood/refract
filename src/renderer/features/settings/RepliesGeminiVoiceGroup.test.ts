@@ -188,6 +188,15 @@ describe('Spoken replies Gemini voice group', () => {
     expect(errors.map((status) => status.text)).toEqual(['Could not reach Google. Check your connection.', 'Gemini returned an error.', 'Google rejected the Gemini API key.'])
   })
 
+  it('Adds the model, status and reason to an audition failure only when the backend gave them', () => {
+    setup({ error: { auditionError: { code: 'gemini_error', message: 'raw', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' } } })
+    expect(view().statuses.filter((status) => status.tone === 'error').map((status) => status.text)).toEqual([
+      'Gemini returned an error. Model gemini-3.1-flash-tts-preview, status 400. Google said: Voice not allowed.'
+    ])
+    setup({ error: { auditionError: { code: 'gemini_error', message: 'raw' } } })
+    expect(view().statuses.filter((status) => status.tone === 'error').map((status) => status.text)).toEqual(['Gemini returned an error.'])
+  })
+
   it('Resets to the default voice and announces it when the selected voice is removed', async () => {
     setup({ selected: 'voice_mum1' })
     const removed = await view().list.onRemove(mum)

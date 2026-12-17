@@ -136,6 +136,10 @@ export type IpcErrorCode =
 export interface IpcError {
   code: IpcErrorCode;
   message: string;
+  /** Set only for a failed Gemini call (`gemini_error`): the model that failed, Google's HTTP status and its scrubbed reason. */
+  model?: string;
+  status?: number;
+  reason?: string;
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: IpcError };

@@ -12,7 +12,7 @@ import { AuditionButton } from './AuditionButton'
 import { CustomVoiceForm } from './CustomVoiceForm'
 import { CustomVoiceList } from './CustomVoiceList'
 import { repliesVoiceOptions } from './repliesVoiceOptions'
-import { GEMINI_NO_KEY_REASON, GEMINI_QUOTA_TIERS_URL, GEMINI_VOICE_GUIDE_URL, geminiErrorText } from './gemini-voice-text'
+import { GEMINI_NO_KEY_REASON, GEMINI_QUOTA_TIERS_URL, GEMINI_VOICE_GUIDE_URL, geminiFailureAnnouncement } from './gemini-voice-text'
 
 const LOCAL_NOTE_ID = 'voice-replies-gemini-local-note'
 const NO_KEY_NOTE_ID = 'voice-replies-gemini-no-key-note'
@@ -86,7 +86,7 @@ export function RepliesGeminiVoiceGroup() {
         )}
         {errors.map((error) => (
           <InlineStatus key={`${error.code}-${error.message}`} tone="error" density="compact" className="px-0">
-            {geminiErrorText(error)}
+            {geminiFailureAnnouncement(error)}
           </InlineStatus>
         ))}
       </SettingRow>

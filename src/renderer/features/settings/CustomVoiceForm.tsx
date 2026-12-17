@@ -4,7 +4,7 @@ import { ValidatedTextField } from '@/components/ValidatedTextField'
 import { Button } from '@/components/ui/button'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import type { CustomVoice } from '../../../shared/gemini-voice'
-import { geminiErrorText } from './gemini-voice-text'
+import { geminiFailureAnnouncement } from './gemini-voice-text'
 import { MAX_VOICE_NAME_CHARS, validateCustomVoice, type CustomVoiceProblem } from './customVoiceValidation'
 
 interface CustomVoiceFormProps {
@@ -101,7 +101,7 @@ export function CustomVoiceForm({ voices, keySet, describedBy, unavailableReason
       )}
       {storeError && (
         <InlineStatus tone="error" density="compact" className="px-0">
-          {geminiErrorText(storeError)}
+          {geminiFailureAnnouncement(storeError)}
         </InlineStatus>
       )}
     </form>
