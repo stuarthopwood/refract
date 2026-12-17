@@ -366,6 +366,26 @@ pub(crate) fn memory_keys() -> Arc<dyn super::gemini::key_store::KeyStore> {
     Arc::new(super::gemini::key_store::MemoryKeyStore::default())
 }
 
+/// A Gemini key store whose every call fails, for the unreadable Credential Manager case.
+pub(crate) fn broken_keys() -> Arc<dyn super::gemini::key_store::KeyStore> {
+    use super::gemini::key_store::{KeyStore, KeyStoreError};
+
+    struct Broken;
+
+    impl KeyStore for Broken {
+        fn get(&self) -> Result<Option<super::gemini::ApiKey>, KeyStoreError> {
+            Err(KeyStoreError)
+        }
+        fn set(&self, _key: &super::gemini::ApiKey) -> Result<(), KeyStoreError> {
+            Err(KeyStoreError)
+        }
+        fn clear(&self) -> Result<(), KeyStoreError> {
+            Err(KeyStoreError)
+        }
+    }
+    Arc::new(Broken)
+}
+
 /// Lets the spawned fake sidecar and manager tasks run to quiescence without moving the clock.
 pub(crate) async fn settle() {
     for _ in 0..50 {

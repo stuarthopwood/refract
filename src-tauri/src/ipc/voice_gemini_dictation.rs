@@ -8,7 +8,7 @@ use crate::voice::cloud_dictation::CloudTranscribe;
 use crate::voice::gemini::audio::encode_wav;
 use crate::voice::gemini::errors::FailedCall;
 use crate::voice::gemini::models::{is_valid_model_id, DEFAULT_DICTATION_MODEL};
-use crate::voice::gemini::resolve::resolve_provider;
+use crate::voice::gemini::resolve::{resolve_provider, voice_readiness, Readiness};
 use crate::voice::gemini::transcribe::{GeminiTranscriber, TranscribeTransport};
 use crate::voice::gemini::transcribe_http::ReqwestTranscribeTransport;
 use crate::voice::gemini::{ApiKey, GeminiError, VoiceMode, VoiceProvider};
@@ -77,6 +77,38 @@ pub(super) async fn resolve_route(
         VoiceProvider::Local => Ok(Resolved::Local),
         VoiceProvider::Gemini => key.map(Resolved::Gemini).ok_or(GeminiError::MissingKey),
     }
+}
+
+/// Whether a key is stored for a mode whose saved choice is `saved`. A local choice never reads
+/// the store; an unchosen one treats an unreadable store as no key so local stays reachable.
+async fn key_is_set(state: &AppState, saved: Option<VoiceProvider>) -> Result<bool, GeminiError> {
+    if saved == Some(VoiceProvider::Local) {
+        return Ok(false);
+    }
+    match stored_key(&state.key_store).await {
+        Ok(key) => Ok(key.is_some()),
+        Err(_) if saved.is_none() => Ok(false),
+        Err(err) => Err(err),
+    }
+}
+
+/// Whether `mode` can run on its resolved provider; `local_model_ready` is the local provider's
+/// verified model for that mode.
+pub(super) async fn mode_readiness(
+    state: &AppState,
+    mode: VoiceMode,
+    local_model_ready: bool,
+) -> Result<Readiness, GeminiError> {
+    let saved = state
+        .settings
+        .lock()
+        .await
+        .get()
+        .voice
+        .gemini
+        .provider(mode);
+    let key_set = key_is_set(state, saved).await?;
+    Ok(voice_readiness(saved, key_set, local_model_ready))
 }
 
 /// Resolves the Dictation provider and, for Gemini, the transcription model.

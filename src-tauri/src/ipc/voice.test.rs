@@ -108,6 +108,72 @@ async fn start_recording_follows_the_voice_input_setting_and_the_model() {
     assert_eq!(status["recording"]["phase"], json!("listening"));
 }
 
+async fn choose_dictation(state: &AppState, provider: crate::voice::gemini::VoiceProvider) {
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_provider(crate::voice::gemini::VoiceMode::Dictation, Some(provider))
+        .await
+        .expect("save provider");
+}
+
+#[tokio::test]
+async fn a_gemini_start_with_a_broken_credential_store_surfaces_the_key_error_not_model_missing() {
+    let fakes = Fakes::default();
+    let state = AppState {
+        key_store: crate::voice::test_support::broken_keys(),
+        ..make_state(&fakes).await
+    };
+    enable_voice(&state).await;
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Gemini).await;
+
+    let err = start_recording(state, vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, crate::voice::gemini::GeminiError::KeyStore.code());
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_gemini_start_without_a_key_is_a_missing_key_error_not_model_missing() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    enable_voice(&state).await;
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Gemini).await;
+
+    let err = start_recording(state, vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        err.code,
+        crate::voice::gemini::GeminiError::MissingKey.code()
+    );
+}
+
+#[tokio::test]
+async fn a_local_choice_or_local_once_with_a_key_and_no_model_still_asks_for_the_model() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let key = crate::voice::gemini::ApiKey::new("AIzaSy-test-secret-key-0123456789").unwrap();
+    state.key_store.set(&key).unwrap();
+    enable_voice(&state).await;
+
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Local).await;
+    let saved_local = start_recording(state.clone(), vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap_err();
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Gemini).await;
+    let once = start_recording(state, vec![json!({ "sessionId": "s1", "localOnce": true })])
+        .await
+        .unwrap_err();
+
+    assert_eq!(saved_local.code, "model_missing");
+    assert_eq!(once.code, "model_missing");
+}
+
 #[tokio::test]
 async fn remove_model_deletes_only_the_voice_model_folder() {
     let fakes = Fakes::default();
