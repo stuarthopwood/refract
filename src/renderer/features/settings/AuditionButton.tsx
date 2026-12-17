@@ -20,6 +20,7 @@ interface AuditionButtonProps {
 export function AuditionButton({ voiceId, voiceName, unavailableReasonId, errorId }: AuditionButtonProps) {
   const [state, dispatch] = useReducer(auditionReducer, IDLE_AUDITION)
   const auditionVoice = useVoiceGeminiStore((store) => store.auditionVoice)
+  const auditionError = useVoiceGeminiStore((store) => store.auditionError)
   const speaking = useVoiceStore((store) => store.speaking !== null)
   const stopSpeaking = useVoiceStore((store) => store.stopSpeaking)
   const blocked = unavailableReasonId !== undefined && !state.playing
@@ -29,6 +30,11 @@ export function AuditionButton({ voiceId, voiceName, unavailableReasonId, errorI
   useEffect(() => {
     dispatch({ type: 'speaking', speaking })
   }, [speaking])
+
+  // A synthesis failure can arrive after the press succeeded, when no speech will ever start to end the sample.
+  useEffect(() => {
+    if (auditionError !== null) dispatch({ type: 'stopped' })
+  }, [auditionError])
 
   const press = async (): Promise<void> => {
     if (state.playing) {

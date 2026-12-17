@@ -12,7 +12,8 @@ const mocks = vi.hoisted(() => ({
   effects: [] as (() => void)[],
   audition: vi.fn(),
   stop: vi.fn(),
-  speaking: null as unknown
+  speaking: null as unknown,
+  auditionError: null as unknown
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -22,7 +23,9 @@ vi.mock('react', async (importOriginal) => ({
     mocks.effects.push(effect)
   }
 }))
-vi.mock('@/state/voice-gemini-store', () => ({ useVoiceGeminiStore: (select: (state: object) => unknown) => select({ auditionVoice: mocks.audition }) }))
+vi.mock('@/state/voice-gemini-store', () => ({
+  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ auditionVoice: mocks.audition, auditionError: mocks.auditionError })
+}))
 vi.mock('@/state/voice-store', () => ({
   useVoiceStore: Object.assign((select: (state: object) => unknown) => select({ speaking: mocks.speaking, stopSpeaking: mocks.stop }), { getState: () => ({ speaking: mocks.speaking }) })
 }))
@@ -53,6 +56,7 @@ async function click(button: ButtonProps): Promise<void> {
 beforeEach(() => {
   mocks.state = IDLE_AUDITION
   mocks.speaking = null
+  mocks.auditionError = null
   mocks.dispatch.mockReset()
   mocks.audition.mockReset().mockResolvedValue(true)
   mocks.stop.mockReset().mockResolvedValue(undefined)
@@ -118,5 +122,18 @@ describe('AuditionButton', () => {
     view()
     mocks.effects[0]!()
     expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'speaking', speaking: true })
+  })
+
+  it('returns to idle when the sample fails after it started, since no speech will end it', () => {
+    mocks.auditionError = { code: 'gemini_failed', message: 'nope' }
+    view()
+    mocks.effects[1]!()
+    expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'stopped' })
+  })
+
+  it('does not stop the button while there is no audition error', () => {
+    view()
+    mocks.effects[1]!()
+    expect(mocks.dispatch).not.toHaveBeenCalled()
   })
 })
