@@ -144,3 +144,7 @@ Decided by Skippy, delegated by Stuart (away), each with its reason. Stuart may 
 - Q: Which HTTP statuses mean an invalid key? → A: [DECIDED] 401 and 403, plus a 400 whose body reports `API_KEY_INVALID` [INFERENCE: from Google's usual response; confirm with a recorded fixture]. Reason: an invalid key is what users hit most.
 
 Parked (not decided; hard to reverse or external): none in this slice. The Tier 3 custom-voice spike and any Google account or billing step stay with Stuart.
+
+### Session 2026-12-17 (#3019)
+
+- Q: Does the resolver rule change? -> A: No. A saved choice stands and an unset mode follows the key. Readiness follows it: Gemini plus a saved key needs no local model, Local needs its verified model, Gemini without a key is not ready. The shared readiness rule and its gates are specified in spec 156 (FR-P1 to FR-P6).
