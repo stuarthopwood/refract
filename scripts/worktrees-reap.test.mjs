@@ -16,6 +16,7 @@ const bases = [];
 
 afterAll(() => {
   for (const base of bases) fs.rmSync(base, { recursive: true, force: true });
+  if (fs.readdirSync(scratchParent).length === 0) fs.rmdirSync(scratchParent);
 });
 
 function run(cwd, cmd, args) {
@@ -57,7 +58,7 @@ function mergedWorktree(seed) {
     [reapScript, '--apply', '--no-registry', '--repo', repo, '--root', root, '--pr-fixture', prFile],
     { cwd: os.tmpdir(), encoding: 'utf8', env: { ...process.env, CARGO_TARGET_DIR: '' } },
   );
-  return { wt, base, out: r.stdout + r.stderr, status: r.status };
+  return { repo, wt, base, out: r.stdout + r.stderr, status: r.status };
 }
 
 // The script lists processes through powershell.exe and deletes through cmd.exe, so it only runs on Windows.
@@ -78,24 +79,32 @@ describe.skipIf(!isWindows)('worktrees:reap ignored-folder allow-list', () => {
     expect(fs.existsSync(wt)).toBe(true);
   }, 60_000);
 
-  it.each([['src-tauri/binaries-old/x.exe'], ['src-tauri/binaries.bak']])(
+  // Git reports an ignored folder once, with a trailing slash, and an ignored file by its own path.
+  it.each([
+    ['src-tauri/binaries-old/x.exe', 'src-tauri/binaries-old/'],
+    ['src-tauri/binaries.bak', 'src-tauri/binaries.bak'],
+  ])(
     'skips a worktree whose ignored content is %s, since only the exact binaries folder is allowed',
-    (ignored) => {
+    (ignored, reported) => {
       const { wt, out } = mergedWorktree((dir) => write(path.join(dir, ignored), 'x'));
-      expect(out).toMatch(/SKIP\s.*ignored files present: src-tauri\/binaries/);
+      expect(out).toMatch(/SKIP\s/);
+      expect(out).toContain(`ignored files present: ${reported}`);
       expect(fs.existsSync(wt)).toBe(true);
     },
     60_000,
   );
 
   it('never deletes the target of a junction inside the binaries folder', () => {
-    const { base, out } = mergedWorktree((dir, scratch) => {
+    const { repo, wt, base, out } = mergedWorktree((dir, scratch) => {
       const outside = path.join(scratch, 'outside-target');
       write(path.join(outside, 'keep.txt'), 'keep\n');
       write(path.join(dir, VOICE_EXE), 'bin');
       fs.symlinkSync(outside, path.join(dir, 'src-tauri', 'binaries', 'outlink'), 'junction');
     });
     expect(out).toMatch(/REAP\s/);
+    const listed = run(repo, 'git', ['worktree', 'list', '--porcelain']);
+    expect(listed).toContain(repo.replaceAll('\\', '/'));
+    expect(listed).not.toContain(wt.replaceAll('\\', '/'));
     expect(fs.readFileSync(path.join(base, 'outside-target', 'keep.txt'), 'utf8')).toBe('keep\n');
   }, 60_000);
 });
