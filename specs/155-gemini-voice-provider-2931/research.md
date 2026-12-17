@@ -36,15 +36,15 @@ Header, not `?key=`, so no URL, error string or trace ever holds the key. A `Mod
 | connect, DNS or timeout failure | `Offline` |
 | any other status | `Other { status }` |
 
-Error messages never include the key, the request URL or the raw body beyond the 200-character reason.
+Error messages never include the key, the request URL or the raw body beyond the 200-character reason. **Amended 2026-12-17 (#3015):** every message also names the model ID and the status (or "no connection"), and carries Google's reason only after it is trimmed, truncated to 200 characters, stripped of control characters, and checked to contain neither the key nor a URL; if the check fails the reason is dropped, not redacted in place.
 
 ### D4 Model filters (`models_for_mode`, one file, table-driven tests)
 
 IDs are `name` with the `models/` prefix removed; an ID must match `^[A-Za-z0-9._-]{1,128}$` or it is dropped.
 
-- **Live**: `supportedGenerationMethods` contains `bidiGenerateContent`.
+- **Live** (amended 2026-12-17, #3015): `supportedGenerationMethods` contains `bidiGenerateContent`, the ID does not contain `translate`, and the ID is not in `LEGACY_LIVE_MODELS` (one table in `models.rs`, content set from the recorded real response). ~~`supportedGenerationMethods` contains `bidiGenerateContent`.~~
 - **Spoken replies (TTS)**: ID contains `tts` and the model supports `generateContent` [INFERENCE: Google's TTS models are named `...-tts`].
-- **Dictation (transcription)**: [INFERENCE] the API has no transcription flag. First rule: supports `generateContent`, ID contains neither `tts`, `embedding`, `image`, `live`, `imagen` nor `veo`. #2932 replaces this with the confirmed family after recording a real response; the function is isolated for that.
+- **Dictation (transcription)** (replaced 2026-12-17, #3015): ID contains `transcribe`; older versions stay. The newest by `version_key(id)` (the numeric runs of the ID compared left to right; ties and IDs with no number rank in API order [INFERENCE]) carries `latest: true`, set in Rust. ~~First rule: supports `generateContent`, ID contains neither `tts`, `embedding`, `image`, `live`, `imagen` nor `veo`.~~ Superseded: the deny-list let general models such as `gemini-4-neon` into the picker. The rule is confirmed against a fixture recorded from one real `models.list` call (IDs and methods only) approved by Stuart on #3015.
 - **Flagship default**: Live prefers `gemini-4-live`; a mode with no preferred ID present takes the first model in API order. Preferences live in one table in `models.rs`.
 
 ### D5 Provider resolution (`resolve_provider(settings, key_set, mode, local_once)`)
