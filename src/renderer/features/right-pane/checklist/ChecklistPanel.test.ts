@@ -9,6 +9,7 @@ import type { Settings } from '../../../../shared/model'
 import type * as RowModule from './ChecklistRow'
 import type * as RevealModule from './reveal'
 import type * as StepCardModule from '@/components/StepCard'
+import type * as ToggleModule from './ShowCompletedToggle'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ChecklistList, ChecklistPanel } from './ChecklistPanel'
 import type { ChecklistItem } from '../../../../shared/checklist'
@@ -48,6 +49,17 @@ vi.mock('./reveal', async (importOriginal) => {
     useRevealRequest: (...args: Parameters<typeof actual.useRevealRequest>) => {
       revealControl.current = args[2]
       return actual.useRevealRequest(...args)
+    }
+  }
+})
+
+const toggleProps = vi.hoisted(() => ({ current: null as ComponentProps<typeof ToggleModule.ShowCompletedToggle> | null }))
+vi.mock('./ShowCompletedToggle', async (importOriginal) => {
+  const actual = await importOriginal<typeof ToggleModule>()
+  return {
+    ShowCompletedToggle: (props: ComponentProps<typeof ToggleModule.ShowCompletedToggle>) => {
+      toggleProps.current = props
+      return createElement(actual.ShowCompletedToggle, props)
     }
   }
 })
@@ -454,11 +466,12 @@ describe('ChecklistPanel list groups and Show completed', () => {
     expect(html).toMatch(/<ol aria-label="Plan, Later"[ >]/)
   })
 
-  it('Show_completed_is_a_named_pressed_toggle_in_the_tab_bar_for_Mine_and_All_only', () => {
+  it('Show_completed_is_a_named_icon_toggle_in_the_tab_bar_for_Mine_and_All_only', () => {
+    const toggleTag = (html: string): string => /<button[^>]*aria-label="Show completed"[^>]*>/.exec(html)?.[0] ?? ''
     for (const view of ['mine', 'all'] as const) {
-      expect(renderIn(view)).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Show completed</)
+      expect(toggleTag(renderIn(view))).toContain('aria-pressed="false"')
       setShowCompleted(true)
-      expect(renderIn(view)).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Show completed</)
+      expect(toggleTag(renderIn(view))).toContain('aria-pressed="true"')
       setShowCompleted(false)
     }
     for (const view of ['todo', 'graph'] as const) expect(renderIn(view)).not.toContain('Show completed')
@@ -492,6 +505,61 @@ describe('ChecklistPanel list groups and Show completed', () => {
     revealControl.current?.showAll('p2')
     expect(setChecklistView).toHaveBeenCalledWith('all')
     expect(setChecklistShowCompleted).not.toHaveBeenCalled()
+  })
+
+  it('pressing_the_toggle_stores_the_value_it_was_pressed_to_and_announces_it_politely', async () => {
+    const setChecklistShowCompleted = vi.fn(async (enabled: boolean) => ({ ok: true, value: { ...DEFAULT_SETTINGS, checklistShowCompleted: enabled } }))
+    vi.stubGlobal('window', { refract: { settings: { setChecklistShowCompleted } } })
+    const announced = (): string | undefined => useChecklistStore.getState().bySession.s1?.announcement?.message
+    renderIn('all')
+    toggleProps.current?.onPressedChange(true)
+    expect(setChecklistShowCompleted).toHaveBeenLastCalledWith(true)
+    expect(announced()).toBe('Completed steps shown')
+    await vi.waitFor(() => expect(useSettingsStore.getState().settings.checklistShowCompleted).toBe(true))
+    setShowCompleted(true)
+    renderIn('all')
+    expect(toggleProps.current?.pressed).toBe(true)
+    toggleProps.current?.onPressedChange(false)
+    expect(setChecklistShowCompleted).toHaveBeenLastCalledWith(false)
+    expect(announced()).toBe('Completed steps hidden')
+    await vi.waitFor(() => expect(useSettingsStore.getState().settings.checklistShowCompleted).toBe(false))
+  })
+
+  it('a_settings_row_without_the_flag_hides_completed_steps', () => {
+    const settings = { ...useSettingsStore.getInitialState().settings }
+    delete settings.checklistShowCompleted
+    useSettingsStore.setState({ settings })
+    Object.assign(useSettingsStore.getInitialState(), { settings })
+    expect(ids(renderIn('all'))).toEqual(['p1', 's1', 'o1'])
+  })
+
+  it('Show_completed_persists_and_every_session_reads_it', async () => {
+    const setChecklistShowCompleted = vi.fn(async (enabled: boolean) => ({ ok: true, value: { ...DEFAULT_SETTINGS, checklistShowCompleted: enabled } }))
+    vi.stubGlobal('window', { refract: { settings: { setChecklistShowCompleted } } })
+    await useSettingsStore.getState().setChecklistShowCompleted(true)
+    expect(setChecklistShowCompleted).toHaveBeenCalledWith(true)
+    setShowCompleted(useSettingsStore.getState().settings.checklistShowCompleted ?? false)
+    setView('all')
+    for (const sessionId of ['s1', 's2']) {
+      seed({ loaded: true, checklist: makeChecklist({ items }) }, sessionId)
+      expect(ids(render(sessionId))).toEqual(['p1', 'p2', 's1', 'o1'])
+    }
+  })
+
+  it('a_pinned_complete_step_is_listed_under_All_with_the_toggle_off', () => {
+    const list = (pinnedId: string | null): string[] => {
+      const checklist = makeChecklist({ items })
+      return ids(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, showCompleted: false, pinnedId, onTick: vi.fn() }))))
+    }
+    expect(list('p2')).toEqual(['p1', 'p2', 's1', 'o1'])
+    expect(list(null)).toEqual(['p1', 's1', 'o1'])
+  })
+
+  it('Mine_and_All_with_everything_complete_say_how_to_review_them', () => {
+    const done = [makeItem({ id: 'a', status: 'complete' })]
+    expect(textOf(renderIn('mine', done))).toContain('All of your steps are complete. Turn on Show completed to review them.')
+    expect(textOf(renderIn('all', done))).toContain('All items are complete. Turn on Show completed to review them.')
+    expect(textOf(renderIn('todo', done))).not.toContain('Turn on Show completed')
   })
 })
 

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type FocusEvent } from 'react'
 import { ListChecksIcon } from 'lucide-react'
 import { InlineStatus } from '@/components/InlineStatus'
 import { Button } from '@/components/ui/button'
-import { Toggle } from '@/components/ui/toggle'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { selectSessionChecklist, useChecklistStore, type ItemRefusal } from '@/state/checklist-store'
 import { assigneeLabel } from './checklist-assignee'
@@ -23,7 +22,10 @@ import { ChecklistProgress } from './ChecklistProgress'
 import { blurLeavesRegion, containsFocus, shouldRefocus } from './checklist-focus'
 import { loadErrorCopy, TOOL_UNAVAILABLE_COPY } from './checklist-load-error'
 import { useRevealRequest } from './reveal'
-import { groupSections, listSections } from './checklist-order'
+import { useRevealPin } from './useRevealPin'
+import { ShowCompletedToggle } from './ShowCompletedToggle'
+import { GROUP_HEADING_CLASS } from '@/components/groupHeadingClass'
+import { listGroups } from './checklist-order'
 import { isHiddenByView } from './checklist-view'
 import { useChecklistShowCompleted, useChecklistView } from './useChecklistView'
 import { useOrderingNow } from './useOrderingNow'
@@ -62,8 +64,7 @@ interface ChecklistListProps {
 export function ChecklistList({ sessionId, checklist, view, agentRunning, userName, userAvatarUrl, pending, refusals, now, showCompleted, pinnedId, onTick }: ChecklistListProps) {
   const sessions = useSessionsStore((state) => state.sessions)
   // Memoised so a refusal elsewhere never re-sorts the list, and `now` moves only when a step changes time group; the graph draws its own layers.
-  const sections = useMemo(() => (view === 'graph' ? [] : listSections(checklist.items, view, showCompleted, now, pinnedId)), [checklist.items, view, showCompleted, now, pinnedId])
-  const groups = useMemo(() => groupSections(sections), [sections])
+  const groups = useMemo(() => (view === 'graph' ? [] : listGroups(checklist.items, view, showCompleted, now, pinnedId)), [checklist.items, view, showCompleted, now, pinnedId])
   // Computed once per snapshot over the whole checklist, whatever the filter hides.
   const nextId = useMemo(() => computeNextId(checklist.items), [checklist.items])
   // Cards, node states and split group names are built once per snapshot, and only for the Graph.
@@ -77,7 +78,7 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
     return graphView(checklist.items, isRunning, nextId)
   }, [view, checklist.items, agentRunning, sessions, sessionId, nextId])
   const listRef = useRef<HTMLDivElement>(null)
-  const focusKeeper = useKeepRowFocus(listRef, checklist.id, sections)
+  const focusKeeper = useKeepRowFocus(listRef, checklist.id, groups)
   // The graph shows every item whatever the filter; a node or a card's id opens its row, which a reveal request brings up under **All**.
   if (graph !== null) {
     const open = (itemId: string) => useChecklistStore.getState().requestReveal({ sessionId, checklistId: checklist.id, itemId })
@@ -96,9 +97,10 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
     )
     return <DependencyGraph items={checklist.items} nextId={nextId} stateOf={(id) => graph.states.get(id) ?? 'open'} onOpenItem={open} cards={cards} />
   }
-  if (sections.length === 0) {
-    if (view === 'mine') return <InlineStatus>{checklist.items.some((item) => item.owner !== 'agent') ? 'All of your steps are complete.' : 'None of the steps are yours.'}</InlineStatus>
-    return <InlineStatus>All items are complete.</InlineStatus>
+  if (groups.length === 0) {
+    const review = showCompleted ? '' : ' Turn on Show completed to review them.'
+    if (view === 'mine') return <InlineStatus>{checklist.items.some((item) => item.owner !== 'agent') ? `All of your steps are complete.${review}` : 'None of the steps are yours.'}</InlineStatus>
+    return <InlineStatus>{view === 'all' ? `All items are complete.${review}` : 'All items are complete.'}</InlineStatus>
   }
   const renderRow = (item: Checklist['items'][number]) => (
     <ChecklistRow
@@ -123,15 +125,15 @@ export function ChecklistList({ sessionId, checklist, view, agentRunning, userNa
       {groups.map((group, groupIndex) => (
         // Keyed by position: a real group may be labelled "Other steps" or "plain", which would collide with a heading-based key.
         <div key={groupIndex}>
-          {group.heading !== null && <h4 className="break-words px-2 pt-4 text-sm font-medium">{group.heading}</h4>}
-          {group.sections.map((section) => {
+          {group.heading !== null && <h4 className={GROUP_HEADING_CLASS}>{group.heading}</h4>}
+          {group.sections.map((section, sectionIndex) => {
             const timeClass = group.heading === null ? 'px-2 pb-1 pt-4 text-xs font-medium text-accent-secondary' : 'px-2 pb-1 pt-2 text-xs font-medium text-accent-secondary'
             const TimeHeading = group.heading === null ? 'h4' : 'h5'
             const label = [group.heading, section.heading ?? (group.sections.length > 1 ? 'Complete' : null)].filter((part) => part !== null).join(', ')
             return (
               <div key={section.heading ?? 'plain'}>
                 {section.heading !== null && <TimeHeading className={timeClass}>{section.heading}</TimeHeading>}
-                <ol aria-label={label === '' ? checklist.title : label} className={section.heading === null && group.heading === null ? 'px-2 pt-2' : 'px-2'}>
+                <ol aria-label={label === '' ? checklist.title : label} className={section.heading === null && (group.heading === null || sectionIndex > 0) ? 'px-2 pt-2' : 'px-2'}>
                   {section.segments.map((segment) =>
                     segment.kind === 'row' ? (
                       renderRow(segment.item)
@@ -208,16 +210,15 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
 
   const [view, setView] = useChecklistView()
   const [showCompleted, setShowCompleted] = useChecklistShowCompleted()
-  // A reveal of a completed step the toggle hides lists that one step until the user changes the view or the toggle; the toggle itself stays as it was.
-  const [pinned, setPinned] = useState<{ sessionId: string | null; checklistId: string; itemId: string } | null>(null)
-  const pinnedId = pinned !== null && pinned.sessionId === sessionId && pinned.checklistId === checklist?.id ? pinned.itemId : null
+  // A reveal of a completed step the toggle hides lists that one step under All until the view or the toggle changes; the toggle itself stays as it was.
+  const { pinnedId, pin } = useRevealPin(sessionId, checklist?.id, view, showCompleted)
   const showAll = useCallback(
     (itemId: string) => {
       const item = checklist?.items.find((candidate) => candidate.id === itemId)
-      if (item?.status === 'complete' && !showCompleted) setPinned({ sessionId, checklistId: checklist!.id, itemId })
+      if (item?.status === 'complete' && !showCompleted) pin(itemId)
       void setView('all')
     },
-    [checklist, sessionId, showCompleted, setView]
+    [checklist, showCompleted, pin, setView]
   )
   const isHidden = useCallback(
     (itemId: string) => {
@@ -279,31 +280,18 @@ export function ChecklistPanel({ sessionId }: { sessionId: string | null }) {
             {itemCount > 0 && <ChecklistProgress complete={done} total={itemCount} />}
           </div>
           {itemCount > 0 && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <div className="min-w-0 flex-[1_1_14rem]">
-                <FilterTabs
-                  ariaLabel="Checklist view"
-                  tabs={VIEW_TABS}
-                  value={view}
-                  onValueChange={(next) => {
-                    setPinned(null)
-                    void setView(next)
-                  }}
-                />
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <FilterTabs ariaLabel="Checklist view" tabs={VIEW_TABS} value={view} onValueChange={(next) => void setView(next)} />
               </div>
               {(view === 'mine' || view === 'all') && (
-                <Toggle
-                  variant="subtle"
-                  size="sm"
+                <ShowCompletedToggle
                   pressed={showCompleted}
                   onPressedChange={(next) => {
-                    setPinned(null)
                     setShowCompleted(next)
+                    if (sessionId !== null) useChecklistStore.getState().announce(sessionId, next ? 'Completed steps shown' : 'Completed steps hidden')
                   }}
-                  className="shrink-0"
-                >
-                  Show completed
-                </Toggle>
+                />
               )}
             </div>
           )}

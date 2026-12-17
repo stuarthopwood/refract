@@ -31,3 +31,7 @@ pub fn settings_set_checklist_show_completed(state: AppState, args: Vec<Value>) 
         Ok(value_json)
     })
 }
+
+#[cfg(test)]
+#[path = "settings_checklist_show_completed.test.rs"]
+mod tests;

@@ -7,14 +7,13 @@ import { visibleItems } from './checklist-view'
 
 export type ListSegment = { kind: 'row'; item: ChecklistItem } | { kind: 'group'; ids: readonly string[]; items: readonly ChecklistItem[] }
 
-/** A run of segments under one time heading inside one checklist group; `heading` is null for the plain list and for the complete steps below the groups, `group` is null when no step has a label. */
+/** A run of segments under one time heading inside one checklist group; `heading` is null for the plain list and for the complete steps below the groups. */
 export interface ListSection {
-  group: string | null
   heading: TimeGroup | null
   segments: ListSegment[]
 }
 
-/** The sections of one checklist group, in order: the group heading is shown once above them. */
+/** The sections of one checklist group, in order: the group heading is shown once above them, and is null when no step has a label. */
 export interface ListGroup {
   heading: string | null
   sections: ListSection[]
@@ -38,10 +37,10 @@ function toSegments(shown: readonly ChecklistItem[], groups: readonly ParallelGr
 }
 
 /** The sections of the steps in `scope`: layers are read over the whole checklist, so neither a filter nor a group boundary moves one, and a parallel group holds only steps of the scope. */
-function scopeSections(items: readonly ChecklistItem[], scope: ReadonlySet<string>, group: string | null, now: number): ListSection[] {
+function scopeSections(items: readonly ChecklistItem[], scope: ReadonlySet<string>, now: number): ListSection[] {
   if (!hasTimedStep(items)) {
     const shown = dependencyOrder(items).filter((item) => scope.has(item.id))
-    return shown.length === 0 ? [] : [{ group, heading: null, segments: toSegments(shown, parallelGroups(items, shown)) }]
+    return shown.length === 0 ? [] : [{ heading: null, segments: toSegments(shown, parallelGroups(items, shown)) }]
   }
   const rank = (item: ChecklistItem): number => timeRank(item, now)
   const ranks = effectiveRanks(items, dependencyLayers(items), rank)
@@ -53,34 +52,24 @@ function scopeSections(items: readonly ChecklistItem[], scope: ReadonlySet<strin
     const heading = headingOf(segment.kind === 'row' ? segment.item : segment.items[0]!)
     const last = sections.at(-1)
     if (last?.heading === heading) last.segments.push(segment)
-    else sections.push({ group, heading, segments: [segment] })
+    else sections.push({ heading, segments: [segment] })
   }
   const complete = items.filter((item) => item.status === 'complete' && scope.has(item.id))
-  if (complete.length > 0) sections.push({ group, heading: null, segments: complete.map((item): ListSegment => ({ kind: 'row', item })) })
+  if (complete.length > 0) sections.push({ heading: null, segments: complete.map((item): ListSegment => ({ kind: 'row', item })) })
   return sections
 }
 
 /**
- * The list for a view as sections, one run per group in first-appearance order, "Other steps" last. With no timed unfinished step
- * a group is one plain section in dependency order; otherwise its unfinished steps sort by due instant under time headings, each
- * step ranked by the earliest of itself and what waits on it, and complete steps follow in stored order. A parallel group never
- * crosses a time or group heading. `pinnedId` keeps one hidden step listed, for a reveal; the stored order is never touched.
+ * The list for a view as groups, one per label in first-appearance order, "Other steps" last. Without a timed unfinished step
+ * a group is one plain section in dependency order; otherwise its unfinished steps sort under time headings (each ranked by
+ * the earliest of itself and what waits on it) and complete steps follow. A parallel group never crosses a heading, and an
+ * empty group is dropped. `pinnedId` keeps one hidden step listed, for a reveal.
  */
-export function listSections(items: readonly ChecklistItem[], view: ChecklistView, showCompleted: boolean, now: number, pinnedId: string | null = null): ListSection[] {
+export function listGroups(items: readonly ChecklistItem[], view: ChecklistView, showCompleted: boolean, now: number, pinnedId: string | null = null): ListGroup[] {
   const visible = new Set(visibleItems(items, view, showCompleted).map((item) => item.id))
   if (pinnedId !== null && view !== 'graph' && items.some((item) => item.id === pinnedId)) visible.add(pinnedId)
-  return groupByLabel(items, items).flatMap(({ heading, items: members }) =>
-    scopeSections(items, new Set(members.filter((item) => visible.has(item.id)).map((item) => item.id)), heading, now)
-  )
-}
-
-/** Folds consecutive sections of one group under a single group heading. */
-export function groupSections(sections: readonly ListSection[]): ListGroup[] {
-  const groups: ListGroup[] = []
-  for (const section of sections) {
-    const last = groups.at(-1)
-    if (last?.heading === section.group) last.sections.push(section)
-    else groups.push({ heading: section.group, sections: [section] })
-  }
-  return groups
+  return groupByLabel(items, items).flatMap(({ heading, items: members }): ListGroup[] => {
+    const sections = scopeSections(items, new Set(members.filter((item) => visible.has(item.id)).map((item) => item.id)), now)
+    return sections.length === 0 ? [] : [{ heading, sections }]
+  })
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { makeItem } from './checklist-fixtures'
-import { groupSections, listSections, type ListSegment } from './checklist-order'
+import { listGroups, type ListSection, type ListSegment } from './checklist-order'
 
 // The demo: i3 and i4 are roots, i7 is a root created last, i5 waits on i3, i4 and i7, i6 on i3 and i4.
 const demo = [
@@ -16,11 +16,14 @@ const demo = [
 
 const shape = (segments: readonly ListSegment[]): Array<string | string[]> => segments.map((segment) => (segment.kind === 'row' ? segment.item.id : [...segment.ids]))
 
-/** The segments of every section of a view, flattened: the plain (untimed) list reads as one section. */
-const segmentsOf = (items: readonly ChecklistItem[], view: 'todo' | 'mine' | 'all', showCompleted = true): ListSegment[] =>
-  listSections(items, view, showCompleted, 0).flatMap((section) => section.segments)
+/** The sections of every group of a view, flattened: the plain (untimed) list reads as one section. */
+const sectionsOf = (items: readonly ChecklistItem[], view: 'todo' | 'mine' | 'all', showCompleted = true, now = 0, pinnedId: string | null = null): ListSection[] =>
+  listGroups(items, view, showCompleted, now, pinnedId).flatMap((group) => group.sections)
 
-describe('listSections plain list', () => {
+/** The segments of every section of a view, flattened. */
+const segmentsOf = (items: readonly ChecklistItem[], view: 'todo' | 'mine' | 'all', showCompleted = true): ListSegment[] => sectionsOf(items, view, showCompleted).flatMap((section) => section.segments)
+
+describe('listGroups plain list', () => {
   it('all_lists_every_step_in_dependency_order_with_one_group_per_layer', () => {
     expect(shape(segmentsOf(demo, 'all'))).toEqual([['i1', 'i3', 'i4', 'i7'], ['i2', 'i5', 'i6']])
   })
@@ -72,9 +75,9 @@ const due = (id: string, at: number, extra: Partial<ChecklistItem> = {}): Checkl
   makeItem({ id, timeBox: { kind: 'due', at: new Date(at).toISOString() }, ...extra })
 const NOW = local(12, 0)
 const sectioned = (items: readonly ChecklistItem[], view: 'todo' | 'all' = 'all', now = NOW): Array<[string | null, Array<string | string[]>]> =>
-  listSections(items, view, true, now).map((section) => [section.heading, shape(section.segments)])
+  sectionsOf(items, view, true, now).map((section) => [section.heading, shape(section.segments)])
 
-describe('listSections', () => {
+describe('listGroups', () => {
   it('no_timed_unfinished_step_is_one_plain_section_in_dependency_order', () => {
     const items = [makeItem({ id: 'a' }), makeItem({ id: 'b', status: 'complete', timeBox: { kind: 'due', at: new Date(local(1, 0)).toISOString() } })]
     expect(sectioned(items)).toEqual([[null, ['a', 'b']]])
@@ -139,7 +142,7 @@ describe('listSections', () => {
 
   it('mine_filters_before_the_time_headings_so_an_agent_step_adds_no_heading_and_pulls_nothing', () => {
     const items = [due('agent_late', local(11, 0), { owner: 'agent' }), due('mine_today', local(18, 0), { owner: 'human' }), makeItem({ id: 'mine_plain', owner: 'either' })]
-    expect(listSections(items, 'mine', true, NOW).map((section) => [section.heading, shape(section.segments)])).toEqual([
+    expect(sectionsOf(items, 'mine', true, NOW).map((section) => [section.heading, shape(section.segments)])).toEqual([
       ['Today', ['mine_today']],
       ['No date', ['mine_plain']]
     ])
@@ -147,14 +150,14 @@ describe('listSections', () => {
 
   it('mine_without_show_completed_drops_complete_steps_and_their_time_section', () => {
     const items = [makeItem({ id: 'done', owner: 'human', status: 'complete' }), due('late', local(11, 0), { owner: 'human' })]
-    expect(listSections(items, 'mine', false, NOW).map((section) => shape(section.segments))).toEqual([['late']])
-    expect(listSections(items, 'mine', true, NOW).map((section) => shape(section.segments))).toEqual([['late'], ['done']])
+    expect(sectionsOf(items, 'mine', false, NOW).map((section) => shape(section.segments))).toEqual([['late']])
+    expect(sectionsOf(items, 'mine', true, NOW).map((section) => shape(section.segments))).toEqual([['late'], ['done']])
   })
 })
 
-describe('listSections groups', () => {
+describe('listGroups groups', () => {
   const grouped = (items: readonly ChecklistItem[], view: 'todo' | 'mine' | 'all' = 'all', showCompleted = true): Array<[string | null, string | null, Array<string | string[]>]> =>
-    listSections(items, view, showCompleted, NOW).map((section) => [section.group, section.heading, shape(section.segments)])
+    listGroups(items, view, showCompleted, NOW).flatMap((group) => group.sections.map((section): [string | null, string | null, Array<string | string[]>] => [group.heading, section.heading, shape(section.segments)]))
 
   it('lists_one_group_per_label_in_order_of_first_appearance_with_other_steps_last', () => {
     const items = [makeItem({ id: 'loose' }), makeItem({ id: 'ship1', group: 'Ship' }), makeItem({ id: 'plan1', group: 'Plan' }), makeItem({ id: 'ship2', group: 'Ship' })]
@@ -218,15 +221,23 @@ describe('listSections groups', () => {
 
   it('a_pinned_complete_step_is_listed_though_the_view_hides_it', () => {
     const items = [makeItem({ id: 'done', status: 'complete' }), makeItem({ id: 'open' })]
-    expect(listSections(items, 'all', false, NOW, 'done').flatMap((section) => shape(section.segments))).toEqual(['done', 'open'])
-    expect(listSections(items, 'all', false, NOW).flatMap((section) => shape(section.segments))).toEqual(['open'])
+    expect(sectionsOf(items, 'all', false, NOW, 'done').flatMap((section) => shape(section.segments))).toEqual(['done', 'open'])
+    expect(sectionsOf(items, 'all', false, NOW).flatMap((section) => shape(section.segments))).toEqual(['open'])
   })
 
-  it('groupSections_folds_consecutive_sections_of_one_group_under_one_heading', () => {
+  it('sections_of_one_group_share_one_heading', () => {
     const items = [due('p1', local(11, 0), { group: 'Plan' }), makeItem({ id: 'p2', group: 'Plan' }), makeItem({ id: 's1', group: 'Ship' })]
-    expect(groupSections(listSections(items, 'all', true, NOW)).map((group) => [group.heading, group.sections.map((section) => section.heading)])).toEqual([
+    expect(listGroups(items, 'all', true, NOW).map((group) => [group.heading, group.sections.map((section) => section.heading)])).toEqual([
       ['Plan', ['Overdue', 'No date']],
       ['Ship', ['No date']]
+    ])
+  })
+
+  it('a_real_label_named_other_steps_stays_apart_from_the_unlabelled_group', () => {
+    const items = [makeItem({ id: 'real', group: 'Other steps' }), makeItem({ id: 'loose' })]
+    expect(listGroups(items, 'all', true, NOW).map((group) => [group.heading, group.sections.flatMap((section) => shape(section.segments))])).toEqual([
+      ['Other steps', ['real']],
+      ['Other steps', ['loose']]
     ])
   })
 })
