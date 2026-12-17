@@ -129,6 +129,25 @@ pub fn detail_sentence(
     (!sentence.is_empty()).then_some(sentence)
 }
 
+/// The optional `model`, `status` and `reason` fields an error carries to the renderer; each is
+/// left out when unknown, and a model that is not a valid model ID is never sent.
+pub fn detail_fields(
+    model: &str,
+    detail: &FailureDetail,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut fields = serde_json::Map::new();
+    if is_valid_model_id(model) {
+        fields.insert("model".to_owned(), model.into());
+    }
+    if let Some(status) = detail.status {
+        fields.insert("status".to_owned(), status.into());
+    }
+    if let Some(reason) = &detail.reason {
+        fields.insert("reason".to_owned(), reason.as_str().into());
+    }
+    fields
+}
+
 /// Google's reason for a failure, safe to show: the body's `error.message` (or the raw body when it
 /// is not JSON), control characters stripped, the key redacted, URL-shaped words dropped, cut to
 /// 200 characters. `None` when nothing is left, or when the key or a URL would survive anyway.
