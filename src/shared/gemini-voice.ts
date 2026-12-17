@@ -18,7 +18,19 @@ export type CustomVoiceStatus = 'checked' | 'notChecked' | 'unavailable'
 export interface CustomVoice { id: string; displayName: string; status: CustomVoiceStatus }
 
 /** The `voice-gemini-error` event: a failure after the call returned. `replyId` and `text` are present for `replies`. */
-export interface GeminiVoiceErrorEvent { mode: 'dictation' | 'replies'; code: AnyGeminiErrorCode; message: string; replyId?: string; text?: string }
+export interface GeminiVoiceErrorEvent {
+  mode: 'dictation' | 'replies'
+  code: AnyGeminiErrorCode
+  message: string
+  replyId?: string
+  text?: string
+  /** The model that failed; present only when Google's answer named one. */
+  model?: string
+  /** Google's HTTP status; present only when Google answered. */
+  status?: number
+  /** Google's scrubbed reason for the refusal; present only when it gave one. */
+  reason?: string
+}
 
 declare module './model' {
   /** The custom voices and spoken-replies voice; absent reads as no custom voices and the default voice. */

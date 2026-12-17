@@ -117,3 +117,20 @@ describe('VoiceErrorAlert backend message', () => {
     expect(text('mic_unavailable', 'raw device detail')).not.toContain('raw device detail')
   })
 })
+
+describe('VoiceErrorAlert detail line', () => {
+  const props = (message: string | null, detail?: string | null): Parameters<typeof VoiceMessageAlert>[0] =>
+    VoiceErrorAlert({ code: 'gemini_error', message, ...(detail === undefined ? {} : { detail }), onAction: () => undefined, handoffTo }).props
+
+  test('Given a detail line, Then it shows under the table sentence and the backend message, which repeats it, does not', () => {
+    const shown = props('Gemini returned an error. Model m, status 400.', 'Model m, status 400.')
+    expect(shown.message).toBe('Gemini returned an error.')
+    expect(shown.detail).toBe('Model m, status 400.')
+  })
+
+  test('Given no detail line, Then the backend message shows as before and there is no detail', () => {
+    const shown = props('Gemini returned an error. Model m, status 400.')
+    expect(shown.message).toBe('Gemini returned an error. Model m, status 400.')
+    expect(shown.detail).toBeNull()
+  })
+})

@@ -6,7 +6,7 @@ import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
-import { geminiFailureAnnouncement } from '../settings/gemini-voice-text'
+import { failureDetailLine, geminiFailureAnnouncement } from '../settings/gemini-voice-text'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
@@ -36,6 +36,8 @@ export interface ComposerVoiceViewProps {
   errorCode: string | null
   /** The backend's message for `errorCode`; a Gemini failure shows it as given, with the model, status and Google's reason. */
   errorMessage?: string | null
+  /** The model, status and Google's reason for `errorCode` as one line; null when none is known. */
+  errorDetail?: string | null
   downloadPercent: number | null
   onStart: () => void
   onStop: () => void
@@ -58,7 +60,7 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
           <MicButton chord={props.chord} listening={props.phase === 'listening'} onStart={props.onStart} onStop={props.onStop} onCancel={props.onCancel} />
           {props.phase && <ListeningStatus phase={props.phase} elapsedMs={props.elapsedMs} motionReduced={props.motionReduced} />}
           {props.downloadPercent !== null && <span className="text-xs text-muted-foreground tabular-nums">Downloading voice model {props.downloadPercent}%</span>}
-          {props.errorCode && <VoiceErrorAlert code={props.errorCode} message={props.errorMessage ?? null} onAction={props.onErrorAction} handoffTo={errorHandoff} />}
+          {props.errorCode && <VoiceErrorAlert code={props.errorCode} message={props.errorMessage ?? null} detail={props.errorDetail ?? null} onAction={props.onErrorAction} handoffTo={errorHandoff} />}
         </>
       )}
       {props.speech && <SpeakingStatus {...props.speech} />}
@@ -255,6 +257,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
         motionReduced={isMotionReduced()}
         errorCode={errorCode}
         errorMessage={focused && lastError ? lastError.message : null}
+        errorDetail={focused && lastError ? failureDetailLine(lastError) : null}
         downloadPercent={downloadPercent}
         onStart={onToggle}
         onStop={phase === 'listening' ? onToggle : onStop}
@@ -266,6 +269,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
                 speaking: speakingHere,
                 motionReduced: isMotionReduced(),
                 errorCode: errorHere?.code ?? null,
+                errorDetail: errorHere ? failureDetailLine(errorHere.error) : null,
                 canUseLocal: errorHere?.retry !== undefined,
                 onStop: () => void useVoiceStore.getState().stopSpeaking(),
                 onErrorAction: onSpeechErrorAction

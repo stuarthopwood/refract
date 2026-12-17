@@ -563,4 +563,17 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
     const html = render({ errors: { live: { code: 'gemini_error', message: 'x' } }, localOnce: { live: true } })
     expect(html).not.toContain('The next request uses Local.')
   })
+
+  it('a_mode_error_with_model_status_and_reason_shows_them_after_the_fixed_text', () => {
+    const detail = { model: 'gemini-3-flash', status: 503, reason: 'overloaded' }
+    const html = render({ errors: { dictation: { code: 'gemini_error', message: 'x', ...detail } }, settingsErrors: { replies: { code: 'gemini_error', message: 'y', ...detail } } })
+    const shown = alerts(html).filter((inner) => inner.includes('Gemini returned an error.'))
+    expect(shown).toHaveLength(2)
+    for (const inner of shown) expect(inner).toMatch(/Gemini returned an error\..*gemini-3-flash.*503.*overloaded/s)
+  })
+
+  it('a_mode_error_without_detail_shows_only_the_fixed_text', () => {
+    const html = render({ errors: { dictation: { code: 'gemini_error', message: 'x' } } })
+    expect(alerts(html).filter((inner) => inner.includes('Gemini returned an error.')).join('')).not.toMatch(/Model|status/)
+  })
 })

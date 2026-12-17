@@ -75,6 +75,15 @@ function geminiSpeakCodeOf(code: string): GeminiSpeakErrorCode | null {
   return Object.hasOwn(GEMINI_SPEAK_CODES, code) ? (code as GeminiSpeakErrorCode) : null
 }
 
+/** The detail fields the event carries, each only when present: an absent field stays a missing key. */
+function detailOf({ model, status, reason }: Pick<GeminiVoiceErrorEvent, 'model' | 'status' | 'reason'>): Pick<IpcError, 'model' | 'status' | 'reason'> {
+  return {
+    ...(model !== undefined ? { model } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(reason !== undefined ? { reason } : {})
+  }
+}
+
 const LIVE_ERROR_CODES: Record<LiveErrorCode, true> = {
   gemini_missing_key: true,
   gemini_invalid_key: true,
@@ -330,12 +339,14 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (get().speakError?.replyId === replyId) return
       set({ speakError: { sessionId, replyId, code, error: { code, message } } })
     },
-    applyGeminiError: ({ mode, code, message, replyId, text }) => {
+    applyGeminiError: (event) => {
+      const { mode, code, message, replyId, text } = event
       const known = geminiSpeakCodeOf(code) ?? 'gemini_error'
+      const failure: IpcError = { code: known, message, ...detailOf(event) }
       if (mode === 'dictation') {
         clearRecording()
-        const error: IpcError = { code: known, message }
         // The upload failed after the call returned: it ends the recording this window started, like any other recording error.
+        const error = failure
         const sessionId = get().activeSessionId
         if (sessionId !== null && claimTerminal(sessionId)) set({ lastError: error, lastErrorModel: null, terminal: { seq: ++terminalSeq, kind: 'error', sessionId, error } })
         else set({ lastError: error, lastErrorModel: null })
@@ -346,7 +357,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       const sessionId = previous?.sessionId ?? get().speaking?.sessionId ?? ''
       // Without the accepted speak the sentence index is unknown, so the local retry would speak the wrong place: leave it off.
       const retry = text !== undefined && previous !== null ? { retry: { index: previous.index, text } } : {}
-      set({ speakError: { sessionId, replyId, code: known, error: { code: known, message }, ...retry } })
+      set({ speakError: { sessionId, replyId, code: known, error: failure, ...retry } })
     },
     applyStatus: (status) => {
       const patch: Partial<VoiceState> = { status, speaking: status.tts.speaking }

@@ -86,19 +86,22 @@ export function VoiceMessageAlert({ message, detail, action, actionLabel, action
 
 interface VoiceErrorAlertProps {
   code: string
-  /** The backend's message; for a Gemini code it already names the model, status and Google's reason, so it replaces the table sentence. */
+  /** The backend's message; for a Gemini code with no detail fields it already names the model, status and Google's reason, so it replaces the table sentence. */
   message?: string | null
+  /** The model, status and Google's reason as one line under the table sentence; when set, the backend message is not shown, so nothing reads twice. */
+  detail?: string | null
   /** Re-runs the failed step; the label comes from the message table. */
   onAction: () => void
   handoffTo: React.RefObject<HTMLElement | null>
 }
 
 /** The inline dictation error, with the one action its code offers. */
-export function VoiceErrorAlert({ code, message: backendMessage, onAction, handoffTo }: VoiceErrorAlertProps) {
+export function VoiceErrorAlert({ code, message: backendMessage, detail, onAction, handoffTo }: VoiceErrorAlertProps) {
   const { message, action, actionLabel } = voiceMessageFor(code)
   return (
     <VoiceMessageAlert
-      message={code.startsWith('gemini_') && backendMessage ? backendMessage : message}
+      message={code.startsWith('gemini_') && backendMessage && !detail ? backendMessage : message}
+      detail={detail ?? null}
       action={action === 'retry' || action === 'useLocal' ? action : 'button'}
       actionLabel={actionLabel}
       actionAriaLabel={`${actionLabel} for Dictation`}
