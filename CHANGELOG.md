@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.83.0 (2026-12-17)
+
+### Features
+
+- feat(voice): Gemini dictation and spoken replies (https://github.com/stuarthopwood/refract/pull/2990)
+- feat(theme): add the --accent-secondary label token to every theme (https://github.com/stuarthopwood/refract/pull/2986)
+- feat(sessions): mark parent and child Sessions with icons in the Session list (https://github.com/stuarthopwood/refract/pull/2994)
+- feat(checklist): show each item as a card with the run action on its own (https://github.com/stuarthopwood/refract/pull/2993)
+- feat(chat): make every chat card borderless, including code blocks, tables and Mermaid (https://github.com/stuarthopwood/refract/pull/3001)
+- feat(chat): merge the composer mode, role and reasoning into one pill and simplify the button row (https://github.com/stuarthopwood/refract/pull/3004)
+
+### Fixes
+
+- fix(build): clean Refract crates in the shared cargo target when another worktree built them (https://github.com/stuarthopwood/refract/pull/2985)
+
+### Other
+
+- docs/2977 plan row (https://github.com/stuarthopwood/refract/pull/2978)
+- docs(plan): add UI Polish issues #2979 to #2983 (https://github.com/stuarthopwood/refract/pull/2984)
+- docs(plan): add #2988 lib test 0xc0000005 crash (https://github.com/stuarthopwood/refract/pull/2989)
+- docs(plan): mark #2932 done (PR #2990) (https://github.com/stuarthopwood/refract/pull/2991)
+- docs(plan): mark #2977 done (https://github.com/stuarthopwood/refract/pull/2992)
+- docs(plan): add #2995 voice sidecar build gap (https://github.com/stuarthopwood/refract/pull/2996)
+- docs(plan): add #2997 checklist cards follow-up (https://github.com/stuarthopwood/refract/pull/2998)
+- docs(plan): add #2927 Vitest load-timeout flake (https://github.com/stuarthopwood/refract/pull/2999)
+- docs(plan): mark #2983 done (PR #3001) (https://github.com/stuarthopwood/refract/pull/3003)
+- docs(plan): mark #2982 done (PR #3004) (https://github.com/stuarthopwood/refract/pull/3006)
+- chore(tooling): add the Impeccable design skill (https://github.com/stuarthopwood/refract/pull/2976)
+
 ## v0.82.0 (2026-12-16)
 
 ### Features
