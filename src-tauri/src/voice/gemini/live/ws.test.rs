@@ -330,6 +330,26 @@ fn scrub_keeps_short_or_unrelated_tails() {
 }
 
 #[test]
+fn scrub_replaces_a_cut_tail_of_exactly_the_minimum_length() {
+    assert_eq!(scrub_key("ends AIzaSyTE".into(), KEY), "ends <redacted>");
+}
+
+#[test]
+fn scrub_replaces_a_cut_tail_that_follows_multibyte_text() {
+    assert_eq!(
+        scrub_key("é reason AIzaSyTEST-sec".into(), KEY),
+        "é reason <redacted>"
+    );
+}
+
+#[test]
+fn scrub_replaces_the_percent_encoded_key_in_lowercase_hex() {
+    let key = "AIza+te/st=key-123456";
+    let text = "key=AIza%2bte%2fst%3dkey-123456 and AIza%2bte%2fst%3dk";
+    assert_eq!(scrub_key(text.into(), key), "key=<redacted> and <redacted>");
+}
+
+#[test]
 fn percent_encode_keeps_unreserved_and_escapes_the_rest_as_utf8_bytes() {
     assert_eq!(percent_encode("a+b/c=d-._~ é"), "a%2Bb%2Fc%3Dd-._~%20%C3%A9");
 }

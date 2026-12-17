@@ -265,7 +265,7 @@ async fn a_failed_lookup_names_the_status_and_googles_reason_without_the_key() {
     assert_eq!(detail.status, Some(500));
     assert!(detail.reason.as_deref().unwrap().contains("Voice not allowed"));
     let message = err.to_string();
-    assert!(message.contains("Status 500."), "{message}");
+    assert!(message.contains("(status 500)."), "{message}");
     assert!(message.contains("Google said: Voice not allowed"), "{message}");
     assert!(!format!("{message} {err:?}").contains(KEY));
 }

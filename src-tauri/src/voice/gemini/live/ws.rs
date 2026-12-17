@@ -69,25 +69,56 @@ impl ConnectError {
     }
 }
 
-/// `text` with every copy of `key` replaced, raw and percent-encoded (a server may echo the URL
-/// form), plus a key cut short at the end of `text` by the 123-byte close-reason limit. The
-/// session never holds the key, so the transport that does must scrub what it hands upward.
-fn scrub_key(mut text: String, key: &str) -> String {
+/// `text` with the key replaced wherever it appears: raw, percent-encoded in any hex case, or
+/// cut short at the end by the close-reason byte limit.
+pub(super) fn scrub_key(mut text: String, key: &str) -> String {
     if key.is_empty() {
         return text;
     }
     let encoded = percent_encode(key);
-    let mut forms = vec![key];
-    if encoded != key {
-        forms.insert(0, &encoded);
+    let forms = [encoded.as_str(), key];
+    for form in forms {
+        replace_form(&mut text, form);
     }
-    for form in &forms {
-        text = text.replace(form, REDACTED);
-    }
-    for form in &forms {
+    for form in forms {
         redact_cut_tail(&mut text, form);
     }
     text
+}
+
+/// Whether `candidate` is a prefix of `form`; the hex digits after a `%` match in either case.
+fn is_form_prefix(candidate: &[u8], form: &[u8]) -> bool {
+    candidate.len() <= form.len()
+        && candidate
+            .iter()
+            .zip(form)
+            .enumerate()
+            .all(|(index, (got, want))| {
+                let is_hex = form[..index].iter().rev().take(2).any(|byte| *byte == b'%');
+                if is_hex {
+                    got.eq_ignore_ascii_case(want)
+                } else {
+                    got == want
+                }
+            })
+}
+
+fn replace_form(text: &mut String, form: &str) {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let (mut copied, mut index) = (0, 0);
+    while index + form.len() <= bytes.len() {
+        if is_form_prefix(&bytes[index..index + form.len()], form.as_bytes()) {
+            out.push_str(&text[copied..index]);
+            out.push_str(REDACTED);
+            index += form.len();
+            copied = index;
+        } else {
+            index += 1;
+        }
+    }
+    out.push_str(&text[copied..]);
+    *text = out;
 }
 
 /// Replaces a trailing prefix of `form` (at least `MIN_KEY_FRAGMENT` bytes) with `REDACTED`.
@@ -97,8 +128,8 @@ fn redact_cut_tail(text: &mut String, form: &str) {
         .map(|(index, _)| index)
         .skip_while(|&index| text.len() - index > form.len())
         .find(|&index| {
-            let tail = &text[index..];
-            tail.len() >= MIN_KEY_FRAGMENT && form.starts_with(tail)
+            let tail = &text.as_bytes()[index..];
+            tail.len() >= MIN_KEY_FRAGMENT && is_form_prefix(tail, form.as_bytes())
         });
     if let Some(start) = start {
         text.truncate(start);

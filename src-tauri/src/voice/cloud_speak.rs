@@ -17,7 +17,7 @@ use super::error::VoiceError;
 use super::gemini::audio::AudioClip;
 use super::gemini::client::GeminiClient;
 use super::gemini::errors::{
-    detail_fields, detailed_message, FailedCall, FailureDetail, TransportFailure,
+    detail_fields, detailed_message, log_failed_call, FailedCall, FailureDetail, TransportFailure,
 };
 use super::gemini::speech::{ReqwestSpeechTransport, SpeechAudio, SpeechResponse, SpeechTransport};
 use super::gemini::{ApiKey, GeminiError, VoiceMode};
@@ -141,8 +141,7 @@ impl CloudSpeakError {
 }
 
 /// The `voice-gemini-error` event body for a failed reply sentence; `text` lets the renderer
-/// offer "Use local this time". The messages are already free of the key. `model`, `status` and
-/// `reason` are present only when Google's answer gave them.
+/// offer "Use local this time". `model`, `status` and `reason` appear only when known.
 pub fn gemini_error_payload(error: &CloudSpeakError, reply_id: &str, text: &str) -> Value {
     let mut payload = json!({
         "mode": VoiceMode::Replies,
@@ -508,13 +507,7 @@ impl CloudSpeaker {
             None => Ok(()),
             Some(Err(failed)) => {
                 reply.kill();
-                log::warn!(
-                    "gemini speech failed: code={} model={} status={:?} reason={}",
-                    failed.error.code(),
-                    failed.model,
-                    failed.detail.status,
-                    failed.detail.reason.as_deref().unwrap_or("none")
-                );
+                log_failed_call("gemini speech", &failed.error, &failed.model, &failed.detail);
                 Err(failed.into())
             }
             Some(Ok(audio)) => player.play(request, &audio.clip).await.map_err(|error| {

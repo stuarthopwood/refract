@@ -171,7 +171,7 @@ fn a_message_names_the_model_the_status_and_googles_reason() {
         .with_detail(detail_of(500, r#"{"error":{"message":"Internal error!"}}"#));
     assert_eq!(
         failed.message(),
-        "Gemini returned an error (status 500). Model gemini-x-1, status 500. Google said: Internal error."
+        "Gemini returned an error (status 500). Model gemini-x-1. Google said: Internal error."
     );
 }
 
@@ -194,8 +194,35 @@ fn a_client_side_failure_names_neither_model_nor_status() {
 fn an_invalid_model_id_is_left_out_of_the_message() {
     let failed = FailedCall::unsent(GeminiError::Other { status: 500 }, "../other")
         .with_detail(detail_of(500, ""));
-    assert_eq!(
-        failed.message(),
-        "Gemini returned an error (status 500). Status 500."
-    );
+    assert_eq!(failed.message(), "Gemini returned an error (status 500).");
+}
+
+#[test]
+fn the_wire_fields_leave_out_an_invalid_model_and_keep_the_status_and_reason() {
+    let fields = detail_fields("../x", &detail_of(500, r#"{"error":{"message":"boom"}}"#));
+    assert!(!fields.contains_key("model"));
+    assert_eq!(fields["status"], serde_json::json!(500));
+    assert_eq!(fields["reason"], serde_json::json!("boom"));
+}
+
+#[test]
+fn the_wire_fields_carry_model_status_and_reason_when_all_are_known() {
+    let fields = detail_fields("gemini-x-1", &detail_of(503, r#"{"error":{"message":"busy"}}"#));
+    assert_eq!(fields["model"], serde_json::json!("gemini-x-1"));
+    assert_eq!(fields["status"], serde_json::json!(503));
+    assert_eq!(fields["reason"], serde_json::json!("busy"));
+    assert_eq!(fields.len(), 3);
+}
+
+#[test]
+fn the_wire_fields_are_empty_when_nothing_is_known() {
+    assert!(detail_fields("", &FailureDetail::default()).is_empty());
+    assert!(status_reason_fields(&FailureDetail::default()).is_empty());
+}
+
+#[test]
+fn status_and_reason_fields_never_include_a_model() {
+    let fields = status_reason_fields(&detail_of(404, r#"{"error":{"message":"gone"}}"#));
+    assert_eq!(fields.len(), 2);
+    assert!(!fields.contains_key("model"));
 }

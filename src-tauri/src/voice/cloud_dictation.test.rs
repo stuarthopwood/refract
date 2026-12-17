@@ -378,7 +378,7 @@ async fn a_dictation_failure_names_the_model_the_status_and_googles_reason() {
     assert_eq!(*code, "gemini_error");
     assert_eq!(
         message,
-        "Gemini returned an error (status 503). Model gemini-9-transcribe, status 503. Google said: The model is overloaded."
+        "Gemini returned an error (status 503). Model gemini-9-transcribe. Google said: The model is overloaded."
     );
 }
 

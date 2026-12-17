@@ -163,12 +163,12 @@ impl IpcError {
         self
     }
 
-    /// The `error` object of the envelope: `code`, `message`, then any detail fields.
+    /// The `error` object of the envelope: any detail fields, then `code` and `message`, so a
+    /// detail key can never replace them.
     pub fn to_value(&self) -> Value {
-        let mut error = serde_json::Map::new();
+        let mut error = self.detail.clone();
         error.insert("code".to_owned(), self.code.into());
         error.insert("message".to_owned(), self.message.as_str().into());
-        error.extend(self.detail.clone());
         Value::Object(error)
     }
 }

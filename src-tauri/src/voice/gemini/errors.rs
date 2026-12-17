@@ -15,8 +15,7 @@ pub enum TransportFailure {
     Malformed,
 }
 
-/// What a failed call reports beyond its error class: the HTTP status and Google's reason, both
-/// already safe to show.
+/// The HTTP status and Google's reason a failed call reports, both already safe to show.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FailureDetail {
     pub status: Option<u16>,
@@ -36,9 +35,8 @@ impl FailureDetail {
     }
 }
 
-/// A Gemini call that failed, with what it spent: the model, the audio seconds known at failure
-/// (0 when none), the raw `usageMetadata` when Google answered before the failure, and the status
-/// and reason Google gave.
+/// A Gemini call that failed, with the model, the audio seconds known at failure, the raw
+/// `usageMetadata` if Google answered, and the status and reason Google gave.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FailedCall {
     pub error: GeminiError,
@@ -81,13 +79,17 @@ pub fn detailed_message(error: &GeminiError, model: &str, detail: &FailureDetail
     ) {
         return text;
     }
-    // A rate limit's own sentence already carries the reason.
+    // A rate limit's own sentence already carries the reason, and `Other` already carries the
+    // status.
     let reason = detail
         .reason
         .as_deref()
         .filter(|_| !matches!(error, GeminiError::RateLimited { .. }));
+    let status = detail
+        .status
+        .filter(|_| !matches!(error, GeminiError::Other { .. }));
     let no_connection = matches!(error, GeminiError::Offline);
-    match detail_sentence(model, detail.status, no_connection, reason) {
+    match detail_sentence(model, status, no_connection, reason) {
         Some(sentence) => format!("{} {sentence}", text.trim_end()),
         None => text,
     }
@@ -139,6 +141,15 @@ pub fn detail_fields(
     if is_valid_model_id(model) {
         fields.insert("model".to_owned(), model.into());
     }
+    fields.extend(status_reason_fields(detail));
+    fields
+}
+
+/// Like `detail_fields` for a call that has no model: only the `status` and `reason` fields.
+pub fn status_reason_fields(
+    detail: &FailureDetail,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut fields = serde_json::Map::new();
     if let Some(status) = detail.status {
         fields.insert("status".to_owned(), status.into());
     }
@@ -148,9 +159,23 @@ pub fn detail_fields(
     fields
 }
 
-/// Google's reason for a failure, safe to show: the body's `error.message` (or the raw body when it
-/// is not JSON), control characters stripped, the key redacted, URL-shaped words dropped, cut to
-/// 200 characters. `None` when nothing is left, or when the key or a URL would survive anyway.
+/// Logs a failed Gemini call; the model is named only when it is a valid model ID.
+pub fn log_failed_call(what: &str, error: &GeminiError, model: &str, detail: &FailureDetail) {
+    let model = if is_valid_model_id(model) {
+        model
+    } else {
+        "none"
+    };
+    log::warn!(
+        "{what} failed: code={} model={model} status={:?} reason={}",
+        error.code(),
+        detail.status,
+        detail.reason.as_deref().unwrap_or("none")
+    );
+}
+
+/// Google's reason for a failure, safe to show: the key and URLs removed, control characters
+/// stripped, cut to 200 characters; `None` when nothing safe is left.
 pub fn reason_text(body: &str, key: &str) -> Option<String> {
     let message = match serde_json::from_str::<serde_json::Value>(body) {
         Ok(json) => json

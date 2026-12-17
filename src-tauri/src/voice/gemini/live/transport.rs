@@ -94,7 +94,7 @@ mod fake {
                 .push_back(Incoming::Closed(Some(CloseInfo {
                     code,
                     reason: match &self.key {
-                        Some(key) => reason.replace(key.as_str(), "<redacted>"),
+                        Some(key) => super::super::ws::scrub_key(reason.to_owned(), key),
                         None => reason.to_owned(),
                     },
                 })));

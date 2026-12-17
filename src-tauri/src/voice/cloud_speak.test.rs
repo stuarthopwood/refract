@@ -488,7 +488,7 @@ async fn a_refused_sentence_reaches_the_payload_with_its_model_status_and_reason
     assert_eq!(
         payload["message"],
         json!(
-            "Gemini returned an error (status 500). Model gemini-3.8-flash-tts, status 500. \
+            "Gemini returned an error (status 500). Model gemini-3.8-flash-tts. \
              Google said: Voice not allowed for <redacted>."
         )
     );

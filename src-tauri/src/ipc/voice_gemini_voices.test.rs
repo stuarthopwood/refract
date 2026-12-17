@@ -3,7 +3,7 @@ use crate::events::EventSink;
 use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
-use crate::voice::gemini::errors::TransportFailure;
+use crate::voice::gemini::errors::{FailureDetail, TransportFailure};
 use crate::voice::gemini::key_store::MemoryKeyStore;
 use crate::voice::gemini::voices::{RawVoice, RawVoicePage};
 use crate::voice::gemini::ApiKey;
@@ -294,7 +294,7 @@ async fn a_refused_lookup_reaches_the_renderer_with_its_status_and_reason_but_no
     let err = result.unwrap_err();
     assert_eq!(
         err.message,
-        "Gemini returned an error (status 500). Status 500. \
+        "Gemini returned an error (status 500). \
          Google said: Voice refused for key <redacted>."
     );
     let wire = err.to_value();
@@ -562,4 +562,31 @@ async fn every_command_is_registered_and_the_keyless_paths_answer_over_the_envel
         )
         .await;
     assert_eq!(picked["value"]["voiceRepliesGeminiVoice"], json!("Puck"));
+}
+
+fn refuse_with_detail(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async {
+        let mut detail = status_reason_fields(&FailureDetail {
+            status: Some(503),
+            reason: Some("overloaded".to_owned()),
+        });
+        detail.insert("code".to_owned(), json!("hijacked"));
+        detail.insert("message".to_owned(), json!("hijacked"));
+        Err(IpcError::new("gemini_error", "Gemini returned an error.").with_detail(detail))
+    })
+}
+
+#[tokio::test]
+async fn the_dispatcher_envelope_carries_the_detail_without_letting_it_replace_code_or_message() {
+    let state = make_state().await;
+    let mut d = Dispatcher::new();
+    d.register("test.refuse", refuse_with_detail);
+
+    let envelope = d.dispatch("test.refuse", state, vec![]).await;
+
+    assert_eq!(envelope["ok"], json!(false));
+    assert_eq!(envelope["error"]["status"], json!(503));
+    assert_eq!(envelope["error"]["reason"], json!("overloaded"));
+    assert_eq!(envelope["error"]["code"], json!("gemini_error"));
+    assert_eq!(envelope["error"]["message"], json!("Gemini returned an error."));
 }
