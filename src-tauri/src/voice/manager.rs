@@ -462,12 +462,9 @@ impl<S: Spawner> Inner<S> {
                         hit_limit: Arc::clone(&active.hit_limit),
                         recorded,
                     }),
-                    (Some(client), None) => Next::Transcribe(
-                        client,
-                        active.seq,
-                        active.session_id.clone(),
-                        recorded,
-                    ),
+                    (Some(client), None) => {
+                        Next::Transcribe(client, active.seq, active.session_id.clone(), recorded)
+                    }
                     (None, _) => Next::Cancel(None),
                 }
             }

@@ -11,10 +11,10 @@ use tokio::sync::Notify;
 use super::*;
 use crate::usage::voice_recorder::{RowId, VoiceCounts, VoiceMode, VoiceProvider};
 use crate::voice::cloud_usage::CloudUsage;
-use crate::voice::gemini::errors::FailureDetail;
-use crate::voice::gemini::GeminiError;
 use crate::voice::error::VoiceError;
 use crate::voice::events::EventSink;
+use crate::voice::gemini::errors::FailureDetail;
+use crate::voice::gemini::GeminiError;
 use crate::voice::manager::VoiceManager;
 use crate::voice::sidecar::CloudAudioError;
 use crate::voice::spawn::Launched;
@@ -340,7 +340,10 @@ async fn each_gemini_error_class_emits_one_dictation_error_and_drops_the_buffer(
         let terminals = h.terminals();
         assert_eq!(
             terminals,
-            vec![error_event("a".to_owned(), &FailedCall::unsent(error.clone(), "m"))],
+            vec![error_event(
+                "a".to_owned(),
+                &FailedCall::unsent(error.clone(), "m")
+            )],
             "{expected_code}"
         );
         let [VoiceEvent::GeminiError { code, message, .. }] = terminals.as_slice() else {

@@ -127,7 +127,11 @@ fn every_http_status_keeps_its_status_and_a_safe_reason() {
     for status in [400, 403, 404, 500, 503] {
         let detail = detail_of(status, r#"{"error":{"message":"Model is overloaded"}}"#);
         assert_eq!(detail.status, Some(status));
-        assert_eq!(detail.reason.as_deref(), Some("Model is overloaded"), "{status}");
+        assert_eq!(
+            detail.reason.as_deref(),
+            Some("Model is overloaded"),
+            "{status}"
+        );
     }
 }
 
@@ -135,7 +139,10 @@ fn every_http_status_keeps_its_status_and_a_safe_reason() {
 fn a_reason_is_dropped_when_nothing_printable_is_left() {
     assert_eq!(detail_of(500, "").reason, None);
     assert_eq!(detail_of(500, "\u{0}\u{7}  \n").reason, None);
-    assert_eq!(detail_of(500, "https://example.com/only-a-url").reason, None);
+    assert_eq!(
+        detail_of(500, "https://example.com/only-a-url").reason,
+        None
+    );
     assert_eq!(detail_of(500, r#"{"error":{"code":500}}"#).reason, None);
 }
 

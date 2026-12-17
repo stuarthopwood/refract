@@ -126,8 +126,14 @@ async fn an_error_with_an_id_fails_only_that_request() {
         }
     };
 
-    let (loaded, stopped, ()) =
-        within(async { tokio::join!(client.load(Path::new("m"), 2), client.stop(Duration::ZERO), script) }).await;
+    let (loaded, stopped, ()) = within(async {
+        tokio::join!(
+            client.load(Path::new("m"), 2),
+            client.stop(Duration::ZERO),
+            script
+        )
+    })
+    .await;
 
     assert_eq!(
         loaded,
