@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const MAX_WORKTREES = 8
 const MIN_FREE_GB = 20
 // Ignored paths that are safe to lose with a worktree (rebuildable output).
-const IGNORED_ALLOWED = /^(?:(?:.*\/)?node_modules\/|dist\/|out\/|\.vite\/|src-tauri\/target\/|src-tauri\/gen\/|[^/]*\.tsbuildinfo$)/
+const IGNORED_ALLOWED = /^(?:(?:.*\/)?node_modules\/|dist\/|out\/|\.vite\/|src-tauri\/target\/|src-tauri\/gen\/|src-tauri\/binaries\/|[^/]*\.tsbuildinfo$)/
 const CMD_META = /[&^%|<>"()]/
 const HUSK_NAME = /^[A-Za-z0-9._-]+$/
 
