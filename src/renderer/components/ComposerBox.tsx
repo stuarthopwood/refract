@@ -74,11 +74,11 @@ export function ComposerActions({ children }: { children: ReactNode }) {
   return <div className="absolute right-2 top-1/2 z-[3] flex -translate-y-1/2 items-center gap-2">{children}</div>
 }
 
-/** The bottom row inside the box. `rule` draws a divider (the `--divider` tone at 60%) across the top of the row; opt-in, so a footer without it keeps its classes. The alpha is a `color-mix` value because colour utilities may not carry `/60`; forced colours get an explicit `CanvasText` border, as `MENU_SEPARATOR_CLASS` does.
+/** The bottom row inside the box. `rule` draws a faint divider (the `composer-rule` token, `--divider` at 60%) across the top of the row; opt-in, so a footer without it keeps its classes. Forced colours get an explicit `CanvasText` border, as `MENU_SEPARATOR_CLASS` does.
  * `end` opts into two clusters: `children` fill the left one, which wraps and truncates (`min-w-0`), and `end` fills a right one that never shrinks and holds the buttons. DOM order is visual order, so focus follows it. Without `end` the children sit directly in the row. */
 export function ComposerFooter({ children, end, className, rule }: { children: ReactNode; end?: ReactNode; className?: string; rule?: boolean }) {
   return (
-    <div data-composer-row className={cn('flex flex-wrap items-center gap-2 px-2 pb-2', rule && 'border-t border-[color-mix(in_oklab,var(--divider)_60%,transparent)] pt-1 forced-colors:border-[CanvasText]', className)}>
+    <div data-composer-row className={cn('flex flex-wrap items-center gap-2 px-2 pb-2', rule && 'border-t border-composer-rule pt-1 forced-colors:border-[CanvasText]', className)}>
       {end === undefined ? (
         children
       ) : (

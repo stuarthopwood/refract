@@ -16,7 +16,7 @@ describe('ComposerFooter', () => {
   it('draws a top rule inside the box with a forced-colours fallback when `rule` is set', () => {
     const html = render({ rule: true })
     expect(html).toContain('border-t')
-    expect(html).toContain('border-[color-mix(in_oklab,var(--divider)_60%,transparent)]')
+    expect(html).toContain('border-composer-rule')
     expect(html).toContain('forced-colors:border-[CanvasText]')
     expect(html).toContain('px-2 pb-2')
   })

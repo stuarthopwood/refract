@@ -58,7 +58,7 @@ describe('Feature: the side chat composer footer matches the main composer', () 
   it.each([true, false])('Scenario: Given a Session with manager=%s, Then its footer row is drawn under the rule and holds Clear thread', (manager) => {
     const html = render(manager)
     const row = html.slice(html.indexOf('data-composer-row'))
-    expect(row).toContain('border-t border-[color-mix(in_oklab,var(--divider)_60%,transparent)]')
+    expect(row).toContain('border-t border-composer-rule')
     expect(row).toContain('aria-label="Clear thread"')
   })
 })

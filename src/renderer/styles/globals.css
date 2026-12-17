@@ -167,6 +167,7 @@
   --color-menu-surface: var(--menu-surface);
   --color-menu-hover: var(--menu-hover);
   --color-divider: var(--divider);
+  --color-composer-rule: color-mix(in oklab, var(--divider) 60%, transparent);
   --color-field-border: var(--field-border);
   --color-ghost-edge: var(--ghost-edge);
   --color-titlebar: var(--titlebar);
