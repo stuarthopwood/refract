@@ -177,11 +177,19 @@ fn a_message_names_the_model_the_status_and_googles_reason() {
 
 #[test]
 fn an_invalid_key_message_still_reports_its_status() {
-    let failed = FailedCall::unsent(GeminiError::InvalidKey, "gemini-x-1")
-        .with_detail(detail_of(403, r#"{"error":{"message":"Permission denied"}}"#));
+    let failed = FailedCall::unsent(GeminiError::InvalidKey, "gemini-x-1").with_detail(detail_of(
+        403,
+        r#"{"error":{"message":"Permission denied"}}"#,
+    ));
     let message = failed.message();
-    assert!(message.starts_with("Google rejected the Gemini API key."), "{message}");
-    assert!(message.contains("Model gemini-x-1, status 403."), "{message}");
+    assert!(
+        message.starts_with("Google rejected the Gemini API key."),
+        "{message}"
+    );
+    assert!(
+        message.contains("Model gemini-x-1, status 403."),
+        "{message}"
+    );
 }
 
 #[test]
@@ -216,7 +224,10 @@ fn the_wire_fields_leave_out_an_invalid_model_and_keep_the_status_and_reason() {
 
 #[test]
 fn the_wire_fields_carry_model_status_and_reason_when_all_are_known() {
-    let fields = detail_fields("gemini-x-1", &detail_of(503, r#"{"error":{"message":"busy"}}"#));
+    let fields = detail_fields(
+        "gemini-x-1",
+        &detail_of(503, r#"{"error":{"message":"busy"}}"#),
+    );
     assert_eq!(fields["model"], serde_json::json!("gemini-x-1"));
     assert_eq!(fields["status"], serde_json::json!(503));
     assert_eq!(fields["reason"], serde_json::json!("busy"));

@@ -146,9 +146,7 @@ pub fn detail_fields(
 }
 
 /// Like `detail_fields` for a call that has no model: only the `status` and `reason` fields.
-pub fn status_reason_fields(
-    detail: &FailureDetail,
-) -> serde_json::Map<String, serde_json::Value> {
+pub fn status_reason_fields(detail: &FailureDetail) -> serde_json::Map<String, serde_json::Value> {
     let mut fields = serde_json::Map::new();
     if let Some(status) = detail.status {
         fields.insert("status".to_owned(), status.into());

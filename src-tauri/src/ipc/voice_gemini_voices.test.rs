@@ -590,5 +590,8 @@ async fn the_dispatcher_envelope_carries_the_detail_without_letting_it_replace_c
     assert_eq!(envelope["error"]["status"], json!(503));
     assert_eq!(envelope["error"]["reason"], json!("overloaded"));
     assert_eq!(envelope["error"]["code"], json!("gemini_error"));
-    assert_eq!(envelope["error"]["message"], json!("Gemini returned an error."));
+    assert_eq!(
+        envelope["error"]["message"],
+        json!("Gemini returned an error.")
+    );
 }

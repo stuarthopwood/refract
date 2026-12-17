@@ -324,7 +324,11 @@ fn scrub_replaces_a_key_cut_short_at_the_end_of_the_text() {
 
 #[test]
 fn scrub_keeps_short_or_unrelated_tails() {
-    for text in ["ends with AIzaSyT", "ends with AIzaSyTEST-xyz", "AIzaSyTEST-sec then more"] {
+    for text in [
+        "ends with AIzaSyT",
+        "ends with AIzaSyTEST-xyz",
+        "AIzaSyTEST-sec then more",
+    ] {
         assert_eq!(scrub_key(text.into(), KEY), text);
     }
 }
@@ -351,5 +355,8 @@ fn scrub_replaces_the_percent_encoded_key_in_lowercase_hex() {
 
 #[test]
 fn percent_encode_keeps_unreserved_and_escapes_the_rest_as_utf8_bytes() {
-    assert_eq!(percent_encode("a+b/c=d-._~ é"), "a%2Bb%2Fc%3Dd-._~%20%C3%A9");
+    assert_eq!(
+        percent_encode("a+b/c=d-._~ é"),
+        "a%2Bb%2Fc%3Dd-._~%20%C3%A9"
+    );
 }

@@ -507,7 +507,12 @@ impl CloudSpeaker {
             None => Ok(()),
             Some(Err(failed)) => {
                 reply.kill();
-                log_failed_call("gemini speech", &failed.error, &failed.model, &failed.detail);
+                log_failed_call(
+                    "gemini speech",
+                    &failed.error,
+                    &failed.model,
+                    &failed.detail,
+                );
                 Err(failed.into())
             }
             Some(Ok(audio)) => player.play(request, &audio.clip).await.map_err(|error| {
