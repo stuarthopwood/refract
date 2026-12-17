@@ -6,6 +6,8 @@
 #[cfg(feature = "sidecar")]
 pub mod capture;
 #[cfg(feature = "sidecar")]
+pub mod cloud_audio;
+#[cfg(feature = "sidecar")]
 pub mod engine;
 #[cfg(feature = "sidecar")]
 pub mod engine_tts;
@@ -32,7 +34,7 @@ pub mod wav;
 mod worker;
 
 /// Newest version carried in a message's `v` field; bumped when the wire contract changes.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// Oldest version still accepted: a version 1 peer keeps working, and is answered in version 1.
 pub const MIN_PROTOCOL_VERSION: u32 = 1;

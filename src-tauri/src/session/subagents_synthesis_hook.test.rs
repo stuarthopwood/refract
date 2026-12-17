@@ -802,7 +802,13 @@ async fn a_repeated_start_frame_or_end_frame_costs_no_second_call() {
             .all(|c| c.as_deref() == Some(CARD_REPLY))
     })
     .await;
+    // The group call is detached and queued behind the start calls, so its arrival is awaited, not assumed.
+    poll_until("the start and group calls ran", || {
+        fx.exec.model_calls() == 3
+    })
+    .await;
     start_task(&fx).await;
+    // Only a call that must not happen is still given time: a missed wait here can pass, never fail.
     settle().await;
     assert_eq!(
         fx.exec.model_calls(),

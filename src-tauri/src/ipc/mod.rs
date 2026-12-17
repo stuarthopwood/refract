@@ -94,6 +94,7 @@ pub mod settings_idle_stop;
 pub mod settings_mcp_policy;
 pub mod settings_notification_sounds;
 pub mod settings_personal_agent_character;
+pub mod settings_personal_agent_character_placements;
 pub mod settings_personal_agent_messageable;
 pub mod settings_personal_agent_orb;
 pub mod settings_reduce_motion;
@@ -104,6 +105,7 @@ pub mod settings_status_style;
 pub mod settings_typography;
 pub mod settings_use_managers;
 pub mod settings_voice;
+pub mod settings_voice_gemini;
 pub mod side_chat;
 pub mod spellcheck;
 pub mod subagents;
@@ -113,7 +115,13 @@ pub mod token_guard;
 pub mod updates;
 pub mod usage;
 pub mod usage_prefs;
+pub mod usage_voice;
 pub mod voice;
+pub mod voice_gemini;
+pub mod voice_gemini_dictation;
+pub mod voice_gemini_speak;
+pub mod voice_gemini_voices;
+pub mod voice_live_gemini;
 pub mod working_mode;
 pub mod worktrees_leftover;
 
@@ -127,6 +135,8 @@ pub struct AppState {
     pub app_handle: Arc<StdMutex<Option<tauri::AppHandle>>>,
     pub session_manager: Arc<crate::session::SessionManager>,
     pub voice: Arc<crate::voice::service::VoiceService>,
+    /// Where the Gemini API key lives; the key never leaves Rust.
+    pub key_store: Arc<dyn crate::voice::gemini::key_store::KeyStore>,
 }
 
 /// The `error` field of the `Result<T>` envelope, matching the renderer's `IpcError`.
@@ -215,6 +225,11 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_idle_stop::register(dispatcher);
     settings_voice::register(dispatcher);
     voice::register(dispatcher);
+    voice_gemini::register(dispatcher);
+    voice_gemini_voices::register(dispatcher);
+    voice_gemini_speak::register(dispatcher);
+    voice_live_gemini::register(dispatcher);
+    settings_voice_gemini::register(dispatcher);
     settings_scrollbar_map::register(dispatcher);
     settings_stacked_pull_requests::register(dispatcher);
     settings_typography::register(dispatcher);
@@ -224,6 +239,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_personal_agent_messageable::register(dispatcher);
     settings_personal_agent_orb::register(dispatcher);
     settings_personal_agent_character::register(dispatcher);
+    settings_personal_agent_character_placements::register(dispatcher);
     settings_mcp_policy::register(dispatcher);
     settings_director_strict::register(dispatcher);
     settings_default_working_mode::register(dispatcher);

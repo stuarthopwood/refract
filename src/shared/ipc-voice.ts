@@ -1,7 +1,8 @@
 // Voice channels: push-to-talk (#2500, specs/148-voice-push-to-talk-2500/contracts/voice-ipc.md) and spoken replies (#2502, specs/149-voice-spoken-replies-2502/contracts/voice-ipc-v2.md).
 
 import type { Result, Unsubscribe } from './ipc'
-import type { Settings } from './model'
+import type { GeminiErrorCode, GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from './model'
+import type { GeminiVoice, GeminiVoiceErrorEvent } from './gemini-voice'
 
 export const IPC_VOICE_REQUESTS = {
   GET_STATUS: 'voice.getStatus',
@@ -18,7 +19,25 @@ export const IPC_VOICE_REQUESTS = {
   STOP_SPEAKING: 'voice.stopSpeaking',
   PICK_REPLY_CLIP: 'voice.pickReplyClip',
   REMOVE_REPLY_CLIP: 'voice.removeReplyClip',
-  SET_REPLIES_ENABLED: 'settings.setVoiceRepliesEnabled'
+  SET_REPLIES_ENABLED: 'settings.setVoiceRepliesEnabled',
+  GEMINI_KEY_STATUS: 'voice.gemini.keyStatus',
+  GEMINI_SET_KEY: 'voice.gemini.setKey',
+  GEMINI_CLEAR_KEY: 'voice.gemini.clearKey',
+  GEMINI_LIST_MODELS: 'voice.gemini.listModels',
+  GEMINI_RESOLVE_PROVIDER: 'voice.gemini.resolveProvider',
+  SET_PROVIDER: 'settings.setVoiceProvider',
+  SET_MODEL: 'settings.setVoiceModel',
+  SET_THINKING_LEVEL: 'settings.setVoiceThinkingLevel',
+  SET_PERSONA: 'settings.setVoicePersona',
+  GEMINI_LIST_VOICES: 'voice.gemini.listVoices',
+  GEMINI_ADD_CUSTOM_VOICE: 'voice.gemini.addCustomVoice',
+  GEMINI_REMOVE_CUSTOM_VOICE: 'voice.gemini.removeCustomVoice',
+  GEMINI_CHECK_CUSTOM_VOICES: 'voice.gemini.checkCustomVoices',
+  GEMINI_AUDITION: 'voice.gemini.audition',
+  SET_REPLIES_GEMINI_VOICE: 'settings.setVoiceRepliesGeminiVoice',
+  LIVE_START: 'voice.liveStart',
+  LIVE_STOP: 'voice.liveStop',
+  SET_LIVE_VOICE: 'settings.setVoiceLiveVoice'
 } as const
 
 export const IPC_VOICE_EVENTS = {
@@ -28,7 +47,13 @@ export const IPC_VOICE_EVENTS = {
   OUTCOME: 'voice:outcome',
   ERROR: 'voice:error',
   SPEAK_STATE: 'voice:speakState',
-  SPEAK_ERROR: 'voice:speakError'
+  SPEAK_ERROR: 'voice:speakError',
+  GEMINI_ERROR: 'voice-gemini-error',
+  LIVE_STATE: 'voice:liveState',
+  LIVE_ERROR: 'voice:liveError',
+  LIVE_NOTICE: 'voice:liveNotice',
+  TURN_ADDED: 'voice:turnAdded',
+  DELEGATE_SENT: 'voice:delegateSent'
 } as const
 
 export type ModelState = 'missing' | 'downloading' | 'ready' | 'corrupt'
@@ -126,20 +151,95 @@ export interface VoiceErrorPayload {
   message: string
 }
 
+/** Why a Live conversation ended; `idle-timeout` and `limit` also arrive as a `voice:liveNotice`. */
+export type LiveEndReason = 'user' | 'toggle-off' | 'session-stopped' | 'idle-timeout' | 'model-removed' | 'limit' | 'error'
+
+export type LivePhase = 'preparing' | 'connecting' | 'reconnecting' | 'listening' | 'thinking-tool' | 'ended'
+
+/** `provider` is the engine in force, so a "Use local this time" start reads `local` while Gemini stays the saved choice. */
+export interface VoiceLiveState {
+  sessionId: string
+  state: LivePhase
+  provider: VoiceProvider
+  bargeIn?: 'voice' | 'key'
+  reason?: LiveEndReason
+  fallback?: 'echo-loop' | 'no-echo-canceller'
+}
+
+export type LiveErrorCode = GeminiErrorCode | 'gemini_voice_rejected' | 'live_local_unavailable' | 'live_agent_gone'
+
+export interface VoiceLiveError {
+  sessionId: string
+  code: LiveErrorCode
+  message: string
+  /** True only when the local Live engine can start; it gates "Use local this time". */
+  canUseLocal: boolean
+}
+
+/** `playback-dropped` is a warning during a run; the other kinds end it. */
+export interface VoiceLiveNotice {
+  sessionId: string
+  kind: 'idle-timeout' | 'limit' | 'playback-dropped'
+  message: string
+}
+
+/** One spoken turn of a Live conversation, as the backend stores it; `at` is milliseconds since the epoch. */
+export interface VoiceTurn {
+  id: string
+  liveSessionId: string
+  role: 'user' | 'model'
+  text: string
+  at: number
+}
+
+export interface VoiceTurnAdded {
+  sessionId: string
+  turn: VoiceTurn
+}
+
+/** `ask_personal_agent` forwarded this user message, so the renderer marks it "via Gemini Live". */
+export interface VoiceDelegateSent {
+  sessionId: string
+  messageId: string
+}
+
 /** The setters live here rather than on `settings` so `ipc.ts` and the bridge index stay under the file cap. */
 export interface VoiceApi {
   getStatus(): Promise<Result<VoiceStatus>>
   download(model?: VoiceModelKind): Promise<Result<VoiceStatus>>
   cancelDownload(model?: VoiceModelKind): Promise<Result<void>>
   removeModel(model?: VoiceModelKind): Promise<Result<VoiceStatus>>
-  startRecording(sessionId: string): Promise<Result<void>>
+  /** `localOnce` resolves Dictation to Local for this recording only; the saved provider never changes. */
+  startRecording(sessionId: string, localOnce?: boolean): Promise<Result<void>>
   stopRecording(): Promise<Result<void>>
   cancelRecording(): Promise<Result<void>>
   setInputEnabled(enabled: boolean): Promise<Result<Settings>>
   setPushToTalkKey(chord: string): Promise<Result<Settings>>
   setSendOnRelease(enabled: boolean): Promise<Result<Settings>>
   setRepliesEnabled(enabled: boolean): Promise<Result<Settings>>
-  speak(sessionId: string, replyId: string, index: number, text: string): Promise<Result<void>>
+  geminiKeyStatus(): Promise<Result<{ set: boolean }>>
+  geminiSetKey(key: string): Promise<Result<{ set: true }>>
+  geminiClearKey(): Promise<Result<{ set: false }>>
+  geminiListModels(mode: VoiceMode): Promise<Result<GeminiModelList>>
+  geminiResolveProvider(mode: VoiceMode, localOnce: boolean): Promise<Result<{ provider: VoiceProvider }>>
+  setProvider(mode: VoiceMode, provider: VoiceProvider | null): Promise<Result<Settings>>
+  setModel(mode: VoiceMode, model: string | null): Promise<Result<Settings>>
+  setThinkingLevel(level: GeminiThinkingLevel): Promise<Result<Settings>>
+  setPersona(persona: string): Promise<Result<Settings>>
+  geminiListVoices(): Promise<Result<{ voices: GeminiVoice[] }>>
+  geminiAddCustomVoice(id: string, displayName: string): Promise<Result<Settings>>
+  geminiRemoveCustomVoice(id: string): Promise<Result<Settings>>
+  geminiCheckCustomVoices(): Promise<Result<Settings>>
+  /** Plays the fixed sample through the Replies path; `null` is the default voice. */
+  geminiAudition(voiceId: string | null): Promise<Result<{ replyId: string }>>
+  /** `null` clears the choice; the value is a prebuilt voice name or the id of a saved custom voice. */
+  setRepliesGeminiVoice(voiceId: string | null): Promise<Result<Settings>>
+  /** `localOnce` resolves Replies to Local for this reply only; the saved provider never changes. */
+  speak(sessionId: string, replyId: string, index: number, text: string, localOnce?: boolean): Promise<Result<void>>
+  setVoiceLiveVoice(voice: string): Promise<Result<Settings>>
+  /** Resolves once the backend accepted the start; a refusal is the request error, a Gemini connection failure a `voice:liveError`. */
+  liveStart(sessionId: string, options?: { localOnce?: boolean }): Promise<Result<void>>
+  liveStop(): Promise<Result<void>>
   stopSpeaking(): Promise<Result<void>>
   /** `null` when the dialog was cancelled. */
   pickReplyClip(): Promise<Result<TtsStatus | null>>
@@ -151,6 +251,12 @@ export interface VoiceApi {
   onError(handler: (payload: VoiceErrorPayload) => void): Unsubscribe
   onSpeakState(handler: (payload: VoiceSpeakState) => void): Unsubscribe
   onSpeakError(handler: (payload: VoiceSpeakError) => void): Unsubscribe
+  onGeminiError(handler: (payload: GeminiVoiceErrorEvent) => void): Unsubscribe
+  onLiveState(handler: (payload: VoiceLiveState) => void): Unsubscribe
+  onLiveError(handler: (payload: VoiceLiveError) => void): Unsubscribe
+  onLiveNotice(handler: (payload: VoiceLiveNotice) => void): Unsubscribe
+  onTurnAdded(handler: (payload: VoiceTurnAdded) => void): Unsubscribe
+  onDelegateSent(handler: (payload: VoiceDelegateSent) => void): Unsubscribe
 }
 
 declare module './ipc' {

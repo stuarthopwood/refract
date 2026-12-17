@@ -23,6 +23,7 @@ async fn make_state(fakes: &Fakes) -> AppState {
     let session_manager = SessionManager::new(registry.clone(), settings.clone(), events);
     AppState {
         voice: fakes.service(dir.clone()),
+        key_store: crate::voice::test_support::memory_keys(),
         data_dir: dir,
         registry,
         settings,

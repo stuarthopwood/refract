@@ -98,6 +98,8 @@ export const MAX_ALARMS = 20; export const MAX_ALARM_LABEL_CHARS = 80
 
 /** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
 export type PersonalAgentOrbPlacement = 'composer' | 'row';
+/** Size of the Personal Agent character in one placement (64, 128 or 256 CSS px). */
+export type CharacterSize = 'small' | 'medium' | 'large';
 
 export interface Settings {
   version: 1;
@@ -113,12 +115,24 @@ export interface Settings {
   wordPredictionEnabled: boolean; showAgentStoppedBar?: boolean; summariseAgentCards?: boolean; aiCommitMessage?: boolean; showAiCredits?: boolean; animatedStatusText?: boolean; codeLigatures?: boolean; reduceMotion?: boolean; showScrollbarMap?: boolean; stackedPullRequests?: boolean; typography?: { appScale: number; chatScale: number; codeScale: number }; showFinishedTurnTimes?: boolean; alarms?: Alarm[]; sessionNotificationSounds?: boolean; alarmSounds?: boolean; conversationRetention?: ConversationRetention;
   personalAgentCharacter?: boolean; personalAgentOrbComposer?: boolean; personalAgentOrbRow?: boolean; personalAgentMessageable?: boolean; // #2512: the corner character; absent reads as on.
   personalAgentCharacterId?: string; // #2512: absent or unknown reads as bot-1.
+  personalAgentCharacterRow?: boolean; personalAgentCharacterFooter?: boolean; // #2874: extra placements; absent reads as off.
+  personalAgentCharacterCornerSize?: CharacterSize; personalAgentCharacterRowSize?: CharacterSize; personalAgentCharacterFooterSize?: CharacterSize; // absent or unknown reads as medium.
   sessionCleanup?: SessionCleanupSettings; idleStopMinutes?: number | null; // #846: `null` is Never; absent reads as the default via `idleStopMinutesOf`.
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
   defaultWorkingMode?: DefaultWorkingMode; // #2826: the mode a root Session you start begins in; absent reads as Director.
   autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
+  voiceLiveProvider?: VoiceProvider; voiceDictationProvider?: VoiceProvider; voiceRepliesProvider?: VoiceProvider; // absent reads as Local.
+  voiceLiveModel?: string; voiceDictationModel?: string; voiceRepliesModel?: string; // absent reads as the flagship.
+  voiceLiveThinkingLevel?: GeminiThinkingLevel; voicePersona?: string; // absent reads as minimal and the built-in persona.
 }
+/** The three voice features that each choose Local or Gemini. */
+export type VoiceMode = 'live' | 'dictation' | 'replies';
+export type VoiceProvider = 'local' | 'gemini';
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
+export interface GeminiModel { id: string; displayName: string }
+export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }
+export type GeminiErrorCode = 'gemini_missing_key' | 'gemini_invalid_key' | 'gemini_offline' | 'gemini_rate_limited' | 'gemini_error' | 'keystore_unavailable';
 export const SESSION_SORTS = ['recent', 'name', 'status'] as const;
 export type SessionSort = (typeof SESSION_SORTS)[number];
 export const DEFAULT_SESSION_SORT: SessionSort = 'recent';

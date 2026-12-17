@@ -1,0 +1,18 @@
+{
+  "candidates": [
+    {
+      "content": { "role": "model", "parts": [{ "text": "  Hello world.\n" }] },
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 83,
+    "candidatesTokenCount": 3,
+    "totalTokenCount": 86,
+    "promptTokensDetails": [
+      { "modality": "TEXT", "tokenCount": 12 },
+      { "modality": "AUDIO", "tokenCount": 71 }
+    ]
+  },
+  "modelVersion": "gemini-transcribe-1"
+}

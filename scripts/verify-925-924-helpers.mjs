@@ -160,18 +160,19 @@ export async function resolveDiffTokenColors(cdp) {
   return { added, removed, muted };
 }
 
-/** Drives the composer Reasoning picker to `levelLabel`, waits for the trigger to settle and returns its
- * final label, which may differ from the request (OMP resolves `inherit`); derive expectations from it. */
+/** Drives the merged Mode · Role · Reasoning pill to `levelLabel`, waits for the trigger to settle and returns its
+ * final Reasoning label (the pill text's last part), which may differ from the request (OMP resolves `inherit`);
+ * derive expectations from it. Null when the pill reports no level. */
 export async function selectReasoningLevel(cdp, triggerFinderExpr, levelLabel) {
   await cdp.click(triggerFinderExpr);
-  await cdp.waitFor(`!!document.querySelector('[role="menu"]')`, { timeoutMs: 10_000, label: `Reasoning picker menu open (requesting "${levelLabel}")` });
+  await cdp.waitFor(`!!document.querySelector('[role="menu"]')`, { timeoutMs: 10_000, label: `merged pill menu open (requesting "${levelLabel}")` });
   await cdp.click(
-    `Array.from(document.querySelectorAll('[role="menuitemradio"]')).find((el) => el.textContent.trim() === ${JSON.stringify(levelLabel)})`
+    `Array.from(document.querySelectorAll('[role="menuitemradio"]')).find((el) => el.textContent.trim().startsWith(${JSON.stringify(levelLabel)}))`
   );
-  await cdp.waitFor(`!document.querySelector('[role="menu"]')`, { timeoutMs: 10_000, label: `Reasoning picker menu closed (requesting "${levelLabel}")` });
+  await cdp.waitFor(`!document.querySelector('[role="menu"]')`, { timeoutMs: 10_000, label: `merged pill menu closed (requesting "${levelLabel}")` });
   await cdp.waitFor(
     `(() => { const t = ${triggerFinderExpr}; return !!t && t.getAttribute('aria-busy') !== 'true'; })()`,
-    { timeoutMs: 15_000, label: `Reasoning picker settled (requesting "${levelLabel}")` }
+    { timeoutMs: 15_000, label: `merged pill settled (requesting "${levelLabel}")` }
   );
-  return cdp.evaluate(`(() => { const t = ${triggerFinderExpr}; return t ? t.querySelector('span')?.textContent.trim() : null; })()`);
+  return cdp.evaluate(`(() => { const t = ${triggerFinderExpr}; const parts = t ? t.textContent.trim().split(' · ') : []; return parts.length >= 3 ? parts.at(-1) : null; })()`);
 }

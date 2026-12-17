@@ -22,6 +22,8 @@ Thumbs.db
 .omp/*
 !.omp/commands/
 !.omp/skills/
+!.omp/hooks/
 !.omp/config.yml
 
-.impeccable/
+.impeccable/*
+!.impeccable/config.json

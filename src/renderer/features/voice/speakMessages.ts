@@ -1,6 +1,7 @@
 import type { SpeakErrorCode } from '../../../shared/ipc-voice'
+import { GEMINI_VOICE_ERROR_CODES, USE_LOCAL_LABEL, geminiVoiceText, type GeminiVoiceErrorCode } from './voiceMessages'
 
-export type SpeakErrorAction = 'download' | 'choose-clip' | 'retry' | null
+export type SpeakErrorAction = 'download' | 'choose-clip' | 'retry' | 'useLocal' | null
 
 export interface SpeakMessage {
   message: string
@@ -11,7 +12,7 @@ export interface SpeakMessage {
 const INTERNAL: SpeakMessage = { message: 'Spoken replies hit an unexpected problem. The reply is still on screen.', action: 'retry', actionLabel: 'Retry' }
 
 // The backend's own error text is never shown: it may carry paths or sidecar output, and these lines are the tested wording.
-export const SPEAK_MESSAGES: Record<SpeakErrorCode, SpeakMessage> = {
+export const SPEAK_MESSAGES: Record<SpeakErrorCode | GeminiVoiceErrorCode, SpeakMessage> = {
   tts_model_missing: { message: 'The speech model is not downloaded yet. The reply is still on screen.', action: 'download', actionLabel: 'Download speech model' },
   tts_model_corrupt: { message: 'The speech model failed its check and was removed. The reply is still on screen.', action: 'download', actionLabel: 'Download speech model' },
   clip_missing: { message: 'No voice clip is chosen. The reply is still on screen.', action: 'choose-clip', actionLabel: 'Choose clip' },
@@ -22,12 +23,15 @@ export const SPEAK_MESSAGES: Record<SpeakErrorCode, SpeakMessage> = {
   'recording-active': { message: 'Speech paused while recording', action: null, actionLabel: '' },
   // A correct renderer never sends these two, so reaching one is an internal fault.
   'not-personal-agent': INTERNAL,
-  'replies-disabled': INTERNAL
+  'replies-disabled': INTERNAL,
+  ...Object.fromEntries(
+    GEMINI_VOICE_ERROR_CODES.map((code) => [code, { message: `${geminiVoiceText(code)} The reply is still on screen.`, action: 'useLocal', actionLabel: USE_LOCAL_LABEL }])
+  ) as Record<GeminiVoiceErrorCode, SpeakMessage>
 }
 
 /** An unknown code (a newer backend) reads as `internal`. */
 export function speakMessageFor(code: string): SpeakMessage {
-  return Object.hasOwn(SPEAK_MESSAGES, code) ? SPEAK_MESSAGES[code as SpeakErrorCode] : INTERNAL
+  return Object.hasOwn(SPEAK_MESSAGES, code) ? SPEAK_MESSAGES[code as keyof typeof SPEAK_MESSAGES] : INTERNAL
 }
 
 export const ANNOUNCE_SPEAKING = 'Speaking'

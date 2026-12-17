@@ -78,6 +78,8 @@ const collect = (node: ReactNode, match: (props: Record<string, unknown>) => boo
     if (!isValidElement<Record<string, unknown>>(child)) return
     if (match(child.props)) found.push(child)
     collect(child.props.children as ReactNode, match, found)
+    // The rail's right-hand slot is a prop, not a child.
+    collect(child.props.trailing as ReactNode, match, found)
   })
   return found
 }
@@ -98,6 +100,7 @@ const tooltipTexts = (root: ReactElement): string[] => {
       if (!isValidElement<Record<string, unknown>>(child)) return
       if (child.type === TooltipContent && typeof child.props.children === 'string') found.push(child.props.children)
       walk(child.props.children as ReactNode)
+      walk(child.props.trailing as ReactNode)
     })
   }
   walk(root)
@@ -109,6 +112,14 @@ const describedText = (markup: string, tag: string): string | null => {
   const id = /aria-describedby="([^"]+)"/.exec(tag)?.[1]
   if (id === undefined) return null
   const target = new RegExp(`<p id="${id}"[^>]*>[\\s\\S]*?</p>`).exec(markup)?.[0]
+  return target === undefined ? null : markupText(target).trim()
+}
+
+/** The text of the sr-only span an opening tag's aria-describedby points at. */
+const describedBySpan = (markup: string, tag: string): string | null => {
+  const id = /aria-describedby="([^"]+)"/.exec(tag)?.[1]
+  if (id === undefined) return null
+  const target = new RegExp(`<span id="${id}"[^>]*>[\\s\\S]*?</span>`).exec(markup)?.[0]
   return target === undefined ? null : markupText(target).trim()
 }
 
@@ -193,7 +204,7 @@ describe('ChecklistItemControls', () => {
       Children.forEach(root, (child) => {
         if (found !== null || !isValidElement<Record<string, unknown>>(child)) return
         const next = [...trail, child.type]
-        found = isRunWithAgent(child.props) ? next : pathToRun(child.props.children as ReactNode, next)
+        found = isRunWithAgent(child.props) ? next : (pathToRun(child.props.children as ReactNode, next) ?? pathToRun(child.props.trailing as ReactNode, next))
       })
       return found
     }
@@ -237,7 +248,7 @@ describe('ChecklistItemControls', () => {
   it('the_visible_label_is_one_unbroken_text_node', () => {
     // Mutation: insert a <br /> or a wrapper into the label and it can split mid-word at 240px.
     const button = buttonWith(view(makeItem({ id: 'a' })), isRunWithAgent)
-    expect(button?.props.children).toBe('Run with agent')
+    expect(Children.toArray(button?.props.children as ReactNode).at(-1)).toBe('Run with agent')
     expect(String(button?.props.className)).not.toMatch(/truncate|whitespace-nowrap|break-all/)
   })
 
@@ -550,7 +561,7 @@ describe('ChecklistItemControls muted variants', () => {
 
 describe('ChecklistItemControls Run now', () => {
   const scheduled = (overrides: Partial<ChecklistItem> = {}): ChecklistItem => makeItem({ id: 'a', owner: 'agent', timeBox: { kind: 'due', at: '2026-12-04T10:00:00Z' }, autoRun: { when: 'due' }, ...overrides })
-  const isRunNow = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Run now:')
+  const isRunNow = (props: Record<string, unknown>): boolean => typeof props.label === 'string' && props.label.startsWith('Run now:')
   const isRunWithAgentButton = (props: Record<string, unknown>): boolean => typeof props['aria-label'] === 'string' && props['aria-label'].startsWith('Run with agent:')
 
   it('one_click_on_a_missed_step_calls_the_handler_once', () => {
@@ -580,8 +591,9 @@ describe('ChecklistItemControls Run now', () => {
     ;(button?.props.onClick as () => void)()
     expect(onRunNow).not.toHaveBeenCalled()
     const markup = html(scheduled(), { runState: 'missed', agentRunning: false, runNowAvailable: false })
-    expect(markup).toContain(`id="${String(button?.props['aria-describedby'])}"`)
-    expect(markupText(markup)).toContain('Start the agent first')
+    const tag = /<button[^>]*aria-label="Run now: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
+    expect(describedBySpan(markup, tag)).toBe('Start the agent first')
+    expect(markup).not.toContain('-run-now-hint')
   })
 
   it('on_an_idle_stopped_agent_it_stays_enabled_and_runs_while_run_with_agent_stays_blocked', () => {
@@ -603,8 +615,8 @@ describe('ChecklistItemControls Run now', () => {
     ;(button?.props.onClick as () => void)()
     expect(onRunNow).not.toHaveBeenCalled()
     const markup = html(scheduled(), { runState: 'missed', inFlight: true })
-    expect(markup).toContain(`id="${String(button?.props['aria-describedby'])}"`)
-    expect(markupText(markup)).toContain('Sending to the agent')
+    const tag = /<button[^>]*aria-label="Run now: [^"]*"[^>]*>/.exec(markup)?.[0] ?? ''
+    expect(describedBySpan(markup, tag)).toBe('Sending to the agent')
   })
 
   it('with_nothing_blocking_it_has_no_description', () => {
@@ -618,5 +630,62 @@ describe('ChecklistItemControls Run now', () => {
     ;(buttonWith(root, isRunWithAgentButton)?.props.onClick as () => void)()
     expect(onRunWithAgent).toHaveBeenCalledOnce()
     expect(onRunNow).not.toHaveBeenCalled()
+  })
+
+  describe('rail layout', () => {
+    const buttonMarkup = (markup: string, label: string): string => new RegExp(`<button[^>]*aria-label="${label}[^"]*"[^>]*>.*?</button>`).exec(markup)?.[0] ?? ''
+    const rail = (): string =>
+      html(scheduled(), {
+        runState: 'missed',
+        actionsStart: createElement('button', { type: 'button', 'aria-label': 'Schedule for Item a' }, 'Schedule')
+      })
+
+    it('the_tools_run_left_to_right_as_schedule_ask_run_now_and_run_with_agent_comes_last', () => {
+      const markup = rail()
+      const at = (label: string): number => markup.indexOf(`aria-label="${label}`)
+      expect(at('Schedule for')).toBeGreaterThan(-1)
+      expect(at('Schedule for')).toBeLessThan(at('Ask or provide a value for'))
+      expect(at('Ask or provide a value for')).toBeLessThan(at('Run now:'))
+      expect(at('Run now:')).toBeLessThan(at('Run with agent:'))
+    })
+
+    it('run_with_agent_sits_alone_in_the_right_slot_and_every_tool_stays_in_the_left_cluster', () => {
+      const markup = rail()
+      const runSlot = /data-slot="checklist-rail-run"[^>]*>(.*)$/s.exec(markup)?.[1] ?? ''
+      const toolsSlot = /data-slot="checklist-rail-actions"[^>]*>(.*?)<div[^>]*data-slot="checklist-rail-run"/s.exec(markup)?.[1] ?? ''
+      expect(runSlot).toContain('aria-label="Run with agent:')
+      expect(runSlot).not.toContain('Run now:')
+      expect(runSlot).not.toContain('Ask or provide')
+      for (const label of ['Schedule for', 'Ask or provide a value for', 'Run now:']) expect(toolsSlot).toContain(`aria-label="${label}`)
+      expect(toolsSlot).not.toContain('Run with agent:')
+    })
+
+    it('run_now_is_an_icon_only_fast_forward_and_run_with_agent_the_one_text_action_with_a_play_icon', () => {
+      // Mutation: put the "Run now" text back, or swap the icons.
+      const markup = rail()
+      const runNow = buttonMarkup(markup, 'Run now:')
+      const runWithAgent = buttonMarkup(markup, 'Run with agent:')
+      expect(runNow).toContain('lucide-fast-forward')
+      expect(runNow).not.toContain('lucide-play')
+      expect(markupText(runNow).trim()).toBe('')
+      expect(runNow).toContain('aria-label="Run now: Item a"')
+      expect(runWithAgent).toContain('lucide-play')
+      expect(runWithAgent).not.toContain('lucide-fast-forward')
+      expect(markupText(runWithAgent).trim()).toBe('Run with agent')
+    })
+
+    it('run_now_is_the_muted_ghost_icon_and_only_a_missed_run_keeps_the_outline_that_is_not_colour_alone', () => {
+      // Mutation: outline every Run now, or drop the missed outline.
+      const tag = (state: 'armed' | 'missed'): string => /<button[^>]*aria-label="Run now:[^"]*"[^>]*>/.exec(html(scheduled(), { runState: state }))?.[0] ?? ''
+      expect(tag('armed')).toContain('data-variant="ghost-muted"')
+      expect(tag('missed')).toContain('data-variant="outline"')
+      expect(tag('missed')).toContain('data-size="icon-xs"')
+    })
+
+    it('a_step_that_needs_a_value_keeps_its_call_to_action_in_the_tools_before_run_with_agent', () => {
+      const markup = html(makeItem({ id: 'a', requiresValue: true }))
+      expect(markup.indexOf('aria-label="Needs a value:')).toBeGreaterThan(-1)
+      expect(markup.indexOf('aria-label="Needs a value:')).toBeLessThan(markup.indexOf('aria-label="Run with agent:'))
+    })
   })
 })

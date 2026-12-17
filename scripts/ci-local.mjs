@@ -19,7 +19,8 @@ import {
   resolveIncremental,
   stepEnv,
 } from './ci-local-steps.mjs';
-import { runSteps, targetSizeLine } from './ci-local-run.mjs';
+import { guardRustSteps, runSteps, targetSizeLine } from './ci-local-run.mjs';
+import { ensureFreshRefractCrates } from './cargo-target-guard.mjs';
 import { decideRustTier, describeSkips, isSkipped, listChangedPaths, summaryRows } from './ci-local-tier.mjs';
 import { requireSharedCargoTarget } from './verify-tauri-scratch-helpers.mjs';
 import { CACHE_WARN_BYTES, dirSizeBytes, formatGiB, runningCargoExecutables } from './cargo-cache-helpers.mjs';
@@ -113,7 +114,8 @@ function main() {
     warnIfTestExeRunning();
   }
   const startedAt = Date.now();
-  const { results, failedAt } = runSteps(steps, { decision, env, incremental, run: runStep });
+  const guardedRun = guardRustSteps(runStep, () => ensureFreshRefractCrates({ repoRoot, targetDir: path.resolve(process.env.CARGO_TARGET_DIR) }));
+  const { results, failedAt } = runSteps(steps, { decision, env, incremental, run: guardedRun });
   const rows = summaryRows(steps, results, decision);
   const totalMs = Date.now() - startedAt;
   console.log('\nci-local summary:');

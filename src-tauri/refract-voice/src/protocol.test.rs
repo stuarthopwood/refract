@@ -22,10 +22,12 @@ fn every_command_round_trips() {
     round_trip_command(Command::Start {
         id: 2,
         device_id: None,
+        capture: CaptureMode::Transcribe,
     });
     round_trip_command(Command::Start {
         id: 3,
         device_id: Some("mic-1".to_owned()),
+        capture: CaptureMode::Audio,
     });
     round_trip_command(Command::Stop { id: 4 });
     round_trip_command(Command::Cancel { id: 5 });
@@ -117,7 +119,7 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "speak", "id": 4, "replyId": "r", "index": 0, "text": "t"})
+        json!({"v": PROTOCOL_VERSION, "type": "speak", "id": 4, "replyId": "r", "index": 0, "text": "t"})
     );
     let line = encode_line(&Command::LoadTts {
         id: 5,
@@ -128,7 +130,7 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "loadTts", "id": 5, "dir": "d", "clip": "c", "threads": 2})
+        json!({"v": PROTOCOL_VERSION, "type": "loadTts", "id": 5, "dir": "d", "clip": "c", "threads": 2})
     );
     let line = encode_line(&Event::SpeakDone {
         reply_id: "r".to_owned(),
@@ -140,8 +142,8 @@ fn spoken_reply_wire_shape_matches_the_contract() {
     .unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&line).unwrap(),
-        json!({"v": 2, "type": "speakDone", "replyId": "r", "index": 1, "reason": "stopped",
-               "audioMs": 5, "inferMs": 6})
+        json!({"v": PROTOCOL_VERSION, "type": "speakDone", "replyId": "r", "index": 1,
+               "reason": "stopped", "audioMs": 5, "inferMs": 6})
     );
 }
 
@@ -214,7 +216,7 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 2, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
+        json!({"v": PROTOCOL_VERSION, "type": "load", "id": 9, "modelDir": "m", "threads": 2})
     );
 
     let line = encode_line(&Event::Transcript {
@@ -227,7 +229,8 @@ fn wire_shape_matches_the_documented_field_names() {
     let value: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(
         value,
-        json!({"v": 2, "type": "transcript", "id": 9, "text": "t", "audioMs": 10, "inferMs": 5})
+        json!({"v": PROTOCOL_VERSION, "type": "transcript", "id": 9, "text": "t", "audioMs": 10,
+               "inferMs": 5})
     );
 }
 
@@ -261,8 +264,9 @@ fn every_error_code_uses_its_snake_case_name() {
 
 #[test]
 fn unknown_version_is_rejected_as_internal() {
+    let too_new = format!(r#"{{"v":{},"type":"stop","id":1}}"#, PROTOCOL_VERSION + 1);
     for line in [
-        r#"{"v":3,"type":"stop","id":1}"#,
+        too_new.as_str(),
         r#"{"v":0,"type":"stop","id":1}"#,
         r#"{"v":"1","type":"stop","id":1}"#,
         r#"{"type":"stop","id":1}"#,
@@ -358,9 +362,188 @@ fn command_id_accessor_returns_each_variants_id() {
     assert_eq!(
         Command::Start {
             id: 12,
-            device_id: None
+            device_id: None,
+            capture: CaptureMode::Transcribe,
         }
         .id(),
         12
     );
+    assert_eq!(
+        Command::PlayAudio {
+            id: 13,
+            reply_id: "r".to_owned(),
+            index: 0,
+            sample_rate: 24_000,
+            seq: 0,
+            last: true,
+            pcm: String::new(),
+        }
+        .id(),
+        13
+    );
+}
+
+#[test]
+fn cloud_audio_messages_round_trip_in_camel_case() {
+    let play = Command::PlayAudio {
+        id: 4,
+        reply_id: "reply-1".to_owned(),
+        index: 2,
+        sample_rate: 24_000,
+        seq: 1,
+        last: false,
+        pcm: encode_pcm16(&[1, -2]),
+    };
+    let line = encode_line(&play).unwrap();
+    for key in [
+        r#""type":"playAudio""#,
+        r#""replyId":"reply-1""#,
+        r#""sampleRate":24000"#,
+    ] {
+        assert!(line.contains(key), "{key} missing from {line}");
+    }
+    assert_eq!(decode_line::<Command>(&line).unwrap(), play);
+    round_trip_event(Event::AudioChunk {
+        id: 5,
+        seq: 0,
+        pcm: encode_pcm16(&[7]),
+    });
+    round_trip_event(Event::AudioEnd {
+        id: 5,
+        seconds: 1.5,
+    });
+    let end = encode_line(&Event::AudioEnd {
+        id: 5,
+        seconds: 1.5,
+    })
+    .unwrap();
+    assert!(end.contains(r#""type":"audioEnd""#), "{end}");
+}
+
+#[test]
+fn a_local_start_keeps_its_version_one_wire_form_and_audio_capture_is_explicit() {
+    let local = encode_line(&Command::Start {
+        id: 2,
+        device_id: None,
+        capture: CaptureMode::Transcribe,
+    })
+    .unwrap();
+    assert!(!local.contains("capture"), "{local}");
+    let old: Command = decode_line(r#"{"v":2,"type":"start","id":2}"#).unwrap();
+    assert_eq!(
+        old,
+        Command::Start {
+            id: 2,
+            device_id: None,
+            capture: CaptureMode::Transcribe,
+        }
+    );
+    let audio: Command = decode_line(r#"{"v":3,"type":"start","id":2,"capture":"audio"}"#).unwrap();
+    assert!(matches!(
+        audio,
+        Command::Start {
+            capture: CaptureMode::Audio,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn live_commands_and_audio_events_round_trip() {
+    round_trip_command(Command::LiveCaptureStart { id: 11 });
+    round_trip_command(Command::LivePlay {
+        id: 12,
+        seq: 3,
+        sample_rate: 24_000,
+        pcm: encode_pcm16(&[1, -2]),
+    });
+    round_trip_command(Command::PlayAudioFlush { id: 13 });
+    round_trip_event(Event::AudioChunk {
+        id: 5,
+        seq: 0,
+        pcm: encode_pcm16(&[7]),
+    });
+    round_trip_event(Event::AudioEnd {
+        id: 5,
+        seconds: 1.5,
+    });
+}
+
+#[test]
+fn live_wire_shape_matches_the_contract() {
+    let value = |line: String| serde_json::from_str::<serde_json::Value>(&line).unwrap();
+    assert_eq!(
+        value(encode_line(&Command::LiveCaptureStart { id: 1 }).unwrap()),
+        json!({"v": PROTOCOL_VERSION, "type": "liveCaptureStart", "id": 1})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Command::LivePlay {
+                id: 2,
+                seq: 4,
+                sample_rate: 24_000,
+                pcm: "AA==".to_owned()
+            })
+            .unwrap()
+        ),
+        json!({"v": PROTOCOL_VERSION, "type": "livePlay", "id": 2, "seq": 4, "sampleRate": 24000, "pcm": "AA=="})
+    );
+    assert_eq!(
+        value(encode_line(&Command::PlayAudioFlush { id: 3 }).unwrap()),
+        json!({"v": PROTOCOL_VERSION, "type": "playAudioFlush", "id": 3})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Event::AudioChunk {
+                id: 1,
+                seq: 5,
+                pcm: "AA==".to_owned()
+            })
+            .unwrap()
+        ),
+        json!({"v": PROTOCOL_VERSION, "type": "audioChunk", "id": 1, "seq": 5, "pcm": "AA=="})
+    );
+    assert_eq!(
+        value(
+            encode_line(&Event::AudioEnd {
+                id: 1,
+                seconds: 1.5
+            })
+            .unwrap()
+        ),
+        json!({"v": PROTOCOL_VERSION, "type": "audioEnd", "id": 1, "seconds": 1.5})
+    );
+}
+
+#[test]
+fn version_three_messages_decode_and_a_full_chunk_fits_one_line() {
+    let line = format!(r#"{{"v":{PROTOCOL_VERSION},"type":"speakStop","id":1}}"#);
+    let (version, _) = decode_versioned::<Command>(&line).unwrap();
+    assert_eq!(version, PROTOCOL_VERSION);
+    let samples = vec![i16::MAX; AUDIO_CHUNK_BYTES / 2];
+    let line = encode_line_at(
+        &Event::AudioChunk {
+            id: 1,
+            seq: 0,
+            pcm: encode_pcm16(&samples),
+        },
+        PROTOCOL_VERSION,
+    )
+    .unwrap();
+    assert_eq!(line.matches('\n').count(), 1);
+}
+
+#[test]
+fn pcm16_helpers_round_trip_little_endian_samples() {
+    let samples = [0, 1, -1, i16::MAX, i16::MIN, 0x1234];
+    assert_eq!(decode_pcm16(&encode_pcm16(&samples)).unwrap(), samples);
+    assert_eq!(encode_pcm16(&[0x0102]), "AgE=");
+    assert_eq!(decode_pcm16("").unwrap(), Vec::<i16>::new());
+}
+
+#[test]
+fn pcm16_decoding_refuses_bad_base64_and_half_samples() {
+    assert!(decode_pcm16("not base64!").is_err());
+    // Three bytes: a whole sample and half of another.
+    assert!(decode_pcm16("AQID").is_err());
 }

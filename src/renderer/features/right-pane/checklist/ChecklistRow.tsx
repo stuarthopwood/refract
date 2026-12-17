@@ -100,8 +100,15 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
       }}
-      // The top padding is always the label's height, so the label never covers the first line and marking a row never moves its neighbours; the ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
-      className={cn('relative flex flex-col gap-1 border-b border-divider px-2 pb-2 pt-4 text-sm last:border-b-0', INSET_FOCUS_RING_CLASS, isNext && 'bg-checklist-next-bg', highlight !== undefined && 'ring-2 ring-inset ring-ring')}
+      // The top padding (pt-4) clears the label (text-xs, leading-none, 12px), so the label never covers the first line and marking a row never moves its neighbours; the bottom matches it so the card reads evenly. The ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
+      className={cn(
+        'relative flex flex-col gap-1 px-2 py-4 text-sm',
+        'mb-2 rounded-lg last:mb-0 forced-colors:border forced-colors:border-[CanvasText]',
+        INSET_FOCUS_RING_CLASS,
+        // Next's own fill replaces the card fill; the word "Next" stays, so the fill is never the only signal.
+        isNext ? 'bg-checklist-next-bg' : 'bg-chat-card-bg',
+        highlight !== undefined && 'ring-2 ring-inset ring-ring'
+      )}
     >
       {highlight !== undefined && (
         <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-accent-text forced-colors:text-[CanvasText]">

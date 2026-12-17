@@ -20,6 +20,8 @@ export interface StatCardProps {
   value: ReactNode
   /** One short muted line under the value. */
   caption?: string
+  /** A second muted line under the caption, for a breakdown such as "Gemini 2 min · Local 3 min". */
+  detail?: string
   /** How the value moved against the previous period; a muted arrow plus text, never colour alone. */
   trend?: StatCardTrend | null
   /** A small chart under the caption; it carries its own accessible name. */
@@ -27,12 +29,13 @@ export interface StatCardProps {
   className?: string
 }
 
-export function StatCard({ label, value, caption, trend, visual, className }: StatCardProps) {
+export function StatCard({ label, value, caption, detail, trend, visual, className }: StatCardProps) {
   const labelId = useId()
   const valueId = useId()
   const trendId = useId()
   const captionId = useId()
-  const described = [valueId, trend ? trendId : null, caption ? captionId : null].filter(Boolean).join(' ')
+  const detailId = useId()
+  const described = [valueId, trend ? trendId : null, caption ? captionId : null, detail ? detailId : null].filter(Boolean).join(' ')
   const TrendIcon = trend ? TREND_ICONS[trend.direction] : null
   return (
     <Card role="group" aria-labelledby={labelId} aria-describedby={described} className={cn('min-w-0', className)}>
@@ -50,8 +53,13 @@ export function StatCard({ label, value, caption, trend, visual, className }: St
           </p>
         )}
         {caption && (
-          <p id={captionId} className="text-xs text-muted-foreground">
+          <p id={captionId} className="text-xs text-muted-foreground tabular-nums">
             {caption}
+          </p>
+        )}
+        {detail && (
+          <p id={detailId} className="text-xs text-muted-foreground tabular-nums">
+            {detail}
           </p>
         )}
         {visual}

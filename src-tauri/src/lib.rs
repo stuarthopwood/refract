@@ -3,6 +3,7 @@ pub mod agent_tools;
 pub mod avatar;
 pub mod checklist;
 pub mod events;
+pub mod events_voice;
 pub mod fs;
 pub mod git;
 pub mod github;
@@ -226,6 +227,8 @@ pub fn run() {
     let data_dir_for_setup = data_dir.clone();
     let data_dir_for_exit = data_dir.clone();
 
+    // Before the first key-store use, so the Credential Manager is the default `keyring_core` store.
+    voice::gemini::key_store::install_default_store();
     let voice =
         ipc::voice::app_service(data_dir.clone(), app_handle_slot.clone(), registry.clone());
     let voice_for_exit = voice.clone();
@@ -236,6 +239,7 @@ pub fn run() {
         app_handle: app_handle_slot,
         session_manager,
         voice,
+        key_store: voice::gemini::key_store::production(),
     };
     let mut dispatcher = Dispatcher::new();
     ipc::register_handlers(&mut dispatcher);
@@ -295,6 +299,8 @@ pub fn run() {
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("tauri/index.html".into()))
                     .title("Refract")
                     .inner_size(1280.0, 800.0)
+                    // Height floor keeps the Session list reachable by scrolling; the 1 px width is below any OS limit.
+                    .min_inner_size(1.0, 480.0)
                     .decorations(true)
                     .visible(false)
                     .initialization_script(&init_script)

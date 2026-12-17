@@ -148,6 +148,8 @@ pub struct Settings {
     /// Voice input switch, push-to-talk chord and send-on-release (`voice.rs`, #2500).
     #[serde(flatten)]
     pub voice: voice::VoiceSettings,
+    #[serde(flatten)]
+    pub character_placements: personal_agent_character::placements::CharacterPlacements,
     /// Automatic handoff of a long Conversation; default on (#2670).
     pub auto_handoff: bool,
     /// Unrecognised keys, flattened into the top-level object; never overlaps a known field.
@@ -159,8 +161,8 @@ pub struct Settings {
 #[path = "settings_parse.rs"]
 mod settings_parse;
 use settings_parse::{
-    clamp_pull_requests_list_width_px, default_session_list_collapse, parse_approval_mode,
-    parse_chat_width, parse_custom_theme, parse_pull_requests_list_width_px,
+    clamp_pull_requests_list_width_px, default_session_list_collapse, is_flattened_key,
+    parse_approval_mode, parse_chat_width, parse_custom_theme, parse_pull_requests_list_width_px,
     parse_session_list_collapse, parse_session_readout, parse_split_layout,
 };
 pub(crate) use settings_parse::{sanitize_collapsed_ids, SessionSort};
@@ -215,7 +217,7 @@ pub mod mcp_policy;
 #[path = "notification_sounds.rs"]
 mod notification_sounds;
 #[path = "personal_agent_character.rs"]
-mod personal_agent_character;
+pub mod personal_agent_character;
 #[path = "personal_agent_orb.rs"]
 pub mod personal_agent_orb;
 #[path = "reduce_motion.rs"]
@@ -312,8 +314,6 @@ impl SettingsStore {
         let mcp_policy = mcp_policy::parse(&object);
         let show_finished_turn_times = finished_turn_times::parse(&object);
         let stacked_pull_requests = stacked_pull_requests::parse(&object);
-        let personal_agent_character = personal_agent_character::parse(&object);
-        let personal_agent_character_id = personal_agent_character::parse_id(&object);
         let personal_agent_orb_composer =
             personal_agent_orb::parse(&object, personal_agent_orb::COMPOSER_KEY);
         let personal_agent_orb_row =
@@ -339,7 +339,7 @@ impl SettingsStore {
 
         let custom_theme = parse_custom_theme(&object);
 
-        const KNOWN_FIELDS: [&str; 56] = [
+        const KNOWN_FIELDS: [&str; 51] = [
             "customTheme",
             "version",
             "approvalMode",
@@ -388,18 +388,13 @@ impl SettingsStore {
             mcp_policy::KEY,
             agent_personas::KEY,
             agent_personas::TONE_KEY,
-            voice::ENABLED_KEY,
-            voice::CHORD_KEY,
-            voice::SEND_KEY,
-            voice::REPLIES_KEY,
-            voice::CLIP_KEY,
             auto_handoff::KEY,
             default_working_mode::KEY,
             default_working_mode::NOTICE_KEY,
         ];
         let extra: Map<String, Value> = object
             .iter()
-            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !director_strict::owns(key))
+            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !is_flattened_key(key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
 
@@ -431,8 +426,8 @@ impl SettingsStore {
             show_scrollbar_map,
             show_finished_turn_times,
             stacked_pull_requests,
-            personal_agent_character,
-            personal_agent_character_id,
+            personal_agent_character: personal_agent_character::parse(&object),
+            personal_agent_character_id: personal_agent_character::parse_id(&object),
             personal_agent_orb_composer,
             personal_agent_orb_row,
             personal_agent_messageable: personal_agent_messageable::parse(&object),
@@ -453,6 +448,7 @@ impl SettingsStore {
             default_working_mode: default_working_mode::parse(&object),
             agent_personas: agent_personas::parse(&object),
             voice: voice::parse(&object),
+            character_placements: personal_agent_character::placements::parse(&object),
             auto_handoff: auto_handoff::parse(&object),
             extra,
         };

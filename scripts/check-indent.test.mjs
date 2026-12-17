@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findNestingInversions, findOddIndentLines, isVendoredDesignDir } from "./check-indent.mjs";
+import { findNestingInversions, findOddIndentLines, isVendoredDesignDir, isVendoredSkillDir } from "./check-indent.mjs";
 
 test("findOddIndentLines ignores blank lines and lines already at 0 indent", () => {
   const lines = ["function foo() {", "", "  return 1;", "}"];
@@ -82,4 +82,12 @@ test("isVendoredDesignDir matches exactly one segment under docs/design", () => 
   assert.equal(isVendoredDesignDir("docs/designs/x"), false);
   assert.equal(isVendoredDesignDir("src/docs/design/x"), false);
   assert.equal(isVendoredDesignDir("docs/design"), false);
+});
+
+test("isVendoredSkillDir matches only the vendored Impeccable skill folders", () => {
+  assert.equal(isVendoredSkillDir(".claude/skills/impeccable"), true);
+  assert.equal(isVendoredSkillDir(".omp/skills/impeccable"), true);
+  assert.equal(isVendoredSkillDir(".claude/skills/other"), false);
+  assert.equal(isVendoredSkillDir(".omp/skills/impeccable/scripts"), false);
+  assert.equal(isVendoredSkillDir("src/.claude/skills/impeccable"), false);
 });

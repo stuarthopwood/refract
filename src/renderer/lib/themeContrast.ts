@@ -21,7 +21,7 @@ const PAIRS: ReadonlyArray<readonly [string, string, number, string]> = [
   ['notice-error-fg', 'background', 4.5, 'Error notice text'],
   ['approval-card-fg', 'approval-card-bg', 4.5, 'Text on Approval card'],
   ['muted-foreground', 'chat-card-bg', 4.5, 'Diff header text'],
-  ['code-block-fg', 'color-code-block', 4.5, 'Code block text'],
+  ['code-block-fg', 'chat-card-bg', 4.5, 'Code block text'],
   ['composer-control-fg', 'background', 4.5, 'Composer control text'],
   ['button-secondary-fg', 'button-secondary-bg', 4.5, 'Text on Secondary buttons'],
   ['button-destructive-fg', 'button-destructive-bg', 4.5, 'Text on Destructive buttons'],

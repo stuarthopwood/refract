@@ -7,10 +7,10 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::time::Instant;
 
 use super::super::events::{EventSink, VoiceEvent};
-use super::super::manager::IDLE_SHUTDOWN;
+use super::super::idle::IDLE_SHUTDOWN;
 use super::super::sidecar::SidecarClient;
 use super::super::spawn::Launched;
-use super::super::test_support::small_manifest;
+use super::super::test_support::{small_manifest, FakeUsage};
 use super::*;
 
 const SENTENCE: &str = "a sentence the log must never repeat";
@@ -20,6 +20,8 @@ type Log = Arc<Mutex<Vec<(usize, Instant, String)>>>;
 /// What a test pushes into the fake sidecar's output, or how it makes the process die.
 enum Inject {
     Event(Event),
+    /// A line the sidecar writes verbatim, for a reply at another protocol version.
+    Raw(String),
     Crash,
 }
 
@@ -88,6 +90,10 @@ async fn run_fake(
                 send(&mut out, &event).await;
                 continue;
             }
+            Step::Inject(Some(Inject::Raw(line))) => {
+                out.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+                continue;
+            }
             Step::Inject(Some(Inject::Crash) | None) => return,
             Step::Line(Ok(Some(line))) => line,
             Step::Line(_) => return,
@@ -102,6 +108,12 @@ async fn run_fake(
             Command::Speak {
                 reply_id, index, ..
             } => format!("speak:{reply_id}:{index}"),
+            Command::PlayAudio {
+                reply_id,
+                index,
+                seq,
+                ..
+            } => format!("play:{reply_id}:{index}:{seq}"),
             _ => "other".to_owned(),
         };
         log.lock().unwrap().push((index, Instant::now(), name));
@@ -167,6 +179,7 @@ struct Harness {
     speak: SpeakManager<Arc<FakeSpawner>>,
     spawner: Arc<FakeSpawner>,
     spoken: Arc<Spoken>,
+    usage: Arc<FakeUsage>,
 }
 
 fn kinds() -> KindLookup {
@@ -205,11 +218,13 @@ fn harness_with(dir: PathBuf, manifest: Manifest, clip: PathBuf) -> Harness {
         injectors: Mutex::new(Vec::new()),
         refuse: Arc::default(),
     });
+    let usage = Arc::new(FakeUsage::default());
     let voice = VoiceManager::new(
         Arc::clone(&spawner),
         Arc::new(Muted),
         PathBuf::from("model"),
-    );
+    )
+    .with_usage(Arc::new(Arc::clone(&usage)));
     let spoken = Arc::new(Spoken::default());
     let speak = SpeakManager::new(
         &voice,
@@ -225,6 +240,7 @@ fn harness_with(dir: PathBuf, manifest: Manifest, clip: PathBuf) -> Harness {
         speak,
         spawner,
         spoken,
+        usage,
     }
 }
 
@@ -464,6 +480,33 @@ async fn speech_is_announced_at_first_audio_and_ends_when_the_queue_drains() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_reply_records_one_local_row_summing_its_sentences_when_the_queue_drains() {
+    let h = harness();
+    h.say("r", 0).await.unwrap();
+    h.say("r", 1).await.unwrap();
+
+    h.finish("r", 0).await;
+    assert!(h.usage.rows().is_empty());
+    h.finish("r", 1).await;
+
+    assert_eq!(h.usage.rows(), [(VoiceMode::Replies, 1800)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_replies_record_one_row_each() {
+    let h = harness();
+    h.say("r", 0).await.unwrap();
+    h.finish("r", 0).await;
+    h.say("s", 0).await.unwrap();
+    h.finish("s", 0).await;
+
+    assert_eq!(
+        h.usage.rows(),
+        [(VoiceMode::Replies, 900), (VoiceMode::Replies, 900)]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_sidecar_error_ends_the_reply_with_one_report_and_a_new_reply_still_speaks() {
     let h = harness();
     *h.spawner.refuse.lock().unwrap() = Some(("r".to_owned(), 1));
@@ -616,3 +659,6 @@ async fn the_sidecar_ending_mid_speech_reports_one_internal_error_and_the_next_r
     assert_eq!(h.count("speak:s:0"), 1);
     assert_eq!(h.errors().len(), 1);
 }
+
+#[path = "speak_audio.test.rs"]
+mod cloud_audio;

@@ -5,6 +5,7 @@ import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } fro
 import { useSettingsStore } from '@/state'
 import type { AvatarApi, AvatarManifestView } from '../../../shared/ipc-avatar'
 import { loadCharacterFrameUrl } from '../character/characterAssets'
+import { anyCharacterPlacementOn } from '../../../shared/characterPlacements'
 
 const ROW_ID = 'personal-agent-character'
 const NOTE_ID = `${ROW_ID}-note`
@@ -41,7 +42,7 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
     </span>
   ) : hiddenNote ? (
     <span id={NOTE_ID} className="text-xs text-muted-foreground">
-      Turn on Show character to choose a figure.
+      Turn on a character placement to choose a figure.
     </span>
   ) : undefined
   return (
@@ -51,7 +52,7 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
       labelAsText
       layout="stacked"
       disabled={disabled || loadFailed}
-      description="The figure shown in the corner of the chat. Applies at once."
+      description="The figure every placement shows. Applies at once."
       note={note}
     >
       {!loadFailed && (
@@ -108,7 +109,7 @@ export async function loadPickerCatalogue(
 /** Reads the catalogue and idle frames, and writes the choice through the settings store. */
 export function CharacterPicker() {
   const storedId = useSettingsStore((state) => state.settings.personalAgentCharacterId)
-  const shown = useSettingsStore((state) => state.settings.personalAgentCharacter ?? true)
+  const shown = useSettingsStore((state) => anyCharacterPlacementOn(state.settings))
   const setPersonalAgentCharacterId = useSettingsStore((state) => state.setPersonalAgentCharacterId)
   const [loaded, setLoaded] = useState<{ catalogue: PickerCatalogue; frameUrls: Record<string, string> } | 'failed'>()
 

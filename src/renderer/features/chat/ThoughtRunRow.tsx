@@ -38,7 +38,7 @@ function ThoughtItemRow({ item, defaultOpen }: { item: ThinkingItem; defaultOpen
       defaultOpen={defaultOpen}
       contentClassName={LABEL_COLUMN_CONTENT_CLASS}
     >
-      <Markdown id={item.id} text={item.text} streaming={item.streaming} className="text-thinking-row-fg" />
+      <Markdown id={item.id} text={item.text} streaming={item.streaming} className="text-thinking-row-fg" chat />
     </CollapsedLine>
   )
 }
@@ -146,7 +146,7 @@ export function ThoughtRunRow({ group, shimmer }: ThoughtRunRowProps) {
       contentClassName={solo ? LABEL_COLUMN_CONTENT_CLASS : SPINE_HOST_CONTENT_CLASS}
     >
       {solo ? (
-        <Markdown id={soloItem.id} text={soloItem.text} streaming={soloItem.streaming} className="text-thinking-row-fg" />
+        <Markdown id={soloItem.id} text={soloItem.text} streaming={soloItem.streaming} className="text-thinking-row-fg" chat />
       ) : (
         <SpineList gap="member" className="mr-2">
           {group.items.map((item) => (

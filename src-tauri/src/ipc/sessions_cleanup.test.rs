@@ -65,6 +65,7 @@ async fn fixture(delete_after_days: Option<u32>) -> Fixture {
     let state = AppState {
         data_dir: dir,
         voice: crate::voice::test_support::inert(),
+        key_store: crate::voice::test_support::memory_keys(),
         registry,
         settings,
         app_handle: slot,

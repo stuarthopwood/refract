@@ -129,7 +129,7 @@ export function SubagentPanel({ sessionId }: { sessionId: string | null }) {
                 isToolGroup(item) ? (
                   <ToolGroupRow key={item.id} group={item} summaryWrap />
                 ) : item.kind === 'assistant-text' ? (
-                  <Markdown key={item.id} id={item.id} text={item.text} streaming={item.streaming} />
+                  <Markdown key={item.id} id={item.id} text={item.text} streaming={item.streaming} chat />
                 ) : item.kind === 'notice' ? (
                   // A candidate seeded purely from the transcript has no tool-group or assistant text, only this placeholder.
                   <NoticeRow key={item.id} level={item.level} text={item.text} source={item.source} />

@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::store::registry::RegistryStore;
 use crate::voice::clip;
+use crate::voice::cloud_speak::SentenceRequest;
 use crate::voice::service::{Parts, ServiceError, VoiceService, VoiceStatus};
 use crate::voice::service_tts::TtsParts;
 use crate::voice::speak::KindLookup;
@@ -58,7 +59,7 @@ fn registry_kinds(registry: Arc<tokio::sync::Mutex<RegistryStore>>) -> KindLooku
     })
 }
 
-fn ipc_error(err: ServiceError) -> IpcError {
+pub(super) fn ipc_error(err: ServiceError) -> IpcError {
     IpcError::new(err.code, err.message)
 }
 
@@ -161,7 +162,13 @@ pub fn start_recording(state: AppState, args: Vec<Value>) -> HandlerFuture {
                 invalid_argument("voice.startRecording expects { sessionId: non-empty string }")
             })?
             .to_owned();
+        let local_once = super::voice_gemini_dictation::local_once_arg(&args)?;
         let enabled = state.settings.lock().await.get().voice.input_enabled;
+        if super::voice_gemini_dictation::start_if_gemini(&state, &session_id, enabled, local_once)
+            .await?
+        {
+            return Ok(Value::Null);
+        }
         state
             .voice
             .start_recording(session_id, enabled)
@@ -229,7 +236,18 @@ fn sentence_arg(args: &[Value]) -> Result<Sentence, IpcError> {
 pub fn speak(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let sentence = sentence_arg(&args)?;
+        let local_once = super::voice_gemini_speak::local_once_arg(&args)?;
         let enabled = state.settings.lock().await.get().voice.replies_enabled;
+        let request = SentenceRequest {
+            session_id: sentence.session_id.clone(),
+            reply_id: sentence.reply_id.clone(),
+            index: sentence.index,
+            text: sentence.text.clone(),
+            enabled,
+        };
+        if super::voice_gemini_speak::speak_if_gemini(&state, local_once, request).await {
+            return Ok(Value::Null);
+        }
         state
             .voice
             .speak(

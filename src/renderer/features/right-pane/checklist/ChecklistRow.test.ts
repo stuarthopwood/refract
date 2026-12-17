@@ -425,12 +425,23 @@ describe('ChecklistRow polish', () => {
   it('the_computed_next_row_has_the_resting_fill_and_an_accent_chip_that_still_says_Next', () => {
     // Mutation: drop the fill, the chip colour, the word or aria-current.
     const html = render(makeItem({ id: 'a', status: 'upcoming' }), { isNext: true })
-    expect(/<li[^>]*>/.exec(html)?.[0]).toContain('bg-checklist-next-bg')
-    expect(/<li[^>]*>/.exec(html)?.[0]).toContain('aria-current="step"')
+    const li = /<li[^>]*>/.exec(html)?.[0] ?? ''
+    expect(li).toContain('bg-checklist-next-bg')
+    expect(li).toContain('aria-current="step"')
+    expect(li).toContain('forced-colors:border')
     const chip = /<span[^>]*data-slot="next-badge"[^>]*>/.exec(html)?.[0] ?? ''
     expect(chip).toContain('text-accent-text')
-    expect(visibleTextOf(html)).toContain('Next')
+    const badge = /<span[^>]*data-slot="next-badge"[^>]*>[\s\S]*?<\/span>/.exec(html)?.[0] ?? ''
+    expect(visibleTextOf(badge)).toContain('Next')
     expect(/<li[^>]*>/.exec(render(makeItem({ id: 'a', status: 'upcoming' })))?.[0]).not.toContain('bg-checklist-next-bg')
+  })
+
+  it('a_card_is_spaced_by_a_gap_not_a_divider', () => {
+    // Mutation: swap the gap for a divider.
+    const li = /<li[^>]*>/.exec(render(makeItem({ id: 'a' })))?.[0] ?? ''
+    expect(li).toContain('mb-2')
+    expect(li).toContain('last:mb-0')
+    expect(li).not.toMatch(/\bborder-b\b|\bdivide-/)
   })
 
   it('an_upcoming_row_with_open_dependencies_mutes_its_title_and_says_Waiting_on_in_text', () => {

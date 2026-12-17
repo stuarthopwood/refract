@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use crate::events::{VOICE_DOWNLOAD_PROGRESS, VOICE_SPEAK_ERROR, VOICE_SPEAK_STATE};
 
 use super::clip::ClipInfo;
+use super::cloud_speak::CloudSpeaker;
 use super::download::Progress;
 use super::download_tts::{self, TtsDownloadError};
 use super::events::{SpeakEvent, SpeakSink};
@@ -158,6 +159,7 @@ pub(super) struct Tts {
     clip: Mutex<Option<ClipInfo>>,
     speaking: Arc<Mutex<Option<Speaking>>>,
     speak: SpeakManager<ClosureSpawner>,
+    cloud: CloudSpeaker,
     view: TtsView,
 }
 
@@ -198,6 +200,7 @@ impl Tts {
             clip: Mutex::new(None),
             speaking,
             speak,
+            cloud: CloudSpeaker::new().with_usage(manager.cloud_usage_sink()),
             view,
         }
     }
@@ -381,7 +384,18 @@ impl VoiceService {
 
     /// Idempotent; resolves once output is silent.
     pub async fn stop_speaking(&self) {
+        self.tts.cloud.stop_all();
         self.tts.speak.stop_speaking().await;
+    }
+
+    /// The Gemini-voiced reply pipeline; it shares this service's player, so stops reach both.
+    pub fn cloud_speaker(&self) -> &CloudSpeaker {
+        &self.tts.cloud
+    }
+
+    /// Plays clips Gemini synthesised, through the same reply bookkeeping as local speech.
+    pub fn reply_player(&self) -> &SpeakManager<ClosureSpawner> {
+        &self.tts.speak
     }
 
     /// Records what the settings and the disk say about the clip, for the status.

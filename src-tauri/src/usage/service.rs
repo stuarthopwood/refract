@@ -4,13 +4,14 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use serde::Serialize;
 
 use super::project_label::ProjectIndex;
+use super::voice_recorder::{self, VoiceUsageOp};
 use super::{copilot_cli, ingest, paths, relabel, scan, schema};
 
 const SCAN_INTERVAL: Duration = Duration::from_secs(5 * 60);
@@ -38,6 +39,7 @@ enum Msg {
     /// The five-minute timer fired; unlike `Scan` it is not deduped through `scan_pending`.
     Rescan,
     Nudge(PathBuf),
+    Voice(VoiceUsageOp),
 }
 
 struct Inner {
@@ -57,6 +59,20 @@ struct Inner {
 pub struct UsageService {
     inner: Arc<Inner>,
     tx: Mutex<Option<Sender<Msg>>>,
+}
+
+/// Runtime input (the app handle) builds the service, so it cannot be a `LazyLock`.
+static SHARED: OnceLock<Arc<UsageService>> = OnceLock::new();
+
+/// The app's one service, once launch has created it. Everything that writes to `usage.db`
+/// goes through it, so the database never gets a second writer thread.
+pub fn shared() -> Option<Arc<UsageService>> {
+    SHARED.get().cloned()
+}
+
+/// Returns the app's one service, creating it with `make` on the first call.
+pub fn shared_or_init(make: impl FnOnce() -> UsageService) -> Arc<UsageService> {
+    SHARED.get_or_init(|| Arc::new(make())).clone()
 }
 
 impl UsageService {
@@ -121,6 +137,12 @@ impl UsageService {
             return;
         }
         self.send(Msg::Nudge(path.to_path_buf()));
+    }
+
+    /// Queues one voice usage write on the ingest thread. If the database is unavailable the op is
+    /// dropped.
+    pub fn voice(&self, op: VoiceUsageOp) {
+        self.send(Msg::Voice(op));
     }
 
     fn accepts(&self, path: &Path) -> bool {
@@ -204,6 +226,7 @@ fn worker(inner: &Inner, rx: &Receiver<Msg>) {
                 next_scan = Instant::now() + SCAN_INTERVAL;
             }
             Msg::Nudge(path) => nudge_one(inner, c, &path),
+            Msg::Voice(op) => voice_recorder::apply(c, op),
         }
     }
 }

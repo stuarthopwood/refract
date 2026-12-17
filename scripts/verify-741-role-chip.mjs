@@ -30,6 +30,7 @@ import {
   runLaunch1Checks,
   ROLE_CHIP_FINDER,
   ROLE_CHIP_LABEL_EXPR,
+  NO_ROLE_LABEL_EXPR,
   THEMES,
   DEFAULT_MODEL_CHANGE_LINE,
   FALLBACK_MODEL_CHANGE_LINE,
@@ -226,10 +227,10 @@ async function main() {
     } else {
       failures.push(`Fallback-scenario chip text was ${JSON.stringify(fallbackChipText)}, expected "Fallback".`);
     }
-    if (fallbackAx.name === 'Fallback, role') {
-      findings.push('Fallback chip accessible name is "Fallback, role" (an explicit aria-label, not a sr-only span, confirmed via the AX tree).');
+    if (fallbackAx.name.includes('Fallback')) {
+      findings.push(`The merged pill's accessible name names the role: ${JSON.stringify(fallbackAx.name)} (confirmed via the AX tree).`);
     } else {
-      failures.push(`Fallback chip accessible name was ${JSON.stringify(fallbackAx.name)}, expected "Fallback, role".`);
+      failures.push(`The merged pill's accessible name was ${JSON.stringify(fallbackAx.name)}, expected it to name "Fallback".`);
     }
     const fallbackTooltipText = await axText(cdp3, `(${ROLE_CHIP_FINDER})`).catch(() => null);
     const tooltipShown = await cdp3.evaluate(`
@@ -288,7 +289,7 @@ async function main() {
       { timeoutMs: 15_000, label: 'sessions.list() reports the seeded unrecognised currentRole and the post-get_state lastModel id' }
     );
     await cdp4.waitFor(MODEL_TRIGGER_FOUND_EXPR, { timeoutMs: 15_000, label: 'Model picker trigger shows the post-get_state model name' });
-    const noChipFound = await cdp4.evaluate(`!(${ROLE_CHIP_FINDER})`);
+    const noChipFound = await cdp4.evaluate(NO_ROLE_LABEL_EXPR);
     if (noChipFound) {
       findings.push('No role chip renders at all for a Session whose latest model_change entry carries an unrecognised role string -- never a guess.');
     } else {
@@ -336,7 +337,7 @@ async function main() {
       { timeoutMs: 15_000, label: 'sessions.list() reports currentRole: null and the post-get_state lastModel id for an empty conversation file' }
     );
     await cdp5.waitFor(MODEL_TRIGGER_FOUND_EXPR, { timeoutMs: 15_000, label: 'Model picker trigger shows the post-get_state model name' });
-    const noChipFoundEmpty = await cdp5.evaluate(`!(${ROLE_CHIP_FINDER})`);
+    const noChipFoundEmpty = await cdp5.evaluate(NO_ROLE_LABEL_EXPR);
     if (noChipFoundEmpty) {
       findings.push('No role chip renders for a Session whose conversation file has no model_change entry at all -- currentRole reads null, never a guess.');
     } else {

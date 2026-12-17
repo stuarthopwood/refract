@@ -13,6 +13,7 @@ import { withResolvedTokens } from '@/lib/resolveCssColour'
 import { cn } from '@/lib/utils'
 import { buildMermaidThemeVariables, getMermaidThemeCSS } from '../../../shared/mermaidTheme'
 import { CodeBlock } from './CodeBlock'
+import { blockSurface, chatBlockFill } from './chatBlockFill'
 import { copyLinkText } from './linkClipboard'
 import { svgToPngBase64 } from './mermaidImage'
 import { TranscriptMenu } from './TranscriptMenu'
@@ -73,7 +74,19 @@ async function diagramPng(svg: string): Promise<string> {
   return svgToPngBase64(svg, withResolvedTokens('mermaid-', (read) => read('bg')))
 }
 
-export function MermaidBlock({ code, streaming, embedded = false }: { code: string; streaming: boolean; embedded?: boolean }) {
+export function MermaidBlock({
+  code,
+  streaming,
+  chat = false,
+  embedded = false
+}: {
+  code: string
+  streaming: boolean
+  // See `chat` and `embedded` on CodeBlock's props.
+  chat?: boolean
+  embedded?: boolean
+}) {
+  const surface = blockSurface(chat, embedded)
   const themeKey = useThemeKey()
   const [showSource, setShowSource] = React.useState(false)
   const [result, setResult] = React.useState<{
@@ -82,13 +95,13 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
     title: string | null
     desc: string | null
   } | null>(null)
-  const [error, setError] = React.useState<string | null>(null)
+  const [error, setError] = React.useState<string | undefined>()
   const reactId = React.useId().replace(/:/g, '-')
   const sourceId = `mermaid-source-${reactId}`
   const descId = `mermaid-desc-${reactId}`
 
   React.useEffect(() => {
-    setError(null)
+    setError(undefined)
     // Draw only once streaming stops (an in-progress fence is incomplete, not invalid). Keep the
     // last-good `result` mounted across re-renders so focus never drops to <body> from Show-source.
     if (streaming) {
@@ -147,7 +160,7 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
   }, [code, themeKey, streaming, reactId])
 
   if (streaming) {
-    return <CodeBlock code={code} lang="mermaid" streaming embedded={embedded} />
+    return <CodeBlock code={code} lang="mermaid" streaming chat={chat} embedded={embedded} />
   }
   if (error) {
     return (
@@ -155,12 +168,12 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
         <InlineStatus tone="notice" density="compact" className="p-0">
           Diagram failed to render: {error}
         </InlineStatus>
-        <CodeBlock code={code} lang="mermaid" embedded={embedded} />
+        <CodeBlock code={code} lang="mermaid" chat={chat} embedded={embedded} />
       </div>
     )
   }
   if (!result) {
-    return <CodeBlock code={code} lang="mermaid" embedded={embedded} />
+    return <CodeBlock code={code} lang="mermaid" chat={chat} embedded={embedded} />
   }
 
   const { svg } = result
@@ -208,7 +221,7 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
         role="img"
         aria-label={accessibleName}
         aria-describedby={describedBy}
-        className={cn('max-w-full rounded-lg bg-chat-card-bg p-2', embedded ? 'forced-colors:border' : 'border border-border')}
+        className={cn('max-w-full rounded-lg p-2', chatBlockFill(surface, 'bg-chat-card-bg'))}
       />
       {result.desc && (
         <span id={descId} className="sr-only">
@@ -233,7 +246,7 @@ export function MermaidBlock({ code, streaming, embedded = false }: { code: stri
         contentId={sourceId}
         label={showSource ? `Hide source for ${accessibleName}` : `Show source for ${accessibleName}`}
       >
-        <CodeBlock code={code} lang="mermaid" embedded={embedded} />
+        <CodeBlock code={code} lang="mermaid" chat={chat} embedded={embedded} />
       </InlineDisclosure>
     </TranscriptMenu>
   )

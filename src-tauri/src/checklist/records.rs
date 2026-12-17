@@ -9,6 +9,7 @@ use super::model::{
     Trigger, MAX_SEND_RECORDS,
 };
 use super::ops::{bump_rev, stamp, stamp_times};
+use crate::ipc::now_iso8601;
 
 /// Hashes send text so a record never stores the text itself.
 pub fn text_hash(text: &str) -> String {
@@ -150,6 +151,18 @@ pub fn accept_complete(
     trigger: Option<Trigger>,
     build: impl FnOnce(u64) -> String,
 ) -> Option<(u64, String)> {
+    accept_complete_at(file, item_id, session_id, trigger, now_iso8601, build)
+}
+
+/// `accept_complete` with the clock that stamps `startedAt` passed in.
+pub fn accept_complete_at(
+    file: &mut ChecklistFile,
+    item_id: &str,
+    session_id: &str,
+    trigger: Option<Trigger>,
+    now: impl FnOnce() -> String,
+    build: impl FnOnce(u64) -> String,
+) -> Option<(u64, String)> {
     let list = file.active.as_mut()?;
     let idx = list.items.iter().position(|i| i.id == item_id)?;
     let checklist_id = list.id.clone();
@@ -166,7 +179,7 @@ pub fn accept_complete(
     let was = item.status;
     item.previous_status = Some(was);
     item.status = ItemStatus::InProgress;
-    stamp_times(item, was);
+    stamp_times(item, was, now);
     item.status_rev = rev;
     stamp(item, rev, Actor::Developer);
     refresh_waiting(list);
@@ -195,7 +208,7 @@ fn restore_previous(list: &mut Checklist, idx: usize) {
     let item = &mut list.items[idx];
     let was = item.status;
     item.status = item.previous_status.take().unwrap_or(ItemStatus::Upcoming);
-    stamp_times(item, was);
+    stamp_times(item, was, now_iso8601);
     item.status_rev = rev;
     item.rev = rev;
     refresh_waiting(list);

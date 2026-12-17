@@ -56,7 +56,7 @@ import { useAgentOrb } from '@/features/personal-agent/useAgentOrb'
 import { PERSONAL_AGENT_ROLE } from '@/features/personal-agent/personal-agent-wording'
 import type { SessionRowSurface } from './sessionRowSurface'
 import {
-  TreeFromLine,
+  TreeChildGlyph,
   TreeLineTwo,
   TreeToggle,
   hasTreeChildren,
@@ -252,12 +252,13 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
             onFocus={showsHistory ? touchRow : undefined}
             className={cn(
               'relative flex w-full items-start gap-1 pr-2 py-1',
-              rowKeepsTwoLines(lineTwo, Boolean(from)) && 'min-h-11',
+              rowKeepsTwoLines(lineTwo) && 'min-h-11',
               tree ? 'pl-[calc(1.5rem+var(--tree-indent,0px))]' : 'pl-6',
               busyDeleting && 'opacity-60',
               showSelected ? 'bg-session-row-selected-bg text-session-row-selected-fg' : !deleting && 'hover:bg-session-row-hover-bg'
             )}
           >
+            {from && !parentTree && <TreeChildGlyph from={from} />}
             {parentTree && (
               <TreeToggle
                 name={session.name}
@@ -317,7 +318,6 @@ export const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                     <GoalMarker sessionId={session.id} compact />
                   </span>
                   {lineTwoNode}
-                  {from && <TreeFromLine from={from} metaFg={metaFg} />}
                 </button>
               </SessionDetailsCard>
             )}

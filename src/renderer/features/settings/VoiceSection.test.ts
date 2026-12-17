@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as VoiceStoreModule from '@/state/voice-store'
 import { VOICE_CREDIT, VoiceSection } from './VoiceSection'
 
@@ -36,7 +37,7 @@ function render(settings: Record<string, unknown>, model: string | null): string
   mocks.settings = settings
   mocks.voice = { available: true, status: model && { model, downloadedBytes: 0, totalBytes: 800_900_000, freeBytes: 1, recording: null, tts: { model: 'missing', downloadedBytes: 0, totalBytes: 98_337_865, freeBytes: 1, clip: null, speaking: null } }, progress: null, lastError: null }
   mocks.rows.length = 0
-  return renderToStaticMarkup(createElement(VoiceSection))
+  return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(VoiceSection)))
 }
 
 const row = (id: string) => mocks.rows.find((r) => r.id === id)!

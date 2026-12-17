@@ -96,15 +96,15 @@ export async function readRadioRows(cdp) {
   return cdp.evaluate(READ_RADIO_ROWS_EXPR);
 }
 
-/** The Reasoning picker trigger: its `aria-label` either ends with ", reasoning" or starts with "Reasoning" (the two unset-level labels). */
-export const REASONING_TRIGGER_FINDER = `Array.from(document.querySelectorAll('button')).find((b) => { const al = b.getAttribute('aria-label') || ''; return al.endsWith(', reasoning') || /^reasoning\\b/i.test(al); })`;
+/** The merged Mode · Role · Reasoning trigger; its menu lists every Reasoning level as a radio row (#2982). */
+export const REASONING_TRIGGER_FINDER = `document.querySelector('[data-composer-mode-trigger]')`;
 
 export async function openReasoningPicker(cdp) {
-  await cdp.waitFor(`!document.querySelector('[role="menu"]')`, { timeoutMs: 10_000, label: 'Every menu closed before opening the Reasoning picker' });
+  await cdp.waitFor(`!document.querySelector('[role="menu"]')`, { timeoutMs: 10_000, label: 'Every menu closed before opening the merged mode pill' });
   await cdp.click(REASONING_TRIGGER_FINDER);
   await cdp.waitFor(`document.querySelectorAll('[role="menuitemradio"]').length >= ${THINKING_LEVELS_1043.length}`, {
     timeoutMs: 10_000,
-    label: 'Reasoning picker open with every level listed'
+    label: 'Merged mode pill open with every Reasoning level listed'
   });
   // Let the open transition finish so a screenshot never catches the popover mid-fade.
   await sleep(300);

@@ -43,6 +43,33 @@ there as `refract-voice-x86_64-pc-windows-msvc.exe`. Running it again is safe: D
 match their hash are not downloaded again, and the sidecar build is a no-op when nothing changed.
 Set `CARGO_TARGET_DIR` first, as for any cargo command.
 
+## Stale artifacts in the shared cargo target (#2977)
+
+Every worktree builds into the same `CARGO_TARGET_DIR`. Cargo gives a path package the same hash in
+every worktree, so a crate that another worktree built counts as fresh in yours whenever your
+sources are older than its output, and you build and test against someone else's code.
+
+Scripts that compile now check for this first (`scripts/cargo-target-guard.mjs`): every
+non-skipped `tier: rust` step of `pnpm ci:local`, the build in `pnpm verify:tauri`, and the sidecar
+build in `pnpm voice:build`. The guard keeps `.refract-build-owner.json` in the target folder. It
+records the worktree path and the `HEAD:src-tauri` tree of the last build.
+
+- If the marker matches this worktree and tree, the guard does nothing and prints nothing.
+- If the worktree or tree differs, or the marker is missing or unreadable, the guard runs
+  `cargo clean -p <crate>` for each crate in the Refract workspace, in the dev and release profiles,
+  and then rewrites the marker. Third-party crates stay cached. It prints one line, for example
+  `cargo-target: cleaning refract-tauri, refract-voice (last build <path> @ <tree>; this build <path> @ <tree>)`.
+- If git can't name the worktree or tree, or a clean fails, the script stops with an error and the
+  marker stays as it was, so the next run checks again.
+
+A lock file, `.refract-build-owner.lock`, keeps two scripts from checking at once. A second script
+waits up to 10 minutes; a lock older than 15 minutes is replaced, and the guard says so. If a wait
+times out, delete the lock only after you confirm no build is running.
+
+The lock covers the check, not the whole build. A build from worktree A that is already running when
+worktree B cleans can finish afterwards and leave A's artifacts under B's marker. The build-slot rule
+keeps that rare. Read-only `verify:tauri-*` scripts never clean, so they never delete the exe they inspect.
+
 ## Verifying the Rust (Tauri) build (epic #797)
 
 The Rust build has its own shared build cache and its own live-verification mechanics, ported

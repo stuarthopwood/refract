@@ -1,0 +1,46 @@
+{
+  "setup": {
+    "model": "models/gemini-4-live",
+    "generationConfig": {
+      "responseModalities": ["AUDIO"],
+      "speechConfig": {
+        "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Orus" } }
+      },
+      "thinkingConfig": { "thinkingLevel": "MINIMAL" }
+    },
+    "systemInstruction": {
+      "parts": [
+        { "text": "You are a warm, helpful, gender-neutral AI assistant. Speak naturally and keep each answer short enough to say aloud." },
+        { "text": "Ask the user's Personal Agent, a coding assistant with access to their projects and tools, to do something or look something up. Pass the whole request in plain language as `request`. Use it for anything beyond conversation, then tell the user what it found." }
+      ]
+    },
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "name": "ask_personal_agent",
+            "description": "Ask the user's Personal Agent, a coding assistant with access to their projects and tools, to do something or look something up. Pass the whole request in plain language as `request`. Use it for anything beyond conversation, then tell the user what it found.",
+            "parameters": {
+              "type": "OBJECT",
+              "properties": {
+                "request": {
+                  "type": "STRING",
+                  "description": "What the Personal Agent should do, in plain language."
+                }
+              },
+              "required": ["request"]
+            },
+            "behavior": "NON_BLOCKING"
+          }
+        ]
+      }
+    ],
+    "sessionResumption": {},
+    "contextWindowCompression": {
+      "triggerTokens": "104857",
+      "slidingWindow": { "targetTokens": "52428" }
+    },
+    "inputAudioTranscription": {},
+    "outputAudioTranscription": {}
+  }
+}

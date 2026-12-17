@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ComposerVoiceView, type ComposerVoiceViewProps } from './ComposerVoice'
-import { composerOf, SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
+import { composerOf, liveEngineText, LiveEngineStatus, SpeakingStatus, type SpeakingStatusProps } from './SpeakingStatus'
 
 // A closed Radix tooltip renders no content, so the label is asserted through aria-label.
 vi.mock('@/components/ui/tooltip', () => {
@@ -58,6 +58,22 @@ describe('SpeakingStatus', () => {
     expect(html).toContain('Speech paused while recording')
     expect(html).not.toContain('<button')
   })
+
+  test('Given a Gemini reply error without a retry, Then no Use local this time button shows', () => {
+    expect(render({ speaking: false, errorCode: 'gemini_rate_limited', canUseLocal: false })).not.toContain('<button')
+  })
+
+  test('Given a Gemini reply error, Then the one action is Use local this time named for Spoken replies and the reply stays on screen', () => {
+    const html = render({ speaking: false, errorCode: 'gemini_rate_limited', canUseLocal: true })
+    expect(html).toContain('Gemini is rate limited or out of quota. The reply is still on screen.')
+    expect(html).toContain('aria-label="Use local this time for Spoken replies"')
+    expect(html).not.toContain('Retry')
+  })
+
+  test('Given a non-Gemini reply error, Then it keeps its old action and no Use local button', () => {
+    expect(render({ speaking: false, errorCode: 'audio_output_unavailable' })).not.toContain('Use local')
+    expect(render({ speaking: false, errorCode: 'tts_model_missing' })).toContain('Download speech model')
+  })
 })
 
 describe('composerOf', () => {
@@ -81,6 +97,24 @@ describe('composerOf', () => {
     expect(composerOf({ closest: () => pane([node(['aria-label'])]) } as unknown as Element)).toBeNull()
     expect(composerOf({ closest: () => null } as unknown as Element)).toBeNull()
     expect(composerOf(null)).toBeNull()
+  })
+})
+
+describe('liveEngineText', () => {
+  test('Given each engine, Then the line names it as unboxed " · " metadata', () => {
+    expect(liveEngineText('gemini', false)).toBe('Microphone on · Gemini')
+    expect(liveEngineText('local', false)).toBe('Microphone on · Local')
+  })
+
+  test('Given a one-off local start, Then it reads Local (this session); a Gemini run ignores the flag', () => {
+    expect(liveEngineText('local', true)).toBe('Microphone on · Local (this session)')
+    expect(liveEngineText('gemini', true)).toBe('Microphone on · Gemini')
+  })
+
+  test('Given the engine line, Then it renders with the mic icon and no alert box', () => {
+    const html = renderToStaticMarkup(createElement(LiveEngineStatus, { text: liveEngineText('gemini', false) }))
+    expect(html).toContain('data-voice-status="live"')
+    expect(html).not.toContain('role=')
   })
 })
 

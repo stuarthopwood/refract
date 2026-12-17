@@ -21,6 +21,8 @@ interface Tracked {
 }
 
 const replyIdOf = (generation: number, itemId: string): string => `${generation}:${itemId}`
+/** The most synthesis requests the host may have outstanding for a reply. */
+const MAX_SPEAKS_IN_FLIGHT = 2
 
 /** Speaks the Personal Agent's replies as they stream; returns the disposer. Project Sessions are never followed. */
 export function startSpokenReplies(): () => void {
@@ -31,18 +33,29 @@ export function startSpokenReplies(): () => void {
   let lastSpeakError = useVoiceStore.getState().speakError
   let running = false
   let again = false
-  // Every bridge call goes through one chain: sentences reach the backend in order, and a stop lands after the sends before it.
-  // An idle chain runs the call at once, so the first sentence is not delayed by a tick; a synchronous throw still becomes a rejection the chain absorbs.
-  let tail: Promise<unknown> = Promise.resolve()
-  let inFlight = 0
-  function enqueue(call: () => Promise<unknown>): void {
-    const started = inFlight === 0 ? new Promise<unknown>((resolve) => resolve(call())) : tail.then(call)
-    inFlight += 1
-    tail = started
-      .catch(() => undefined)
-      .finally(() => {
-        inFlight -= 1
-      })
+  // Bridge calls start in order. Up to two `speak` calls overlap, so the host can synthesise the next sentence while the previous one is handed to the player; the host orders the playback. A stop runs alone: after every earlier send, and before any later one.
+  // An idle queue runs the call at once, so the first sentence is not delayed by a tick; a synchronous throw still becomes a rejection the queue absorbs.
+  const queue: { exclusive: boolean; call: () => Promise<unknown> }[] = []
+  let active = 0
+  let exclusiveActive = false
+  function pump(): void {
+    for (let next = queue[0]; next && !exclusiveActive; next = queue[0]) {
+      if (next.exclusive ? active > 0 : active >= MAX_SPEAKS_IN_FLIGHT) return
+      queue.shift()
+      active += 1
+      exclusiveActive = next.exclusive
+      new Promise<unknown>((resolve) => resolve(next.call()))
+        .catch(() => undefined)
+        .finally(() => {
+          active -= 1
+          exclusiveActive = false
+          pump()
+        })
+    }
+  }
+  function enqueue(call: () => Promise<unknown>, exclusive = false): void {
+    queue.push({ exclusive, call })
+    pump()
   }
 
   function dispatch(event: SpeechEvent, sessionId: string | null): void {
@@ -52,7 +65,7 @@ export function startSpokenReplies(): () => void {
     const voice = useVoiceStore.getState()
     for (const effect of step.effects) {
       if (effect.type === 'stopSpeaking') {
-        enqueue(() => voice.stopOwnSpeech())
+        enqueue(() => voice.stopOwnSpeech(), true)
       } else if (sessionId === null) continue
       else if (effect.type === 'speak') enqueue(() => voice.speak(sessionId, effect.replyId, effect.index, effect.text))
       else voice.markReplyCapped(sessionId, effect.replyId)

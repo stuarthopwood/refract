@@ -44,30 +44,37 @@ export function ListeningStatus({ phase, elapsedMs, motionReduced }: ListeningSt
 
 interface VoiceMessageAlertProps {
   message: string
-  /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel`, `null` shows the message alone. */
-  action: 'retry' | 'button' | null
+  /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel`, `useLocal` the same button carrying `actionAriaLabel`, `null` shows the message alone. */
+  action: 'retry' | 'button' | 'useLocal' | null
   actionLabel: string
+  /** The accessible name of the `useLocal` button; it must contain `actionLabel`. */
+  actionAriaLabel?: string
   onAction: () => void
   handoffTo: React.RefObject<HTMLElement | null>
   /** A failure is destructive; a wait (speech paused while recording) is not. */
   destructive?: boolean
+  /** A `status` alert is announced through the composer's polite region instead, so it does not read twice. */
+  status?: boolean
+  /** Further ghost buttons after the main action. */
+  children?: React.ReactNode
 }
 
-/** The inline message under the composer controls, shared by dictation and spoken-reply errors. */
-export function VoiceMessageAlert({ message, action, actionLabel, onAction, handoffTo, destructive = true }: VoiceMessageAlertProps) {
+/** The inline message under the composer controls, shared by dictation, spoken-reply and Live errors. */
+export function VoiceMessageAlert({ message, action, actionLabel, actionAriaLabel, onAction, handoffTo, destructive = true, status = false, children }: VoiceMessageAlertProps) {
   return (
-    <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full">
+    <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full" {...(status ? { role: 'status', 'aria-live': 'off' as const } : {})}>
       <OctagonXIcon aria-hidden />
       <AlertDescription>{message}</AlertDescription>
-      {action && (
+      {(action || children) && (
         <AlertActions>
           {action === 'retry' ? (
             <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
-          ) : (
-            <Button size="sm" variant="ghost" onClick={onAction}>
+          ) : action === 'button' || action === 'useLocal' ? (
+            <Button size="sm" variant="ghost" aria-label={action === 'useLocal' ? actionAriaLabel : undefined} onClick={onAction}>
               {actionLabel}
             </Button>
-          )}
+          ) : null}
+          {children}
         </AlertActions>
       )}
     </Alert>
@@ -84,5 +91,14 @@ interface VoiceErrorAlertProps {
 /** The inline dictation error, with the one action its code offers. */
 export function VoiceErrorAlert({ code, onAction, handoffTo }: VoiceErrorAlertProps) {
   const { message, action, actionLabel } = voiceMessageFor(code)
-  return <VoiceMessageAlert message={message} action={action === 'retry' ? 'retry' : 'button'} actionLabel={actionLabel} onAction={onAction} handoffTo={handoffTo} />
+  return (
+    <VoiceMessageAlert
+      message={message}
+      action={action === 'retry' || action === 'useLocal' ? action : 'button'}
+      actionLabel={actionLabel}
+      actionAriaLabel={`${actionLabel} for Dictation`}
+      onAction={onAction}
+      handoffTo={handoffTo}
+    />
+  )
 }
