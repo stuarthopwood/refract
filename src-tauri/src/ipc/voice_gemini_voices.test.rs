@@ -580,9 +580,11 @@ fn refuse_with_detail(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
 async fn the_dispatcher_envelope_carries_the_detail_without_letting_it_replace_code_or_message() {
     let state = make_state().await;
     let mut d = Dispatcher::new();
-    d.register("test.refuse", refuse_with_detail);
+    // A const, not a literal: the parity check reads literal registrations as real channels.
+    const CHANNEL: &str = "test.refuse";
+    d.register(CHANNEL, refuse_with_detail);
 
-    let envelope = d.dispatch("test.refuse", state, vec![]).await;
+    let envelope = d.dispatch(CHANNEL, state, vec![]).await;
 
     assert_eq!(envelope["ok"], json!(false));
     assert_eq!(envelope["error"]["status"], json!(503));
