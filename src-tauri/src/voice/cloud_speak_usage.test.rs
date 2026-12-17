@@ -169,6 +169,7 @@ async fn a_failed_sentence_closes_its_row_as_an_error_with_what_the_call_spent()
         model: MODEL.to_owned(),
         audio_seconds: 0.5,
         usage_metadata: Some(usage_metadata(FIRST)),
+        detail: Default::default(),
     };
     let (speaker, synth, usage) = counted(vec![Step::Fail(failed)]);
 

@@ -11,6 +11,8 @@ use tokio::sync::Notify;
 use super::*;
 use crate::usage::voice_recorder::{RowId, VoiceCounts, VoiceMode, VoiceProvider};
 use crate::voice::cloud_usage::CloudUsage;
+use crate::voice::gemini::errors::FailureDetail;
+use crate::voice::gemini::GeminiError;
 use crate::voice::error::VoiceError;
 use crate::voice::events::EventSink;
 use crate::voice::manager::VoiceManager;
@@ -231,9 +233,13 @@ fn answering(text: &'static str) -> CloudTranscribe {
 }
 
 fn failing(error: GeminiError) -> CloudTranscribe {
+    failing_call(FailedCall::unsent(error, "m"))
+}
+
+fn failing_call(failed: FailedCall) -> CloudTranscribe {
     Arc::new(move |_clip| {
-        let error = error.clone();
-        Box::pin(async move { Err(FailedCall::unsent(error, "m")) })
+        let failed = failed.clone();
+        Box::pin(async move { Err(failed) })
     })
 }
 
@@ -334,20 +340,42 @@ async fn each_gemini_error_class_emits_one_dictation_error_and_drops_the_buffer(
         let terminals = h.terminals();
         assert_eq!(
             terminals,
-            vec![error_event("a".to_owned(), &error)],
+            vec![error_event("a".to_owned(), &FailedCall::unsent(error.clone(), "m"))],
             "{expected_code}"
         );
         let [VoiceEvent::GeminiError { code, message, .. }] = terminals.as_slice() else {
             panic!("expected exactly one gemini error for {expected_code}");
         };
         assert_eq!(*code, expected_code);
-        assert_eq!(*message, error.to_string());
+        assert!(message.starts_with(&error.to_string()), "{message}");
         assert_eq!(h.all().last(), Some(&VoiceEvent::State(None)));
         assert!(
             h.manager.recording().is_none(),
             "{expected_code}: buffer dropped"
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dictation_failure_names_the_model_the_status_and_googles_reason() {
+    let h = harness(3);
+    let failed = FailedCall::unsent(GeminiError::Other { status: 503 }, "gemini-9-transcribe")
+        .with_detail(FailureDetail {
+            status: Some(503),
+            reason: Some("The model is overloaded".to_owned()),
+        });
+    h.record(failing_call(failed)).await.unwrap();
+    h.manager.stop_recording().await;
+    settle().await;
+
+    let [VoiceEvent::GeminiError { code, message, .. }] = h.terminals().as_slice() else {
+        panic!("expected exactly one gemini error");
+    };
+    assert_eq!(*code, "gemini_error");
+    assert_eq!(
+        message,
+        "Gemini returned an error (status 503). Model gemini-9-transcribe, status 503. Google said: The model is overloaded."
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -546,6 +574,7 @@ async fn a_gemini_error_closes_the_row_as_an_error_with_what_the_call_spent() {
         model: "m".to_owned(),
         audio_seconds: 2.0,
         usage_metadata: Some(usage_metadata(counts)),
+        detail: FailureDetail::default(),
     };
     let transcribe: CloudTranscribe = Arc::new(move |_clip| {
         let failed = failed.clone();

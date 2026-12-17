@@ -612,6 +612,7 @@ async fn a_failed_request_reaches_the_render_call_site_with_what_it_spent() {
         model: "gemini-3.8-flash-tts".to_owned(),
         audio_seconds: 1.5,
         usage_metadata: Some(json!({ "promptTokenCount": 9 })),
+        detail: Default::default(),
     };
     rig.synth.fail_call("zero", spent.clone());
 

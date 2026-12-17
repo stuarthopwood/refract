@@ -15,7 +15,6 @@ use super::error::VoiceError;
 use super::events::{Outcome, VoiceEvent};
 use super::gemini::errors::FailedCall;
 use super::gemini::transcribe::Transcript;
-use super::gemini::GeminiError;
 use super::manager::Inner;
 use super::sidecar::{ClipRecording, SidecarClient};
 use super::spawn::Spawner;
@@ -41,12 +40,13 @@ pub fn transcript_event(
     }
 }
 
-/// The failure event for a clip Gemini could not transcribe; the message never carries the key.
-pub fn error_event(session_id: String, error: &GeminiError) -> VoiceEvent {
+/// The failure event for a clip Gemini could not transcribe; the message names the model, the
+/// status and Google's reason and never carries the key.
+pub fn error_event(session_id: String, failed: &FailedCall) -> VoiceEvent {
     VoiceEvent::GeminiError {
         session_id,
-        code: error.code(),
-        message: error.to_string(),
+        code: failed.error.code(),
+        message: failed.message(),
     }
 }
 
@@ -137,7 +137,16 @@ impl<S: Spawner> Inner<S> {
                     infer_ms,
                 ));
             }
-            Ok((Err(failed), _, _, _)) => self.emit(error_event(session_id, &failed.error)),
+            Ok((Err(failed), _, _, _)) => {
+                log::warn!(
+                    "gemini dictation failed: code={} model={} status={:?} reason={}",
+                    failed.error.code(),
+                    failed.model,
+                    failed.detail.status,
+                    failed.detail.reason.as_deref().unwrap_or("none")
+                );
+                self.emit(error_event(session_id, &failed));
+            }
             Err(error) => self.emit(VoiceEvent::Error {
                 session_id: Some(session_id),
                 error,

@@ -117,3 +117,78 @@ fn a_rate_limit_on_a_custom_voice_stays_a_rate_limit() {
         GeminiError::RateLimited { .. }
     ));
 }
+
+fn detail_of(status: u16, body: &str) -> FailureDetail {
+    FailureDetail::from_failure(&http(status, body), "sk-secret")
+}
+
+#[test]
+fn every_http_status_keeps_its_status_and_a_safe_reason() {
+    for status in [400, 403, 404, 500, 503] {
+        let detail = detail_of(status, r#"{"error":{"message":"Model is overloaded"}}"#);
+        assert_eq!(detail.status, Some(status));
+        assert_eq!(detail.reason.as_deref(), Some("Model is overloaded"), "{status}");
+    }
+}
+
+#[test]
+fn a_reason_is_dropped_when_nothing_printable_is_left() {
+    assert_eq!(detail_of(500, "").reason, None);
+    assert_eq!(detail_of(500, "\u{0}\u{7}  \n").reason, None);
+    assert_eq!(detail_of(500, "https://example.com/only-a-url").reason, None);
+    assert_eq!(detail_of(500, r#"{"error":{"code":500}}"#).reason, None);
+}
+
+#[test]
+fn a_reason_never_carries_the_key_a_url_or_more_than_200_characters() {
+    let body = format!(
+        r#"{{"error":{{"message":"bad sk-secret at https://x.test/a?key=sk-secret {}"}}}}"#,
+        "w".repeat(400)
+    );
+    let reason = detail_of(500, &body).reason.unwrap();
+    assert!(reason.chars().count() <= 200);
+    assert!(!reason.contains("sk-secret") && !reason.contains("x.test"));
+}
+
+#[test]
+fn a_network_failure_has_no_status() {
+    assert_eq!(
+        FailureDetail::from_failure(&TransportFailure::Network, "k"),
+        FailureDetail::default()
+    );
+}
+
+#[test]
+fn a_message_names_the_model_the_status_and_googles_reason() {
+    let failed = FailedCall::unsent(GeminiError::Other { status: 500 }, "gemini-x-1")
+        .with_detail(detail_of(500, r#"{"error":{"message":"Internal error!"}}"#));
+    assert_eq!(
+        failed.message(),
+        "Gemini returned an error (status 500). Model gemini-x-1, status 500. Google said: Internal error."
+    );
+}
+
+#[test]
+fn an_offline_message_says_no_connection_and_names_the_model() {
+    let failed = FailedCall::unsent(GeminiError::Offline, "gemini-x-1");
+    assert_eq!(
+        failed.message(),
+        "Could not reach Google. Check your connection. Model gemini-x-1, no connection."
+    );
+}
+
+#[test]
+fn a_client_side_failure_names_neither_model_nor_status() {
+    let failed = FailedCall::unsent(GeminiError::MissingKey, "gemini-x-1");
+    assert_eq!(failed.message(), "Add a Gemini API key in Settings.");
+}
+
+#[test]
+fn an_invalid_model_id_is_left_out_of_the_message() {
+    let failed = FailedCall::unsent(GeminiError::Other { status: 500 }, "../other")
+        .with_detail(detail_of(500, ""));
+    assert_eq!(
+        failed.message(),
+        "Gemini returned an error (status 500). Status 500."
+    );
+}

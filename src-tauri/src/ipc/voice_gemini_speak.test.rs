@@ -484,6 +484,7 @@ async fn a_failure_that_spent_tokens_still_reports_only_its_error() {
         model: DEFAULT_REPLIES_MODEL.to_owned(),
         audio_seconds: 1.5,
         usage_metadata: Some(json!({ "promptTokenCount": 9 })),
+        detail: Default::default(),
     };
     let (synth, player) = (FakeSynth::failing_call(spent), FakePlayer::default());
     let (events, emit) = collector();
