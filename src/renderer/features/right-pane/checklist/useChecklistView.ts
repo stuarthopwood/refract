@@ -7,3 +7,10 @@ export function useChecklistView(): [ChecklistView, (view: ChecklistView) => Pro
   const setView = useSettingsStore((state) => state.setChecklistView)
   return [view, setView]
 }
+
+/** Whether Mine and All list completed steps, one setting for every Session. */
+export function useChecklistShowCompleted(): [boolean, (enabled: boolean) => void] {
+  const enabled = useSettingsStore((state) => state.settings.checklistShowCompleted ?? false)
+  const setEnabled = useSettingsStore((state) => state.setChecklistShowCompleted)
+  return [enabled, setEnabled]
+}

@@ -108,7 +108,7 @@ export interface Settings {
   split: SplitLayout | null;
   theme: ThemeId;
   watermarkEnabled: boolean;
-  chatWidth: ChatWidth; customTheme: string | null; holidayTouches: HolidayTouches; activityText?: ActivityText; statusStyle?: StatusStyle; chatRowDensity?: ChatRowDensity; checklistView?: ChecklistView;
+  chatWidth: ChatWidth; customTheme: string | null; holidayTouches: HolidayTouches; activityText?: ActivityText; statusStyle?: StatusStyle; chatRowDensity?: ChatRowDensity; checklistView?: ChecklistView; checklistShowCompleted?: boolean;
   transcriptDisplay: TranscriptDisplaySettings;
   showSampleData: boolean;
   detectImagePathsOnPaste: boolean; showContextUsageBar?: boolean;
