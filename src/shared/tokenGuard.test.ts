@@ -49,6 +49,10 @@ describe('the rare-tools row', () => {
     expect(TOKEN_GUARD_KEYS.some((info) => info.key === 'tools.xdev')).toBe(false)
     expect(TOKEN_GUARD_KEYS.some((info) => info.key === 'plan.defaultOnStartup')).toBe(false)
   })
+
+  it('has no row for the omp todo: Refract holds it off and the retired eager choice is gone', () => {
+    expect(TOKEN_GUARD_KEYS.some((info) => info.key.startsWith('todo.'))).toBe(false)
+  })
 })
 
 describe('parseUsd', () => {

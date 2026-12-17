@@ -23,6 +23,10 @@ Refract Sessions pay for every token of context on every model call, so keep con
 - Do not paste large tool output back. Summarise it.
 - Do not repeat a check you have already made.
 
+## Plan in the checklist
+
+- Plan your work in `refract_checklist`, not in a private list. The OMP todo tool is off in Refract Sessions.
+
 ## Keep conversations short
 
 - Finish one story per conversation. When the work moves to an unrelated task, or after about 300 model calls, write a short handoff and start a new conversation.

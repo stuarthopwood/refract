@@ -24,8 +24,8 @@ impl ToolProfile {
     }
 }
 
-/// Reads, searches, delegation and the todo list; nothing that writes a file or runs a command.
-const DIRECTOR_TOOLS: [&str; 9] = [
+/// Reads, searches and delegation; nothing that writes a file or runs a command.
+const DIRECTOR_TOOLS: [&str; 8] = [
     "read",
     "grep",
     "glob",
@@ -34,11 +34,10 @@ const DIRECTOR_TOOLS: [&str; 9] = [
     "web_search",
     "task",
     "wait",
-    "todo",
 ];
 
 /// Strict: no read tool, so the Director sees only what its Staff report.
-const STRICT_TOOLS: [&str; 3] = ["task", "wait", "todo"];
+const STRICT_TOOLS: [&str; 2] = ["task", "wait"];
 
 /// The `--tools` list for a profile; `None` means the launch passes no `--tools` at all.
 pub fn allow_list(profile: ToolProfile) -> Option<Vec<&'static str>> {

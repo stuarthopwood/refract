@@ -461,23 +461,6 @@ export const TOKEN_GUARD_KEYS: readonly TokenGuardKeyInfo[] = [
       'Return a structural outline instead of the file body when the agent reads a file without a range. Off means the agent sees the code in one read, which saves follow-up model calls.'
   },
   {
-    key: 'todo.eager',
-    label: 'Automatic todo lists',
-    kind: 'enum',
-    group: 'Tool output',
-    options: [
-      { value: 'default', label: 'Default' },
-      { value: 'preferred', label: 'Preferred' },
-      { value: 'always', label: 'Always' }
-    ],
-    impact: {
-      costlierWhen: setTo('preferred', 'always'),
-      text: 'The agent makes extra tool calls to keep a todo list.'
-    },
-    description:
-      'How hard the agent is pushed to write a todo list after your first message. Stronger settings add model calls for creating and ticking off the list.'
-  },
-  {
     key: 'tools.artifactSpillThreshold',
     label: 'Tool output spill threshold',
     live: true,

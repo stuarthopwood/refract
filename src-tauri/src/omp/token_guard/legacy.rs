@@ -121,4 +121,18 @@ mod tests {
         assert_eq!(both.overrides["tools.commands"], json!(true));
         assert!(!both.overrides.contains_key("tools.xdev"));
     }
+
+    #[tokio::test]
+    async fn a_stored_eager_todo_choice_is_dropped_and_the_rest_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            path(dir.path()),
+            r#"{"version":2,"overrides":{"todo.eager":"always","task.maxConcurrency":3}}"#,
+        )
+        .unwrap();
+        let all = effective(dir.path()).await;
+        assert!(!all.contains_key("todo.eager"));
+        assert_eq!(all["task.maxConcurrency"], json!(3));
+        assert_eq!(all["todo.enabled"], json!(false));
+    }
 }

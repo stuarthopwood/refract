@@ -11,7 +11,7 @@ import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSy
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName } from './verify-tauri-560-helpers.mjs';
-import { settleForScreenshot } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot } from './verify-settle-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -67,7 +67,7 @@ async function main() {
     await cdp.waitFor(`!!document.querySelector('[aria-label="Back to chat"]')`, { timeoutMs: 15_000, label: 'Settings opened' });
     await cdp.click(`Array.from(document.querySelectorAll('nav[aria-label="Settings sections"] button')).find((el) => el.textContent.trim() === 'Advanced')`);
     await cdp.waitFor(`document.body.textContent.includes('File read line limit')`, { timeoutMs: 15_000, label: 'Advanced section rendered' });
-    for (const label of ['File read line limit', 'Summarise files on read', 'Automatic todo lists', 'Start Sessions with prewalk']) {
+    for (const label of ['File read line limit', 'Summarise files on read', 'Start Sessions with prewalk']) {
       const found = await cdp.evaluate(`document.body.textContent.includes(${JSON.stringify(label)})`);
       findings.push(`Advanced row "${label}": ${found}`);
       if (!found) failures.push(`Advanced row missing: ${label}`);
@@ -98,12 +98,13 @@ async function main() {
     const log = readFileSync(debugLog, 'utf8');
     const argvLine = log.split('\n').find((l) => l.includes('--mode') && l.includes('--config'));
     const argv = argvLine ? JSON.parse(argvLine.match(/argv=(\[.*?\]) cwd=/)[1]) : [];
-    const cfg = argv[argv.indexOf('--config') + 1];
-    if (!cfg || !existsSync(cfg)) failures.push(`overlay path not found in omp argv: ${cfg}`);
+    const cfgs = argv.map((a, i) => (a === '--config' ? argv[i + 1] : null)).filter(Boolean);
+    const missing = cfgs.filter((file) => !existsSync(file));
+    if (cfgs.length === 0 || missing.length) failures.push(`overlay path not found in omp argv: ${missing.join(', ') || 'no --config'}`);
     else {
-      const overlay = readFileSync(cfg, 'utf8');
-      findings.push(`overlay passed to omp (${cfg}):\n${overlay}`);
-      for (const needle of [/defaultOnStartup:\s*false/, /\nprewalk:\n(?:  .*\n)*?  enabled: false/, /\nprewalk:\n(?:  .*\n)*?  auto: "off"/, /\nread:\n(?:  .*\n)*?  defaultLimit: 1000/, /\ntodo:\n  eager: "default"/, /\nread:\n(?:  .*\n)*?  summarize:\n    enabled: false/]) {
+      const overlay = cfgs.map((file) => readFileSync(file, 'utf8')).join('\n');
+      findings.push(`overlays passed to omp (${cfgs.join(', ')}):\n${overlay}`);
+      for (const needle of [/defaultOnStartup:\s*false/, /\nprewalk:\n(?:  .*\n)*?  enabled: false/, /\nprewalk:\n(?:  .*\n)*?  auto: "off"/, /\nread:\n(?:  .*\n)*?  defaultLimit: 1000/, /\ntodo:\n  enabled: false/, /\nread:\n(?:  .*\n)*?  summarize:\n    enabled: false/]) {
         if (!needle.test(overlay)) failures.push(`overlay missing ${needle}`);
       }
     }

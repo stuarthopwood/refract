@@ -486,7 +486,7 @@ async fn a_strict_director_launch_passes_only_delegation_tools() {
         .await
         .unwrap();
 
-    assert_eq!(pairs(&args, "--tools"), vec!["task,wait,todo".to_string()]);
+    assert_eq!(pairs(&args, "--tools"), vec!["task,wait".to_string()]);
 }
 
 #[tokio::test]

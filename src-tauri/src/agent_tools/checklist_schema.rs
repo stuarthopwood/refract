@@ -11,9 +11,9 @@ add to. `create` starts one (give a unique `requestId`); `update` applies up to 
 and needs `baseRev`; `get` reads it back, and a `get` without `baseRev` also marks the developer \
 changes it lists as seen. Always call `get` before you edit a checklist you have not read in this \
 run, and quote the `seenRev` of the last result, not `rev`, as `baseRev` on `update` and on a `get` \
-that must not mark them seen, so developer changes in `userChanges` reach you. This is not the \
-working mode's plan and does not \
-replace it; the OMP todo is for your own scratch tracking. Give the developer the items only they \
+that must not mark them seen, so developer changes in `userChanges` reach you. This checklist is \
+your plan for the work: put your steps here, not in a private list. It does not replace the working \
+mode's plan. Give the developer the items only they \
 can do by setting `owner` to `human` when you create or add them (`agent` is the default, `either` \
 lets both complete it). You cannot edit or remove what the developer wrote, or complete a step \
 that is theirs. Keep it current in the same turn as the work: before you start a step, set it \
