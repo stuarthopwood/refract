@@ -590,3 +590,7 @@ impl SettingsStore {
 #[cfg(test)]
 #[path = "settings_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "settings_readout_tests.rs"]
+mod readout_tests;
