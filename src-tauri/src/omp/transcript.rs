@@ -40,6 +40,8 @@ use stream_delta::DeltaStream;
 mod notice_source;
 #[cfg(test)]
 mod notice_source_tests;
+#[cfg(test)]
+mod hidden_tool_tests;
 
 /// One renderer-facing transcript row, wire-identical to `model.ts`'s `TranscriptItem`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

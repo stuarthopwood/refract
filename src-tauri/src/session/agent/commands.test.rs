@@ -120,26 +120,26 @@ fn filter_supported_commands_drops_an_unverified_builtin() {
 #[test]
 fn filter_supported_commands_prunes_a_verified_builtins_subcommands() {
     let raw = vec![json!({
-        "name": "todo",
+        "name": "session",
         "source": "builtin",
         "subcommands": [
-            { "name": "expand" },
+            { "name": "info" },
             { "name": "copy" }, // not in the verified table
         ]
     })];
     let out = filter_supported_commands(&raw, &[]);
-    let todo = out
+    let session = out
         .iter()
-        .find(|c| c.get("name").and_then(Value::as_str) == Some("todo"))
-        .expect("todo listed");
-    let subs: Vec<&str> = todo
+        .find(|c| c.get("name").and_then(Value::as_str) == Some("session"))
+        .expect("session listed");
+    let subs: Vec<&str> = session
         .get("subcommands")
         .and_then(Value::as_array)
         .unwrap()
         .iter()
         .filter_map(|s| s.get("name").and_then(Value::as_str))
         .collect();
-    assert_eq!(subs, vec!["expand"]);
+    assert_eq!(subs, vec!["info"]);
 }
 
 #[test]
@@ -534,12 +534,12 @@ fn a_disabled_pre_installed_command_is_not_listed() {
 fn a_pre_installed_command_is_not_listed_under_a_name_a_builtin_holds() {
     let raw = vec![
         json!({ "name": "ratchet", "aliases": ["rt"], "source": "builtin" }),
-        json!({ "name": "todo", "source": "builtin" }),
+        json!({ "name": "session", "source": "builtin" }),
     ];
     let macros = [
         macro_command("ratchet", true),
         macro_command("rt", true),
-        macro_command("todo", true),
+        macro_command("session", true),
         macro_command("switch", true),
         macro_command("new", true),
     ];
@@ -554,9 +554,9 @@ fn a_pre_installed_command_is_not_listed_under_a_name_a_builtin_holds() {
             "{name}"
         );
     }
-    let todo = named(&out, "todo");
-    assert_eq!(todo.len(), 1, "the builtin stays");
-    assert_ne!(todo[0]["source"], "preinstalled");
+    let session = named(&out, "session");
+    assert_eq!(session.len(), 1, "the builtin stays");
+    assert_ne!(session[0]["source"], "preinstalled");
 }
 
 #[test]
@@ -588,7 +588,7 @@ fn a_disabled_pre_installed_command_leaves_a_file_command_of_its_name_alone() {
 fn no_pre_installed_commands_leaves_the_list_as_it_was() {
     let raw = vec![
         json!({ "name": "readme", "source": "file" }),
-        json!({ "name": "todo", "source": "builtin", "subcommands": [{ "name": "start" }] }),
+        json!({ "name": "session", "source": "builtin", "subcommands": [{ "name": "info" }] }),
     ];
 
     let out = filter_supported_commands(&raw, &[]);
@@ -598,7 +598,7 @@ fn no_pre_installed_commands_leaves_the_list_as_it_was() {
         0
     );
     assert_eq!(named(&out, "readme").len(), 1);
-    assert_eq!(named(&out, "todo").len(), 1);
+    assert_eq!(named(&out, "session").len(), 1);
 }
 
 #[test]

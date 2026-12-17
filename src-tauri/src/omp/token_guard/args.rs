@@ -23,7 +23,7 @@ pub async fn launch_args(
 }
 
 /// Split from `launch_args` so a test can pick the migrated or legacy branch without touching the real omp config.
-async fn build_args(
+pub(crate) async fn build_args(
     dir: &Path,
     migrated: bool,
     stacked: bool,
@@ -32,16 +32,6 @@ async fn build_args(
 ) -> (Vec<String>, Vec<String>) {
     let mut args = Vec::new();
     let mut warnings = Vec::new();
-    match overlay::write_pins(dir).await {
-        Ok(path) => {
-            args.push("--config".to_string());
-            args.push(path.to_string_lossy().into_owned());
-        }
-        Err(err) => warn(
-            &mut warnings,
-            format!("could not write the agent pins overlay ({err})"),
-        ),
-    }
     if !migrated {
         overlay::note_legacy_launch();
         let legacy = legacy::effective(dir).await;
@@ -55,6 +45,17 @@ async fn build_args(
                 format!("could not write the agent overlay ({err})"),
             ),
         }
+    }
+    // Later `--config` overlays win, so the pins go last to beat a stored legacy choice.
+    match overlay::write_pins(dir).await {
+        Ok(path) => {
+            args.push("--config".to_string());
+            args.push(path.to_string_lossy().into_owned());
+        }
+        Err(err) => warn(
+            &mut warnings,
+            format!("could not write the agent pins overlay ({err})"),
+        ),
     }
     match rules::write(dir, stacked, staff_names, peer).await {
         Ok(path) => {
@@ -112,6 +113,25 @@ mod tests {
             let text = std::fs::read_to_string(pins).unwrap();
             assert!(text.contains("todo:\n  enabled: false\n"), "{text}");
         }
+    }
+
+    // Later overlays win (omp://config-usage.md "later files override earlier files").
+    #[tokio::test]
+    async fn a_stored_todo_enabled_override_cannot_beat_the_pins_overlay() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            legacy::path(dir.path()),
+            r#"{"version":2,"overrides":{"todo.enabled":true}}"#,
+        )
+        .unwrap();
+        let (args, warnings) = build_args(dir.path(), false, false, false, None).await;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let configs = config_paths(&args);
+        assert_eq!(configs.len(), 2, "{configs:?}");
+        assert!(configs[0].ends_with(overlay::FILE_NAME), "{configs:?}");
+        assert!(configs[1].ends_with(overlay::PINS_FILE_NAME), "{configs:?}");
+        let legacy_text = std::fs::read_to_string(configs[0]).unwrap();
+        assert!(legacy_text.contains("todo:\n  enabled: true\n"), "{legacy_text}");
     }
 
     #[tokio::test]

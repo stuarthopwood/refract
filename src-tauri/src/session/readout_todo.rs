@@ -70,6 +70,18 @@ pub(super) fn parse_todo_phases(value: &Value) -> Option<Vec<TodoPhaseState>> {
     )
 }
 
+/// The full phases tree a `todo` tool-end frame carries; `None` for any other tool or a frame without one.
+pub(super) fn todo_phases_from_tool_end(frame: &Value) -> Option<Vec<TodoPhaseState>> {
+    if frame.get("toolName").and_then(Value::as_str) != Some("todo") {
+        return None;
+    }
+    frame
+        .get("result")
+        .and_then(|r| r.get("details"))
+        .and_then(|d| d.get("phases"))
+        .and_then(parse_todo_phases)
+}
+
 /// Full `todoTree` for the pinned panel. `null` when there is no list. An empty array stays
 /// empty so the renderer applies one "no plan" rule.
 pub(super) fn build_todo_tree(phases: Option<&Vec<TodoPhaseState>>) -> Value {

@@ -28,7 +28,6 @@ fn supported_omp_subcommands(name: &str) -> Option<&'static [&'static str]> {
             "off", "minimal", "low", "medium", "high", "xhigh", "max", "auto",
         ]),
         "dump" => Some(&["all"]),
-        "todo" => Some(&["expand", "collapse", "append", "start", "done", "rm"]),
         "session" => Some(&["info"]),
         "jobs" => Some(&["full"]),
         "usage" => Some(&["show"]),

@@ -23,8 +23,6 @@ pub struct SessionReadout {
     #[serde(rename = "current-time")]
     pub current_time: bool,
     pub subagents: bool,
-    #[serde(rename = "todo-progress")]
-    pub todo_progress: bool,
     #[serde(rename = "current-work")]
     pub current_work: bool,
 }
