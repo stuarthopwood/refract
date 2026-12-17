@@ -45,3 +45,9 @@ export function filterKeyAction(key: string): FilterAction | null {
       return null
   }
 }
+
+/** Scrolls the active role chip and model into view only while focus is inside the picker; on mount it would scroll the whole menu past its Mode items. */
+export function scrollActiveIntoView(body: Element | null, focused: Element | null): void {
+  if (!body || !focused || !body.contains(focused)) return
+  for (const el of body.querySelectorAll<HTMLElement>('[data-active="true"]')) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}

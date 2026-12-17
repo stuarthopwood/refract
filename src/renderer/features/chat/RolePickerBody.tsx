@@ -17,7 +17,7 @@ import { useChatAreaAnnouncer } from './chatAreaAnnouncer'
 import { cancelCycle, useCyclingRole, useRoleCycleStore, useSessionRoles } from './roleCycleStore'
 import { friendlyRoleModel, resolveRoleModelName, shortModelName, shownText } from './roleModelText'
 import { useRoleCycleShortcut } from './useRoleCycleShortcut'
-import { filterKeyAction, roleRowKeyAction } from './rolePickerKeys'
+import { filterKeyAction, roleRowKeyAction, scrollActiveIntoView } from './rolePickerKeys'
 import { ListboxOption } from '@/components/ui/listbox-option'
 
 type ApplyResult = { ok: true; value: { queued?: boolean } } | { ok: false; error: Parameters<typeof notify>[0] }
@@ -69,6 +69,7 @@ export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAnd
   const [retrying, setRetrying] = useState(false)
   const filterInputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
   const modelsHeadingId = useId()
 
@@ -123,12 +124,9 @@ export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAnd
   }, [filter])
 
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      listRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
-      roleRowRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    })
+    const raf = requestAnimationFrame(() => scrollActiveIntoView(bodyRef.current, document.activeElement))
     return () => cancelAnimationFrame(raf)
-  }, [activeModel, roleActive, roleRowRef])
+  }, [activeModel, roleActive])
 
   async function apply(label: string, call: () => Promise<ApplyResult>) {
     cancelCycle(sessionId)
@@ -214,7 +212,7 @@ export function RolePickerBody({ sessionId, rowRef: roleRowRef, onDone: closeAnd
 
   const nextModel = pending?.model ?? null
   return (
-    <div className="flex w-80 max-w-full flex-col">
+    <div ref={bodyRef} className="flex w-80 max-w-full flex-col">
       <div
         ref={roleRowRef}
         role="listbox"
