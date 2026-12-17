@@ -45,7 +45,7 @@ Refract is a desktop harness for OMP (oh-my-pi), a coding agent. It hosts one OM
 - **Vocabulary:** `CONTEXT.md` is the shared glossary (Project, Session, Worktree, Conversation, Personal Agent, Child Session, Lane and so on). UI text uses its preferred terms and avoids the listed alternatives. UI copy follows Google developer documentation style, sentence case, verb first for actions.
 - **Density:** the 8px spacing grid; Chat row spacing offers Tight, Compact (default) and Comfy.
 - **Destructive actions** name what will be lost before they happen. Every action has a visible button; shortcuts are a second way, never the only way.
-- **Undecided:** a packaged installer (lane R11, issue #794) is not built; the right pane is not fully built **[inferred from README status, which may be stale]**.
+- **Distribution:** Refract ships as a Windows installer (`Refract_<version>_x64-setup.exe`) on GitHub Releases, with in-app updates. The right pane is built: git changes, files, pull requests, side chat, checklist, terminal and the other panels.
 
 ## Brand Commitments
 
