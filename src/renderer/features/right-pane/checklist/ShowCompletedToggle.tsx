@@ -17,7 +17,7 @@ export function ShowCompletedToggle({ pressed, onPressedChange }: ShowCompletedT
           {pressed ? <EyeIcon aria-hidden /> : <EyeOffIcon aria-hidden />}
         </Toggle>
       </TooltipTrigger>
-      <TooltipContent>Show completed steps</TooltipContent>
+      <TooltipContent>Show completed</TooltipContent>
     </Tooltip>
   )
 }
