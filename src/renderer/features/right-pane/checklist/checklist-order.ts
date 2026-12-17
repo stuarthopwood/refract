@@ -61,11 +61,10 @@ function scopeSections(items: readonly ChecklistItem[], scope: ReadonlySet<strin
 }
 
 /**
- * The list for a view as sections, one run per checklist group in order of first appearance, "Other steps" last. With no timed
- * unfinished step each group is one plain section in dependency order. Otherwise a group's unfinished steps sort by due instant
- * under their time heading, a step taking the earliest rank among itself and everything that waits on it; complete steps
- * (shown by **All** or **Mine** with `showCompleted`) follow in stored order. A parallel group never crosses a time or a group
- * heading. `pinnedId` keeps one step listed that the view would hide, for a reveal. The stored order is never touched.
+ * The list for a view as sections, one run per group in first-appearance order, "Other steps" last. With no timed unfinished step
+ * a group is one plain section in dependency order; otherwise its unfinished steps sort by due instant under time headings, each
+ * step ranked by the earliest of itself and what waits on it, and complete steps follow in stored order. A parallel group never
+ * crosses a time or group heading. `pinnedId` keeps one hidden step listed, for a reveal; the stored order is never touched.
  */
 export function listSections(items: readonly ChecklistItem[], view: ChecklistView, showCompleted: boolean, now: number, pinnedId: string | null = null): ListSection[] {
   const visible = new Set(visibleItems(items, view, showCompleted).map((item) => item.id))

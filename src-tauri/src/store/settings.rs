@@ -78,7 +78,6 @@ pub struct Settings {
     pub chat_row_density: ChatRowDensity,
     /// Checklist panel tab; default `Todo` (#2150).
     pub checklist_view: ChecklistView,
-    /// Whether Mine and All list completed checklist steps; default `false`.
     pub checklist_show_completed: bool,
     /// Session row Activity line wording; default `Plain` (#526).
     pub activity_text: ActivityText,
@@ -288,7 +287,6 @@ impl SettingsStore {
         let status_style = status_style::parse(&object);
         let chat_row_density = chat_row_density::parse(&object);
         let checklist_view = checklist_view::parse(&object);
-        let checklist_show_completed = checklist_show_completed::parse(&object);
         let activity_text = activity_text::parse(&object);
         let transcript_display = transcript_display::parse(&object);
 
@@ -417,7 +415,7 @@ impl SettingsStore {
             status_style,
             chat_row_density,
             checklist_view,
-            checklist_show_completed,
+            checklist_show_completed: checklist_show_completed::parse(&object),
             activity_text,
             transcript_display,
             show_sample_data,
