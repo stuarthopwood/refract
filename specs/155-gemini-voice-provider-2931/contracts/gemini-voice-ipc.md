@@ -40,6 +40,8 @@ Returned as `IpcError`; `message` is plain English with no key, URL or raw body.
 | `invalid-argument` | bad request field (existing code) | shown as the message |
 | `settings-write-failed` | save failed (existing code) | shown as the message |
 
+A failure that reached Google may also carry `model` (string), `status` (the HTTP status or WebSocket close code, number) and `reason` (Google's own words, redacted of the key, URLs and raw bodies). Each is omitted when unknown; the Live `voice:liveError` event carries the same three fields (spec 158 contract).
+
 ## Settings keys (flat in `Settings`; see data-model.md for validation)
 
 `voiceLiveProvider`, `voiceDictationProvider`, `voiceRepliesProvider` (absent when unset), `voiceLiveModel`, `voiceDictationModel`, `voiceRepliesModel` (absent when unset), `voiceLiveThinkingLevel` (always present, default `minimal`), `voicePersona` (always present, default `""`).
