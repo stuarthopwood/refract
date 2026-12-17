@@ -129,7 +129,8 @@ function OptionLabel({ option, labelId, descId, reasonId, refs }: { option: AskC
       )}
       {option.description && (
         <div id={descId} className="col-start-2 w-full min-w-0">
-          <Markdown id={descId} text={option.description} inert className="text-xs text-muted-foreground" />
+          {/* The code fill, not the row fill: syntax colours miss their floor on the muted and success row fills. */}
+          <Markdown id={descId} text={option.description} inert embedded className="text-xs text-muted-foreground" />
         </div>
       )}
     </>

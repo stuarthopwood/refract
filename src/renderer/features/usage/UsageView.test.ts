@@ -40,19 +40,27 @@ vi.mock('@/components/ScreenSection', () => ({
   ScreenSection: ({ title, loading }: { title: string; loading?: boolean }) => createElement('div', { 'data-section': title, 'data-loading': String(loading === true) })
 }))
 vi.mock('@/components/ProgressStrip', () => ({ ProgressStrip: () => null }))
-vi.mock('./UsageFilters', () => ({ UsageFilters: () => null, clearUsageFilters: () => undefined, countActiveFilters: () => 0 }))
+vi.mock('./UsageFilters', () => ({
+  UsageFilters: () => null,
+  clearUsageFilters: () => undefined,
+  countActiveFilters: (f: { range?: string }) => (f.range === 'custom' ? 1 : 0)
+}))
 vi.mock('./UsageEmptyState', () => ({ UsageEmptyState: () => null }))
 vi.mock('./AverageCards', () => ({ AverageCards: ({ loading }: { loading: boolean }) => createElement('div', { 'data-averages-loading': String(loading) }) }))
 vi.mock('./BudgetCard', () => ({ BudgetCard: () => null }))
 vi.mock('./CallLogTable', () => ({ CallLogTable: () => null }))
-vi.mock('./FrustrationCard', () => ({ FrustrationCard: () => null }))
+vi.mock('./FrustrationCard', () => ({ FrustrationCard: () => createElement('i', { 'data-frustration': 'card' }) }))
 vi.mock('./HeadlineCards', () => ({ HeadlineCards: () => null }))
 vi.mock('./SpendChart', () => ({ SpendChart: () => createElement('i', { 'data-chart': 'spend' }) }))
 vi.mock('./AgentSplitChart', () => ({
   AgentSplitChart: ({ rows, loading }: { rows: unknown[]; loading: boolean }) =>
     createElement('i', { 'data-chart': 'agent', 'data-rows': String(rows.length), 'data-loading': String(loading) })
 }))
-vi.mock('./TokenMixChart', () => ({ TokenMixChart: () => null }))
+vi.mock('./TokenMixChart', () => ({ TokenMixChart: () => createElement('i', { 'data-chart': 'tokenmix' }) }))
+vi.mock('./UsageVoiceSection', () => ({
+  UsageVoiceSection: ({ byDay, loading }: { byDay: unknown[]; loading: boolean }) =>
+    createElement('i', { 'data-voice': String(byDay.length), 'data-loading': String(loading) })
+}))
 vi.mock('./UsageTables', () => ({ ErrorCategoryTable: () => null, ModelTable: () => null, ProjectTable: () => null, ToolTable: () => null, TopSessionsTable: () => null }))
 
 import { UsageView } from './UsageView'
@@ -81,6 +89,8 @@ function renderWith(overrides: Record<string, unknown>): string {
     frustration: null,
     bucket: 'day',
     setBucket: () => undefined,
+    voice: {},
+    voiceByDay: [{}, {}],
     ...overrides
   }
   return renderToStaticMarkup(createElement(UsageView))
@@ -172,6 +182,46 @@ describe('UsageView agent split (#2036)', () => {
 
   it('skeletons_the_chart_until_the_first_load_finishes', () => {
     expect(renderWith({ loaded: false })).toContain('data-chart="agent" data-rows="1" data-loading="true"')
+  })
+})
+
+describe('UsageView voice section (#2933)', () => {
+  it('sits_directly_after_the_token_mix_chart', () => {
+    const html = renderWith({})
+    expect(html.indexOf('data-chart="tokenmix"')).toBeGreaterThan(-1)
+    expect(html.indexOf('data-chart="tokenmix"')).toBeLessThan(html.indexOf('data-voice'))
+  })
+
+  it('hands_the_voice_figures_and_loading_state_from_the_store', () => {
+    expect(renderWith({})).toContain('data-voice="2" data-loading="false"')
+    expect(renderWith({ loaded: false })).toContain('data-voice="2" data-loading="true"')
+  })
+
+  it('still_shows_voice_when_no_session_history_was_found', () => {
+    expect(renderWith({ status: { ...status, found: false, sessionsSeen: 0 } })).toContain('data-voice')
+  })
+
+  it('still_shows_voice_when_filters_leave_no_session_usage', () => {
+    const html = renderWith({ filters: { range: 'custom' }, summary: { calls: 0 } })
+    expect(html).toContain('No usage matches these filters.')
+    expect(html).toContain('data-voice')
+  })
+
+  it('mounts_voice_between_the_token_mix_chart_and_the_frustration_card', () => {
+    const html = renderWith({ jokes: true, frustration: {} })
+    const tokenMix = html.indexOf('data-chart="tokenmix"')
+    const voice = html.indexOf('data-voice')
+    const frustration = html.indexOf('data-frustration')
+    expect(tokenMix).toBeGreaterThan(-1)
+    expect(frustration).toBeGreaterThan(-1)
+    expect(tokenMix).toBeLessThan(voice)
+    expect(voice).toBeLessThan(frustration)
+  })
+
+  it('keeps_exactly_one_polite_live_region_on_the_page', () => {
+    const html = renderWith({ refreshing: true })
+    expect(html.match(/aria-live="polite"/g)).toHaveLength(1)
+    expect(html.match(/role="status"/g)).toHaveLength(1)
   })
 })
 

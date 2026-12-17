@@ -6,6 +6,7 @@ import { Markdown } from './Markdown'
 import { AgentMessageRow, AgentSteerRow } from './AgentMessageRow'
 import { AdvisoryRow, AdvisoryRunRow } from './AdvisoryRow'
 import { isAdvisoryRun, type AdvisoryGroupedTranscriptItem } from './groupAdvisoryItems'
+import { voiceTurnKindOf } from '../../../shared/voiceLive'
 import { isAgentSteerGroup, isToolGroup, isThoughtRun } from './groupToolItems'
 import { ThoughtRunRow } from './ThoughtRunRow'
 import { MidTurnProseRow } from './MidTurnProseRow'
@@ -121,7 +122,7 @@ function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUr
         <MessageMenu id={item.id} text={item.text} streaming={item.streaming} sessionId={sessionId} entryActions="fork">
           <Message>
             <MessageContent className="w-full">
-              <Markdown id={item.id} text={item.text} streaming={item.streaming} variant="chat" className="text-chat-foreground" />
+              <Markdown id={item.id} text={item.text} streaming={item.streaming} variant="chat" chat className="text-chat-foreground" />
               {item.streaming && (
                 <span aria-hidden className="ml-1 inline-block h-4 w-1.5 animate-pulse bg-foreground/50 align-middle" />
               )}
@@ -160,7 +161,7 @@ function TranscriptRowContent({ item, sessionId, pending, userName, userAvatarUr
       return <RequestItemRow item={item} sessionId={sessionId} pending={pending} resolvedAsk={resolvedAsk} />
 
     case 'notice':
-      return <NoticeRow level={item.level} text={item.text} source={item.source} commandOutput={item.id.startsWith(COMMAND_OUTPUT_NOTICE_PREFIX)} sessionId={sessionId} itemId={item.id} />
+      return <NoticeRow level={item.level} text={item.text} source={item.source} commandOutput={item.id.startsWith(COMMAND_OUTPUT_NOTICE_PREFIX)} sessionId={sessionId} itemId={item.id} context={voiceTurnKindOf(item.id) ?? undefined} />
 
     case 'turn-error':
       return <TurnErrorRow item={item} sessionId={sessionId} />

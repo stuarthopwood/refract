@@ -3,6 +3,7 @@ pub mod agent_tools;
 pub mod avatar;
 pub mod checklist;
 pub mod events;
+pub mod events_voice;
 pub mod fs;
 pub mod git;
 pub mod github;

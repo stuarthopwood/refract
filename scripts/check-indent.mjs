@@ -18,6 +18,11 @@ export function isVendoredDesignDir(relPosix) {
   return /^docs\/design\/[^/]+$/.test(relPosix);
 }
 
+// The Impeccable design skill is vendored upstream code we do not author or reformat.
+export function isVendoredSkillDir(relPosix) {
+  return /^\.(claude|omp)\/skills\/impeccable$/.test(relPosix);
+}
+
 function* walk(dir) {
   let entries;
   try {
@@ -29,7 +34,8 @@ function* walk(dir) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (EXCLUDED_DIRS.has(entry.name)) continue;
-      if (isVendoredDesignDir(path.relative(repoRoot, full).split(path.sep).join('/'))) continue;
+      const relDir = path.relative(repoRoot, full).split(path.sep).join('/');
+      if (isVendoredDesignDir(relDir) || isVendoredSkillDir(relDir)) continue;
       yield* walk(full);
     } else if (entry.isFile() && /\.(ts|tsx|js|mjs)$/.test(entry.name)) {
       yield full;

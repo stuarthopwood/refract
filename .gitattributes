@@ -3,3 +3,10 @@
 # eol=lf keeps its on-disk bytes LF regardless of a checkout's core.autocrlf setting, in addition
 # to the CRLF-normalisation those scripts already do on read -- belt and braces, not an either/or.
 CHANGELOG.md text eol=lf
+
+# The Impeccable skill ships a POSIX launcher and a checksum list that its CLI verifies byte for
+# byte; CRLF from a checkout's core.autocrlf breaks both. Its Windows shim keeps CRLF.
+.claude/skills/impeccable/** text eol=lf
+.omp/skills/impeccable/** text eol=lf
+.claude/skills/impeccable/scripts/impeccable.cmd text eol=crlf
+.omp/skills/impeccable/scripts/impeccable.cmd text eol=crlf

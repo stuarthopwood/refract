@@ -11,6 +11,45 @@ import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { DARK_HC_PAIRS } from './dark-hc-contrast-pairs.mjs'
 import { HIGH_CONTRAST_THEMES, STANDARD_THEMES } from './theme-groups.mjs'
 
+// Where `text-accent-secondary` renders: the page and card, the Session row (resting, hover, selected), the checklist
+// StepCard on the right pane, the code block header (on whichever card fill hosts the block: the shared chat card fill, the approval card, the Ask card's `--card` or a dialog's `--popover`), and the composer mode pill
+// (resting on the page, or on the opaque composer fill in the high-contrast presets; hover and open on the control wash).
+// `--composer-background` is `transparent` in every other preset, which has no colour to measure.
+const ACCENT_SECONDARY_TEXT_SURFACES = [
+  { bg: 'background' },
+  { bg: 'card' },
+  { bg: 'sidebar' },
+  { bg: 'session-row-hover-bg' },
+  { bg: 'session-row-selected-bg' },
+  { bg: 'sidebar-right' },
+  { bg: 'chat-card-bg', on: 'background' },
+  { bg: 'approval-card-bg', on: 'background' },
+  { bg: 'popover' },
+  { bg: 'state-working-tint', on: 'background' },
+  { bg: 'surface-1' },
+  { bg: 'composer-background', onlyHighContrast: true },
+  { bg: 'composer-control-hover-bg' }
+]
+
+// The `css-variables` syntax theme's token colours, painted on the code block fill (the Shiki themes are measured in shikiTokenContrastRows).
+const CODE_SYNTAX_FG = ['syntax-keyword', 'syntax-function', 'syntax-string', 'syntax-constant', 'syntax-parameter', 'syntax-punctuation', 'syntax-comment']
+// A code or table block keeps its host's fill (embedded blocks are transparent), so every card fill that can host one is gated.
+const BLOCK_HOST_FILLS = [
+  { bg: 'chat-card-bg', on: 'background' },
+  { bg: 'approval-card-bg', on: 'background' },
+  { bg: 'card' },
+  { bg: 'popover' },
+  { bg: 'state-working-tint', on: 'background' },
+  { bg: 'surface-1' },
+  { bg: 'sidebar-right' }
+]
+function syntaxRowsOn({ bg, on }) {
+  return CODE_SYNTAX_FG.flatMap((fg) => [
+    { fg, bg, ...(on && { on }), min: 4.5, onlyThemes: STANDARD_THEMES },
+    { fg, bg, ...(on && { on }), min: 7, onlyThemes: HIGH_CONTRAST_THEMES }
+  ])
+}
+
 export const PAIRS = [
   // #887: the ten Project colour presets on the Session list background.
   ...Array.from({ length: 10 }, (_, i) => ({ fg: `project-${i + 1}`, bg: 'sidebar', min: 4.5 })),
@@ -143,6 +182,7 @@ export const PAIRS = [
   { fg: 'foreground', bg: 'chat-card-bg', on: 'background', min: 4.5 },
   { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 1.39 },
   { fg: 'divider', bg: 'chat-card-bg', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
+  { fg: 'composer-rule', bg: 'background', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   { fg: 'chat-card-bg', bg: 'background', min: 1.04 },
   // #2318 (FR-179, SC-023): the redesigned Subagents card. Titles and the 78% `--chat-foreground` outcome text sit on the card fill and on
   // the sub-card's `--surface-1` step; muted labels, the green tick and the running accent text share those two surfaces.
@@ -295,10 +335,19 @@ export const PAIRS = [
   { fg: 'approval-card-border', bg: 'approval-card-bg', on: 'background', min: 3, onlyThemes: HIGH_CONTRAST_THEMES },
   // The standard-theme ring is the 10%-foreground `--elevated-edge`, a decorative card edge (about 1.2:1 against the card even when opaque); the card text carries the content.
   { fg: 'approval-card-border', bg: 'approval-card-bg', on: 'background', min: 3, informationalThemes: STANDARD_THEMES },
-  // #2055: code blocks paint `--color-code-block` (the code token at `--chat-code-block-alpha`, 85% outside High Contrast); the CodeBlock header label is `text-muted-foreground`. Diff headers read `muted-foreground` on `chat-card-bg` above.
-  { fg: 'code-block-fg', bg: 'color-code-block', on: 'background', min: 4.5 },
-  { fg: 'code-block-fg', bg: 'color-code-block', on: 'background', min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
-  { fg: 'muted-foreground', bg: 'color-code-block', on: 'background', min: 4.5 },
+  // A chat code or table block paints `--chat-card-bg` (over the page) unless it is embedded in a card, where it is transparent and shows that card's fill; the header label is `text-accent-secondary` (gated above) and the controls are `text-muted-foreground`.
+  ...BLOCK_HOST_FILLS.flatMap((host) => {
+    const { bg } = host
+    const on = host.on ? { on: host.on } : {}
+    return [
+      { fg: 'code-block-fg', bg, ...on, min: 4.5 },
+      { fg: 'code-block-fg', bg, ...on, min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
+      { fg: 'muted-foreground', bg, ...on, min: 4.5 },
+      { fg: 'md-table-header-fg', bg, ...on, min: 4.5 },
+      { fg: 'md-table-header-fg', bg, ...on, min: 7, onlyThemes: HIGH_CONTRAST_THEMES },
+      ...syntaxRowsOn(host)
+    ]
+  }),
   { fg: 'composer-control-fg', bg: 'background', min: 4.5 },
   { fg: 'composer-control-hover-fg', bg: 'composer-control-hover-bg', min: 4.5 },
   { fg: 'composer-control-open-fg', bg: 'composer-control-open-bg', min: 4.5 },
@@ -345,6 +394,15 @@ export const PAIRS = [
   { fg: 'destructive', bg: 'severity-error-bg', on: 'background', min: 3 }, // the error tone's icon is `text-destructive`
   // The paused tone's icon (`text-state-paused`) aliases `--muted-foreground` on its `bg-muted` frame, already gated above at 4.5.
   // Its Cancel pause button hovers to `bg-background` (`--accent` equals `--muted` and would vanish into the frame): `foreground` and `muted-foreground` on `background` are gated above at 4.5.
+  // The secondary-accent label colour: text on every surface a consumer paints it on, and the non-text floor on the two page surfaces (stricter in the high-contrast presets, whose edges are 4.5:1). Distinctness from the status hues is a hue check in accent-secondary-contrast.mjs.
+  ...ACCENT_SECONDARY_TEXT_SURFACES.flatMap(({ bg, on, onlyHighContrast }) => [
+    ...(onlyHighContrast ? [] : [{ fg: 'accent-secondary', bg, ...(on && { on }), min: 4.5, onlyThemes: STANDARD_THEMES }]),
+    { fg: 'accent-secondary', bg, ...(on && { on }), min: 7, onlyThemes: HIGH_CONTRAST_THEMES }
+  ]),
+  ...['background', 'card'].flatMap((bg) => [
+    { fg: 'accent-secondary', bg, min: 3, onlyThemes: STANDARD_THEMES },
+    { fg: 'accent-secondary', bg, min: 4.5, onlyThemes: HIGH_CONTRAST_THEMES }
+  ]),
   ...DARK_HC_PAIRS,
 ]
 
@@ -499,27 +557,33 @@ export async function shikiTokenContrastRows(themes, themeMetadata) {
   for (const [themeId, props] of Object.entries(themes)) {
     const syntaxTheme = themeMetadata[themeId]?.syntaxTheme
     const card = props['card']
-    const codeSurface = props['color-code-block']
     if (syntaxTheme === 'css-variables') continue // #456: tokens checked in markdown-token-contrast.mjs
-    if (!syntaxTheme || !card || !codeSurface || !props['background']) {
+    if (!syntaxTheme || !card || !props['chat-card-bg'] || !props['approval-card-bg'] || !props['popover'] || !props['background']) {
       rows.push({ themeId, fg: 'shiki token colour', bg: 'card', min: 4.5, ratio: null, pass: false, note: `'${themeId}' has no syntaxTheme (themes.ts) or --card token (globals.css)` })
       continue
     }
-    // The block paints `--color-code-block` (85% outside High Contrast) over the page, not opaque `--card` (#2055).
-    const surfaceLinear = resolvedLinear(codeSurface, props['background'])
-    const cardLum = relativeLuminance(surfaceLinear)
-    for (const [hex, scope] of tokenColoursByTheme.get(syntaxTheme)) {
-      const ratio = contrastRatio(relativeLuminance(hexToLinearSrgb(hex)), cardLum)
-      rows.push({
-        themeId,
-        fg: `shiki:${syntaxTheme} ${scope}`,
-        bg: 'color-code-block on background',
-        min: 4.5,
-        ratio,
-        pass: ratio >= 4.5,
-        fgHex: hex,
-        bgHex: linearToHex(surfaceLinear),
-      })
+    // The block paints the shared `--chat-card-bg` over the page, or is transparent over the card it is embedded in.
+    const fills = [
+      { name: 'chat-card-bg on background', linear: resolvedLinear(props['chat-card-bg'], props['background']) },
+      { name: 'approval-card-bg on background', linear: resolvedLinear(props['approval-card-bg'], props['background']) },
+      { name: 'card', linear: resolvedLinear(card, props['background']) },
+      { name: 'popover', linear: resolvedLinear(props['popover'], props['background']) },
+    ]
+    for (const fill of fills) {
+      const fillLum = relativeLuminance(fill.linear)
+      for (const [hex, scope] of tokenColoursByTheme.get(syntaxTheme)) {
+        const ratio = contrastRatio(relativeLuminance(hexToLinearSrgb(hex)), fillLum)
+        rows.push({
+          themeId,
+          fg: `shiki:${syntaxTheme} ${scope}`,
+          bg: fill.name,
+          min: 4.5,
+          ratio,
+          pass: ratio >= 4.5,
+          fgHex: hex,
+          bgHex: linearToHex(fill.linear),
+        })
+      }
     }
   }
   return rows

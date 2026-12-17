@@ -3,26 +3,31 @@
 //! after two idle minutes so a rarely used feature holds no memory.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tokio::sync::mpsc::UnboundedReceiver;
+use refract_voice::protocol::CaptureMode;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use super::cloud_dictation::{ClipJob, CloudTranscribe};
+use super::cloud_usage::{CloudUsage, UsageRow};
 use super::error::VoiceError;
 use super::events::{EventSink, Outcome, Phase, RecordingInfo, SpeakSink, VoiceEvent};
-use super::sidecar::{SidecarClient, SidecarEvent};
+use super::sidecar::{CloudAudioError, SidecarClient};
 use super::spawn::{Launched, Spawner, SIDECAR_THREADS};
 use super::speak::SpeechState;
+use super::usage_sink::LocalUsage;
+use crate::usage::voice_recorder::VoiceMode;
 
 /// A shorter hold is a key brushed by accident, not speech.
 pub const MIN_RECORDING: Duration = Duration::from_millis(300);
 /// A held key is cut off here and transcribed as if released.
 pub const MAX_RECORDING: Duration = Duration::from_secs(120);
-pub const IDLE_SHUTDOWN: Duration = Duration::from_secs(120);
-/// How long a sidecar that was told to shut down gets before it is killed.
-const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+/// A Gemini recording stops itself here, matching the clip length the app accepts back.
+pub const MAX_CLOUD_RECORDING: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -33,7 +38,7 @@ enum Stage {
 }
 
 pub(super) struct Active {
-    seq: u64,
+    pub(super) seq: u64,
     session_id: String,
     stage: Stage,
     started_at_ms: u64,
@@ -42,6 +47,16 @@ pub(super) struct Active {
     cancel_requested: bool,
     /// A start failure that arrived before `start` returned.
     early_error: Option<VoiceError>,
+    /// Set for a Gemini dictation: stop collects a clip and runs this instead of the local model.
+    cloud: Option<CloudTranscribe>,
+    /// The Gemini usage row, parked here once the clip is uploaded so a cancel can close it.
+    pub(super) usage: Option<Arc<UsageRow>>,
+    /// Labels the usage row; `None` for local dictation.
+    model: Option<String>,
+    /// Set when the length cap cuts the recording, so its row finishes as `Limit`.
+    hit_limit: Arc<AtomicBool>,
+    /// Wakes an in-flight transcription when the recording is cancelled or fails, so it is dropped.
+    abort: Arc<Notify>,
     cap: Option<JoinHandle<()>>,
 }
 
@@ -62,8 +77,8 @@ pub(super) struct Running<W> {
     pub(super) generation: u64,
     pub(super) client: Arc<SidecarClient<W>>,
     loaded: bool,
-    guard: Box<dyn Send>,
-    pump: JoinHandle<()>,
+    pub(super) guard: Box<dyn Send>,
+    pub(super) pump: JoinHandle<()>,
 }
 
 pub(super) struct State<W> {
@@ -72,6 +87,8 @@ pub(super) struct State<W> {
     pub(super) active: Option<Active>,
     pub(super) idle: Option<JoinHandle<()>>,
     pub(super) speech: SpeechState,
+    /// Live conversations using the sidecar; while any is open the idle timer must not stop it.
+    pub(super) live_holds: usize,
 }
 
 impl<W> State<W> {
@@ -84,12 +101,15 @@ impl<W> State<W> {
 enum Next<W> {
     Cancel(Option<Arc<SidecarClient<W>>>),
     Transcribe(Arc<SidecarClient<W>>, u64, String),
+    Clip(ClipJob<W>),
 }
 
 pub(super) struct Inner<S: Spawner> {
     spawner: S,
     sink: Arc<dyn EventSink>,
     pub(super) speak_sink: OnceLock<Arc<dyn SpeakSink>>,
+    pub(super) usage: OnceLock<Arc<dyn LocalUsage>>,
+    pub(super) cloud_usage: OnceLock<Arc<dyn CloudUsage>>,
     model_dir: PathBuf,
     state: Mutex<State<S::Writer>>,
 }
@@ -113,6 +133,7 @@ impl<S: Spawner> VoiceManager<S> {
             process: None,
             active: None,
             idle: None,
+            live_holds: 0,
             speech: SpeechState::default(),
         };
         Self {
@@ -120,6 +141,8 @@ impl<S: Spawner> VoiceManager<S> {
                 spawner,
                 sink,
                 speak_sink: OnceLock::new(),
+                usage: OnceLock::new(),
+                cloud_usage: OnceLock::new(),
                 model_dir,
                 state: Mutex::new(state),
             }),
@@ -137,7 +160,27 @@ impl<S: Spawner> VoiceManager<S> {
         session_id: String,
         enabled: bool,
     ) -> Result<(), VoiceError> {
-        self.inner.start(session_id, enabled).await
+        self.inner
+            .start(session_id, enabled, None)
+            .await
+            .map_err(|error| match error {
+                CloudAudioError::Voice(error) => error,
+                CloudAudioError::Outdated => VoiceError::Internal(error.to_string()),
+            })
+    }
+
+    /// Starts a recording the sidecar captures as audio; `transcribe` turns the clip into text on
+    /// stop and `model` labels its usage row. An outdated sidecar is refused here, and
+    /// `CloudAudioError::gemini` names it.
+    pub async fn start_recording_cloud(
+        &self,
+        session_id: String,
+        transcribe: CloudTranscribe,
+        model: String,
+    ) -> Result<(), CloudAudioError> {
+        self.inner
+            .start(session_id, true, Some((transcribe, model)))
+            .await
     }
 
     /// Ends the capture; the transcript, or why there is none, arrives as an event.
@@ -159,8 +202,11 @@ impl<S: Spawner> VoiceManager<S> {
         if let Some(idle) = state.idle.take() {
             idle.abort();
         }
-        if let Some(cap) = state.active.take().and_then(|active| active.cap) {
-            cap.abort();
+        if let Some(active) = state.active.take() {
+            active.abort.notify_one();
+            if let Some(cap) = active.cap {
+                cap.abort();
+            }
         }
         state.process = None;
     }
@@ -171,7 +217,7 @@ impl<S: Spawner> Inner<S> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn emit(&self, event: VoiceEvent) {
+    pub(super) fn emit(&self, event: VoiceEvent) {
         self.sink.emit(event);
     }
 
@@ -193,19 +239,25 @@ impl<S: Spawner> Inner<S> {
         Ok(())
     }
 
-    async fn start(self: &Arc<Self>, session_id: String, enabled: bool) -> Result<(), VoiceError> {
+    async fn start(
+        self: &Arc<Self>,
+        session_id: String,
+        enabled: bool,
+        cloud: Option<(CloudTranscribe, String)>,
+    ) -> Result<(), CloudAudioError> {
         if !enabled {
-            return Err(VoiceError::VoiceDisabled(
-                "Voice input is turned off".to_owned(),
-            ));
+            return Err(VoiceError::VoiceDisabled("Voice input is turned off".to_owned()).into());
         }
+        let (cloud, model) = cloud.unzip();
+        let audio = cloud.is_some();
         let (generation, client, needs_load) = {
             let mut guard = self.lock();
             let state = &mut *guard;
             if state.active.is_some() {
                 return Err(VoiceError::Busy(
                     "Another dictation is already in progress".to_owned(),
-                ));
+                )
+                .into());
             }
             if state.process.is_none() {
                 self.launch(state)?;
@@ -217,7 +269,8 @@ impl<S: Spawner> Inner<S> {
             let process = (
                 process.generation,
                 Arc::clone(&process.client),
-                !process.loaded,
+                // A Gemini recording never touches the local Whisper model.
+                !process.loaded && !audio,
             );
             let seq = state.next_id();
             state.active = Some(Active {
@@ -230,6 +283,11 @@ impl<S: Spawner> Inner<S> {
                 cancel_requested: false,
                 early_error: None,
                 cap: None,
+                abort: Arc::new(Notify::new()),
+                usage: None,
+                model,
+                hit_limit: Arc::new(AtomicBool::new(false)),
+                cloud,
             });
             process
         };
@@ -260,7 +318,7 @@ impl<S: Spawner> Inner<S> {
                     {
                         state.process = None;
                     }
-                    return Err(err);
+                    return Err(err.into());
                 }
             }
         }
@@ -268,7 +326,15 @@ impl<S: Spawner> Inner<S> {
         if self.cancelled_while_starting() {
             return Ok(());
         }
-        let started = client.start(None).await;
+        let started = if audio {
+            // The load that would reveal an outdated sidecar is skipped for cloud audio.
+            match client.probe_cloud_audio().await {
+                Ok(()) => client.start_with(None, CaptureMode::Audio).await,
+                Err(error) => Err(error),
+            }
+        } else {
+            client.start(None).await.map_err(Into::into)
+        };
 
         // `None`: the recording was cancelled while the start was in flight.
         let running = {
@@ -281,7 +347,7 @@ impl<S: Spawner> Inner<S> {
                 .as_ref()
                 .err()
                 .cloned()
-                .or_else(|| active.early_error.take());
+                .or_else(|| active.early_error.take().map(Into::into));
             if let Some(err) = failure {
                 state.active = None;
                 self.arm_idle(state);
@@ -297,7 +363,16 @@ impl<S: Spawner> Inner<S> {
                 None
             } else {
                 active.stage = Stage::Listening;
-                active.cap = Some(tokio::spawn(Arc::clone(self).cap(active.seq)));
+                let limit = if active.cloud.is_some() {
+                    MAX_CLOUD_RECORDING
+                } else {
+                    MAX_RECORDING
+                };
+                active.cap = Some(tokio::spawn(Arc::clone(self).cap(
+                    active.seq,
+                    limit,
+                    Arc::clone(&active.hit_limit),
+                )));
                 self.emit(VoiceEvent::State(Some(active.info())));
                 Some((active.seq, active.stop_requested))
             }
@@ -331,8 +406,9 @@ impl<S: Spawner> Inner<S> {
         true
     }
 
-    async fn cap(self: Arc<Self>, seq: u64) {
-        tokio::time::sleep(MAX_RECORDING).await;
+    async fn cap(self: Arc<Self>, seq: u64, limit: Duration, hit_limit: Arc<AtomicBool>) {
+        tokio::time::sleep(limit).await;
+        hit_limit.store(true, Ordering::Relaxed);
         // Detached: the stop aborts this task's handle, which must not cut the stop short.
         tokio::spawn(async move { self.stop(Some(seq)).await });
     }
@@ -374,9 +450,20 @@ impl<S: Spawner> Inner<S> {
                 let active = state.active.as_mut().expect("checked above");
                 active.stage = Stage::Transcribing;
                 self.emit(VoiceEvent::State(Some(active.info())));
-                match client {
-                    Some(client) => Next::Transcribe(client, active.seq, active.session_id.clone()),
-                    None => Next::Cancel(None),
+                match (client, active.cloud.clone()) {
+                    (Some(client), Some(transcribe)) => Next::Clip(ClipJob {
+                        client,
+                        seq: active.seq,
+                        session_id: active.session_id.clone(),
+                        transcribe,
+                        abort: Arc::clone(&active.abort),
+                        model: active.model.clone(),
+                        hit_limit: Arc::clone(&active.hit_limit),
+                    }),
+                    (Some(client), None) => {
+                        Next::Transcribe(client, active.seq, active.session_id.clone())
+                    }
+                    (None, _) => Next::Cancel(None),
                 }
             }
         };
@@ -390,6 +477,7 @@ impl<S: Spawner> Inner<S> {
                 let result = client.stop().await;
                 self.finish_transcription(seq, session_id, result);
             }
+            Next::Clip(job) => self.finish_clip(job).await,
         }
     }
 
@@ -413,12 +501,15 @@ impl<S: Spawner> Inner<S> {
                     kind: Outcome::Empty,
                 });
             }
-            Ok(transcript) => self.emit(VoiceEvent::Transcript {
-                session_id,
-                text: transcript.text,
-                audio_ms: transcript.audio_ms,
-                infer_ms: transcript.infer_ms,
-            }),
+            Ok(transcript) => {
+                self.record_local(VoiceMode::Dictation, transcript.audio_ms);
+                self.emit(VoiceEvent::Transcript {
+                    session_id,
+                    text: transcript.text,
+                    audio_ms: transcript.audio_ms,
+                    infer_ms: transcript.infer_ms,
+                });
+            }
             Err(error) => self.emit(VoiceEvent::Error {
                 session_id: Some(session_id),
                 error,
@@ -440,6 +531,8 @@ impl<S: Spawner> Inner<S> {
                 return;
             }
             let done = state.active.take().expect("checked above");
+            done.usage_cancelled();
+            done.abort.notify_one();
             if let Some(cap) = done.cap {
                 cap.abort();
             }
@@ -457,7 +550,7 @@ impl<S: Spawner> Inner<S> {
     }
 
     /// Reports `error` for the running recording. One still starting reports it from `start`.
-    fn fail_active(&self, state: &mut State<S::Writer>, error: VoiceError) {
+    pub(super) fn fail_active(&self, state: &mut State<S::Writer>, error: VoiceError) {
         let Some(active) = state.active.as_mut() else {
             return;
         };
@@ -468,6 +561,7 @@ impl<S: Spawner> Inner<S> {
         let Some(done) = state.active.take() else {
             return;
         };
+        done.abort.notify_one();
         if let Some(cap) = done.cap {
             cap.abort();
         }
@@ -476,74 +570,6 @@ impl<S: Spawner> Inner<S> {
             error,
         });
         self.emit(VoiceEvent::State(None));
-    }
-
-    async fn pump(self: Arc<Self>, generation: u64, mut events: UnboundedReceiver<SidecarEvent>) {
-        while let Some(event) = events.recv().await {
-            let consumed = self.on_speech_event(generation, &event);
-            match event {
-                SidecarEvent::Error { error, .. } if !consumed => {
-                    let mut guard = self.lock();
-                    let state = &mut *guard;
-                    if state
-                        .process
-                        .as_ref()
-                        .is_some_and(|p| p.generation == generation)
-                    {
-                        self.fail_active(state, error);
-                        self.arm_idle(state);
-                    }
-                }
-                SidecarEvent::Exited => break,
-                SidecarEvent::Ready { .. }
-                | SidecarEvent::Transcript { .. }
-                | SidecarEvent::SpeakStarted { .. }
-                | SidecarEvent::SpeakDone { .. }
-                | SidecarEvent::Error { .. } => {}
-            }
-        }
-        let mut guard = self.lock();
-        let state = &mut *guard;
-        if state
-            .process
-            .as_ref()
-            .is_some_and(|p| p.generation == generation)
-        {
-            state.process = None;
-            if let Some(idle) = state.idle.take() {
-                idle.abort();
-            }
-            let error = VoiceError::Internal("The speech sidecar stopped unexpectedly".to_owned());
-            self.fail_active(state, error);
-        }
-    }
-
-    /// Arms the idle timer when a sidecar is up; a later start cancels it.
-    pub(super) fn arm_idle(self: &Arc<Self>, state: &mut State<S::Writer>) {
-        if let Some(idle) = state.idle.take() {
-            idle.abort();
-        }
-        if state.process.is_some() {
-            state.idle = Some(tokio::spawn(Arc::clone(self).idle_shutdown()));
-        }
-    }
-
-    async fn idle_shutdown(self: Arc<Self>) {
-        tokio::time::sleep(IDLE_SHUTDOWN).await;
-        let running = {
-            let mut state = self.lock();
-            if state.active.is_some() || state.speech.busy() {
-                return;
-            }
-            state.idle = None;
-            state.process.take()
-        };
-        if let Some(running) = running {
-            let _ = running.client.shutdown().await;
-            // The sidecar exits on its own; the guard kills it if it does not.
-            let _ = tokio::time::timeout(SHUTDOWN_GRACE, running.pump).await;
-            drop(running.guard);
-        }
     }
 }
 

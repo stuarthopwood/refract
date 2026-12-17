@@ -177,6 +177,50 @@ font and code font stay with issue #4 and are out of scope here.
   solid token, `--active-indicator-foreground` (plain white in every preset, added to FR-023's
   "stays solid" exception list), replacing `text-foreground` on that one badge.
 
+### Session 2026-12-16 (#2979, grilled 2026-12-16 by Stuart, none deferred)
+
+- Q: Does the second-accent token live in this spec? -> A: Yes. This spec owns the theme tokens
+  and the accent-vs-status distinctness rules (FR-020, FR-022). Spec 078 (custom theme files)
+  already provides the fallback this relies on: a token a file omits takes its base preset's
+  value, so no new custom-theme mechanism is built.
+- Q: What is added? -> A: One token, `--accent-secondary` (Tailwind `accent-secondary`), defined in
+  every built-in theme and in `src/shared/theme-tokens.json`. Only `text-accent-secondary` is
+  documented for use (and `currentColor`/`fill-current` for a glyph inside that text); it is never
+  a fill, border, stripe, link, button, hover or focus colour. It takes the token part of #2041;
+  #2041 keeps the autocorrect highlight and the prose inputs.
+- Q: Where may it be used? -> A: Exactly four places: the session-tree child glyph (#2981), the
+  code block language label in chat (#2983), the checklist section labels (#2980: the `StepCard`
+  heading, list section labels and graph group labels), and an opt-in marker on `ModePill` for
+  the working mode only (#2982). Never for state (layout rule R9), errors, overdue, the focus ring
+  (stays achromatic), row accent stripes (R6), selection, or chat role colours (`--role-*`,
+  `--agent-message`). This issue adds no consumer.
+- Q: What contrast limits? -> A: As text, 4.5:1 on `--background`, on `--card` and on every
+  surface a placement sits on (the Session list and its hover and selected row, the right pane,
+  the code block header and the composer pill; listed in
+  `docs/design/foundations-tokens-theming.md`) in every theme (7:1 in Dark (high contrast) and
+  Light (high contrast), the stricter limits in `docs/design/accessibility.md`), and 3:1 as
+  non-text.
+- Q: How is "distinct from `--severity-error`" measured? -> A: **Amended the same day (Main,
+  delegated by Stuart): not as a 3:1 luminance ratio.** The token must reach 4.5:1 on the same
+  surfaces where `--severity-error` already sits at 4.5:1 or more, so both colours are pushed to
+  the same end of the luminance scale and cannot also be 3:1 apart from each other; the window
+  is empty in every theme. Distinctness is instead an OKLCH hue difference of at least 60
+  degrees from `--severity-error`, plus a chroma floor of 0.05 on the token, because the hue of
+  a near-grey means nothing. `check:theme-contrast` prints the hue difference in degrees and
+  fails under 60, and fails a token under chroma 0.05.
+- Q: What happens in a custom theme that does not set the token? -> A: It takes the `base`
+  preset's value, which passes every limit above; a custom theme that does set it is checked by
+  the applied-theme contrast warnings like any other token and never blocked.
+- Q: Forced-colours mode? -> A: The labels use system text colours (`CanvasText`), and colour
+  is never the only signal: each use keeps its text, shape or name.
+- Q: What changed after review round 2? -> A: (2026-12-16, Skippy, delegated by Stuart) Text
+  contrast is gated on every consumer surface, not only `--background` and `--card`. `--pr-merged`
+  and `--accent-text` join the hue gate at 30 degrees, so a label never looks like a merged state
+  or a link; `--role-*` and `--agent-message` are never-uses but not gated. The four placements are
+  fixed: the chat use is the code block language label only (tables have no language label) and
+  the composer use is an opt-in marker on `ModePill` for the working mode only, never
+  `ApprovalModePill` or `GoalPrewalkMenu`. The 3:1 wording in AC3 is superseded by rounds 1 and 2.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Opens in a sensible default preset on first launch (Priority: P1)
@@ -276,6 +320,13 @@ active theme and that text and state icons stay readable and tellable apart thro
 6. **Given** any built-in theme, **When** its text and non-text parts are measured, **Then** body
    text meets at least 4.5:1 contrast and large text and non-text parts (such as focus rings and
    scrollbar thumbs) meet at least 3:1, matching WCAG AA.
+7. **Given** any built-in theme, **When** `--accent-secondary` is measured, **Then** it is at
+   least 4.5:1 on `--background`, `--card` and each consumer surface (7:1 in the two
+   high-contrast themes), at least 60 degrees of OKLCH hue from `--severity-error`, at least 30
+   degrees from `--severity-success`, `--severity-warning`, `--severity-info`, `--state-working`,
+   `--pr-merged` and `--accent-text`, and at least 0.05 chroma; a custom theme that omits it
+   takes its base preset's value; in forced-colours mode a label using it renders in
+   `CanvasText` (FR-024).
 
 ---
 
@@ -324,6 +375,10 @@ side panel and confirm both show the same theme.
 - A diagram (Mermaid, spec 001 FR-043) uses colours baked into the diagram itself: it either
   follows the active theme or uses a fixed palette that stays readable against every built-in
   theme's background.
+- A custom theme omits `--accent-secondary`: it takes the `base` preset's value, so a label is
+  never unreadable or missing (FR-024, spec 078).
+- Forced-colours mode is active: a label using `--accent-secondary` renders in `CanvasText`, and
+  keeps its text, shape or name so colour is never the only signal (FR-024).
 
 ## Requirements *(mandatory)*
 
@@ -408,6 +463,24 @@ side panel and confirm both show the same theme.
   coloured-fill role) MUST stay a fully opaque literal. The dedicated high-contrast theme
   (FR-010) MUST keep every one of these tokens solid, per its existing 7:1 text target
   (FR-008, #552).
+- **FR-024** (#2979, Decided Stuart 2026-12-16, amended by review rounds 1 and 2): Every
+  built-in theme MUST define `--accent-secondary`, a label colour for four structural cues only
+  (the session-tree child glyph, the chat code block language label, the checklist section
+  labels, and an opt-in marker on `ModePill` for the working mode), and
+  `src/shared/theme-tokens.json` MUST list it so a custom theme may set it. Only
+  `text-accent-secondary` is used (with `currentColor`/`fill-current` for a glyph inside that
+  text). In every theme it MUST be at least 4.5:1 on `--background`, on `--card` and on each
+  surface a placement sits on (7:1 in Dark (high contrast) and Light (high contrast)), at least
+  3:1 as non-text, at least 0.05 OKLCH chroma, at least 60 degrees of OKLCH hue from
+  `--severity-error` and at least 30 degrees from `--severity-success`, `--severity-warning`,
+  `--severity-info`, `--state-working`, `--pr-merged` and `--accent-text`. The hue check covers
+  normal colour vision only: under protanopia and deuteranopia the token and `--severity-error`
+  can look near-identical (OKLab deltaE as low as about 0.04 (protanopia) and 0.07 (deuteranopia)), so a consumer MUST NOT rely on the
+  token to tell a label from an error and MUST keep text, shape or name; a heading beside the
+  Next chip MUST differ from it by more than colour. It MUST NOT mark state, errors, overdue,
+  the focus ring, row accent stripes or selection, and MUST NOT colour chat role cards or
+  `--role-*` and `--agent-message`. A custom theme that omits it MUST take its base preset's
+  value. In forced-colours mode a label using it MUST render in `CanvasText`.
 
 ### Key Entities
 

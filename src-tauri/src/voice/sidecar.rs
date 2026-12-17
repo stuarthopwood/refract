@@ -8,13 +8,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use refract_voice::protocol::{
-    decode_line, encode_line, Command, Event, ProtocolError, SpeakDoneReason,
+    decode_versioned, encode_line, CaptureMode, Command, Event, ProtocolError, SpeakDoneReason,
 };
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command as Process};
-use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex};
+use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex, Notify};
 
 use super::error::VoiceError;
+
+#[path = "sidecar_clip.rs"]
+mod clip;
+pub use clip::{ClipRecording, CloudAudioError};
 
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -54,9 +58,20 @@ pub enum SidecarEvent {
         reply_id: String,
         index: u32,
         reason: SpeakDoneReason,
+        audio_ms: u64,
     },
     /// The sidecar's output ended; every later request fails with `internal`.
     Exited,
+    /// About 40 ms of 16 kHz mono PCM16, base64, from a Live capture.
+    AudioChunk {
+        id: u64,
+        seq: u32,
+        pcm: String,
+    },
+    /// A Live capture ended and the microphone is released.
+    AudioEnd {
+        id: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +84,14 @@ pub struct Transcript {
 #[derive(Default)]
 struct Shared {
     pending: HashMap<u64, Waiter>,
+    /// `stop_clip` calls waiting for their audio.
+    clips: HashMap<u64, clip::ClipWait>,
+    /// The sidecar answered below version 3, so it cannot do cloud audio.
+    outdated: bool,
+    /// A line has arrived, so `outdated` is settled.
+    answered: bool,
+    /// Woken by the first line, for a caller waiting to learn the sidecar's version.
+    first_line: Arc<Notify>,
     closed: bool,
 }
 
@@ -125,7 +148,12 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
 
     /// A successful start has no reply, so a failure arrives as a `SidecarEvent::Error` carrying the id returned here.
     pub async fn start(&self, device_id: Option<String>) -> Result<u64, VoiceError> {
-        self.notify(|id| Command::Start { id, device_id }).await
+        self.notify(|id| Command::Start {
+            id,
+            device_id,
+            capture: CaptureMode::Transcribe,
+        })
+        .await
     }
 
     /// Ends the capture and waits for its transcript.
@@ -192,6 +220,11 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
         self.notify(|id| Command::SpeakStop { id }).await
     }
 
+    /// Sends a Live audio command; any failure arrives as a `SidecarEvent::Error` carrying the id returned here.
+    pub async fn send_live(&self, build: impl FnOnce(u64) -> Command) -> Result<u64, VoiceError> {
+        self.notify(build).await
+    }
+
     fn next_id(&self) -> u64 {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
@@ -238,8 +271,11 @@ async fn pump<R: AsyncRead + Unpin>(
     let mut lines = BufReader::new(reader).lines();
     let mut ended = "the speech sidecar stopped".to_owned();
     while let Ok(Some(line)) = lines.next_line().await {
-        match decode_line::<Event>(&line) {
-            Ok(event) => dispatch(event, &shared, &events),
+        match decode_versioned::<Event>(&line) {
+            Ok((version, event)) => {
+                clip::note_version(&shared, version);
+                dispatch(event, &shared, &events);
+            }
             // A newer sidecar may add event types; skipping them keeps an old app working.
             Err(ProtocolError::Malformed(_)) => {}
             Err(err @ ProtocolError::UnsupportedVersion { .. }) => {
@@ -248,13 +284,19 @@ async fn pump<R: AsyncRead + Unpin>(
             }
         }
     }
-    let waiting = {
+    let (waiting, clips) = {
         let mut shared = lock(&shared);
         shared.closed = true;
-        std::mem::take(&mut shared.pending)
+        (
+            std::mem::take(&mut shared.pending),
+            std::mem::take(&mut shared.clips),
+        )
     };
     for waiter in waiting.into_values() {
         let _ = waiter.send(Err(internal(&ended)));
+    }
+    for wait in clips.into_values() {
+        wait.abort(internal(&ended));
     }
     let _ = events.send(SidecarEvent::Exited);
 }
@@ -262,6 +304,17 @@ async fn pump<R: AsyncRead + Unpin>(
 fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender<SidecarEvent>) {
     let waiter = |id: u64| lock(shared).pending.remove(&id);
     match event {
+        // A pending clip claims its chunks; any other capture is Live, and goes to its consumer.
+        Event::AudioChunk { id, seq, pcm } => {
+            if !clip::on_chunk(shared, id, seq, &pcm) {
+                let _ = events.send(SidecarEvent::AudioChunk { id, seq, pcm });
+            }
+        }
+        Event::AudioEnd { id, seconds } => {
+            if !clip::on_end(shared, id, seconds) {
+                let _ = events.send(SidecarEvent::AudioEnd { id });
+            }
+        }
         // Level meters and device lists are not consumed here.
         Event::Level { .. } | Event::Devices { .. } => {}
         // Nothing waits for a load the caller gave up on.
@@ -292,6 +345,7 @@ fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender
                 reply_id,
                 index,
                 reason,
+                audio_ms,
             });
         }
         Event::Ready { id, load_ms } => match waiter(id) {
@@ -327,6 +381,9 @@ fn dispatch(event: Event, shared: &Mutex<Shared>, events: &mpsc::UnboundedSender
         },
         Event::Error { id, code, message } => {
             let error = VoiceError::from_sidecar(code, message);
+            if id.is_some_and(|id| clip::on_error(shared, id, &error)) {
+                return;
+            }
             match id.and_then(waiter) {
                 Some(waiter) => {
                     let _ = waiter.send(Err(error));

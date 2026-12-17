@@ -92,6 +92,15 @@ describe('buttonVariants ghost-muted', () => {
   })
 })
 
+describe('buttonVariants aria-disabled cue', () => {
+  it.each(['default', 'ghost', 'text-destructive'] as const)('the_%s_variant_dims_to_80_percent_when_aria_disabled', (variant) => {
+    // Mutation: drop the opacity token; an aria-disabled button (still focusable) would then look live.
+    const classes = tokens(buttonVariants({ variant }))
+    expect(classes).toContain('aria-disabled:opacity-80')
+    expect(classes).not.toContain('aria-disabled:opacity-50')
+  })
+})
+
 describe('buttonVariants ghost-menu', () => {
   const classes = tokens(buttonVariants({ variant: 'ghost-menu' }))
 

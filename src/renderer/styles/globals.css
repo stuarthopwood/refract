@@ -167,11 +167,13 @@
   --color-menu-surface: var(--menu-surface);
   --color-menu-hover: var(--menu-hover);
   --color-divider: var(--divider);
+  --color-composer-rule: var(--composer-rule);
   --color-field-border: var(--field-border);
   --color-ghost-edge: var(--ghost-edge);
   --color-titlebar: var(--titlebar);
   --color-border-strong: var(--border-strong);
   --color-accent-text: var(--accent-text);
+  --color-accent-secondary: var(--accent-secondary);
   --color-md-heading: var(--md-heading);
   --color-md-marker: var(--md-marker);
   --color-md-quote-bar: var(--md-quote-bar);
@@ -359,6 +361,8 @@ samp {
   --field-ring-width: 0px;
   --focus-ring-width: 2px;
   --ghost-edge: transparent;
+  /* Faint rule across the composer row; the high-contrast themes override it with the full `--divider` so it holds 3:1. */
+  --composer-rule: color-mix(in oklab, var(--divider) 60%, transparent);
   --text-scale: var(--scale-app);
   /* The one scrollbar width for the whole app: the native bars below, the Radix `ScrollArea` bar and the chat navigation map all read it. */
   --scrollbar-size: 6px;
@@ -404,8 +408,8 @@ samp {
   --row-hover-bg: color-mix(in oklab, var(--muted) 50%, transparent);
   /* Resting (non-interactive) fills: same value as the hover fill today, but a theme can now split them. */
   --surface-subtle: var(--row-hover-bg);
-  /* The computed Next step's resting fill: a 5% foreground wash, distinct from the hover wash (--row-hover-bg) so Next never looks hovered. */
-  --checklist-next-bg: color-mix(in oklab, var(--foreground) 5%, transparent);
+  /* The computed Next step's resting fill: a 6% foreground wash, distinct from the hover wash (--row-hover-bg) so Next never looks hovered. */
+  --checklist-next-bg: color-mix(in oklab, var(--foreground) 6%, var(--chat-card-bg));
   /* Hover for a ghost control inside a hovered row; must differ from --surface-hover (= --muted). */
   --row-action-hover-bg: color-mix(in oklch, var(--muted), var(--foreground) 10%);
   --invalid-edge: color-mix(in oklab, var(--destructive) 50%, transparent);
@@ -777,6 +781,7 @@ samp {
    * nothing token: a lighter indigo step that clears the 4.5:1 floor on every surface pair in
    * `scripts/theme-contrast-pairs.mjs` (see `node scripts/check-theme-contrast.mjs` for current ratios). */
   --accent-text: #8082F4;
+  --accent-secondary: #00a5a7;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg stays a separate lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -1021,6 +1026,7 @@ samp {
    * (binding constraint: `--surface-hover`/`--accent` at 4.62:1; run
    * `node scripts/check-theme-contrast.mjs` for current ratios). */
   --accent-text: #8C8FF5;
+  --accent-secondary: #00b2b5;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg stays a separate lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -1416,6 +1422,7 @@ samp {
   --surface-3: var(--muted);
   --surface-hover: var(--surface-3);
   --divider: var(--border);
+  --composer-rule: var(--divider);
   --titlebar: var(--card);
   /* Focused pane tint (#684): high contrast has no tint, a 2px edge around the pane body. */
   --pane-focused: var(--background);
@@ -1428,6 +1435,7 @@ samp {
    * ordinary 4.5:1 text floor (the enhanced 7:1 this preset's own design intent calls for is
    * also cleared, incidentally, but is not the floor this story enforces -- see above). */
   --accent-text: oklch(0.75 0.17 264);
+  --accent-secondary: #b3bb51;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -1671,6 +1679,7 @@ samp {
   /* ---- Layer 2 continued: surface ladder, severity, accent-text ------------------------- */
   --surface-hover: var(--surface-3);
   --accent-text: #1ad1d1;
+  --accent-secondary: #aba644;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -1959,6 +1968,7 @@ samp {
 
   --surface-hover: var(--surface-3);
   --accent-text: #fb923c;
+  --accent-secondary: #5c96e2;
   /* #456 Markdown and code tokens, valued from this preset's own accent (--accent-text). --md-code-fg is a lighter tint of the accent hue. */
   --md-heading: var(--accent-text);
   --md-marker: var(--accent-text);
@@ -2201,6 +2211,7 @@ samp {
    * utility still wins. Children inherit the remapped tokens. White (`text-foreground`) stays 300. */
   .text-muted-foreground,
   .text-accent-text,
+  .text-accent-secondary,
   .text-destructive,
   .text-severity-success,
   .text-severity-warning,
@@ -2714,6 +2725,12 @@ samp {
     --scrollbar-map-agent: GrayText;
     --scrollbar-map-track: Canvas;
     --scrollbar-map-window: Highlight;
+  }
+}
+/* A label coloured with --accent-secondary uses the system text colour (FR-024); the tripled `:root` beats a theme's own block. */
+@media (forced-colors: active) {
+  :root:root:root {
+    --accent-secondary: CanvasText;
   }
 }
 ::highlight(chat-find) {

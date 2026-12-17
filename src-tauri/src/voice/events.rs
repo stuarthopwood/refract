@@ -45,6 +45,12 @@ pub enum VoiceEvent {
         session_id: Option<String>,
         error: VoiceError,
     },
+    /// Gemini could not transcribe a dictation; `code` is a `GeminiError` wire code.
+    GeminiError {
+        session_id: String,
+        code: &'static str,
+        message: String,
+    },
 }
 
 /// Called while the manager's lock is held, so events keep their order; it must not call back in.

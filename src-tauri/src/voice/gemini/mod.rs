@@ -3,11 +3,19 @@
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
 
+pub mod audio;
 pub mod client;
 pub mod errors;
 pub mod key_store;
+pub mod live;
 pub mod models;
 pub mod resolve;
+pub mod speech;
+pub mod transcribe;
+pub mod transcribe_http;
+pub mod voice_id;
+pub mod voices;
+pub mod voices_http;
 
 /// The three places a voice provider can be chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -95,6 +103,16 @@ pub enum GeminiError {
     ClientSetup,
     #[error("Windows Credential Manager is unavailable.")]
     KeyStore,
+    #[error("Custom voices need a paid Gemini API tier (Tier 1 or higher for text to speech).")]
+    CustomVoiceUnavailable,
+    #[error("The voice component is out of date. Reinstall Refract.")]
+    SidecarOutdated,
+    #[error("Gemini returned audio Refract could not play.")]
+    UnreadableAudio,
+    #[error("Gemini returned more audio than Refract allows.")]
+    AudioTooLarge,
+    #[error("Gemini answered with a reply Refract could not read.")]
+    UnreadableAnswer,
 }
 
 impl GeminiError {
@@ -107,6 +125,9 @@ impl GeminiError {
             Self::RateLimited { .. } => "gemini_rate_limited",
             Self::Other { .. } | Self::MalformedResponse | Self::ClientSetup => "gemini_error",
             Self::KeyStore => "keystore_unavailable",
+            Self::CustomVoiceUnavailable => "gemini_custom_voice_unavailable",
+            Self::SidecarOutdated => "gemini_sidecar_outdated",
+            Self::UnreadableAudio | Self::AudioTooLarge | Self::UnreadableAnswer => "gemini_error",
         }
     }
 }

@@ -42,6 +42,7 @@ pub mod pause;
 mod pause_subagents;
 mod project_approval_watch;
 mod queued_handoff;
+mod reply_wait;
 mod requests;
 mod start_with_message;
 pub(crate) mod status;

@@ -9,8 +9,8 @@ import { Markdown } from './Markdown'
 import { DefaultModeNoticeRow } from './DefaultModeNoticeRow'
 import { PrewalkNoticeRow } from './PrewalkNoticeRow'
 import { UsageNoticeCard } from './UsageNoticeCard'
-import { CONTEXT_PRESENTATION } from './contextLinePresentation'
-import type { ContextLineKind } from '../../../shared/contextLines'
+import { CONTEXT_PRESENTATION, isVoiceTurnKind, type PresentationKind } from './contextLinePresentation'
+import { LIVE_ENDED_ID_PREFIX } from './liveEndedNotice'
 
 type NoticeLevel = Extract<TranscriptItem, { kind: 'notice' }>['level']
 
@@ -52,8 +52,8 @@ interface NoticeRowProps {
   /** The transcript item's Session and id; the suggested-prewalk question keeps its answer by them (#2563). */
   sessionId?: string | null
   itemId?: string
-  /** Set when Refract itself sent this as a user message (#2320): its own icon and "Away Mode:" or "Refract:" in place of the severity label. */
-  context?: ContextLineKind
+  /** Set when Refract itself sent this as a user message (#2320), or a spoken turn: its own icon and label ("Away Mode:", "You said (voice):") in place of the severity label. */
+  context?: PresentationKind
 }
 
 // The `×N` repeat count gets its own span so the base text's ellipsis never clips it.
@@ -69,16 +69,18 @@ function LongSummary({ text }: { text: string }) {
 }
 
 // A muted one-line notice; a long one expands to the full text, capped at about 12 lines.
-export function NoticeRow({ level, text: rawText, source, commandOutput = false, context, sessionId, itemId }: NoticeRowProps) {
+function NoticeRowBody({ level, text: rawText, source, commandOutput = false, context, sessionId, itemId }: NoticeRowProps) {
   // Guards against a malformed producer sending a non-string, which would crash the pane on `.length`.
   const text = typeof rawText === 'string' ? rawText : JSON.stringify(rawText)
   const usage = React.useMemo(() => (commandOutput ? parseUsageOutput(text) : null), [commandOutput, text])
   const markdownId = React.useId()
   const fromExtension = level === 'info' && source === 'extension'
   const Icon = context ? CONTEXT_PRESENTATION[context].icon : fromExtension ? BotIcon : NOTICE_ICON[level]
-  const toneClass = fromExtension ? EXTENSION_INFO_CLASS : NOTICE_CLASS[level]
+  const voiceTurn = context !== undefined && isVoiceTurnKind(context)
+  const toneClass = fromExtension ? EXTENSION_INFO_CLASS : voiceTurn ? 'text-chat-foreground' : NOTICE_CLASS[level]
   const expandableToneClass = fromExtension ? cn(toneClass, EXTENSION_HOVER_CLASS) : toneClass
-  const isLong = text.length > LONG_NOTICE_CHARS || text.includes('\n')
+  // A spoken turn is the user's or the agent's own words: always shown whole, never summarised behind an expander.
+  const isLong = !voiceTurn && (text.length > LONG_NOTICE_CHARS || text.includes('\n'))
   const icon = (
     <>
       <Icon className={cn('size-4 shrink-0', toneClass)} />
@@ -105,7 +107,7 @@ export function NoticeRow({ level, text: rawText, source, commandOutput = false,
         contentClassName={LABEL_COLUMN_CONTENT_CLASS}
       >
         <div tabIndex={0} role="region" aria-label="Command output" className="max-h-60 overflow-y-auto [overflow-wrap:anywhere]">
-          <Markdown id={markdownId} text={text} variant="chat" />
+          <Markdown id={markdownId} text={text} variant="chat" chat />
         </div>
       </CollapsedLine>
     )
@@ -132,4 +134,10 @@ export function NoticeRow({ level, text: rawText, source, commandOutput = false,
       <div tabIndex={0} role="region" aria-label="Notice text" className={cn('max-h-60 overflow-y-auto text-xs leading-chat whitespace-pre-wrap [overflow-wrap:anywhere]', fromExtension ? EXTENSION_INFO_CLASS : 'text-notice-info-fg')}>{text}</div>
     </CollapsedLine>
   )
+}
+
+// The composer's live region already announces the end of a Live conversation, so its transcript row stays quiet.
+export function NoticeRow(props: NoticeRowProps) {
+  const row = <NoticeRowBody {...props} />
+  return props.itemId?.startsWith(LIVE_ENDED_ID_PREFIX) ? <div aria-live="off">{row}</div> : row
 }

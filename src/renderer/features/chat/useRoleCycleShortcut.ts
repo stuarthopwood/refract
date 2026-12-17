@@ -28,3 +28,8 @@ export function useRoleCycleShortcut(sessionId: string): void {
 export function openRoleSwitcher(sessionId: string): void {
   window.dispatchEvent(new CustomEvent(OPEN_ROLE_SWITCHER_EVENT, { detail: sessionId }))
 }
+
+/** True when a role-switcher event was dispatched for this pane's Session. */
+export function isOwnSwitcherEvent(event: Event, sessionId: string): boolean {
+  return (event as CustomEvent<string>).detail === sessionId
+}

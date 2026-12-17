@@ -1,5 +1,75 @@
 # Changelog
 
+## v0.83.0 (2026-12-17)
+
+### Features
+
+- feat(voice): Gemini dictation and spoken replies (https://github.com/stuarthopwood/refract/pull/2990)
+- feat(theme): add the --accent-secondary label token to every theme (https://github.com/stuarthopwood/refract/pull/2986)
+- feat(sessions): mark parent and child Sessions with icons in the Session list (https://github.com/stuarthopwood/refract/pull/2994)
+- feat(checklist): show each item as a card with the run action on its own (https://github.com/stuarthopwood/refract/pull/2993)
+- feat(chat): make every chat card borderless, including code blocks, tables and Mermaid (https://github.com/stuarthopwood/refract/pull/3001)
+- feat(chat): merge the composer mode, role and reasoning into one pill and simplify the button row (https://github.com/stuarthopwood/refract/pull/3004)
+
+### Fixes
+
+- fix(build): clean Refract crates in the shared cargo target when another worktree built them (https://github.com/stuarthopwood/refract/pull/2985)
+
+### Other
+
+- docs/2977 plan row (https://github.com/stuarthopwood/refract/pull/2978)
+- docs(plan): add UI Polish issues #2979 to #2983 (https://github.com/stuarthopwood/refract/pull/2984)
+- docs(plan): add #2988 lib test 0xc0000005 crash (https://github.com/stuarthopwood/refract/pull/2989)
+- docs(plan): mark #2932 done (PR #2990) (https://github.com/stuarthopwood/refract/pull/2991)
+- docs(plan): mark #2977 done (https://github.com/stuarthopwood/refract/pull/2992)
+- docs(plan): add #2995 voice sidecar build gap (https://github.com/stuarthopwood/refract/pull/2996)
+- docs(plan): add #2997 checklist cards follow-up (https://github.com/stuarthopwood/refract/pull/2998)
+- docs(plan): add #2927 Vitest load-timeout flake (https://github.com/stuarthopwood/refract/pull/2999)
+- docs(plan): mark #2983 done (PR #3001) (https://github.com/stuarthopwood/refract/pull/3003)
+- docs(plan): mark #2982 done (PR #3004) (https://github.com/stuarthopwood/refract/pull/3006)
+- chore(tooling): add the Impeccable design skill (https://github.com/stuarthopwood/refract/pull/2976)
+
+## v0.82.0 (2026-12-16)
+
+### Features
+
+- feat(checklist): mute row controls, highlight Next, mark waiting and done rows (https://github.com/stuarthopwood/refract/pull/2935)
+- feat(personal-agent): character placements, sizes and a crisp canvas (https://github.com/stuarthopwood/refract/pull/2939)
+- feat(voice): add Gemini cloud voice provider with the API key held in Rust (https://github.com/stuarthopwood/refract/pull/2947)
+- feat(usage): voice usage page (https://github.com/stuarthopwood/refract/pull/2961)
+- feat(voice): Gemini Live conversation for the Personal Agent (https://github.com/stuarthopwood/refract/pull/2967)
+
+### Fixes
+
+- fix(personal-agent): Hide turns off the persisted Show character setting (https://github.com/stuarthopwood/refract/pull/2938)
+- fix(sessions): keep the sidebar usable in a short window (https://github.com/stuarthopwood/refract/pull/2940)
+- fix(test): read one injected clock in the checklist item_message test (https://github.com/stuarthopwood/refract/pull/2924)
+- fix(test): wait for the group synthesis call before the repeat check (https://github.com/stuarthopwood/refract/pull/2925)
+- fix(git): a git timeout in pull_origin is an error, not NoOrigin or NoUpstream (https://github.com/stuarthopwood/refract/pull/2948)
+- fix(avatar): a late deferred track no longer undoes remove_agent (https://github.com/stuarthopwood/refract/pull/2949)
+
+### Other
+
+- docs(plan): Gemini voice provider ADR and v1 p0 Live slice (https://github.com/stuarthopwood/refract/pull/2934)
+- docs(plan): mark #2898 done (PR #2935) (https://github.com/stuarthopwood/refract/pull/2936)
+- docs(voice): spec, plan and tasks for Gemini voice provider (#2931) (https://github.com/stuarthopwood/refract/pull/2942)
+- docs(plan): mark #2873, #2874, #2833 and #2858 Done (https://github.com/stuarthopwood/refract/pull/2943)
+- ci(ci-local): run cargo test with --no-fail-fast (https://github.com/stuarthopwood/refract/pull/2923)
+- docs(plan): mark #2909, #2854 and #2908 Done and add #2944 (https://github.com/stuarthopwood/refract/pull/2945)
+- test(session): wait on the stub, not a clock, in the idle-stop probe tests (https://github.com/stuarthopwood/refract/pull/2950)
+- docs(plan): mark #2928, #2937 and #2944 Done (https://github.com/stuarthopwood/refract/pull/2952)
+- docs(plan): mark #2931 done and add #2946 (https://github.com/stuarthopwood/refract/pull/2953)
+- docs(voice): spec 157 voice usage on the Usage page (#2933) (https://github.com/stuarthopwood/refract/pull/2956)
+- docs(voice): spec 156 Gemini dictation and spoken replies (https://github.com/stuarthopwood/refract/pull/2955)
+- docs/2504 gemini live spec (https://github.com/stuarthopwood/refract/pull/2954)
+- docs(voice): spec 157 Spec Kit conformance pass (#2933) (https://github.com/stuarthopwood/refract/pull/2957)
+- docs(voice): spec 157 keeps shared types out of model.ts (#2933) (https://github.com/stuarthopwood/refract/pull/2958)
+- docs(plan): mark #2933 done; add #2960, #2962, #2964 (https://github.com/stuarthopwood/refract/pull/2965)
+- docs(plan): mark #2504 merged, awaiting key check (https://github.com/stuarthopwood/refract/pull/2968)
+- docs(plan): mark #2959 and #2963 p3 (https://github.com/stuarthopwood/refract/pull/2969)
+- docs(plan): OMP 19.7.0 review row and issues #2970, #2971 (https://github.com/stuarthopwood/refract/pull/2972)
+- docs(plan): add #2973 Issue View comments (https://github.com/stuarthopwood/refract/pull/2974)
+
 ## v0.81.0 (2026-12-15)
 
 ### Features

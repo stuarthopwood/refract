@@ -3,6 +3,7 @@
   "tokens": [
     "accent",
     "accent-foreground",
+    "accent-secondary",
     "accent-text",
     "active-indicator",
     "active-indicator-foreground",

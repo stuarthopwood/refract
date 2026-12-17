@@ -1,0 +1,7 @@
+{
+  "type": "prompted",
+  "id": "voice_testfixture1",
+  "displayName": "Narrator",
+  "description": "Warm and unhurried.",
+  "model": "gemini-3.8-flash-tts"
+}

@@ -1,8 +1,9 @@
 import * as React from 'react'
-import { SquareIcon, Volume2Icon } from 'lucide-react'
+import { MicIcon, SquareIcon, Volume2Icon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import { cn } from '@/lib/utils'
 import { VoiceMessageAlert } from './ListeningStatus'
+import type { VoiceProvider } from '../../../shared/model'
 import { speakMessageFor } from './speakMessages'
 
 export interface SpeakingStatusProps {
@@ -11,8 +12,26 @@ export interface SpeakingStatusProps {
   motionReduced: boolean
   /** The speech error of this Session's newest reply, else null. */
   errorCode: string | null
+  /** The failed reply can be spoken locally once; without a retry, "Use local this time" would do nothing, so it is not offered. */
+  canUseLocal?: boolean
   onStop: () => void
   onErrorAction: () => void
+}
+
+/** The engine in force: Gemini or Local, with a one-off local start named as such. Also the End tooltip and the start announcement. */
+export function liveEngineText(provider: VoiceProvider, localOnce: boolean): string {
+  const engine = provider === 'gemini' ? 'Gemini' : localOnce ? 'Local (this session)' : 'Local'
+  return `Microphone on · ${engine}`
+}
+
+/** The Live line beside Start/End; unboxed metadata, text plus icon. The live region announcing it is the composer's. */
+export function LiveEngineStatus({ text }: { text: string }) {
+  return (
+    <span data-voice-status="live" className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-muted-foreground">
+      <MicIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+    </span>
+  )
 }
 
 /** The Session pane's composer input, found from any element inside that pane by the hook the composer sets on it (its label also names the side-question box). */
@@ -29,14 +48,14 @@ function StopSpeakingButton({ onStop }: { onStop: () => void }) {
     }
   }, [])
   return (
-    <IconButton ref={ref} label="Stop speaking" onClick={onStop}>
+    <IconButton ref={ref} label="Stop speaking" size="icon-xs" className="cursor-pointer border-composer-control-border" onClick={onStop}>
       <SquareIcon />
     </IconButton>
   )
 }
 
 /** The Speaking line with its Stop button and the one inline speech error; text plus icon, never colour alone. The live region is the composer's. */
-export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onErrorAction }: SpeakingStatusProps) {
+export function SpeakingStatus({ speaking, motionReduced, errorCode, canUseLocal = false, onStop, onErrorAction }: SpeakingStatusProps) {
   const anchor = React.useRef<HTMLSpanElement>(null)
   const errorHandoff = React.useRef<HTMLElement | null>(null)
   // The error's Retry button goes away with the alert, so the composer is where focus lands.
@@ -44,7 +63,8 @@ export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onE
     errorHandoff.current = composerOf(anchor.current)
   })
   if (!speaking && !errorCode) return null
-  const failure = errorCode ? speakMessageFor(errorCode) : null
+  const spoken = errorCode ? speakMessageFor(errorCode) : null
+  const failure = spoken && spoken.action === 'useLocal' && !canUseLocal ? { ...spoken, action: null } : spoken
   return (
     <span ref={anchor} className="contents">
       {speaking && (
@@ -57,8 +77,9 @@ export function SpeakingStatus({ speaking, motionReduced, errorCode, onStop, onE
       {failure && errorCode && (
         <VoiceMessageAlert
           message={failure.message}
-          action={failure.action === null ? null : failure.action === 'retry' ? 'retry' : 'button'}
+          action={failure.action === null ? null : failure.action === 'retry' || failure.action === 'useLocal' ? failure.action : 'button'}
           actionLabel={failure.actionLabel}
+          actionAriaLabel={`${failure.actionLabel} for Spoken replies`}
           destructive={errorCode !== 'recording-active'}
           onAction={onErrorAction}
           handoffTo={errorHandoff}

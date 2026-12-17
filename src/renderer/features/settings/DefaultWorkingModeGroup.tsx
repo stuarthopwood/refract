@@ -4,7 +4,7 @@ import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useSettingsStore } from '@/state'
 import { FALLBACK_DEFAULT_WORKING_MODE, type DefaultWorkingMode } from '../../../shared/workingMode'
-import { MODE_ITEMS } from '../chat/WorkingModeMenu.model'
+import { MODE_ITEMS } from '../chat/workingModeItems.model'
 
 const DEFAULT_MODE_OPTIONS = MODE_ITEMS.filter((item): item is typeof item & { value: DefaultWorkingMode } => item.value !== 'away')
 

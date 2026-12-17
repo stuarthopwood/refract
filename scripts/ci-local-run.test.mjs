@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runSteps, targetSizeLine } from './ci-local-run.mjs';
+import { guardRustSteps, runSteps, targetSizeLine } from './ci-local-run.mjs';
 import { summaryRows } from './ci-local-tier.mjs';
 
 const steps = [
@@ -95,5 +95,63 @@ describe('targetSizeLine', () => {
 
     expect(targetSizeLine(steps, [ok, undefined, undefined, ok], options(measure))).toBeNull();
     expect(measure).not.toHaveBeenCalled();
+  });
+});
+
+describe('guardRustSteps', () => {
+  const rustStep = { name: 'Rust lint', run: 'cargo clippy', tier: 'rust' };
+  const coreStep = { name: 'Typecheck', run: 'pnpm typecheck', tier: 'core' };
+
+  it('runs the guard before a rust-tier step and passes the inner result through unchanged', () => {
+    const order = [];
+    const result = { ok: true, durationMs: 9, extra: 'kept' };
+    const run = vi.fn(() => (order.push('run'), result));
+    const guard = vi.fn(() => order.push('guard'));
+
+    const out = guardRustSteps(run, guard)(rustStep, { A: '1' });
+
+    expect(order).toEqual(['guard', 'run']);
+    expect(run).toHaveBeenCalledWith(rustStep, { A: '1' });
+    expect(out).toBe(result);
+  });
+
+  it('never calls the guard for a step outside the rust tier', () => {
+    const run = vi.fn(() => ok);
+    const guard = vi.fn();
+
+    expect(guardRustSteps(run, guard)(coreStep, {})).toBe(ok);
+    expect(guard).not.toHaveBeenCalled();
+  });
+
+  it('fails the step with the guard message and never runs it when the guard throws', () => {
+    const run = vi.fn(() => ok);
+    const guard = () => {
+      throw new Error('lock busy');
+    };
+
+    const out = guardRustSteps(run, guard)(rustStep, {});
+
+    expect(out).toMatchObject({ ok: false, detail: 'lock busy' });
+    expect(out.durationMs).toBeGreaterThanOrEqual(0);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('guards only the rust steps runSteps actually executes, and stops the run on a guard failure', () => {
+    const guard = vi.fn();
+    const skipped = runSteps(steps, { decision: off, env: {}, incremental: false, run: guardRustSteps(() => ok, guard), log: () => {} });
+    const failing = runSteps(steps, {
+      decision: on,
+      env: {},
+      incremental: false,
+      run: guardRustSteps(() => ok, () => {
+        throw new Error('git failed');
+      }),
+      log: () => {},
+    });
+
+    expect(skipped.failedAt).toBe(-1);
+    expect(guard).not.toHaveBeenCalled();
+    expect(failing.failedAt).toBe(1);
+    expect(failing.results[2]).toBeUndefined();
   });
 });

@@ -31,7 +31,7 @@ Added by spec 042 (Chat user avatar):
 Added by spec 038 (Pull requests wave 2):
 
 - **MarkdownEditor** (`src/renderer/components/markdown-editor/`): Write/Preview editor built on `ComposerBox` (box, `ComposerField`, `ComposerTextarea` with `actionCount={0}`, `ComposerFooter`) with a formatting toolbar, `full` and `compact` sizes, Ctrl+Enter to submit and Esc to cancel. The Pull requests comment box and thread replies use it.
-- **FilterableGroupedListbox** (`src/renderer/components/FilterableGroupedListbox.tsx`): a filter field (`SearchField` in `combobox` mode) over a grouped `role="listbox"` with sticky group headers, `aria-activedescendant` keyboard handling and a per-group Retry row; the field's `resultCount` supplies the polite "N results" announcement (`FilterResultStatus`). The Clone from GitHub dialog uses it; `ModelPicker` still has its own copy of the pattern.
+- **FilterableGroupedListbox** (`src/renderer/components/FilterableGroupedListbox.tsx`): a filter field (`SearchField` in `combobox` mode) over a grouped `role="listbox"` with sticky group headers, `aria-activedescendant` keyboard handling and a per-group Retry row; the field's `resultCount` supplies the polite "N results" announcement (`FilterResultStatus`). The Clone from GitHub dialog uses it; `RolePickerBody` still has its own copy of the pattern.
 - **AddProjectMenu** (`src/renderer/features/sessions/AddProjectMenu.tsx`): the "Add project" trigger with two text-only items, Local folder... and Clone from GitHub.... `variant="footer"` is the session list's ghost footer entry (menu opens upward); `variant="first-run"` is the first-run screen's filled primary button. `variant="toolbar"` is a small ghost button in an action row (Home's Quick actions). Trigger styles live in one variant lookup map.
 - **FilterToggleButton** (`src/renderer/components/FilterToggleButton.tsx`): the funnel that opens and closes a list's filter panel (`aria-expanded`, `aria-controls` while open, a dot while a filter is applied and the panel is closed). The Sessions list and the Pull requests and Issues panes use it; the panel opens below the icon row and starts closed. Where focus must land while the panel is closed (Ctrl+N fallback, a rename that strands focus), the Sessions list falls back to the funnel (`focusSessionSearch`).
 - **SearchField `input` slot and CommandInput** (`src/renderer/components/SearchField.tsx`, `src/renderer/components/ui/command.tsx`): `SearchField` takes an optional `input` element that replaces its `<input>` while keeping the field's styling, magnifier and clear button; the command palette passes cmdk's input through it. `CommandItem` takes an `icon` prop (a fixed 16px column) so every palette row leads with an icon.
@@ -206,6 +206,20 @@ Attachments and queued-message chips inside the composer area are control afford
 
 Depth between in-flow surfaces (cards, panes, rows, the composer) comes from the surface ladder (background, then surface 1, 2, 3, each a step lighter), never a shadow. See "Elevation and shadows" and "Surface ladder and edges" in [foundations-tokens-theming.md](foundations-tokens-theming.md).
 
+## Composer row (#2982)
+
+`ComposerFooter` (`src/renderer/components/ComposerBox.tsx`) is the composer's bottom row. Its props:
+
+- `rule`: draws a subtle top rule inside the box, with a forced-colours fallback. It is off by default, so `MarkdownEditor` keeps its plain row. The main composer and Side Chat turn it on. The colour is the `composer-rule` token (`--composer-rule`): `--divider` at 60% by default and the full `--divider` in the high-contrast themes, which hold it to 3:1.
+- `end`: a right-hand cluster that never shrinks and sits at the right edge. `children` become the left cluster, which wraps and truncates. Put the pickers and the branch label in `children`, and Pull, Attach, Voice and Send or Stop (in that order) in `end`. DOM order is the visual order, so Tab follows what the eye sees. Without `end`, the row renders as before.
+
+`ModePill` (`src/renderer/components/ModePill.tsx`) takes two opt-in props for the merged Mode, Role and Reasoning pill:
+
+- `marker`: shows the secondary accent on the working mode only. Never use it on the Approval or Goal pills. It anchors the working-mode pill; it does not encode which mode is active.
+- `sections`: extra menu sections after the main list. Each is either a radio group (`label`, `items`, `value`, `onSelect`) or a custom section (`label`, `render`).
+
+Icon-only buttons in the row keep an accessible name and a tooltip.
+
 ## Inline yes/no question
 
 `BinaryAskRow` (`src/renderer/components/BinaryAskRow.tsx`, ADR 0003, #2563) is the one unboxed row for a two-answer question inside the transcript, such as the Auto-prewalk suggestion's "Plan first and resend?". It is not a decision card, so it takes no box (see "Cards and boxes"); use `AskChoiceGroup` for a question with several options.
@@ -263,6 +277,10 @@ A list row (session row, project row, subagent row) is an unboxed row under the 
 - **`StepCard`** (`src/renderer/components/StepCard.tsx`): not a box (see "Cards and boxes"): a group heading over divider rows in dependency order, one row per step with its state icon, its text (wrapping in full), a Next marker and a "Waits on" line. It brackets the parallel groups it holds with `ParallelBracket`, and an id in "Waits on" opens that step's row. It takes plain rows, never checklist types.
 - **`DependencyLinks`** (`src/renderer/components/DependencyLinks.tsx`): the "Waits on #i2, #i3" line of focusable link buttons. It takes optional per-id `details`, so a link can read the short title as well as the id and wrap rather than push the line past the panel.
 - **`DependencyGraph`**: hovering or focusing a node highlights its dependency chain both ways (the active node with a thicker outline) and fades the rest whole; the decision is the pure `graphHighlight` in `graph-highlight.ts`. The nodes are the only tab stops, in the drawn column order, each with a 32 px hit area (a transparent strip above and below the drawing); the cards beneath carry the words.
+
+## Secondary accent label colour (#2979)
+
+`--accent-secondary` reaches the screen only as `text-accent-secondary` on the shared part each consumer already uses, never hand-styled, and only in four placements: the checklist section labels (`StepCard`'s heading, the list section labels and the graph group labels, in the Checklist views under `src/renderer/features/right-pane/checklist/`, #2980), the child glyph in `SessionRowTree` (#2981), an opt-in marker on `ModePill` for the working mode only, never `ApprovalModePill` or `GoalPrewalkMenu` (#2982), and the code block language label in `CodeBlockHeader` in `CodeBlock.tsx` (#2983, which changes only the label's class on `CodeBlockHeader` (`CodeBlock.tsx:36`) and leaves the `--md-code-label` token alone, because the document editor also reads it; a code block on a card or chat-card surface is not measured, so #2983 extends the surface list in `scripts/theme-contrast-pairs.mjs` if it renders there; tables have no language label). A consumer adds a prop or slot to the shared part rather than a copy. Rules and surfaces: [Tokens and theming](foundations-tokens-theming.md#secondary-accent-token-2979-spec-007-fr-024).
 
 ## Tool icon and the collapsed line's icon tooltip
 
@@ -364,6 +382,7 @@ A pane banner (Worktree missing, Terminated unexpectedly, The agent stopped, sta
 
 The agent's questions render through three shared pieces; reuse them rather than hand-building a card.
 
+- **Card** (`components/ui/card.tsx`): `edge` is `subtle` (default hairline ring), `strong` (the 3:1 `--border` ring) or `none`. `none` is borderless, so the caller supplies a fill that reads against its surround, and in forced colours it gains a `CanvasText` outline because the fill is dropped. Chat cards use `edge="none"` except the approval card, which keeps its ring (#2983).
 - **AskFormShell** (`components/AskFormShell.tsx`): the `size="sm"` `Card` every ask card sits in. `title` is the header text slot (pass none when the card's own children carry the heading, as the Question card's tab strip does) and `label` names the card as a `role="group"`; leave `label` off when there is nothing to name.
 - **AskFormFooter** (`components/AskFormFooter.tsx`): the card's tail: an inline destructive error `Alert` (with an optional `retry` for a refused send), a static deadline line, an always-mounted status note (`role="status"`, `sr-only` while empty so a later note is announced) and the Cancel / Submit pair. Slots: `cancelLabel`, `submitLabel` and `actions` (extra buttons between Cancel and Submit, such as "Use Recommended"). While a send is in flight both buttons are `aria-disabled` rather than `disabled`, so focus survives and the busy one carries `aria-busy` and a spinner. Its Retry is the shared `RetryButton`, which hands focus on when it unmounts.
 - **UnshownFormNotice** (`features/chat/askForm/UnshownFormNotice.tsx`): the stand-in for a `form` dialog Refract cannot parse. The warning `Alert` keeps `role="status"` in every state; a refused or retried cancel adds a separate inline destructive `Alert` (`role="alert"`) holding the error and Retry, so an assistive reader hears the refusal once instead of the one element changing role. Retry stays mounted, busy and `aria-disabled`, through its own resend.

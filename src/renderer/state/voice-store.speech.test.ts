@@ -2,12 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcError } from '../../shared/ipc'
 import type { TtsStatus, VoiceApi, VoiceStatus } from '../../shared/ipc-voice'
+import { useVoiceGeminiStore } from './voice-gemini-store'
 import { initVoiceSubscription, selectDictationError, useVoiceStore } from './voice-store'
 
 const tts: TtsStatus = { model: 'ready', downloadedBytes: 98, totalBytes: 98, freeBytes: 9, clip: { name: 'me.wav', bytes: 5 }, speaking: null }
 const idle: VoiceStatus = { model: 'ready', downloadedBytes: 10, totalBytes: 10, freeBytes: 99, recording: null, tts }
 
-type Handlers = Record<'state' | 'progress' | 'speakState' | 'speakError', (payload: never) => void>
+type Handlers = Record<'state' | 'progress' | 'speakState' | 'speakError' | 'geminiError', (payload: never) => void>
 
 function stubVoice(overrides: Partial<VoiceApi> = {}) {
   const handlers = {} as Handlers
@@ -31,6 +32,12 @@ function stubVoice(overrides: Partial<VoiceApi> = {}) {
     onError: subscribe('error'),
     onSpeakState: subscribe('speakState'),
     onSpeakError: subscribe('speakError'),
+    onGeminiError: subscribe('geminiError'),
+    onLiveState: subscribe('liveState'),
+    onLiveError: subscribe('liveError'),
+    onLiveNotice: subscribe('liveNotice'),
+    onTurnAdded: subscribe('turnAdded'),
+    onDelegateSent: subscribe('delegateSent'),
     ...overrides
   }
   vi.stubGlobal('window', { refract: { voice: api } })
@@ -41,6 +48,7 @@ const speakError = (replyId: string, code = 'busy') => ({ sessionId: 's1', reply
 
 beforeEach(() => {
   useVoiceStore.setState({ available: true, status: null, progress: null, ttsProgress: null, speaking: null, speakError: null, lastError: null })
+  useVoiceGeminiStore.setState(useVoiceGeminiStore.getInitialState(), true)
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -118,6 +126,83 @@ describe('speak state and errors', () => {
     stubVoice({ speak: vi.fn(async () => ({ ok: false, error: { code, message: 'nope' } })) as never })
     await useVoiceStore.getState().speak('s1', 'r1', 0, 'Hi.')
     expect(useVoiceStore.getState().speakError?.code).toBe(code)
+  })
+})
+
+describe('Gemini spoken-reply failures (#2932, FR-E2, FR-E4)', () => {
+  const failure = (replyId = 'r1', code = 'gemini_rate_limited') => ({ mode: 'replies', code, message: 'quota', replyId, text: 'Hello there.' }) as never
+
+  it('a_reply_failure_event_fills_the_newest_reply_error_slot_with_the_session_it_was_spoken_in', async () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    await useVoiceStore.getState().speak('s9', 'r1', 2, 'Hello there.')
+    handlers.geminiError(failure())
+    expect(useVoiceStore.getState().speakError).toEqual({
+      sessionId: 's9', replyId: 'r1', code: 'gemini_rate_limited', error: { code: 'gemini_rate_limited', message: 'quota' }, retry: { index: 2, text: 'Hello there.' }
+    })
+  })
+
+  it('a_failure_for_a_reply_that_was_not_the_last_accepted_speak_carries_no_retry', async () => {
+    const { api, handlers } = stubVoice()
+    initVoiceSubscription()
+    await useVoiceStore.getState().speak('s9', 'r1', 2, 'Hello there.')
+    handlers.geminiError(failure('r-other'))
+    const shown = useVoiceStore.getState().speakError
+    expect(shown).toMatchObject({ replyId: 'r-other', code: 'gemini_rate_limited' })
+    expect(shown?.retry).toBeUndefined()
+    vi.mocked(api.speak).mockClear()
+    await expect(useVoiceStore.getState().speakLocalOnce()).resolves.toBe(false)
+    expect(api.speak).not.toHaveBeenCalled()
+  })
+
+  it('a_second_failure_for_the_same_reply_does_not_reset_what_the_developer_saw', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError(failure('r1', 'gemini_offline'))
+    handlers.geminiError(failure('r1', 'gemini_error'))
+    expect(useVoiceStore.getState().speakError?.code).toBe('gemini_offline')
+  })
+
+  it('a_dictation_event_never_touches_the_reply_slot', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError({ mode: 'dictation', code: 'gemini_offline', message: 'x' } as never)
+    expect(useVoiceStore.getState().speakError).toBeNull()
+  })
+
+  it('use_local_this_time_says_that_reply_again_with_local_only_and_clears_the_error', async () => {
+    const { api, handlers } = stubVoice()
+    initVoiceSubscription()
+    await useVoiceStore.getState().speak('s9', 'r1', 2, 'Hello there.')
+    handlers.geminiError(failure())
+    await expect(useVoiceStore.getState().speakLocalOnce()).resolves.toBe(true)
+    expect(api.speak).toHaveBeenLastCalledWith('s9', 'r1', 2, 'Hello there.', true)
+    expect(useVoiceStore.getState().speakError).toBeNull()
+  })
+
+  it('use_local_this_time_does_nothing_without_a_failed_gemini_reply', async () => {
+    const { api } = stubVoice()
+    await expect(useVoiceStore.getState().speakLocalOnce()).resolves.toBe(false)
+    expect(api.speak).not.toHaveBeenCalled()
+  })
+
+  it('a_refused_gemini_speak_gets_the_same_retry_and_the_next_speak_is_normal', async () => {
+    const error = { code: 'gemini_missing_key', message: 'no key' }
+    const speak = vi.fn().mockResolvedValueOnce({ ok: false, error }).mockResolvedValueOnce({ ok: true, value: undefined })
+    stubVoice({ speak: speak as never })
+    await useVoiceStore.getState().speak('s1', 'r1', 0, 'Hi.')
+    expect(useVoiceStore.getState().speakError).toMatchObject({ code: 'gemini_missing_key', retry: { index: 0, text: 'Hi.' } })
+    await useVoiceStore.getState().speakLocalOnce()
+    expect(speak).toHaveBeenLastCalledWith('s1', 'r1', 0, 'Hi.', true)
+  })
+
+  it('the_replies_one_shot_flag_applies_to_the_next_speak_only', async () => {
+    const speak = vi.fn(async () => ({ ok: true, value: undefined }))
+    stubVoice({ speak: speak as never })
+    useVoiceGeminiStore.getState().useLocalThisTime('replies')
+    await useVoiceStore.getState().speak('s1', 'r1', 0, 'One.')
+    await useVoiceStore.getState().speak('s1', 'r1', 1, 'Two.')
+    expect(speak.mock.calls).toEqual([['s1', 'r1', 0, 'One.', true], ['s1', 'r1', 1, 'Two.']])
   })
 })
 

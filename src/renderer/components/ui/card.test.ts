@@ -2,9 +2,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { Card } from './card'
+import { Card, FORCED_COLORS_OUTLINE_CLASS } from './card'
 
-const rootTag = (props: { edge?: 'subtle' | 'strong' }): string => {
+const rootTag = (props: { edge?: 'subtle' | 'strong' | 'none' }): string => {
   const html = renderToStaticMarkup(createElement(Card, props))
   return html.slice(0, html.indexOf('>') + 1)
 }
@@ -29,5 +29,19 @@ describe('Card edge', () => {
     expect(root).toContain('data-edge="strong"')
     expect(root).toContain('ring-border')
     expect(root).not.toContain('ring-elevated-edge')
+  })
+
+  it('renders_the_none_edge_borderless_with_a_forced_colours_outline', () => {
+    const root = rootTag({ edge: 'none' })
+    expect(root).toContain('data-edge="none"')
+    expect(root.split(/[ "]/)).toContain('ring-0')
+    for (const token of FORCED_COLORS_OUTLINE_CLASS.split(' ')) expect(root.split(/[ "]/)).toContain(token)
+    expect(root).not.toContain('ring-elevated-edge')
+    expect(root).not.toContain('ring-border')
+  })
+
+  it('adds_no_forced_colours_outline_to_the_subtle_and_strong_edges', () => {
+    expect(rootTag({ edge: 'subtle' })).not.toContain('forced-colors:outline')
+    expect(rootTag({ edge: 'strong' })).not.toContain('forced-colors:outline')
   })
 })

@@ -1,5 +1,5 @@
-// Gemini voice settings: a provider and model per mode, the Live thinking level and the voice
-// persona. Flattened into `VoiceSettings`; the API key is never a setting.
+// Gemini voice settings: a provider and model per mode, the Live thinking level, the Live voice and
+// the voice persona. Flattened into `VoiceSettings`; the API key is never a setting.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -7,6 +7,8 @@ use crate::voice::gemini::models::is_valid_model_id;
 use crate::voice::gemini::{ThinkingLevel, VoiceMode, VoiceProvider};
 
 use super::super::{Settings, SettingsStore};
+use super::voice_gemini_voices as voices;
+use super::voice_gemini_voices::CustomVoice;
 
 const LIVE_PROVIDER_KEY: &str = "voiceLiveProvider";
 const DICTATION_PROVIDER_KEY: &str = "voiceDictationProvider";
@@ -16,8 +18,9 @@ const DICTATION_MODEL_KEY: &str = "voiceDictationModel";
 const REPLIES_MODEL_KEY: &str = "voiceRepliesModel";
 const THINKING_KEY: &str = "voiceLiveThinkingLevel";
 const PERSONA_KEY: &str = "voicePersona";
+const VOICE_KEY: &str = "voiceLiveVoice";
 
-/// Whether `key` is one of the eight Gemini voice settings.
+/// Whether `key` is one of the nine Gemini voice settings.
 pub(super) fn owns(key: &str) -> bool {
     [
         LIVE_PROVIDER_KEY,
@@ -28,15 +31,54 @@ pub(super) fn owns(key: &str) -> bool {
         REPLIES_MODEL_KEY,
         THINKING_KEY,
         PERSONA_KEY,
+        VOICE_KEY,
     ]
     .contains(&key)
+        || voices::owns(key)
 }
 
 /// The longest persona, in characters.
 pub const MAX_PERSONA_CHARS: usize = 4000;
 
+/// The Live voice a fresh install uses.
+pub const DEFAULT_LIVE_VOICE: &str = "Orus";
+
+/// The stock Gemini voices; a custom `voice_...` id needs Paid Tier 3 and is refused.
+pub const STOCK_LIVE_VOICES: [&str; 30] = [
+    "Zephyr",
+    "Puck",
+    "Charon",
+    "Kore",
+    "Fenrir",
+    "Leda",
+    "Orus",
+    "Aoede",
+    "Callirrhoe",
+    "Autonoe",
+    "Enceladus",
+    "Iapetus",
+    "Umbriel",
+    "Algieba",
+    "Despina",
+    "Erinome",
+    "Algenib",
+    "Rasalgethi",
+    "Laomedeia",
+    "Achernar",
+    "Alnilam",
+    "Schedar",
+    "Gacrux",
+    "Pulcherrima",
+    "Achird",
+    "Zubenelgenubi",
+    "Vindemiatrix",
+    "Sadachbia",
+    "Sadaltager",
+    "Sulafat",
+];
+
 /// Unset providers and models are absent from the file, not null.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceGeminiSettings {
     #[serde(rename = "voiceLiveProvider", skip_serializing_if = "Option::is_none")]
@@ -64,6 +106,35 @@ pub struct VoiceGeminiSettings {
     pub live_thinking_level: ThinkingLevel,
     #[serde(rename = "voicePersona")]
     pub persona: String,
+    /// Custom voice IDs the user stored; they are never secrets.
+    #[serde(rename = "voiceGeminiCustomVoices")]
+    pub custom_voices: Vec<CustomVoice>,
+    /// The Replies voice: a prebuilt name or a stored custom ID; `None` is the default voice.
+    #[serde(
+        rename = "voiceRepliesGeminiVoice",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub replies_voice: Option<String>,
+    #[serde(rename = "voiceLiveVoice")]
+    pub live_voice: String,
+}
+
+impl Default for VoiceGeminiSettings {
+    fn default() -> Self {
+        Self {
+            live_provider: None,
+            dictation_provider: None,
+            replies_provider: None,
+            live_model: None,
+            dictation_model: None,
+            replies_model: None,
+            live_thinking_level: ThinkingLevel::default(),
+            persona: String::new(),
+            custom_voices: Vec::new(),
+            replies_voice: None,
+            live_voice: DEFAULT_LIVE_VOICE.to_owned(),
+        }
+    }
 }
 
 impl VoiceGeminiSettings {
@@ -114,6 +185,26 @@ pub fn validate_persona(persona: &str) -> Result<String, &'static str> {
     Ok(trimmed.to_owned())
 }
 
+/// Why a Live voice is refused. A custom `voice_...` id gets the Paid Tier 3 text; the message is
+/// safe to show.
+pub fn validate_live_voice(voice: &str) -> Result<(), &'static str> {
+    let well_formed = !voice.is_empty()
+        && voice.chars().count() <= 64
+        && voice
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    if !well_formed {
+        return Err("a voice name is 1 to 64 letters, digits, dashes or underscores");
+    }
+    if voice.starts_with("voice_") {
+        return Err("gemini_voice_rejected: custom voices need Paid Tier 3 and are not supported");
+    }
+    if !STOCK_LIVE_VOICES.contains(&voice) {
+        return Err("that is not a stock Gemini voice");
+    }
+    Ok(())
+}
+
 fn read_provider(object: &Map<String, Value>, key: &str) -> Option<VoiceProvider> {
     object
         .get(key)
@@ -130,6 +221,8 @@ fn read_model(object: &Map<String, Value>, key: &str) -> Option<String> {
 
 /// A missing, wrong-typed or no-longer-valid value reads as its default.
 pub(super) fn parse(object: &Map<String, Value>) -> VoiceGeminiSettings {
+    let custom_voices = voices::parse_custom_voices(object);
+    let replies_voice = voices::parse_replies_voice(object, &custom_voices);
     VoiceGeminiSettings {
         live_provider: read_provider(object, LIVE_PROVIDER_KEY),
         dictation_provider: read_provider(object, DICTATION_PROVIDER_KEY),
@@ -146,6 +239,13 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceGeminiSettings {
             .and_then(Value::as_str)
             .and_then(|text| validate_persona(text).ok())
             .unwrap_or_default(),
+        custom_voices,
+        replies_voice,
+        live_voice: object
+            .get(VOICE_KEY)
+            .and_then(Value::as_str)
+            .filter(|voice| validate_live_voice(voice).is_ok())
+            .map_or_else(|| DEFAULT_LIVE_VOICE.to_owned(), str::to_owned),
     }
 }
 
@@ -174,6 +274,11 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceGeminiSettings
     map.insert(
         PERSONA_KEY.to_owned(),
         Value::from(settings.persona.as_str()),
+    );
+    voices::write(map, settings);
+    map.insert(
+        VOICE_KEY.to_owned(),
+        Value::from(settings.live_voice.as_str()),
     );
 }
 
@@ -214,6 +319,13 @@ impl SettingsStore {
     pub async fn set_voice_persona(&mut self, persona: String) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
         next.voice.gemini.persona = persona;
+        self.persist_whole(next).await
+    }
+
+    /// `settings.setVoiceLiveVoice`: the caller has validated the voice.
+    pub async fn set_voice_live_voice(&mut self, voice: String) -> std::io::Result<Settings> {
+        let mut next = self.data.clone();
+        next.voice.gemini.live_voice = voice;
         self.persist_whole(next).await
     }
 }

@@ -290,6 +290,7 @@ fn start_while_speaking_is_busy_and_does_not_open_the_microphone() {
     rig.send(&Command::Start {
         id: 9,
         device_id: None,
+        capture: CaptureMode::default(),
     });
     assert!(matches!(
         rig.next_event(),
@@ -311,6 +312,7 @@ fn start_while_speaking_is_busy_and_does_not_open_the_microphone() {
     rig.send(&Command::Start {
         id: 11,
         device_id: None,
+        capture: CaptureMode::default(),
     });
     rig.send(&Command::Devices { id: 12 });
     assert!(matches!(rig.next_event(), Event::Devices { id: 12, .. }));
@@ -323,6 +325,7 @@ fn speak_while_recording_is_busy_and_nothing_reaches_the_speaker() {
     rig.send(&Command::Start {
         id: 5,
         device_id: None,
+        capture: CaptureMode::default(),
     });
     rig.speak(6, "hello");
     assert!(matches!(
@@ -366,7 +369,7 @@ fn version_of(line: &str) -> u64 {
 }
 
 #[test]
-fn speech_events_stay_version_2_after_a_version_1_command() {
+fn speech_events_stay_at_the_newest_version_after_a_version_1_command() {
     let mut rig = Rig::new();
     rig.load_tts();
     rig.speak(2, ENDLESS);
@@ -387,7 +390,7 @@ fn speech_events_stay_version_2_after_a_version_1_command() {
             ..
         }
     ));
-    assert_eq!(version_of(&done), 2);
+    assert_eq!(version_of(&done), u64::from(PROTOCOL_VERSION));
 }
 
 #[test]

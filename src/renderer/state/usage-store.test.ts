@@ -44,7 +44,9 @@ describe('usage filters stay in memory (#1850)', () => {
       topSessions: vi.fn().mockResolvedValue(emptyOk),
       calls: vi.fn().mockResolvedValue({ ok: true, value: { rows: [], total: 0 } }),
       frustration: vi.fn().mockResolvedValue({ ok: false, error: { code: 'x', message: 'x' } }),
-      budget: vi.fn().mockResolvedValue({ ok: false, error: { code: 'x', message: 'x' } })
+      budget: vi.fn().mockResolvedValue({ ok: false, error: { code: 'x', message: 'x' } }),
+      voiceSummary: vi.fn().mockResolvedValue({ ok: false, error: { code: 'x', message: 'x' } }),
+      voiceByDay: vi.fn().mockResolvedValue({ ok: false, error: { code: 'x', message: 'x' } })
     }
     vi.stubGlobal('window', { refract: { usage: api } })
     useUsageStore.setState({ prefsLoaded: false, filters: { range: '7d' } })
@@ -96,7 +98,9 @@ describe('usage agent split (#2036)', () => {
       topSessions: empty,
       calls: vi.fn().mockResolvedValue(ok({ rows: [], total: 0 })),
       frustration: vi.fn().mockResolvedValue(failed),
-      budget: vi.fn().mockResolvedValue(failed)
+      budget: vi.fn().mockResolvedValue(failed),
+      voiceSummary: vi.fn().mockResolvedValue(failed),
+      voiceByDay: vi.fn().mockResolvedValue(failed)
     }
     vi.stubGlobal('window', { refract: { usage: api } })
     useUsageStore.setState({ filters: { range: '7d', agentType: 'main' }, byAgent: [] })
@@ -139,7 +143,9 @@ describe('usage previous-window summary (#2037)', () => {
       topSessions: empty,
       calls: vi.fn().mockResolvedValue(ok({ rows: [], total: 0 })),
       frustration: vi.fn().mockResolvedValue(failed),
-      budget: vi.fn().mockResolvedValue(failed)
+      budget: vi.fn().mockResolvedValue(failed),
+      voiceSummary: vi.fn().mockResolvedValue(failed),
+      voiceByDay: vi.fn().mockResolvedValue(failed)
     }
     vi.stubGlobal('window', { refract: { usage: api } })
     useUsageStore.setState({ filters: { range: '7d' }, previousSummary: null })
@@ -169,5 +175,116 @@ describe('usage previous-window summary (#2037)', () => {
     await useUsageStore.getState().refresh()
 
     expect(useUsageStore.getState().previousSummary).toBeNull()
+  })
+})
+
+describe('usage voice (#2933)', () => {
+  const ok = (value: unknown) => ({ ok: true, value })
+  const failed = { ok: false, error: { code: 'x', message: 'x' } }
+  const voiceSummary = vi.fn()
+  const voiceByDay = vi.fn()
+  const summary = vi.fn()
+  const frustration = vi.fn()
+  const summaryValue = {
+    modes: {
+      live: { geminiMinutes: 2, localMinutes: 0, audioTokens: 100, estCostUsd: 0.5, unknownCostCount: 0, rows: 1 },
+      dictation: { geminiMinutes: 0, localMinutes: 0, audioTokens: 0, estCostUsd: null, unknownCostCount: 0, rows: 0 },
+      replies: { geminiMinutes: 0, localMinutes: 3, audioTokens: 0, estCostUsd: 0, unknownCostCount: 0, rows: 1 }
+    },
+    pricingSource: 'https://example.test/pricing',
+    hasAny: true
+  }
+  const dayRows = [{ day: '2026-12-16', mode: 'live', provider: 'gemini', model: 'm', minutes: 2, audioTokens: 100, estCostUsd: 0.5 }]
+
+  beforeEach(() => {
+    const empty = vi.fn().mockResolvedValue(ok([]))
+    const api = {
+      projects: vi.fn().mockResolvedValue(ok([])),
+      summary,
+      previousSummary: vi.fn().mockResolvedValue(ok(null)),
+      timeseries: empty,
+      tokenMix: empty,
+      breakdown: empty,
+      errorCategories: empty,
+      topSessions: empty,
+      calls: vi.fn().mockResolvedValue(ok({ rows: [], total: 0 })),
+      frustration,
+      budget: vi.fn().mockResolvedValue(failed),
+      voiceSummary,
+      voiceByDay
+    }
+    vi.stubGlobal('window', { refract: { usage: api } })
+    useUsageStore.setState({ filters: { range: '7d' }, voice: null, voiceByDay: [], loaded: false })
+    voiceSummary.mockReset().mockResolvedValue(ok(summaryValue))
+    voiceByDay.mockReset().mockResolvedValue(ok(dayRows))
+    summary.mockReset().mockResolvedValue(failed)
+    frustration.mockReset().mockResolvedValue(failed)
+  })
+
+  it('loads the voice totals and by-day rows with the first load', async () => {
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().voice).toEqual(summaryValue)
+    expect(useUsageStore.getState().voiceByDay).toEqual(dayRows)
+    expect(useUsageStore.getState().loaded).toBe(true)
+  })
+
+  it('sends only the date range, never the other filters', async () => {
+    useUsageStore.setState({ filters: { range: 'custom', from: 10, to: 20, project: 'r-1', model: 'm', agentType: 'main' } })
+
+    await useUsageStore.getState().refresh()
+
+    expect(voiceSummary).toHaveBeenCalledWith({ range: 'custom', from: 10, to: 20 }, expect.any(Number))
+    expect(voiceByDay).toHaveBeenCalledWith({ range: 'custom', from: 10, to: 20 }, expect.any(Number))
+  })
+
+  it('refetches voice when the range changes', async () => {
+    await useUsageStore.getState().refresh()
+    useUsageStore.getState().setFilters({ range: '30d' })
+    await vi.waitFor(() => expect(voiceSummary).toHaveBeenLastCalledWith({ range: '30d' }, expect.any(Number)))
+  })
+
+  it('clears the voice figures when a voice query fails, so the section shows its error state, without raising the page banner', async () => {
+    summary.mockResolvedValue(ok(null))
+    frustration.mockResolvedValue(ok(null))
+    await useUsageStore.getState().refresh()
+    voiceSummary.mockResolvedValue(failed)
+    voiceByDay.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
+    expect(useUsageStore.getState().error).toBeNull()
+  })
+
+  it('still raises the page banner when the summary fails, while the failed voice queries stay out of it', async () => {
+    summary.mockResolvedValue(failed)
+    voiceSummary.mockResolvedValue(failed)
+    voiceByDay.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().error).toBe('x')
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
+  })
+
+  it('shows the section error state when only the by-day query fails, rather than cards beside an empty table', async () => {
+    voiceByDay.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
+  })
+
+  it('shows the section error state when only the summary query fails, rather than a table without cards', async () => {
+    voiceSummary.mockResolvedValue(failed)
+
+    await useUsageStore.getState().refresh()
+
+    expect(useUsageStore.getState().voice).toBeNull()
+    expect(useUsageStore.getState().voiceByDay).toEqual([])
   })
 })

@@ -23,6 +23,7 @@ import { TokenMixChart } from './TokenMixChart'
 import { UsageEmptyState } from './UsageEmptyState'
 import { UsageFilters, clearUsageFilters, countActiveFilters } from './UsageFilters'
 import { refreshAnnouncement } from './refreshAnnouncement'
+import { UsageVoiceSection } from './UsageVoiceSection'
 import { ErrorCategoryTable, ModelTable, ProjectTable, ToolTable, TopSessionsTable } from './UsageTables'
 
 export function UsageView({ reservesWindowControls = true }: { reservesWindowControls?: boolean }) {
@@ -65,6 +66,7 @@ export function UsageView({ reservesWindowControls = true }: { reservesWindowCon
   const pending = (empty: boolean): boolean => !s.loaded || (running && empty)
   const activeFilters = countActiveFilters(s.filters)
   const filteredEmpty = s.loaded && !running && activeFilters > 0 && s.summary !== null && s.summary.calls === 0
+  const voiceSection = <UsageVoiceSection voice={s.voice} byDay={s.voiceByDay} filters={s.filters} loading={!s.loaded} />
   return (
     <section aria-label="Usage" className="flex h-full flex-col overflow-hidden">
       <ScreenHeader
@@ -97,18 +99,24 @@ export function UsageView({ reservesWindowControls = true }: { reservesWindowCon
           {scanPending ? (
             <ScreenSection title="Usage figures" loading busy />
           ) : nothingFound ? (
-            <UsageEmptyState sessionsDir={status.sessionsDir} found={status.found} jokes={s.jokes} />
+            <>
+              <UsageEmptyState sessionsDir={status.sessionsDir} found={status.found} jokes={s.jokes} />
+              {voiceSection}
+            </>
           ) : filteredEmpty ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>No usage matches these filters.</EmptyTitle>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="ghost" onClick={clearUsageFilters}>
-                  Clear filters
-                </Button>
-              </EmptyContent>
-            </Empty>
+            <>
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>No usage matches these filters.</EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button variant="ghost" onClick={clearUsageFilters}>
+                    Clear filters
+                  </Button>
+                </EmptyContent>
+              </Empty>
+              {voiceSection}
+            </>
           ) : (
             <>
               <BudgetCard budget={s.budget} jokes={s.jokes} />
@@ -123,6 +131,7 @@ export function UsageView({ reservesWindowControls = true }: { reservesWindowCon
                 <AgentSplitChart rows={s.byAgent} loading={pending(s.byAgent.length === 0)} />
               </div>
               <TokenMixChart rows={s.tokenMix} loading={pending(s.tokenMix.length === 0)} />
+              {voiceSection}
               {s.jokes && s.frustration && <FrustrationCard frustration={s.frustration} />}
               <ProjectTable rows={s.byProject} loading={pending(s.byProject.length === 0)} />
               <ModelTable rows={s.byModel} loading={pending(s.byModel.length === 0)} />

@@ -1,6 +1,27 @@
 import type { VoiceErrorCode, VoiceOutcome } from '../../../shared/ipc-voice'
+import { geminiErrorText } from '../settings/gemini-voice-text'
 
-export type VoiceErrorAction = 'download' | 'retry' | 'dismiss'
+export type VoiceErrorAction = 'download' | 'retry' | 'dismiss' | 'useLocal'
+
+/** The visible text of the one action every Gemini error offers. */
+export const USE_LOCAL_LABEL = 'Use local this time'
+
+/** The Gemini failures the `voice-gemini-error` event and `voice.startRecording` / `voice.speak` carry. */
+export const GEMINI_VOICE_ERROR_CODES = [
+  'gemini_missing_key',
+  'gemini_invalid_key',
+  'gemini_offline',
+  'gemini_rate_limited',
+  'gemini_error',
+  'gemini_custom_voice_unavailable',
+  'gemini_sidecar_outdated'
+] as const
+export type GeminiVoiceErrorCode = (typeof GEMINI_VOICE_ERROR_CODES)[number]
+
+/** The fixed sentence for a Gemini code; the backend's own message is never shown. */
+export function geminiVoiceText(code: GeminiVoiceErrorCode): string {
+  return geminiErrorText({ code, message: '' })
+}
 
 export interface VoiceMessage {
   message: string
@@ -12,7 +33,7 @@ export interface VoiceMessage {
 const MIC_SETTING_HINT = 'Let desktop apps access your microphone in Windows Settings, then try again.'
 
 // The backend's own error text is never shown: it may carry paths or sidecar output, and these lines are the tested wording.
-export const VOICE_MESSAGES: Record<VoiceErrorCode, VoiceMessage> = {
+export const VOICE_MESSAGES: Record<VoiceErrorCode | GeminiVoiceErrorCode, VoiceMessage> = {
   model_missing: { message: 'The voice model is not downloaded yet.', action: 'download', actionLabel: 'Download model' },
   model_corrupt: { message: 'The voice model failed its check and was removed.', action: 'download', actionLabel: 'Download again' },
   mic_unavailable: { message: `Refract could not open the microphone. ${MIC_SETTING_HINT}`, action: 'retry', actionLabel: 'Retry' },
@@ -22,17 +43,22 @@ export const VOICE_MESSAGES: Record<VoiceErrorCode, VoiceMessage> = {
   internal: { message: 'Voice input hit an unexpected problem.', action: 'retry', actionLabel: 'Retry' },
   'voice-disabled': { message: 'Voice input is turned off in Settings.', action: 'dismiss', actionLabel: 'Dismiss' },
   'insufficient-space': { message: 'There is not enough free disk space to download the voice model.', action: 'retry', actionLabel: 'Retry' },
-  network: { message: 'The voice model download lost its connection.', action: 'retry', actionLabel: 'Retry' }
+  network: { message: 'The voice model download lost its connection.', action: 'retry', actionLabel: 'Retry' },
+  ...Object.fromEntries(
+    GEMINI_VOICE_ERROR_CODES.map((code) => [code, { message: geminiVoiceText(code), action: 'useLocal', actionLabel: USE_LOCAL_LABEL }])
+  ) as Record<GeminiVoiceErrorCode, VoiceMessage>
 }
 
 /** An unknown code (a newer backend) reads as `internal`. */
 export function voiceMessageFor(code: string): VoiceMessage {
-  return Object.hasOwn(VOICE_MESSAGES, code) ? VOICE_MESSAGES[code as VoiceErrorCode] : VOICE_MESSAGES.internal
+  return Object.hasOwn(VOICE_MESSAGES, code) ? VOICE_MESSAGES[code as keyof typeof VOICE_MESSAGES] : VOICE_MESSAGES.internal
 }
 
 export const ANNOUNCE_LISTENING = 'Listening'
 export const ANNOUNCE_TRANSCRIBING = 'Transcribing'
 export const ANNOUNCE_INSERTED = 'Dictation inserted'
+/** Announced once when a Live conversation ends. */
+export const ANNOUNCE_LIVE_ENDED = 'Live conversation ended'
 
 const OUTCOME_ANNOUNCEMENTS: Record<VoiceOutcome['kind'], string> = {
   cancelled: 'Dictation cancelled',

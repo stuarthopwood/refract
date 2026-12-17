@@ -11,6 +11,7 @@ import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-sto
 import { useVoiceStore } from '@/state/voice-store'
 import type { TtsModelState } from '../../../shared/ipc-voice'
 import { ReplyClipPicker } from './ReplyClipPicker'
+import { RepliesGeminiVoiceGroup } from './RepliesGeminiVoiceGroup'
 import { VoiceModelPanel } from './VoiceModelPanel'
 
 interface BlockerInput {
@@ -71,6 +72,7 @@ export function SpokenRepliesGroup() {
       </SettingsGroup>
       <VoiceModelPanel kind="tts" />
       <ReplyClipPicker />
+      <RepliesGeminiVoiceGroup />
     </>
   )
 }

@@ -28,6 +28,7 @@ describe('touchesRustTier', () => {
     'scripts/ci-local-tier.mjs',
     'scripts/fetch-voice-binaries.mjs',
     'scripts/cargo-cache-helpers.mjs',
+    'scripts/cargo-target-guard.mjs',
     'rust-toolchain.toml',
     'rust-toolchain',
     'SRC-TAURI/src/Main.rs',

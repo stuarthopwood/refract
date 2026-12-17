@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { matchModAfterAttr } from './check-parity-helpers.mjs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { isEventSentDirectlyFromLaneFile, isRustTestSourcePath, matchModAfterAttr, stripCfgTestModules } from './check-parity-helpers.mjs';
 
 // Expected leading match text per input, or null when no `mod x {` block follows.
 const CASES = {
@@ -39,5 +42,52 @@ describe('matchModAfterAttr', () => {
     const start = performance.now();
     expect(matchModAfterAttr(input)).toBeNull();
     expect(performance.now() - start).toBeLessThan(100);
+  });
+});
+
+describe('test-only Rust is not shipped emit code', () => {
+  const PAIR = /\(\s*VOICE_LIVE_STATE\s*,\s*payload\b/;
+
+  it('treats sibling test files and tests/ directories as test sources', () => {
+    expect(isRustTestSourcePath('C:\\r\\src-tauri\\src\\ipc\\voice_live_gemini.test.rs')).toBe(true);
+    expect(isRustTestSourcePath('/r/src-tauri/src/tests/emit.rs')).toBe(true);
+    expect(isRustTestSourcePath('/r/src-tauri/src/ipc/voice_live_gemini.rs')).toBe(false);
+  });
+
+  it('blanks a cfg(test) module so its (CONST, payload) tuple does not count', () => {
+    const source = 'fn real() {}\n#[cfg(test)]\nmod tests {\n    let pair = (VOICE_LIVE_STATE, payload);\n}\n';
+    expect(PAIR.test(source)).toBe(true);
+    expect(PAIR.test(stripCfgTestModules(source))).toBe(false);
+  });
+
+  it('keeps a (CONST, payload) tuple outside the test module', () => {
+    const source = 'let pair = (VOICE_LIVE_STATE, payload);\n#[cfg(test)]\nmod tests {}\n';
+    expect(PAIR.test(stripCfgTestModules(source))).toBe(true);
+  });
+});
+
+describe('the lane emit scan the report runs', () => {
+  const made = [];
+  afterEach(() => {
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  function fixture(files) {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'check-parity-'));
+    made.push(dir);
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
+    return dir;
+  }
+
+  const PAIR = 'let pair = (VOICE_LIVE_STATE, payload);\n';
+
+  it('does not count a (CONST, payload) tuple that only a *.test.rs file builds', () => {
+    const dir = fixture({ 'lane.test.rs': PAIR, 'lane.rs': 'fn real() {}\n' });
+    expect(isEventSentDirectlyFromLaneFile(dir, 'VOICE_LIVE_STATE', 'voice:liveState')).toBe(false);
+  });
+
+  it('counts the same tuple in a shipped file', () => {
+    const dir = fixture({ 'lane.test.rs': PAIR, 'lane.rs': PAIR });
+    expect(isEventSentDirectlyFromLaneFile(dir, 'VOICE_LIVE_STATE', 'voice:liveState')).toBe(true);
   });
 });

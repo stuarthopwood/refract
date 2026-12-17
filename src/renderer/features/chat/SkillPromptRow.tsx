@@ -38,7 +38,7 @@ export function SkillPromptRow({ item }: SkillPromptRowProps) {
       }
     >
       <div data-search-skip="">
-        <Markdown id={item.id} text={item.text} className="text-muted-foreground" />
+        <Markdown id={item.id} text={item.text} className="text-muted-foreground" chat />
       </div>
     </CollapsedLine>
   )

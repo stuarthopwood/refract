@@ -1,6 +1,6 @@
 [package]
 name = "refract-tauri"
-version = "0.81.0"
+version = "0.83.0"
 description = "Rust (Tauri v2) backend of Refract (spec 016, issue #780, the architecture spec\nsince the parity gate and cutover, issue #796). The only desktop shell: the Electron build\n(src/main, src/preload) was deleted at the cutover."
 edition = "2021"
 rust-version = "1.90"
@@ -115,6 +115,12 @@ serde_norway = "0.9"
 # Voice input (#2500): the sidecar's wire protocol and codec, shared with the backend. Without
 # default features the sidecar-only dependencies (`cpal`, `libloading`) stay out of this crate.
 refract-voice = { path = "refract-voice", default-features = false }
+
+# Gemini Live (#2504): the `BidiGenerateContent` WebSocket client (`voice/gemini/live/transport.rs`).
+# TLS stays on the `rustls` already linked for `reqwest`; no `native-tls`.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+# `StreamExt`/`SinkExt` for that socket (`voice/gemini/live/ws.rs`); tokio-tungstenite does not re-export them.
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

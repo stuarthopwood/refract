@@ -62,7 +62,7 @@ A vertical stack of radio buttons wastes height in a narrow pane.
 
 - **Name tokens, never values.** Use `border-divider` and `divide-divider` for structural lines between rows, headers and sections. Use `border` (the control edge) only on controls. A theme can change both values, so no rule, test or screenshot may depend on a particular hex or alpha. See "Surface ladder and edge classes" in [Tokens and theming](foundations-tokens-theming.md).
 - **Metadata is plain text.** Show tags, worktree names, counts and times as unboxed text joined by ` · `. Reserve `bg-command-pill-bg text-command-pill-fg` for command and file tokens and for values a user supplied.
-- **One box per card.** An expansion inside a card or drawer separates itself with a `border-t border-divider` and indentation. It never sits in a second bordered box.
+- **One box per card.** An expansion inside a card or drawer separates itself with a `border-t border-divider` and indentation. It never sits in a second bordered box. Carve-out: an embedded leaf code, table or Mermaid block keeps the host fill and its 1px `border-divider` hairline; that is a soft separator, not a nested card, and it does not claim WCAG 1.4.11.
 - **No coloured accent stripes on rows.** The neutral `border-divider` Spine that hangs Stage members in the Subagents card is allowed. The persistent selected-item bar is the one accent bar ([Product look and feel](product-look-and-feel.md)).
 
 ### R7. Fixed columns and tabular numerals
@@ -79,11 +79,12 @@ A vertical stack of radio buttons wastes height in a narrow pane.
 
 ### R9. Calm colour
 
-Colour marks attention and state, and nothing else.
+Colour marks attention and state, with one exception: the structural-label colour `--accent-secondary`, which marks no state.
 
 - **State** uses the state roles through the shared `StateIcon`: working, idle, needs you, stopped and unread response. Every state also has its own icon, so colour is never the only signal. See "State colour roles" in [Product look and feel](product-look-and-feel.md).
 - **Selected** uses the persistent selected indicator, the 2px square `--active-indicator` bar, never an `--accent-text` colour on the title. `--accent-text` is for links and primary fills, never a state ([Tokens and theming](foundations-tokens-theming.md)).
 - **Error and overdue** use `text-severity-error`.
+- **Structural labels** may use `--accent-secondary` (`text-accent-secondary`) only in the four placements in [Tokens and theming](foundations-tokens-theming.md#secondary-accent-token-2979-spec-007-fr-024). It never marks state. The Next chip stays on `--accent-text`. Colour only, so the label's size, weight and position still follow R1, R2 and R8.
 - **Text weight** steps down: `text-foreground` for the primary title, `text-chat-foreground` for chat prose, and `text-muted-foreground` for times, branches and separators. A finished row is quiet, not struck through.
 
 ### R10. Readable units, explicit ownership, quiet empties
@@ -112,9 +113,10 @@ Panel and row layout: #2755. Drawers: #2756. Row action: #2757.
 
 - **Header.** The title, one summary line (`26/29 · 90%`), a thin progress bar and the filter control.
 - **Collapsed row (R1, R3, R10).**
+  - Each item is a borderless card (`bg-chat-card-bg`, rounded, a gap between cards, no divider lines); no checklist renders inside the Subagents card; if one is ever placed there it must stay flat (R6). The Next card keeps its `--checklist-next-bg` fill, and in forced colours every card keeps a border.
   - Line 1: the tick, `#id` and the full title, and the owner word. The computed Next row has a resting `--checklist-next-bg` fill and an accent-coloured **Next** chip (a fill, never a stripe: R6). A waiting `upcoming` row has a muted title; In progress, Blocked and Next stay bright, and Next wins when both apply. A done row's tick is a green circle-check that swaps to the empty box on hover and focus (Space reopens it).
-  - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps` or "Waiting on #17" with `+N` for more while a dependency is open, a supplied value). The Schedule, note and dependencies triggers use the quiet `ghost-muted` variant and brighten on hover, focus and open; **Run with agent** stays bright.
-  - Line 2, right: Ask or Value and **Run with agent**. **Run with agent** is shown on an open Shared or Agent item; disabled with its reason when waiting, the agent is stopped or a value is missing; hidden on Human and done items. In the working state the button stays as the in-flight indicator (busy, disabled). Disabled and its reason work as in the Ownership rule above.
+  - Line 2, left: direct triggers for the item's metadata (overdue time as `2d 8h`, `4 deps` or "Waiting on #17" with `+N` for more while a dependency is open, a supplied value), then the tools in this order: **Schedule** (a `CalendarPlusIcon` icon button; the armed AutoRun chip uses `CalendarClockIcon`), **Dependencies**, **Ask** or Value and an icon-only **Run now** (`FastForwardIcon`, tooltip "Run now"). The metadata takes only the width it needs; the tools follow the metadata, and Run with agent sits alone at the end. The metadata triggers and tools use the quiet `ghost-muted` variant and brighten on hover, focus and open.
+  - Line 2, right, alone: **Run with agent** (`PlayIcon` and its text, bright). It is shown on an open Shared or Agent item; disabled with its reason when waiting, the agent is stopped or a value is missing; hidden on Human and done items. In the working state the button stays as the in-flight indicator (busy, disabled). Disabled and its reason work as in the Ownership rule above. At 300px the tools wrap before the run action loses its text (R1, R3).
 - **Drawers (R3, R5).** Schedule, Dependencies and Ask or Value open one at a time.
   - Ask or Value: a two-way segmented control, a compact text field, and the byte counter (`0/4096 B`, `tabular-nums`) beside Send on one footer line.
   - Schedule: a four-way segmented control and the fields for the chosen mode, with the bell toggle, the warning lead time and Save on one footer line.
@@ -129,6 +131,10 @@ Shipped by #2318; the Spine and green-done rules come from [Product chat](produc
 - **Finished stages (R9).** One row each, with no "3 done" sub-line. A finished Stage keeps the green check the Subagents rules define.
 - **Expansion (R6).** A single-agent Stage hangs its live checklist from the neutral Spine, with no second card.
 - **Telemetry (R10).** Show the human action, not shell boilerplate. Deduplicate file chips by file name, and make an expanded sub-card clickable as a whole instead of adding a "See input and output" link.
+
+### Chat blocks
+
+- **Code, table and Mermaid blocks.** Borderless on the shared chat card fill (`--chat-card-bg`). Embedded blocks keep the host's fill (`bg-transparent`) and a uniform 1px `border-divider` hairline in every theme; there is no inset token and `--surface-3` is not used (`chatBlockFill.ts`). Tables have faint row dividers and no cell borders. The embedded hosts are the Ask card and Ask form, approval details, the tool-call dialog, the Subagents StageContextBrief and ResultMarkdown, and the asked-user line, each passing `chat` and `embedded`. Ask option descriptions, the composer preview and the document editor's locked blocks pass `embedded` alone and keep their earlier look: code blocks keep the code fill with no outer border, tables stay outlined, and Mermaid keeps its earlier fill. Option descriptions do so because syntax colours miss their contrast floor on the muted and success option-row fills.
 
 ## Pre-merge layout gate
 
@@ -145,5 +151,6 @@ Check every item before you merge a UI change to a sidebar, drawer, list row, ch
 - [ ] **One-row headers.** A section title and its toolbar share one row (R8).
 - [ ] **Grouped menus.** A menu with more than five items follows Lifecycle, Workspace, Visibility, Destructive (R8).
 - [ ] **Calm colour.** State uses the state roles, selection uses the selected indicator, and `--accent-text` marks no state (R9).
+- [ ] **Structural label colour.** `--accent-secondary` appears only as `text-accent-secondary` on a label or glyph that keeps its own word or shape, and marks no state (R9).
 - [ ] **Readable units.** Durations read as `2d 8h`, owners are named, and an empty group shows `0` (R10).
 - [ ] **Shared components.** Every control comes from `src/renderer/components/` ([Reusable components first](components.md#reusable-components-first)).

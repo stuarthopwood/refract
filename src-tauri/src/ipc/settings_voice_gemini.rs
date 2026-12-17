@@ -1,10 +1,10 @@
 // IPC handlers for the Gemini voice settings: `settings.setVoiceProvider`, `settings.setVoiceModel`,
-// `settings.setVoiceThinkingLevel` and `settings.setVoicePersona`. Each takes one object
-// argument and returns the full Settings, like the other voice setters.
+// `settings.setVoiceThinkingLevel`, `settings.setVoicePersona` and `settings.setVoiceLiveVoice`.
+// Each takes one object argument and returns the full Settings, like the other voice setters.
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::store::settings::voice::{validate_model, validate_persona};
+use crate::store::settings::voice::{validate_live_voice, validate_model, validate_persona};
 use crate::voice::gemini::{GeminiError, ThinkingLevel, VoiceMode, VoiceProvider};
 
 use super::settings_voice::finish;
@@ -16,6 +16,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("settings.setVoiceModel", set_voice_model);
     d.register("settings.setVoiceThinkingLevel", set_voice_thinking_level);
     d.register("settings.setVoicePersona", set_voice_persona);
+    d.register("settings.setVoiceLiveVoice", set_voice_live_voice);
 }
 
 /// `null` clears; any other value must deserialise to `T`.
@@ -103,6 +104,23 @@ pub fn set_voice_persona(state: AppState, args: Vec<Value>) -> HandlerFuture {
         let persona = validate_persona(persona)
             .map_err(|why| invalid_argument(format!("{CHANNEL}: {why}")))?;
         let saved = state.settings.lock().await.set_voice_persona(persona).await;
+        finish(&state, saved).await
+    })
+}
+
+pub fn set_voice_live_voice(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "settings.setVoiceLiveVoice";
+        let voice = field(CHANNEL, &args, "voice")?
+            .as_str()
+            .ok_or_else(|| invalid_argument(format!("{CHANNEL} expects {{ voice: string }}")))?;
+        validate_live_voice(voice).map_err(|why| invalid_argument(format!("{CHANNEL}: {why}")))?;
+        let saved = state
+            .settings
+            .lock()
+            .await
+            .set_voice_live_voice(voice.to_owned())
+            .await;
         finish(&state, saved).await
     })
 }
