@@ -371,7 +371,8 @@ async fn a_dictation_failure_names_the_model_the_status_and_googles_reason() {
     h.manager.stop_recording().await;
     settle().await;
 
-    let [VoiceEvent::GeminiError { code, message, .. }] = h.terminals().as_slice() else {
+    let terminals = h.terminals();
+    let [VoiceEvent::GeminiError { code, message, .. }] = terminals.as_slice() else {
         panic!("expected exactly one gemini error");
     };
     assert_eq!(*code, "gemini_error");

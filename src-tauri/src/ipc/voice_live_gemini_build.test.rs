@@ -15,8 +15,11 @@ async fn a_live_port_refusal_fails_the_build_and_frees_the_slot() {
     let build_state = &state;
 
     // The recording starts after the start checks passed, so only the port itself can refuse.
-    let outcome = start_conversation(&state, &registry, &args(&id, false), move |session_id| {
-        async move {
+    let outcome = start_conversation(
+        &state,
+        &registry,
+        &args(&id, false),
+        move |session_id| async move {
             super::super::super::voice::start_recording(
                 build_state.clone(),
                 vec![json!({ "sessionId": "personal" })],
@@ -24,8 +27,8 @@ async fn a_live_port_refusal_fails_the_build_and_frees_the_slot() {
             .await
             .expect("recording");
             build_deps(build_state, session_id).await
-        }
-    })
+        },
+    )
     .await;
 
     assert_eq!(outcome.unwrap_err().code, "recording-active");
