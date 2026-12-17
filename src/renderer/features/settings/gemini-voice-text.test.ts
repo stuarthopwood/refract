@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { geminiErrorText } from './gemini-voice-text'
+import { failureDetailLine, geminiErrorText, geminiFailureAnnouncement } from './gemini-voice-text'
 
 describe('geminiErrorText', () => {
   it.each([
@@ -40,5 +40,35 @@ describe('geminiErrorText for Live codes', () => {
 
   test('Given a code outside the table, Then the backend message shows', () => {
     expect(geminiErrorText({ code: 'recording-active', message: 'A recording is active.' } as never)).toBe('A recording is active.')
+  })
+})
+
+describe('failureDetailLine', () => {
+  test.each([
+    [{ model: 'gemini-2.5-flash', status: 429, reason: 'Quota exceeded.' }, 'Model gemini-2.5-flash, status 429. Google said: Quota exceeded.'],
+    [{ model: 'gemini-2.5-flash', status: 503 }, 'Model gemini-2.5-flash, status 503.'],
+    [{ status: 500, reason: 'Internal error' }, 'Status 500. Google said: Internal error.'],
+    [{ model: 'gemini-2.5-flash' }, 'Model gemini-2.5-flash.'],
+    [{ reason: 'API key not valid' }, 'Google said: API key not valid.']
+  ])('Given %j, Then the line reads %s', (detail, line) => {
+    expect(failureDetailLine(detail)).toBe(line)
+  })
+
+  test('Given a status of 0 or an empty reason, Then 0 still shows and the empty reason is left out', () => {
+    expect(failureDetailLine({ status: 0, reason: '' })).toBe('Status 0.')
+  })
+
+  test('Given no detail, Then there is no line', () => {
+    expect(failureDetailLine({})).toBeNull()
+  })
+})
+
+describe('geminiFailureAnnouncement', () => {
+  test('Given a code and its detail, Then the copy is followed by the detail line', () => {
+    expect(geminiFailureAnnouncement({ code: 'gemini_offline', message: 'x', status: 503 })).toBe(`${geminiErrorText({ code: 'gemini_offline', message: 'x' })} Status 503.`)
+  })
+
+  test('Given no detail, Then it is the copy alone', () => {
+    expect(geminiFailureAnnouncement({ code: 'gemini_missing_key', message: 'x' })).toBe('Add a Gemini API key in Settings.')
   })
 })

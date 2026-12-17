@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import type { LiveErrorCode } from '../../../shared/ipc-voice'
-import { geminiErrorText } from '../settings/gemini-voice-text'
+import { failureDetailLine, geminiErrorText, type FailureDetail } from '../settings/gemini-voice-text'
 import { VoiceMessageAlert } from './ListeningStatus'
 
 interface Offered {
@@ -25,7 +25,7 @@ const OFFERED: Record<LiveErrorCode, Offered> = {
 // A code outside the table is a refused start (another recording is active): the backend message and a Retry.
 const UNKNOWN: Offered = { retry: true }
 
-export interface GeminiLiveFailure {
+export interface GeminiLiveFailure extends FailureDetail {
   code: string
   message: string
   canUseLocal: boolean
@@ -50,6 +50,7 @@ export function GeminiLiveAlert({ failure, onRetry, onUseLocal, onOpenSettings, 
     <VoiceMessageAlert
       status
       message={geminiErrorText(failure)}
+      detail={failureDetailLine(failure)}
       action={showRetry ? 'retry' : null}
       actionLabel="Retry"
       onAction={onRetry}

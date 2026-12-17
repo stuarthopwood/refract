@@ -214,6 +214,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     if (result && !result.ok) set({ lastError: result.error, lastErrorModel: model })
   }
 
+  // An error event ends the recording whatever else it reports, so a stale "Transcribing" row and the "Finish the recording" refusal cannot outlive it.
+  const clearRecording = (): void => {
+    const { status } = get()
+    if (status?.recording) set({ status: { ...status, recording: null } })
+  }
+
   // A clip change returns the text-to-speech row alone; a status not yet loaded has nothing to patch.
   const applyTts = (tts: TtsStatus): void => {
     const { status } = get()
@@ -327,6 +333,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     applyGeminiError: ({ mode, code, message, replyId, text }) => {
       const known = geminiSpeakCodeOf(code) ?? 'gemini_error'
       if (mode === 'dictation') {
+        clearRecording()
         const error: IpcError = { code: known, message }
         // The upload failed after the call returned: it ends the recording this window started, like any other recording error.
         const sessionId = get().activeSessionId
@@ -357,6 +364,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (claimTerminal(payload.sessionId)) set({ terminal: { seq: ++terminalSeq, kind: 'outcome', payload } })
     },
     applyError: ({ sessionId, code, message }) => {
+      if (sessionId !== null) clearRecording()
       const error: IpcError = { code, message }
       // An error with no recording (a failed download, a lost device) is shown, but ends nothing.
       if (sessionId === null) return set({ lastError: error, lastErrorModel: null })
@@ -396,7 +404,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (begins) patch.liveStartedAt = Date.now()
       set(patch)
     },
-    applyLiveError: (payload) => set({ liveError: payload }),
+    applyLiveError: (payload) => {
+      clearRecording()
+      set({ liveError: payload })
+    },
     applyLiveNotice: (notice) => {
       const known = get().liveNotices[notice.sessionId] ?? []
       set({ liveNotices: { ...get().liveNotices, [notice.sessionId]: [...known, { notice, at: Date.now() }] } })

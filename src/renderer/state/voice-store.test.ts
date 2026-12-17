@@ -97,6 +97,30 @@ describe('voice events', () => {
     expect(useVoiceStore.getState().terminal).toMatchObject({ kind: 'error', sessionId: 's1' })
     expect(useVoiceStore.getState().lastError?.code).toBe('mic_unavailable')
   })
+
+  const transcribing = { ...idle, recording: { sessionId: 's1', phase: 'transcribing', startedAt: 1 } } as unknown as VoiceStatus
+
+  it.each([
+    ['a recording error', 'error', { sessionId: 's1', code: 'mic_unavailable', message: 'no mic' }],
+    ['a dictation Gemini error', 'geminiError', { mode: 'dictation', code: 'gemini_offline', message: 'Could not reach Google.' }],
+    ['a Live error', 'liveError', { sessionId: 's1', code: 'gemini_offline', message: 'No connection.', canUseLocal: false }]
+  ] as const)('%s_clears_a_stuck_recording_so_Transcribing_cannot_outlive_it', async (_name, event, payload) => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    await useVoiceStore.getState().startRecording('s1')
+    handlers.state(transcribing as never)
+    expect(useVoiceStore.getState().status?.recording?.phase).toBe('transcribing')
+    handlers[event](payload as never)
+    expect(useVoiceStore.getState().status?.recording).toBeNull()
+  })
+
+  it('an_error_with_no_recording_leaves_the_recording_shown', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.state(transcribing as never)
+    handlers.error({ sessionId: null, code: 'network', message: 'offline' } as never)
+    expect(useVoiceStore.getState().status?.recording?.phase).toBe('transcribing')
+  })
 })
 
 describe('Gemini Dictation (#2932, FR-E1, FR-E4)', () => {

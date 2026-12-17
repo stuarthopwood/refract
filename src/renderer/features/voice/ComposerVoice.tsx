@@ -6,7 +6,7 @@ import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
-import { geminiErrorText } from '../settings/gemini-voice-text'
+import { geminiFailureAnnouncement } from '../settings/gemini-voice-text'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
@@ -34,6 +34,8 @@ export interface ComposerVoiceViewProps {
   motionReduced: boolean
   /** Set on the focused Session's composer only. */
   errorCode: string | null
+  /** The backend's message for `errorCode`; a Gemini failure shows it as given, with the model, status and Google's reason. */
+  errorMessage?: string | null
   downloadPercent: number | null
   onStart: () => void
   onStop: () => void
@@ -56,7 +58,7 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
           <MicButton chord={props.chord} listening={props.phase === 'listening'} onStart={props.onStart} onStop={props.onStop} onCancel={props.onCancel} />
           {props.phase && <ListeningStatus phase={props.phase} elapsedMs={props.elapsedMs} motionReduced={props.motionReduced} />}
           {props.downloadPercent !== null && <span className="text-xs text-muted-foreground tabular-nums">Downloading voice model {props.downloadPercent}%</span>}
-          {props.errorCode && <VoiceErrorAlert code={props.errorCode} onAction={props.onErrorAction} handoffTo={errorHandoff} />}
+          {props.errorCode && <VoiceErrorAlert code={props.errorCode} message={props.errorMessage ?? null} onAction={props.onErrorAction} handoffTo={errorHandoff} />}
         </>
       )}
       {props.speech && <SpeakingStatus {...props.speech} />}
@@ -191,7 +193,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   // Keyed on the store's error object, so the same failure twice in a row is heard twice.
   const failureHere = liveError?.sessionId === sessionId ? liveError : null
   React.useEffect(() => {
-    if (failureHere) announceAgain(geminiErrorText(failureHere))
+    if (failureHere) announceAgain(geminiFailureAnnouncement(failureHere))
   }, [failureHere, announceAgain])
   // Once when a run ends (true to false), so a reader who cannot see the End button hears the conversation stop. A failure
   // already spoke for itself, and an idle or limit close reads its own notice instead of the generic line.
@@ -252,6 +254,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
         elapsedMs={Math.max(0, now - startedAt)}
         motionReduced={isMotionReduced()}
         errorCode={errorCode}
+        errorMessage={focused && lastError ? lastError.message : null}
         downloadPercent={downloadPercent}
         onStart={onToggle}
         onStop={phase === 'listening' ? onToggle : onStop}
