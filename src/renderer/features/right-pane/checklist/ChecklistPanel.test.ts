@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectSessionChecklist, useChecklistStore, type SessionChecklist } from '@/state/checklist-store'
 import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
 import type { ChecklistView } from '../../../../shared/checklistView'
+import type { Settings } from '../../../../shared/model'
 import type * as RowModule from './ChecklistRow'
 import type * as RevealModule from './reveal'
 import type * as StepCardModule from '@/components/StepCard'
@@ -62,16 +63,18 @@ const render = (sessionId: string | null = 's1'): string => renderToStaticMarkup
 const textOf = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 
 // Same reason as `seed`: server rendering never sees `setState`.
-function setView(view: ChecklistView): void {
-  const settings = { ...DEFAULT_SETTINGS, checklistView: view }
+function patchSettings(patch: Partial<Settings>): void {
+  const settings = { ...useSettingsStore.getInitialState().settings, ...patch }
   useSettingsStore.setState({ settings })
   Object.assign(useSettingsStore.getInitialState(), { settings })
 }
+const setView = (view: ChecklistView): void => patchSettings({ checklistView: view })
+const setShowCompleted = (enabled: boolean): void => patchSettings({ checklistShowCompleted: enabled })
 
 beforeEach(() => {
   vi.stubGlobal('document', { documentElement: { dataset: {} } })
   seed(null)
-  setView('todo')
+  patchSettings({ checklistView: 'todo', checklistShowCompleted: false })
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -90,7 +93,7 @@ describe('ChecklistPanel', () => {
     const onTick = vi.fn()
     rowProps.length = 0
     const checklist = makeChecklist({ items: [makeItem({ id: 'a' }), makeItem({ id: 'b' })] })
-    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, onTick })))
+    renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view: 'all', agentRunning: true, pending: {}, refusals: {}, now: 0, showCompleted: false, pinnedId: null, onTick })))
     rowProps.find((props) => props.item.id === 'b')?.onTick('b')
     expect(onTick).toHaveBeenCalledWith('b')
   })
@@ -107,6 +110,7 @@ describe('ChecklistPanel', () => {
     const renderView = (view: ChecklistView): string => {
       seed({ checklist: makeChecklist({ items }), loaded: true })
       setView(view)
+      setShowCompleted(true)
       return render()
     }
     const order = (html: string): string[] => [...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1] ?? '')
@@ -210,12 +214,21 @@ describe('ChecklistPanel', () => {
     expect(html).toMatch(/data-state="active"[^>]*>To do</)
   })
 
-  it('all_shows_every_item_with_complete_ones_muted', () => {
+  it('all_shows_every_item_with_complete_ones_muted_once_show_completed_is_on', () => {
     setView('all')
+    setShowCompleted(true)
     seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })] }) })
     const html = render()
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'b'])
     expect(html).toMatch(/class="[^"]*text-muted-foreground[^"]*">Item a</)
+  })
+
+  it('all_hides_complete_items_by_default_but_keeps_the_count', () => {
+    setView('all')
+    seed({ loaded: true, checklist: makeChecklist({ items: [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })] }) })
+    const html = render()
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['b'])
+    expect(textOf(html)).toContain('1 of 2 complete')
   })
 
   it('to_do_with_everything_complete_says_so', () => {
@@ -231,6 +244,7 @@ describe('ChecklistPanel', () => {
     await useSettingsStore.getState().setChecklistView('all')
     expect(setChecklistView).toHaveBeenCalledWith('all')
     setView(useSettingsStore.getState().settings.checklistView ?? 'todo')
+    setShowCompleted(true)
     const items = [makeItem({ id: 'a', status: 'complete' }), makeItem({ id: 'b' })]
     for (const sessionId of ['s1', 's2']) {
       seed({ loaded: true, checklist: makeChecklist({ items }) }, sessionId)
@@ -289,7 +303,7 @@ describe('ChecklistList time headings', () => {
   const at = (hours: number, minutes = 0, day = 4): string => new Date(2026, 11, day, hours, minutes).toISOString()
   const list = (items: ChecklistItem[]): string =>
     renderToStaticMarkup(
-      createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist: makeChecklist({ items }), view: 'all', agentRunning: true, pending: {}, refusals: {}, now: NOW, onTick: () => {} }))
+      createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist: makeChecklist({ items }), view: 'all', agentRunning: true, pending: {}, refusals: {}, now: NOW, showCompleted: true, pinnedId: null, onTick: () => {} }))
     )
   const headings = (html: string): string[] => [...html.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1] ?? '')
 
@@ -343,12 +357,14 @@ describe('ChecklistPanel Mine tab', () => {
     expect(render()).toMatch(/>To do<.*>Mine<.*>All<.*>Graph</s)
   })
 
-  it('keeps_the_steps_owned_by_you_or_either_of_you_whatever_their_status', () => {
+  it('keeps_the_steps_owned_by_you_or_either_of_you_dropping_complete_ones_until_Show_completed_is_on', () => {
     seed({ loaded: true, checklist: makeChecklist({ items }) })
     setView('mine')
     const html = render()
-    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'c'])
+    expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['c'])
     expect(html).toMatch(/data-state="active"[^>]*>Mine</)
+    setShowCompleted(true)
+    expect([...render().matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['a', 'c'])
   })
 
   it('says_none_of_the_steps_are_yours_when_the_agent_owns_them_all', () => {
@@ -376,7 +392,7 @@ describe('ChecklistPanel Mine tab', () => {
     render()
     expect(revealControl.current?.isHidden('b')).toBe(true)
     expect(revealControl.current?.isHidden('c')).toBe(false)
-    revealControl.current?.showAll()
+    revealControl.current?.showAll('b')
     expect(setChecklistView).toHaveBeenCalledWith('all')
   })
 
@@ -385,10 +401,97 @@ describe('ChecklistPanel Mine tab', () => {
     const checklist = makeChecklist({ items: [makeItem({ id: 'a', owner: 'either', status: 'complete' }), makeItem({ id: 'b', owner: 'agent' }), makeItem({ id: 'c', owner: 'either' })] })
     const nextHolders = (['mine', 'all'] as const).map((view) => {
       rowProps.length = 0
-      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view, agentRunning: true, pending: {}, refusals: {}, now: 0, onTick: vi.fn() })))
+      renderToStaticMarkup(createElement(TooltipProvider, null, createElement(ChecklistList, { sessionId: 's1', checklist, view, agentRunning: true, pending: {}, refusals: {}, now: 0, showCompleted: true, pinnedId: null, onTick: vi.fn() })))
       return rowProps.filter((props) => props.isNext).map((props) => props.item.id)
     })
     expect(nextHolders).toEqual([[], ['b']])
+  })
+})
+
+describe('ChecklistPanel list groups and Show completed', () => {
+  const far = new Date(2099, 0, 1).toISOString()
+  const items = [
+    makeItem({ id: 'p1', group: 'Plan' }),
+    makeItem({ id: 'p2', group: 'Plan', status: 'complete' }),
+    makeItem({ id: 's1', group: 'Ship' }),
+    makeItem({ id: 'o1' })
+  ]
+  const ids = (html: string): string[] => [...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1] ?? '')
+  const tagText = (html: string, tag: string): string[] => [...html.matchAll(new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`, 'g'))].map((m) => m[1] ?? '')
+  const renderIn = (view: ChecklistView, list: ChecklistItem[] = items): string => {
+    seed({ loaded: true, checklist: makeChecklist({ items: list }) })
+    setView(view)
+    return render()
+  }
+
+  it('To do, Mine and All group the rows under one heading per label with Other steps last', () => {
+    setShowCompleted(true)
+    for (const view of ['mine', 'all'] as const) {
+      const html = renderIn(view)
+      expect(tagText(html, 'h4')).toEqual(['Plan', 'Ship', 'Other steps'])
+      expect(ids(html)).toEqual(['p1', 'p2', 's1', 'o1'])
+    }
+    const todo = renderIn('todo')
+    expect(tagText(todo, 'h4')).toEqual(['Plan', 'Ship', 'Other steps'])
+    expect(ids(todo)).toEqual(['p1', 's1', 'o1'])
+  })
+
+  it('a_group_whose_steps_are_all_hidden_shows_no_heading', () => {
+    const html = renderIn('all', [makeItem({ id: 'p1', group: 'Plan', status: 'complete' }), makeItem({ id: 's1', group: 'Ship' })])
+    expect(tagText(html, 'h4')).toEqual(['Ship'])
+  })
+
+  it('with_no_label_on_any_step_the_list_has_no_group_heading', () => {
+    const html = renderIn('all', [makeItem({ id: 'a' }), makeItem({ id: 'b' })])
+    expect(tagText(html, 'h4')).toEqual([])
+    expect(html).toMatch(/<ol aria-label="Ship it"[ >]/)
+  })
+
+  it('time_headings_nest_one_level_below_their_group_heading', () => {
+    const html = renderIn('all', [makeItem({ id: 'p1', group: 'Plan', timeBox: { kind: 'due', at: far } }), makeItem({ id: 'p2', group: 'Plan' }), makeItem({ id: 's1', group: 'Ship' })])
+    expect(tagText(html, 'h4')).toEqual(['Plan', 'Ship'])
+    expect(tagText(html, 'h5')).toEqual(['Later', 'No date', 'No date'])
+    expect(html).toMatch(/<ol aria-label="Plan, Later"[ >]/)
+  })
+
+  it('Show_completed_is_a_named_pressed_toggle_in_the_tab_bar_for_Mine_and_All_only', () => {
+    for (const view of ['mine', 'all'] as const) {
+      expect(renderIn(view)).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Show completed</)
+      setShowCompleted(true)
+      expect(renderIn(view)).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Show completed</)
+      setShowCompleted(false)
+    }
+    for (const view of ['todo', 'graph'] as const) expect(renderIn(view)).not.toContain('Show completed')
+  })
+
+  it('the_toggle_never_changes_To_do_or_the_Graph', () => {
+    setShowCompleted(true)
+    expect(ids(renderIn('todo'))).toEqual(['p1', 's1', 'o1'])
+    cardProps.length = 0
+    renderIn('graph', [makeItem({ id: 'a', group: 'Plan', status: 'complete' }), makeItem({ id: 'b', group: 'Plan', dependsOn: ['a'] })])
+    expect(cardProps.flatMap((card) => card.rows.map((row) => row.id))).toEqual(['a', 'b'])
+  })
+
+  it('a_complete_step_is_hidden_for_a_reveal_under_Mine_and_All_until_Show_completed_is_on', () => {
+    for (const view of ['mine', 'all'] as const) {
+      setShowCompleted(false)
+      renderIn(view)
+      expect(revealControl.current?.isHidden('p2')).toBe(true)
+      expect(revealControl.current?.isHidden('p1')).toBe(false)
+      setShowCompleted(true)
+      renderIn(view)
+      expect(revealControl.current?.isHidden('p2')).toBe(false)
+    }
+  })
+
+  it('revealing_a_hidden_complete_step_asks_for_All_without_turning_the_toggle_on', async () => {
+    const setChecklistView = vi.fn(async (view: ChecklistView) => ({ ok: true, value: { ...DEFAULT_SETTINGS, checklistView: view } }))
+    const setChecklistShowCompleted = vi.fn()
+    vi.stubGlobal('window', { refract: { settings: { setChecklistView, setChecklistShowCompleted } } })
+    renderIn('mine')
+    revealControl.current?.showAll('p2')
+    expect(setChecklistView).toHaveBeenCalledWith('all')
+    expect(setChecklistShowCompleted).not.toHaveBeenCalled()
   })
 })
 
@@ -446,6 +549,7 @@ describe('ChecklistPanel Graph view', () => {
 
   it('Given the Graph, Then the list rows are not rendered; Given All, Then no card is', () => {
     expect(renderGraph(demo)).not.toContain('data-checklist-item')
+    setShowCompleted(true)
     const html = renderGraph(demo, 'all')
     expect(cardProps).toHaveLength(0)
     expect([...html.matchAll(/data-checklist-item="([^"]+)"/g)].map((m) => m[1])).toEqual(['i1', 'i2', 'i3', 'i4', 'i5'])

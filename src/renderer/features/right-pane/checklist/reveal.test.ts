@@ -67,7 +67,7 @@ describe('runReveal', () => {
   it('a_hidden_target_asks_for_all_and_keeps_the_request', () => {
     const t = setup(null)
     runReveal({ request, view: { ...view, targetHidden: true }, scroller: t.scroller, findRow: t.find, clear: t.clear, showAll: t.showAll })
-    expect(t.showAll).toHaveBeenCalledOnce()
+    expect(t.showAll).toHaveBeenCalledExactlyOnceWith(request.itemId)
     expect(t.find).not.toHaveBeenCalled()
     expect(t.clear).not.toHaveBeenCalled()
   })
