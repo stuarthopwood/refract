@@ -6,6 +6,12 @@ import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
 vi.mock('./notify', () => ({ notify: vi.fn() }))
 
 const set = vi.fn()
+const noop = (): void => {}
+
+// Settings changes re-apply appearance to the document root.
+function stubDocument(): void {
+  vi.stubGlobal('document', { documentElement: { dataset: {}, style: { setProperty: noop, removeProperty: noop }, classList: { toggle: noop, add: noop, remove: noop } } })
+}
 
 function stubRefract(result: unknown): void {
   set.mockReset().mockResolvedValue(result)
@@ -15,6 +21,7 @@ function stubRefract(result: unknown): void {
 describe('settings-store setChecklistShowCompleted', () => {
   beforeEach(() => {
     vi.mocked(notify).mockClear()
+    stubDocument()
     useSettingsStore.setState({ settings: DEFAULT_SETTINGS })
   })
   afterEach(() => vi.unstubAllGlobals())
