@@ -140,7 +140,10 @@ fn an_other_close_names_the_close_code_and_a_redacted_reason() {
 
     let shown = failure.shown_detail("gemini-live-x");
     assert_eq!(shown.status, Some(1008));
-    assert_eq!(shown.reason.as_deref(), Some("Duplicate session <redacted>"));
+    assert_eq!(
+        shown.reason.as_deref(),
+        Some("Duplicate session <redacted>")
+    );
 }
 
 #[test]
@@ -163,7 +166,10 @@ fn an_upgrade_refusal_carries_its_status_and_reason() {
     );
     let shown = failure.shown_detail("gemini-live-x");
     assert_eq!(shown.status, Some(400));
-    assert_eq!(shown.reason.as_deref(), Some("API key not valid. <redacted>"));
+    assert_eq!(
+        shown.reason.as_deref(),
+        Some("API key not valid. <redacted>")
+    );
 }
 
 #[test]

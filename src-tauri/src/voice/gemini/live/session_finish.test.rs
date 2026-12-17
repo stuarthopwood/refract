@@ -71,9 +71,17 @@ fn error_detail(rig: &Rig) -> (Option<String>, Option<u16>, Option<String>) {
 #[tokio::test]
 async fn each_close_failure_names_the_model_and_close_code_and_releases_everything() {
     let cases: [(u16, String, Option<&str>); 3] = [
-        (1008, format!("Duplicate session {KEY}"), Some("Duplicate session <redacted>")),
+        (
+            1008,
+            format!("Duplicate session {KEY}"),
+            Some("Duplicate session <redacted>"),
+        ),
         (1007, "voice not found".to_owned(), Some("voice not found")),
-        (1003, "unsupported data".to_owned(), Some("unsupported data")),
+        (
+            1003,
+            "unsupported data".to_owned(),
+            Some("unsupported data"),
+        ),
     ];
     for (code, reason, expected_reason) in cases {
         let rig = rig(1);
@@ -88,7 +96,10 @@ async fn each_close_failure_names_the_model_and_close_code_and_releases_everythi
         assert_eq!(rig.audio.stops(), 1, "close {code}");
         assert!(!rig.audio.is_capturing(), "close {code}");
         assert_eq!(ended_count(&rig), 1, "close {code}");
-        assert!(!format!("{:?}", rig.events.all()).contains(KEY), "close {code}");
+        assert!(
+            !format!("{:?}", rig.events.all()).contains(KEY),
+            "close {code}"
+        );
     }
 }
 
@@ -110,7 +121,10 @@ async fn an_upgrade_refusal_names_its_status_and_never_echoes_the_key_url_or_bod
     let (model, status, reason) = error_detail(&rig);
     assert_eq!(model.as_deref(), Some("gemini-live-test"));
     assert_eq!(status, Some(400));
-    assert_eq!(reason.as_deref(), Some("API key <redacted> is not valid, see"));
+    assert_eq!(
+        reason.as_deref(),
+        Some("API key <redacted> is not valid, see")
+    );
     let everything = format!("{:?}", rig.events.all());
     assert!(!everything.contains(KEY));
     assert!(!everything.contains("ai.google.dev"));
