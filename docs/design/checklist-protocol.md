@@ -2,7 +2,7 @@
 
 Status: Decided, revised after two adversarial reviews (spike #2010, child of epic #2015). Decider: Skippy, delegated by Stuart, 2026-11-19. Recorded as [ADR 0011](../adr/0011-checklist-protocol.md).
 
-This document defines how a **Checklist** (a durable, per-item agent and human list, distinct from the agent's own todo) moves between the agent, Refract and the developer. It fixes the protocol only. The data-model child (#2011) owns the exact field names. The panel child (#2012) owns the layout. The chat-card and controls children (#2013, #2014) own the item controls and the card. None of them needs to re-decide a channel, an id rule, an authority rule, a status rule or a conflict rule from this document.
+This document defines how a **Checklist** (a durable, per-item agent and human list that replaces the agent's own todo, #3030) moves between the agent, Refract and the developer. It fixes the protocol only. The data-model child (#2011) owns the exact field names. The panel child (#2012) owns the layout. The chat-card and controls children (#2013, #2014) own the item controls and the card. None of them needs to re-decide a channel, an id rule, an authority rule, a status rule or a conflict rule from this document.
 
 Claims cite a file and line as of `origin/main` at `dd56b639`. Anything not read from a file or an OMP doc is marked `[INFERENCE]`.
 
