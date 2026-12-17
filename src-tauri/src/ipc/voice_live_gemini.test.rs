@@ -662,3 +662,6 @@ async fn no_refusal_or_event_ever_carries_the_key() {
         assert!(!text.contains(SECRET), "key leaked in {text}");
     }
 }
+
+#[path = "voice_live_gemini_build.test.rs"]
+mod build;
