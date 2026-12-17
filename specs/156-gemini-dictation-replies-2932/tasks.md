@@ -132,6 +132,8 @@ Written 2026-12-17 from the amended spec and the grilled issue's code facts; the
 - [ ] T381 [P] [US7] `features/settings/SpokenRepliesGroup.test.tsx`: red tests. Replies Gemini plus a key and no TTS model: the switch is enabled and shows no local-model text; Local and no model: disabled with its explanation unchanged per FR-P2, US7/AC1 (missing)
 - [ ] T382 [US7] `features/settings/SpokenRepliesGroup.tsx`: `spokenRepliesBlocker` (lines 21-27) takes the effective provider and key state from the readiness mirror and returns no blocker for a ready Gemini route per FR-P2, US7/AC1 (missing)
 - [ ] T383 [P] [US7] `src/shared/model.ts`: correct the provider comment to say an absent provider follows the key (Gemini with a saved key, otherwise Local) per FR-P5 (partial)
+- [ ] T385 [US7] `state/voice-store.test.ts` (beside the existing `useLocalThisTime` test) and `features/voice/ComposerVoice.test.ts`, `features/settings/GeminiModeRow` test: red tests. Given Gemini plus a key, the flag armed and the alert cleared, a later `startRecording` sends no `localOnce`; "Use local this time" retries the start once with `localOnce` at once; with no local model the action is Download model, per FR-P7, US7/AC4 (missing)
+- [ ] T386 [US7] `state/voice-gemini-store.ts`, `features/voice/ComposerVoice.tsx`, `features/settings/GeminiModeRow.tsx`: "Use local this time" retries immediately and the flag clears when unused (alert dismissed or replaced); swap the action to Download model when the local model is missing, per FR-P7, FR-E4, US7/AC4 (missing)
 
 ### Docs and verify
 
