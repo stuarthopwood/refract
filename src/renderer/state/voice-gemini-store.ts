@@ -51,6 +51,8 @@ interface VoiceGeminiState {
   setRepliesVoice(voiceId: string | null): Promise<boolean>
   /** Plays the fixed sample in `voiceId` (`null` is the default voice); true once playback started. */
   auditionVoice(voiceId: string | null): Promise<boolean>
+  /** Records a sample whose synthesis failed after the audition started; the call's own result cannot carry it. */
+  recordAuditionFailure(error: IpcError): void
   /** Not a hook: the name follows the contract; call it from an event handler. */
   useLocalThisTime(mode: VoiceMode): void
   /** True once after `useLocalThisTime(mode)`, then false. */
@@ -176,6 +178,8 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
     set({ auditionError: result.ok ? null : result.error })
     return result.ok
   },
+
+  recordAuditionFailure: (error) => set({ auditionError: error }),
 
   useLocalThisTime: (mode) => set((state) => ({ localOnce: { ...state.localOnce, [mode]: true }, errors: without(state.errors, mode) })),
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { failureDetailLine, geminiErrorText, geminiFailureAnnouncement } from './gemini-voice-text'
+import { failureDetailLine, geminiErrorText, geminiFailureText } from './gemini-voice-text'
 
 describe('geminiErrorText', () => {
   it.each([
@@ -63,12 +63,12 @@ describe('failureDetailLine', () => {
   })
 })
 
-describe('geminiFailureAnnouncement', () => {
+describe('geminiFailureText', () => {
   test('Given a code and its detail, Then the copy is followed by the detail line', () => {
-    expect(geminiFailureAnnouncement({ code: 'gemini_offline', message: 'x', status: 503 })).toBe(`${geminiErrorText({ code: 'gemini_offline', message: 'x' })} Status 503.`)
+    expect(geminiFailureText({ code: 'gemini_offline', message: 'x', status: 503 })).toBe(`${geminiErrorText({ code: 'gemini_offline', message: 'x' })} Status 503.`)
   })
 
   test('Given no detail, Then it is the copy alone', () => {
-    expect(geminiFailureAnnouncement({ code: 'gemini_missing_key', message: 'x' })).toBe('Add a Gemini API key in Settings.')
+    expect(geminiFailureText({ code: 'gemini_missing_key', message: 'x' })).toBe('Add a Gemini API key in Settings.')
   })
 })

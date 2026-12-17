@@ -55,7 +55,7 @@ export function failureDetailLine({ model, status, reason }: FailureDetail): str
 }
 
 /** The copy and its detail line as one sentence run, for the live region that announces a failure. */
-export function geminiFailureAnnouncement(error: Pick<IpcError, 'message'> & { code: string } & FailureDetail): string {
+export function geminiFailureText(error: Pick<IpcError, 'message'> & { code: string } & FailureDetail): string {
   return [geminiErrorText(error), failureDetailLine(error)].filter(Boolean).join(' ')
 }
 

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { IpcError, Result } from '../../shared/ipc'
-import type { AnyGeminiErrorCode, GeminiVoiceErrorEvent } from '../../shared/gemini-voice'
+import { AUDITION_REPLY_PREFIX, type AnyGeminiErrorCode, type GeminiVoiceErrorEvent } from '../../shared/gemini-voice'
 import type {
   LiveErrorCode,
   SpeakErrorCode,
@@ -350,6 +350,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
         const sessionId = get().activeSessionId
         if (sessionId !== null && claimTerminal(sessionId)) set({ lastError: error, lastErrorModel: null, terminal: { seq: ++terminalSeq, kind: 'error', sessionId, error } })
         else set({ lastError: error, lastErrorModel: null })
+        return
+      }
+      // A sample's failure belongs beside the Play sample control: no session shows it, and it is not a reply's error.
+      if (replyId?.startsWith(AUDITION_REPLY_PREFIX)) {
+        useVoiceGeminiStore.getState().recordAuditionFailure(failure)
         return
       }
       if (replyId === undefined || get().speakError?.replyId === replyId) return

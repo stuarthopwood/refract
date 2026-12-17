@@ -12,15 +12,18 @@ interface AuditionButtonProps {
   voiceName: string
   /** The id of the note that says why a sample cannot play; its presence makes the button aria-disabled. */
   unavailableReasonId: string | undefined
+  /** The id of the failure line shown for the last sample; the button points at it so a screen reader hears why nothing played. */
+  errorId?: string | undefined
 }
 
 /** Plays one fixed sample sentence; the text swap and the live region carry the state, never colour or sound alone. */
-export function AuditionButton({ voiceId, voiceName, unavailableReasonId }: AuditionButtonProps) {
+export function AuditionButton({ voiceId, voiceName, unavailableReasonId, errorId }: AuditionButtonProps) {
   const [state, dispatch] = useReducer(auditionReducer, IDLE_AUDITION)
   const auditionVoice = useVoiceGeminiStore((store) => store.auditionVoice)
   const speaking = useVoiceStore((store) => store.speaking !== null)
   const stopSpeaking = useVoiceStore((store) => store.stopSpeaking)
   const blocked = unavailableReasonId !== undefined && !state.playing
+  const describedBy = [blocked ? unavailableReasonId : undefined, errorId].filter(Boolean).join(' ') || undefined
 
   // The sample plays through the reply path, so the end of reply speech is the end of the sample.
   useEffect(() => {
@@ -46,7 +49,7 @@ export function AuditionButton({ voiceId, voiceName, unavailableReasonId }: Audi
         variant="ghost"
         size="sm"
         aria-disabled={blocked || undefined}
-        aria-describedby={blocked ? unavailableReasonId : undefined}
+        aria-describedby={describedBy}
         onClick={() => void press()}
       >
         <Volume2Icon aria-hidden />

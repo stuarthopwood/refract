@@ -12,8 +12,9 @@ import { AuditionButton } from './AuditionButton'
 import { CustomVoiceForm } from './CustomVoiceForm'
 import { CustomVoiceList } from './CustomVoiceList'
 import { repliesVoiceOptions } from './repliesVoiceOptions'
-import { GEMINI_NO_KEY_REASON, GEMINI_QUOTA_TIERS_URL, GEMINI_VOICE_GUIDE_URL, geminiFailureAnnouncement } from './gemini-voice-text'
+import { GEMINI_NO_KEY_REASON, GEMINI_QUOTA_TIERS_URL, GEMINI_VOICE_GUIDE_URL, failureDetailLine, geminiFailureText } from './gemini-voice-text'
 
+const AUDITION_ERROR_ID = 'voice-replies-gemini-audition-error'
 const LOCAL_NOTE_ID = 'voice-replies-gemini-local-note'
 const NO_KEY_NOTE_ID = 'voice-replies-gemini-no-key-note'
 const LOCAL_NOTE = 'Available when Spoken replies uses Gemini. Change it under Settings > Voice.'
@@ -54,7 +55,13 @@ export function RepliesGeminiVoiceGroup() {
     return true
   }
 
-  const errors = [voicesError, settingsErrors.repliesVoice, auditionError, settingsErrors.customVoicesCheck].filter((error) => error != null)
+  const errors = [
+    { source: 'voices', error: voicesError },
+    { source: 'voice', error: settingsErrors.repliesVoice },
+    { source: 'audition', error: auditionError },
+    { source: 'check', error: settingsErrors.customVoicesCheck }
+  ].flatMap(({ source, error }) => (error == null ? [] : [{ source, error, detail: failureDetailLine(error) }]))
+  const auditionShown = auditionError != null
 
   return (
     <SettingsGroup title="Gemini voice">
@@ -63,7 +70,34 @@ export function RepliesGeminiVoiceGroup() {
           {LOCAL_NOTE}
         </InlineStatus>
       )}
-      <SettingRow id="voice-replies-gemini-voice" label="Voice" controlId="voice-replies-gemini-voice-select" labelAsText>
+      <SettingRow
+        id="voice-replies-gemini-voice"
+        label="Voice"
+        controlId="voice-replies-gemini-voice-select"
+        labelAsText
+        note={
+          (!local && keySet === false) || errors.length > 0 ? (
+            <div className="flex flex-col items-start gap-1">
+              {!local && keySet === false && (
+                <InlineStatus id={NO_KEY_NOTE_ID} density="compact" className="px-0">
+                  {GEMINI_NO_KEY_REASON}
+                </InlineStatus>
+              )}
+              {errors.map(({ source, error, detail }) => (
+                <InlineStatus
+                  key={`${source}-${error.code}-${error.message}-${detail ?? ''}`}
+                  id={source === 'audition' ? AUDITION_ERROR_ID : undefined}
+                  tone="error"
+                  density="compact"
+                  className="px-0 [overflow-wrap:anywhere]"
+                >
+                  {geminiFailureText(error)}
+                </InlineStatus>
+              ))}
+            </div>
+          ) : undefined
+        }
+      >
         <div className="flex flex-wrap items-center gap-2">
           <OptionSelect
             label="Spoken replies Gemini voice"
@@ -77,18 +111,8 @@ export function RepliesGeminiVoiceGroup() {
             describedBy={localReason}
             onChange={(next) => void setRepliesVoice(next)}
           />
-          <AuditionButton voiceId={selected ?? null} voiceName={view.nameFor(selected)} unavailableReasonId={auditionReason} />
+          <AuditionButton voiceId={selected ?? null} voiceName={view.nameFor(selected)} unavailableReasonId={auditionReason} errorId={auditionShown ? AUDITION_ERROR_ID : undefined} />
         </div>
-        {!local && keySet === false && (
-          <InlineStatus id={NO_KEY_NOTE_ID} density="compact" className="px-0">
-            {GEMINI_NO_KEY_REASON}
-          </InlineStatus>
-        )}
-        {errors.map((error) => (
-          <InlineStatus key={`${error.code}-${error.message}`} tone="error" density="compact" className="px-0">
-            {geminiFailureAnnouncement(error)}
-          </InlineStatus>
-        ))}
       </SettingRow>
       <SettingRow
         id="voice-custom"

@@ -139,6 +139,18 @@ describe('Gemini dictation error action', () => {
     expect(html).not.toContain('Retry')
   })
 
+  test('Given a Gemini dictation error with a detail line, Then the model, status and reason show under the message', () => {
+    const html = render({ errorCode: 'gemini_error', errorMessage: 'raw backend text', errorDetail: 'Model gemini-3-flash, status 503. Google said: The model is overloaded.' })
+    expect(html).toContain('Model gemini-3-flash, status 503. Google said: The model is overloaded.')
+    expect(html).not.toContain('raw backend text')
+  })
+
+  test('Given a spoken-reply Gemini error with a detail line, Then the detail shows under the reply message', () => {
+    const speech = { speaking: false, motionReduced: false, errorCode: 'gemini_error', errorDetail: 'Model gemini-3.1-flash-tts-preview, status 400. Google said: Voice not allowed.', onStop: noop, onErrorAction: noop }
+    expect(render({ enabled: false, speech })).toContain('Model gemini-3.1-flash-tts-preview, status 400. Google said: Voice not allowed.')
+    expect(render({ enabled: false, speech: { ...speech, errorDetail: null } })).not.toContain('Google said')
+  })
+
   test('Given a non-Gemini dictation error, Then it keeps its old action and no Use local button', () => {
     const retry = render({ errorCode: 'mic_silent' })
     expect(retry).toContain('Retry')

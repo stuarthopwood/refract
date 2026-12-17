@@ -6,7 +6,7 @@ import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
-import { failureDetailLine, geminiFailureAnnouncement } from '../settings/gemini-voice-text'
+import { failureDetailLine, geminiFailureText } from '../settings/gemini-voice-text'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
@@ -195,7 +195,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   // Keyed on the store's error object, so the same failure twice in a row is heard twice.
   const failureHere = liveError?.sessionId === sessionId ? liveError : null
   React.useEffect(() => {
-    if (failureHere) announceAgain(geminiFailureAnnouncement(failureHere))
+    if (failureHere) announceAgain(geminiFailureText(failureHere))
   }, [failureHere, announceAgain])
   // Once when a run ends (true to false), so a reader who cannot see the End button hears the conversation stop. A failure
   // already spoke for itself, and an idle or limit close reads its own notice instead of the generic line.

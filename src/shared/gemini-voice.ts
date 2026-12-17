@@ -17,6 +17,9 @@ export type CustomVoiceStatus = 'checked' | 'notChecked' | 'unavailable'
 /** A saved custom voice, from `Settings.voiceGeminiCustomVoices`. */
 export interface CustomVoice { id: string; displayName: string; status: CustomVoiceStatus }
 
+/** Every sample audition speaks under a reply ID with this prefix, so its failure can be told from a real reply's. */
+export const AUDITION_REPLY_PREFIX = 'audition-'
+
 /** The `voice-gemini-error` event: a failure after the call returned. `replyId` and `text` are present for `replies`. */
 export interface GeminiVoiceErrorEvent {
   mode: 'dictation' | 'replies'
@@ -24,7 +27,7 @@ export interface GeminiVoiceErrorEvent {
   message: string
   replyId?: string
   text?: string
-  /** The model that failed; present only when Google's answer named one. */
+  /** The model that failed; present for any Gemini call failure that names one, whatever its code. */
   model?: string
   /** Google's HTTP status; present only when Google answered. */
   status?: number

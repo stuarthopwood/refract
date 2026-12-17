@@ -199,6 +199,14 @@ describe('Gemini spoken-reply failures (#2932, FR-E2, FR-E4)', () => {
     expect(useVoiceStore.getState().speakError).toBeNull()
   })
 
+  it('a_sample_failure_event_lands_in_the_audition_error_and_never_the_reply_slot', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError({ mode: 'replies', code: 'gemini_error', message: 'refused', replyId: 'audition-7', text: 'Sample', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' } as never)
+    expect(useVoiceGeminiStore.getState().auditionError).toEqual({ code: 'gemini_error', message: 'refused', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' })
+    expect(useVoiceStore.getState().speakError).toBeNull()
+  })
+
   it('use_local_this_time_says_that_reply_again_with_local_only_and_clears_the_error', async () => {
     const { api, handlers } = stubVoice()
     initVoiceSubscription()

@@ -67,7 +67,7 @@ export function VoiceMessageAlert({ message, detail, action, actionLabel, action
     <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full" {...(status ? { role: 'status', 'aria-live': 'off' as const } : {})}>
       <OctagonXIcon aria-hidden />
       <AlertDescription>{message}</AlertDescription>
-      {detail && <AlertDescription className="text-xs">{detail}</AlertDescription>}
+      {detail && <AlertDescription className="text-xs [overflow-wrap:anywhere]">{detail}</AlertDescription>}
       {(action || children) && (
         <AlertActions>
           {action === 'retry' ? (

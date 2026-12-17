@@ -8,7 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useSettingsStore } from '@/state'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import type { VoiceProvider } from '../../../shared/model'
-import { GEMINI_NO_KEY_REASON, geminiFailureAnnouncement, type VoiceModeDescriptor } from './gemini-voice-text'
+import { GEMINI_NO_KEY_REASON, geminiFailureText, type VoiceModeDescriptor } from './gemini-voice-text'
 
 /** Shown when the key reports no model for this mode; it is not an error. */
 const GEMINI_NO_MODELS_TEXT = 'No speech models were reported for this key'
@@ -56,12 +56,12 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
           )}
           {settingsError && (
             <InlineStatus tone="error" density="compact" className="px-0">
-              {geminiFailureAnnouncement(settingsError)}
+              {geminiFailureText(settingsError)}
             </InlineStatus>
           )}
           {geminiError && (
             <InlineStatus tone="error" density="compact" className="px-0">
-              {geminiFailureAnnouncement(geminiError)}
+              {geminiFailureText(geminiError)}
             </InlineStatus>
           )}
           {geminiError && (
