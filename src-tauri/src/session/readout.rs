@@ -28,8 +28,7 @@ mod readout_touched;
 #[path = "readout_todo.rs"]
 mod readout_todo;
 use readout_todo::{
-    build_todo_tree, compute_up_next, parse_todo_phases, todo_phases_from_tool_end,
-    TodoPhaseState,
+    build_todo_tree, compute_up_next, parse_todo_phases, todo_phases_from_tool_end, TodoPhaseState,
 };
 #[path = "readout_usage_limit.rs"]
 mod readout_usage_limit;
