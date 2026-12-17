@@ -6,7 +6,7 @@ export type VoiceTurnKind = 'voice-user' | 'voice-agent'
 
 export type PresentationKind = ContextLineKind | VoiceTurnKind
 
-// The Away icon is the one the Away mode menu item shows (WorkingModeMenu.tsx).
+// The Away icon is the one the Away mode menu item shows (workingModeItems.model.ts).
 export const CONTEXT_PRESENTATION = {
   away: { icon: BellOffIcon, label: 'Away Mode:' },
   checklist: { icon: ListChecksIcon, label: 'Refract:' },

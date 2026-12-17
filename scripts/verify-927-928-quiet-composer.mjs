@@ -45,15 +45,11 @@ const APPROVAL_PILL_FINDER =
   `Array.from(document.querySelectorAll('button')).find((el) => (el.getAttribute('aria-label') || '').endsWith(', approval mode'))`;
 const ATTACH_BUTTON_FINDER = `document.querySelector('button[aria-label^="Attach images"]')`;
 const SEND_BUTTON_FINDER = `document.querySelector('button[aria-label="Send message"]')`;
-const MODEL_PICKER_FINDER =
-  `Array.from(document.querySelectorAll('button')).find((el) => { const l = el.getAttribute('aria-label') || ''; return l.includes(', model') || /^model\b/i.test(l); })`;
-const REASONING_PICKER_FINDER =
-  `Array.from(document.querySelectorAll('button')).find((el) => { const l = el.getAttribute('aria-label') || ''; return l.includes(', reasoning') || /^reasoning\b/i.test(l); })`;
+const MODE_PILL_FINDER = `document.querySelector('[data-composer-mode-trigger]')`;
 // Same keys as `readGhostControlRestingStyles` so a hover read compares directly against its resting background.
 const GHOST_HOVER_TARGETS = [
   ['approvalPill', APPROVAL_PILL_FINDER],
-  ['modelPicker', MODEL_PICKER_FINDER],
-  ['reasoningPicker', REASONING_PICKER_FINDER],
+  ['modePill', MODE_PILL_FINDER],
   ['attachButton', ATTACH_BUTTON_FINDER]
 ];
 
@@ -89,8 +85,7 @@ async function readGhostControlRestingStyles(cdp) {
     const read = (el) => el ? { backgroundColor: getComputedStyle(el).backgroundColor, borderColor: getComputedStyle(el).borderColor, borderWidth: getComputedStyle(el).borderTopWidth } : null;
     return {
       approvalPill: read(${APPROVAL_PILL_FINDER}),
-      modelPicker: read(${MODEL_PICKER_FINDER}),
-      reasoningPicker: read(${REASONING_PICKER_FINDER}),
+      modePill: read(${MODE_PILL_FINDER}),
       attachButton: read(${ATTACH_BUTTON_FINDER})
     };
   })()`);
@@ -147,8 +142,7 @@ async function readFocusOutlineChain(cdp) {
 
   const KIND_MATCHERS = [
     ['Approval', (label) => label.endsWith(', approval mode')],
-    ['Model', (label) => label.includes(', model') || /^model\b/i.test(label)],
-    ['Reasoning', (label) => label.includes(', reasoning') || /^reasoning\b/i.test(label)],
+    ['Mode', (label) => label.endsWith(', mode, role and reasoning')],
     ['Attach', (label) => label.startsWith('Attach images')]
   ];
   const STEP_CAP = 10;
@@ -381,7 +375,7 @@ async function main() {
         findings.push(`${theme.name}: the first real Tab off the message field landed on Send (T2 DOM order), outline ${sendStep.outlineStyle}, ${sendStep.outlineColor}, ${sendStep.outlineWidth}.`);
       }
 
-      const EXPECTED_GHOST_LABELS = ['Approval', 'Model', 'Reasoning', 'Attach'];
+      const EXPECTED_GHOST_LABELS = ['Approval', 'Mode', 'Attach'];
       for (const expected of EXPECTED_GHOST_LABELS) {
         const step = ghostSteps.find((s) => s.expectedLabel === expected);
         if (!step || step.notReached) {

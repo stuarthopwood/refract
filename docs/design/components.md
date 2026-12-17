@@ -31,7 +31,7 @@ Added by spec 042 (Chat user avatar):
 Added by spec 038 (Pull requests wave 2):
 
 - **MarkdownEditor** (`src/renderer/components/markdown-editor/`): Write/Preview editor built on `ComposerBox` (box, `ComposerField`, `ComposerTextarea` with `actionCount={0}`, `ComposerFooter`) with a formatting toolbar, `full` and `compact` sizes, Ctrl+Enter to submit and Esc to cancel. The Pull requests comment box and thread replies use it.
-- **FilterableGroupedListbox** (`src/renderer/components/FilterableGroupedListbox.tsx`): a filter field (`SearchField` in `combobox` mode) over a grouped `role="listbox"` with sticky group headers, `aria-activedescendant` keyboard handling and a per-group Retry row; the field's `resultCount` supplies the polite "N results" announcement (`FilterResultStatus`). The Clone from GitHub dialog uses it; `ModelPicker` still has its own copy of the pattern.
+- **FilterableGroupedListbox** (`src/renderer/components/FilterableGroupedListbox.tsx`): a filter field (`SearchField` in `combobox` mode) over a grouped `role="listbox"` with sticky group headers, `aria-activedescendant` keyboard handling and a per-group Retry row; the field's `resultCount` supplies the polite "N results" announcement (`FilterResultStatus`). The Clone from GitHub dialog uses it; `RolePickerBody` still has its own copy of the pattern.
 - **AddProjectMenu** (`src/renderer/features/sessions/AddProjectMenu.tsx`): the "Add project" trigger with two text-only items, Local folder... and Clone from GitHub.... `variant="footer"` is the session list's ghost footer entry (menu opens upward); `variant="first-run"` is the first-run screen's filled primary button. `variant="toolbar"` is a small ghost button in an action row (Home's Quick actions). Trigger styles live in one variant lookup map.
 - **FilterToggleButton** (`src/renderer/components/FilterToggleButton.tsx`): the funnel that opens and closes a list's filter panel (`aria-expanded`, `aria-controls` while open, a dot while a filter is applied and the panel is closed). The Sessions list and the Pull requests and Issues panes use it; the panel opens below the icon row and starts closed. Where focus must land while the panel is closed (Ctrl+N fallback, a rename that strands focus), the Sessions list falls back to the funnel (`focusSessionSearch`).
 - **SearchField `input` slot and CommandInput** (`src/renderer/components/SearchField.tsx`, `src/renderer/components/ui/command.tsx`): `SearchField` takes an optional `input` element that replaces its `<input>` while keeping the field's styling, magnifier and clear button; the command palette passes cmdk's input through it. `CommandItem` takes an `icon` prop (a fixed 16px column) so every palette row leads with an icon.
@@ -205,6 +205,20 @@ Stuart's own "Self vs. other layout" rule (2026-10-04, in [product-chat.md](prod
 Attachments and queued-message chips inside the composer area are control affordances, not nested cards, so they keep their box (Stuart, 2026-10-08). Swept 2026-10-16, #556 (full account in PLAN.md's "Zero-box" decision).
 
 Depth between in-flow surfaces (cards, panes, rows, the composer) comes from the surface ladder (background, then surface 1, 2, 3, each a step lighter), never a shadow. See "Elevation and shadows" and "Surface ladder and edges" in [foundations-tokens-theming.md](foundations-tokens-theming.md).
+
+## Composer row (#2982)
+
+`ComposerFooter` (`src/renderer/components/ComposerBox.tsx`) is the composer's bottom row. Its props:
+
+- `rule`: draws a subtle top rule inside the box, with a forced-colours fallback. It is off by default, so `MarkdownEditor` keeps its plain row. The main composer and Side Chat turn it on. The colour is the `composer-rule` token (`--composer-rule`): `--divider` at 60% by default and the full `--divider` in the high-contrast themes, which hold it to 3:1.
+- `end`: a right-hand cluster that never shrinks and sits at the right edge. `children` become the left cluster, which wraps and truncates. Put the pickers and the branch label in `children`, and Pull, Attach, Voice and Send or Stop (in that order) in `end`. DOM order is the visual order, so Tab follows what the eye sees. Without `end`, the row renders as before.
+
+`ModePill` (`src/renderer/components/ModePill.tsx`) takes two opt-in props for the merged Mode, Role and Reasoning pill:
+
+- `marker`: shows the secondary accent on the working mode only. Never use it on the Approval or Goal pills. It anchors the working-mode pill; it does not encode which mode is active.
+- `sections`: extra menu sections after the main list. Each is either a radio group (`label`, `items`, `value`, `onSelect`) or a custom section (`label`, `render`).
+
+Icon-only buttons in the row keep an accessible name and a tooltip.
 
 ## Inline yes/no question
 

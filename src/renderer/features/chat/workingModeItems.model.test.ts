@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { WORKING_MODES } from '../../../shared/workingMode'
-import { MODE_ITEMS, modeItemsFor, modeTriggerLabel } from './WorkingModeMenu.model'
+import { MODE_ITEMS, modeItemsFor, modeTriggerLabel } from './workingModeItems.model'
 
 describe('Director in the working-mode picker (FR-680, FR-698)', () => {
   it('lists every working mode once, with Director last', () => {

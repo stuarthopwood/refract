@@ -167,6 +167,7 @@
   --color-menu-surface: var(--menu-surface);
   --color-menu-hover: var(--menu-hover);
   --color-divider: var(--divider);
+  --color-composer-rule: var(--composer-rule);
   --color-field-border: var(--field-border);
   --color-ghost-edge: var(--ghost-edge);
   --color-titlebar: var(--titlebar);
@@ -360,6 +361,8 @@ samp {
   --field-ring-width: 0px;
   --focus-ring-width: 2px;
   --ghost-edge: transparent;
+  /* Faint rule across the composer row; the high-contrast themes override it with the full `--divider` so it holds 3:1. */
+  --composer-rule: color-mix(in oklab, var(--divider) 60%, transparent);
   --text-scale: var(--scale-app);
   /* The one scrollbar width for the whole app: the native bars below, the Radix `ScrollArea` bar and the chat navigation map all read it. */
   --scrollbar-size: 6px;
@@ -1419,6 +1422,7 @@ samp {
   --surface-3: var(--muted);
   --surface-hover: var(--surface-3);
   --divider: var(--border);
+  --composer-rule: var(--divider);
   --titlebar: var(--card);
   /* Focused pane tint (#684): high contrast has no tint, a 2px edge around the pane body. */
   --pane-focused: var(--background);

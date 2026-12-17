@@ -30,7 +30,7 @@ const THEMES = [
   { id: 'dark-high-contrast', name: 'Dark (high contrast)' }
 ];
 const BRANCH = `document.querySelector('[data-composer-branch]')`;
-const REASONING = `Array.from(document.querySelectorAll('[data-composer-row] button')).find((b) => /reasoning/i.test(b.getAttribute('aria-label') ?? ''))`;
+const REASONING = `document.querySelector('[data-composer-row] [data-composer-mode-trigger]')`;
 const SEND = `document.querySelector('[aria-label="Send message"]')`;
 const FIGURES = `document.querySelector('[data-context-usage-figures]')`;
 const BAR = `document.querySelector('[data-context-usage-bar]')`;
@@ -116,11 +116,11 @@ async function checkBranch(cdp, worktree, failures, findings) {
   const expected = git(worktree, ['rev-parse', '--abbrev-ref', 'HEAD']);
   await cdp.waitFor(`${BRANCH}?.textContent.trim() === ${JSON.stringify(expected)}`, { timeoutMs: 15_000, label: '#724 label shows the worktree branch' });
   const after = await cdp.evaluate(`(() => { const r = ${REASONING}; const b = ${BRANCH}; return !!r && !!(r.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); })()`);
-  if (!after) failures.push('#724: branch label is not after the Reasoning picker in the composer row.');
+  if (!after) failures.push('#724: branch label is not after the Mode · Role · Reasoning pill in the composer row.');
   const ax = await getAccessibleNameAndRole(cdp, BRANCH);
   const wantName = `Branch: ${expected}. Open Git changes panel`;
   if (ax.name !== wantName || ax.role !== 'button') failures.push(`#724: accessible name/role ${JSON.stringify(ax)}, expected "${wantName}"/button.`);
-  else findings.push(`#724: label "${expected}" after Reasoning; AX name "${ax.name}", role button.`);
+  else findings.push(`#724: label "${expected}" after the merged pill; AX name "${ax.name}", role button.`);
   const height = await cdp.evaluate(`${BRANCH}.getBoundingClientRect().height`);
   if (height < 24) failures.push(`#724: label target height ${height}px < 24px.`);
 
@@ -143,14 +143,13 @@ async function checkBranch(cdp, worktree, failures, findings) {
   const narrow = await cdp.evaluate(`(() => {
     const b = ${BRANCH}; const span = b.querySelector('span'); const r = ${REASONING}; const row = document.querySelector('[data-composer-row]');
     const br = b.getBoundingClientRect(); const rr = r.getBoundingClientRect(); const row_ = row.getBoundingClientRect();
-    const model = Array.from(row.querySelectorAll('button')).find((x) => /model/i.test(x.getAttribute('aria-label') ?? ''));
-    const ms = model?.querySelector('span:last-child');
+    const ms = r.querySelector('span:last-child');
     return { truncated: span.scrollWidth > span.clientWidth, labelH: br.height, reasoningInside: rr.right <= row_.right + 0.5 && rr.width > 0, reasoningClipped: r.scrollWidth > r.clientWidth + 1, modelTruncated: ms ? ms.scrollWidth > ms.clientWidth + 1 : null };
   })()`);
   if (!narrow.truncated) failures.push(`#724: 60-char branch did not truncate at 720px (${JSON.stringify(narrow)}).`);
   if (narrow.labelH > 26) failures.push(`#724: label wrapped (height ${narrow.labelH}px).`);
-  if (!narrow.reasoningInside || narrow.reasoningClipped) failures.push(`#724: Reasoning picker pushed or clipped (${JSON.stringify(narrow)}).`);
-  if (narrow.modelTruncated) failures.push(`#724: model name truncated while the branch could still yield (${JSON.stringify(narrow)}).`);
+  if (!narrow.reasoningInside || narrow.reasoningClipped) failures.push(`#724: merged Mode · Role · Reasoning pill pushed or clipped (${JSON.stringify(narrow)}).`);
+  if (narrow.modelTruncated) failures.push(`#724: pill text truncated while the branch could still yield (${JSON.stringify(narrow)}).`);
   findings.push(`#724: narrow strip (720px) ${JSON.stringify(narrow)}.`);
   const fullName = await getAccessibleNameAndRole(cdp, BRANCH);
   if (!fullName.name?.includes(LONG_BRANCH)) failures.push(`#724: truncated label's accessible name lost the full branch (${fullName.name}).`);

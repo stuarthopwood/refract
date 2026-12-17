@@ -17,7 +17,6 @@
   "src/renderer/features/chat/FileAttachmentChip.tsx": 1,
   "src/renderer/features/chat/Markdown.tsx": 1,
   "src/renderer/features/chat/PausedBody.tsx": 1,
-  "src/renderer/features/chat/RoleModelPill.tsx": 1,
   "src/renderer/features/chat/StageDependencies.tsx": 1,
   "src/renderer/features/chat/StopBanner.tsx": 1,
   "src/renderer/features/chat/ToolCallDialog.tsx": 1,

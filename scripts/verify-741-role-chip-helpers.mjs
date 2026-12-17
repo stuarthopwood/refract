@@ -97,13 +97,16 @@ export async function openScratchSession(cdp, repoDir) {
   return list.value[0].id;
 }
 
-/** The role chip sits immediately before the Model picker in the composer bottom row. With no
- * other stable marker, it is the one bottom-row button whose explicit `aria-label` ends with
- * ", role" (a visible-text-plus-sr-only join measured an extra space live). */
-export const ROLE_CHIP_FINDER = `Array.from(document.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') || '').endsWith(', role'))`;
+/** The role is shown in the merged Mode · Role · Reasoning pill (#2982), the one composer-row
+ * button carrying `data-composer-mode-trigger`; there is no separate role chip any more. */
+export const ROLE_CHIP_FINDER = `document.querySelector('[data-composer-row] [data-composer-mode-trigger]')`;
 
-// The visible label is the button's plain `textContent`; the accessible name comes from `aria-label`.
-export const ROLE_CHIP_LABEL_EXPR = `(() => { const b = (${ROLE_CHIP_FINDER}); return b ? b.textContent.trim() : null; })()`;
+// The pill text is "<Mode> · <Role> · <Reasoning>" with parts left out when they do not apply, so the
+// role is the second part; these scenarios run in Interactive, whose name has no " · " in it.
+export const ROLE_CHIP_LABEL_EXPR = `(() => { const b = (${ROLE_CHIP_FINDER}); const parts = b ? b.textContent.trim().split(' · ') : []; return parts.length >= 2 ? parts[1] : null; })()`;
+
+/** True when the pill names no role: a role it does not recognise shows the model name instead, never a guess. */
+export const NO_ROLE_LABEL_EXPR = `(() => { const l = ${ROLE_CHIP_LABEL_EXPR}; return l === null || !/^(Default|Fallback|Custom|Slow|Smol|Plan|Task|Commit|Vision|Tiny|Memory|Advisor|Director|Manager|Staff)$/i.test(l); })()`;
 
 export async function readRoleChip(cdp) {
   const exists = await cdp.evaluate(`!!(${ROLE_CHIP_FINDER})`);
@@ -137,8 +140,8 @@ export async function measureChipContrast(cdp, fgOpacityOverride) {
   return resolveEffectiveTextContrast(probe.fg, probe.bgLayers, opacity);
 }
 
-/** Probes the composer row (`data-composer-row`), its model/reasoning/attach triggers and the role
- * chip's truncating span, at full and narrow widths. Measures against the real row, never
+/** Probes the composer row (`data-composer-row`), the merged pill and the attach trigger, at full
+ * and narrow widths. Measures against the real row, never
  * `document.body` (there is no `data-slot="card"` ancestor, so a `body` fallback would make every
  * "fully inside" assertion vacuous). Throws if the row is missing rather than fall back. */
 export const COMPOSER_GEOMETRY_EXPR = `
@@ -147,25 +150,14 @@ export const COMPOSER_GEOMETRY_EXPR = `
     if (!row) throw new Error('data-composer-row not found -- the composer bottom row selector is broken');
     const rowRect = row.getBoundingClientRect();
     const chip = ${ROLE_CHIP_FINDER};
-    const buttons = Array.from(row.querySelectorAll('button'));
-    const modelButton = buttons.find((b) => (b.getAttribute('aria-label') || '').includes('claude-fable-5') || (b.getAttribute('aria-label') || '').startsWith('Claude Fable Five'));
-    const reasoningButton = buttons.find((b) => (b.getAttribute('aria-label') || '').includes('Medium') && b !== modelButton);
-    const attachButton = buttons.find((b) => (b.getAttribute('aria-label') || '').toLowerCase().includes('attach'));
-    const modelSpan = modelButton ? modelButton.querySelector('span.truncate') : null;
-    const chipLabelSpan = chip ? chip.querySelector('span.truncate') : null;
+    const attachButton = Array.from(row.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') || '').toLowerCase().includes('attach'));
     const fullyInside = (el) => {
       if (!el) return false;
       const r = el.getBoundingClientRect();
       return r.width > 0 && r.left >= rowRect.left - 1 && r.right <= rowRect.right + 1 && r.top >= rowRect.top - 1 && r.bottom <= rowRect.bottom + 1;
     };
     return {
-      chipTop: chip ? Math.round(chip.getBoundingClientRect().top) : null,
-      modelTop: modelButton ? Math.round(modelButton.getBoundingClientRect().top) : null,
-      modelTruncated: modelSpan ? modelSpan.scrollWidth > modelSpan.clientWidth : null,
-      chipLabelNotClipped: chipLabelSpan ? chipLabelSpan.scrollWidth <= chipLabelSpan.clientWidth : null,
-      chipVisibleText: chip ? chip.textContent.trim() : null,
-      reasoningNotTruncated: reasoningButton ? reasoningButton.scrollWidth <= reasoningButton.clientWidth : null,
-      reasoningFullyInside: fullyInside(reasoningButton),
+      pillFullyInside: fullyInside(chip),
       attachFullyInside: fullyInside(attachButton)
     };
   })()
@@ -174,7 +166,7 @@ export const COMPOSER_GEOMETRY_EXPR = `
 /** Waited for before asserting "no chip": proves the renderer's Sessions store received the model
  * snapshot, so the assertion cannot pass only because nothing had rendered yet. */
 export const SIXTY_CHAR_MODEL_ID = 'claude-fable-5-the-sixty-plus-character-example-model-name';
-export const MODEL_TRIGGER_FOUND_EXPR = `!!Array.from(document.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') || '').includes('claude-fable-5') || (b.getAttribute('aria-label') || '').startsWith('Claude Fable Five'))`;
+export const MODEL_TRIGGER_FOUND_EXPR = `(${ROLE_CHIP_LABEL_EXPR}) !== null`;
 
 /** Launch 1's full check body (Default chip through the mid-session fallback-while-pinned
  * transition). `findings`/`failures`/`notExercised` are mutated in place. */
@@ -187,10 +179,10 @@ export async function runLaunch1Checks(cdp1, sessionId1, conversationFile1, data
     failures.push(`Role chip text was ${JSON.stringify(defaultChipText)}, expected "Default".`);
   }
   const chipAx = await getAccessibleNameAndRole(cdp1, `(${ROLE_CHIP_FINDER})`);
-  if (chipAx.name === 'Default, role') {
-    findings.push('Role chip accessible name is "Default, role" (an explicit aria-label, not a sr-only span, confirmed via the AX tree).');
+  if (chipAx.name.includes('Default')) {
+    findings.push(`The merged pill's accessible name names the role: ${JSON.stringify(chipAx.name)} (confirmed via the AX tree).`);
   } else {
-    failures.push(`Role chip accessible name was ${JSON.stringify(chipAx.name)}, expected "Default, role".`);
+    failures.push(`The merged pill's accessible name was ${JSON.stringify(chipAx.name)}, expected it to name "Default".`);
   }
   const chipIconFound = await cdp1.evaluate(`!!(${ROLE_CHIP_FINDER}).querySelector('svg[aria-hidden]')`);
   if (chipIconFound) findings.push('Role chip renders an aria-hidden icon beside its text.');
@@ -231,8 +223,7 @@ export async function runLaunch1Checks(cdp1, sessionId1, conversationFile1, data
   if (focusLeftChipOnShiftTab) findings.push('Shift+Tab moves focus away from the role chip.');
   else failures.push('Shift+Tab did not move focus away from the role chip.');
 
-  // Real geometry: the model trigger must be truncated (`scrollWidth > clientWidth`), Reasoning
-  // keeps its natural width, and Reasoning/Attach stay fully inside the composer row.
+  // Real geometry: the merged pill and Attach stay fully inside the composer row.
   // `COMPOSER_GEOMETRY_EXPR` measures against `[data-composer-row]` and throws if it is missing.
   let geometryProbe;
   try {
@@ -241,15 +232,10 @@ export async function runLaunch1Checks(cdp1, sessionId1, conversationFile1, data
     failures.push(`Composer row geometry probe failed: ${err.message}`);
     geometryProbe = null;
   }
-  if (geometryProbe?.modelTruncated === true) {
-    findings.push('The 60-character-plus model name truncates (real geometry: scrollWidth > clientWidth on the Model picker trigger\'s own truncating span).');
+  if (geometryProbe?.pillFullyInside === true) {
+    findings.push('The merged Mode · Role · Reasoning pill stays fully inside the composer row.');
   } else {
-    failures.push(`Model trigger truncation check: modelTruncated=${geometryProbe?.modelTruncated}, expected true.`);
-  }
-  if (geometryProbe?.reasoningNotTruncated === true && geometryProbe?.reasoningFullyInside === true) {
-    findings.push('The Reasoning (effort) trigger keeps its own natural width (never shrunk/truncated) and stays fully inside the composer row.');
-  } else {
-    failures.push(`Reasoning trigger geometry check: reasoningNotTruncated=${geometryProbe?.reasoningNotTruncated}, reasoningFullyInside=${geometryProbe?.reasoningFullyInside}, expected both true.`);
+    failures.push(`Merged pill geometry check: pillFullyInside=${geometryProbe?.pillFullyInside}, expected true.`);
   }
   if (geometryProbe?.attachFullyInside === true) {
     findings.push('A 60-character-plus model name does not push the Attach button out of the composer row (real geometry: fully inside the row\'s own bounding rect).');
@@ -315,35 +301,21 @@ export async function runLaunch1Checks(cdp1, sessionId1, conversationFile1, data
     findings.push(`Screenshot captured: composer strip with the Default role chip under the ${theme.name} theme (${shotName}).`);
   }
 
-  // At a narrow width the role chip and Model picker must wrap together (`RoleAndModelPicker`),
-  // measured by their shared `top`.
+  // At a narrow width the merged pill truncates its own text; it and Attach must stay inside the row.
   for (const width of [380, 520]) {
     await setWindowWidth(cdp1, width);
-    await cdp1.waitFor(`!!(${ROLE_CHIP_FINDER})`, { timeoutMs: 10_000, label: `Role chip still rendered at ${width}px` });
-    // The shared `COMPOSER_GEOMETRY_EXPR` probe also runs at narrow widths.
-    let pairGeometry;
+    await cdp1.waitFor(`!!(${ROLE_CHIP_FINDER})`, { timeoutMs: 10_000, label: `Merged pill still rendered at ${width}px` });
+    let narrowGeometry;
     try {
-      pairGeometry = await cdp1.evaluate(COMPOSER_GEOMETRY_EXPR);
+      narrowGeometry = await cdp1.evaluate(COMPOSER_GEOMETRY_EXPR);
     } catch (err) {
       failures.push(`[${width}px] Composer row geometry probe failed: ${err.message}`);
-      pairGeometry = null;
+      narrowGeometry = null;
     }
-    if (pairGeometry && pairGeometry.chipTop === pairGeometry.modelTop) {
-      findings.push(`At ${width}px, the role chip and Model picker share the same row (wrapped together, top=${pairGeometry.chipTop}).`);
+    if (narrowGeometry?.pillFullyInside === true && narrowGeometry?.attachFullyInside === true) {
+      findings.push(`At ${width}px, the merged pill and the Attach button both stay fully inside the composer row's own bounding rect.`);
     } else {
-      failures.push(`At ${width}px, the role chip and Model picker did NOT share the same row: ${JSON.stringify(pairGeometry)}.`);
-    }
-    // The chip's label span must render in full (`shrink-0`) and equal the full label captured earlier.
-    if (pairGeometry?.chipLabelNotClipped === true && pairGeometry?.chipVisibleText === defaultChipText) {
-      findings.push(`At ${width}px, the role chip's own label renders in full (scrollWidth <= clientWidth) and the visible text equals the full label "${defaultChipText}".`);
-    } else {
-      failures.push(`At ${width}px, the role chip's label is clipped or incomplete: chipLabelNotClipped=${pairGeometry?.chipLabelNotClipped}, chipVisibleText=${JSON.stringify(pairGeometry?.chipVisibleText)}, expected "${defaultChipText}".`);
-    }
-    // Containment checks (Reasoning/Attach inside the composer row) run at narrow widths too.
-    if (pairGeometry?.reasoningFullyInside === true && pairGeometry?.attachFullyInside === true) {
-      findings.push(`At ${width}px, the Reasoning and Attach triggers both stay fully inside the composer row's own bounding rect.`);
-    } else {
-      failures.push(`At ${width}px, containment check failed: reasoningFullyInside=${pairGeometry?.reasoningFullyInside}, attachFullyInside=${pairGeometry?.attachFullyInside}, expected both true.`);
+      failures.push(`At ${width}px, containment check failed: pillFullyInside=${narrowGeometry?.pillFullyInside}, attachFullyInside=${narrowGeometry?.attachFullyInside}, expected both true.`);
     }
     const shotFile = width === 380 ? '08-narrow-380.png' : '09-narrow-520.png';
     await cdp1.screenshot(path.join(SHOTS_DIR, shotFile));

@@ -69,4 +69,16 @@ describe('ModePill', () => {
     expect(html).toContain('focus-visible:outline-solid')
     expect(html.indexOf('focus-visible:outline-solid')).toBeGreaterThan(html.indexOf('outline-none'))
   })
+
+  it('renders the trigger without any accent colour unless asked', () => {
+    expect(render()).not.toContain('accent-secondary')
+    expect(render({ triggerLabel: 'Alpha: ship the thing' })).not.toContain('accent-secondary')
+  })
+
+  it('marks the icon and the label with the secondary accent when `marker` is set, keeping the name in the text', () => {
+    const html = render({ marker: true })
+    expect(html.match(/text-accent-secondary/g)).toHaveLength(2)
+    expect(html).toContain('aria-label="Alpha, test mode"')
+    expect(html).toContain('>Alpha<')
+  })
 })

@@ -399,7 +399,7 @@ export function SideChatPanel({ sessionId, onSend }: SideChatPanelProps) {
                 />
               </ComposerActions>
             </ComposerField>
-            <ComposerFooter>
+            <ComposerFooter rule>
               {!sideQuestionOnly && (
                 <>
                   <Toggle

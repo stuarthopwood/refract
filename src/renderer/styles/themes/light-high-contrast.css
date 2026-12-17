@@ -98,6 +98,7 @@
   --surface-3: #d8d8d8;
   --surface-hover: var(--surface-3);
   --divider: oklch(0 0 0 / 60%);
+  --composer-rule: var(--divider);
   --titlebar: var(--card);
   --pane-focused: #ffffff;
   --pane-focused-edge: var(--active-indicator);
