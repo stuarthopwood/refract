@@ -28,7 +28,7 @@ The API key is not a settings field and is never serialised anywhere.
 ## Runtime shapes (IPC, see the contract)
 
 - `GeminiKeyStatus` = `{ set: boolean }`.
-- `GeminiModel` = `{ id: string; displayName: string }` (`id` has no `models/` prefix).
+- `GeminiModel` = `{ id: string; displayName: string; latest?: boolean }` (`id` has no `models/` prefix; `latest` is true on exactly one Dictation model, the newest ID containing `transcribe`, and absent elsewhere).
 - `GeminiModelList` = `{ mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }`.
 - `GeminiErrorCode` = `gemini_missing_key | gemini_invalid_key | gemini_offline | gemini_rate_limited | gemini_error | keystore_unavailable`.
 

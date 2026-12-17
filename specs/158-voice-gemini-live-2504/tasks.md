@@ -101,6 +101,8 @@ Written before the build. Assessed against `origin/main` (a4d9fc530) for spec 15
 
 **Checkpoint M**: `cargo test --lib voice::gemini::models` and the changed vitest files by path only.
 
+- [ ] T366 [US3] Added at Stuart's report 2026-12-17 (v0.83.0): Settings Gemini voice **Play sample** (`cloud_speak.rs`, `voice_gemini_audition`) and **Add custom voice** (`ipc/voice_gemini_voices.rs`, `get_voice`) errors carry the model ID, status and safe reason in the message and the IPC error (optional `model`, `status`, `reason`), log one `log::warn!` without the key, and the settings `InlineStatus` shows the detail line per spec 155 FR-018 (missing: fixed "Gemini returned an error.", nothing logged)
+
 ### Join
 
 - [ ] T365 Docs and verify: update `specs/155-gemini-voice-provider-2931/data-model.md` (`GeminiModel.latest`), `docs/PLAN.md` row for #3015 in the same PR, then `pnpm ci:local` and the debug Tauri build under the build slot; a scratch-run live check (never Stuart's data dir) that a stopped dictation with a paused fake sidecar errors at its deadline and Live starts afterwards. T350 to T358 and T360 to T364 each name their tests above; T360's real call is the only use of the key.
