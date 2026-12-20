@@ -3670,7 +3670,7 @@ dependencies = [
 
 [[package]]
 name = "refract-tauri"
-version = "0.84.1"
+version = "0.85.0"
 dependencies = [
  "base64 0.23.1",
  "bzip2",
