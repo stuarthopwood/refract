@@ -53,7 +53,8 @@ export function SpokenRepliesGroup() {
   const keyUnread = available && keySet === null && readiness === 'gemini_missing_key'
   const blocker = keyUnread ? GEMINI_KEY_CHECKING_TEXT : spokenRepliesBlocker({ available, model, readiness })
   // The key status lines (checking, or the failure with Retry) live on this card once; the Provider row stays neutral.
-  const keyNote = available && keySet === null && (keyUnread || keyStatusError) ? <GeminiKeyStatusNote handoffId={PROVIDER_LINK_ID} /> : null
+  // A saved Local choice never needs the key, so the failure must not mask the download text.
+  const keyNote = available && keySet === null && settings.voiceRepliesProvider !== 'local' && (keyUnread || keyStatusError) ? <GeminiKeyStatusNote handoffId={PROVIDER_LINK_ID} /> : null
 
   return (
     <>

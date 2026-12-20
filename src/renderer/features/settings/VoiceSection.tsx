@@ -27,8 +27,8 @@ export function VoiceSection() {
   const sendOnRelease = settings.voiceSendOnRelease === true
   const setSendOnRelease = useSettingsStore((state) => state.setVoiceSendOnRelease)
   // A saved Gemini choice reads as missing a key until the first status read answers, so say so instead of asking for one;
-  // a failed read is shown once, with Retry, whatever the provider.
-  const keyNote = available && keySet === null && (readiness === 'gemini_missing_key' || keyStatusError) ? <GeminiKeyStatusNote handoffId="voice-push-to-talk-key" /> : null
+  // a failed read is shown once, with Retry, unless Local is saved: then the key does not matter and the readiness hint shows.
+  const keyNote = available && keySet === null && settings.voiceDictationProvider !== 'local' && (readiness === 'gemini_missing_key' || keyStatusError) ? <GeminiKeyStatusNote handoffId="voice-push-to-talk-key" /> : null
   const note = keyNote ?? (ready ? undefined : !available ? 'Voice input is not available in this build of Refract.' : readiness !== 'gemini_missing_key' ? 'Download the speech model below to turn this on.' : 'Add a Gemini API key below to turn this on.')
 
   return (

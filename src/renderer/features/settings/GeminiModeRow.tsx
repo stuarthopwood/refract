@@ -82,6 +82,7 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
               size="sm"
               aria-label={fallbackAria}
               aria-disabled={downloading || undefined}
+              aria-busy={downloading || undefined}
               onClick={() => {
                 if (downloading) return
                 if (localModelMissing) void download(modelKind)

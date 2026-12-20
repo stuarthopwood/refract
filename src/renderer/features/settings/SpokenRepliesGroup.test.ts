@@ -151,6 +151,14 @@ describe('Spoken replies readiness follows the provider (#3019, FR-P2, US7/AC1)'
     expect(html).toMatch(/<button[^>]*>Retry<\/button>/)
   })
 
+  it('a_saved_Local_choice_shows_the_download_text_and_never_the_key_failure', () => {
+    mocks.keyStatusError = { code: 'keystore_unavailable', message: 'x' }
+    const html = renderReadiness(null, { voiceRepliesProvider: 'local' }, 'missing')
+    expect(html).toContain('Download the reply voice model below to turn this on.')
+    expect(html).not.toContain('Couldn&#x27;t check the Gemini API key.')
+    expect(html).not.toMatch(/<button[^>]*>Retry<\/button>/)
+  })
+
   it('a_ready_Gemini_route_has_no_blocker_even_while_the_local_model_downloads', () => {
     expect(spokenRepliesBlocker({ available: true, model: 'downloading', readiness: 'ready' })).toBeNull()
     expect(spokenRepliesBlocker({ available: true, model: 'missing', readiness: 'gemini_missing_key' })).toContain('Add a Gemini API key')

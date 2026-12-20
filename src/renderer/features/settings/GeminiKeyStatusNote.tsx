@@ -17,18 +17,20 @@ export function GeminiKeyStatusNote({ handoffId }: { handoffId: string }) {
     }),
     [handoffId]
   )
-  if (!keyStatusError) return <>{GEMINI_KEY_CHECKING_TEXT}</>
+  // The status element is always mounted so the checking-to-failure swap is announced; Retry stays outside it so it is not read as status text.
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
-      {GEMINI_KEY_CHECK_FAILED_TEXT}
-      <RetryButton
-        busy={busy}
-        handoffTo={handoffTo}
-        onRetry={() => {
-          setBusy(true)
-          void refreshKeyStatus().finally(() => setBusy(false))
-        }}
-      />
+      <span role="status">{keyStatusError ? GEMINI_KEY_CHECK_FAILED_TEXT : GEMINI_KEY_CHECKING_TEXT}</span>
+      {keyStatusError && (
+        <RetryButton
+          busy={busy}
+          handoffTo={handoffTo}
+          onRetry={() => {
+            setBusy(true)
+            void refreshKeyStatus().finally(() => setBusy(false))
+          }}
+        />
+      )}
     </span>
   )
 }

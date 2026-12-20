@@ -607,6 +607,7 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
       const html = render({ errors: { dictation: { code: 'gemini_offline', message: 'x' } }, speechModel: 'downloading' })
       const tag = openingTag(html, 'gemini-fallback-dictation')
       expect(tag).toContain('aria-disabled="true"')
+      expect(tag).toContain('aria-busy="true"')
       expect(isDisabled(tag)).toBe(false)
       expect(html).toMatch(/<button[^>]*id="gemini-fallback-dictation"[^>]*>Downloading…<\/button>/)
       mocks.buttons.find((props) => props.id === 'gemini-fallback-dictation')?.onClick?.({} as never)
@@ -623,6 +624,7 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
       const errors = { dictation: { code: 'gemini_offline' as const, message: 'x' } }
       const states = ['ready', 'missing', 'downloading', 'verifying', 'ready'].map((speechModel) => render({ errors, speechModel }))
       for (const html of states) expect(html.match(/<button[^>]*id="gemini-fallback-dictation"/g)).toHaveLength(1)
+      expect(states.map((html) => openingTag(html, 'gemini-fallback-dictation').includes('aria-busy="true"'))).toEqual([false, false, true, true, false])
       expect(states.map((html) => /id="gemini-fallback-dictation"[^>]*>([^<]*)</.exec(html)?.[1])).toEqual(['Use local this time', 'Download model', 'Downloading…', 'Downloading…', 'Use local this time'])
     })
   })

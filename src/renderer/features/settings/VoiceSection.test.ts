@@ -129,6 +129,15 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
       expect(html).not.toContain('Add a Gemini API key below')
       expect(html).toMatch(/<button[^>]*>Retry<\/button>/)
     })
+
+    it('a_saved_Local_choice_shows_the_download_hint_and_never_the_key_failure', () => {
+      mocks.keySet = null
+      mocks.keyStatusError = { code: 'keystore_unavailable', message: 'x' }
+      const html = render({ voiceInputEnabled: true, voiceDictationProvider: 'local' }, 'missing')
+      expect(row('voice-input')).toMatchObject({ checked: false, disabled: true, note: 'Download the speech model below to turn this on.' })
+      expect(html).not.toContain('Couldn&#x27;t check the Gemini API key.')
+      expect(html).not.toMatch(/<button[^>]*>Retry<\/button>/)
+    })
   })
 
   it('writes_send_on_release_through_its_setter', () => {
