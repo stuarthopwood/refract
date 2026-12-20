@@ -342,7 +342,7 @@ impl SettingsStore {
 
         let custom_theme = parse_custom_theme(&object);
 
-        const KNOWN_FIELDS: [&str; 51] = [
+        const KNOWN_FIELDS: [&str; 52] = [
             "customTheme",
             "version",
             "approvalMode",
