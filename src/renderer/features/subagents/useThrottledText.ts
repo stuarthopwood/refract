@@ -17,7 +17,7 @@ export function createTextThrottle<T>(onShow: (value: T) => void, windowMs = THR
   let pending: { value: T } | undefined
   let shownAt = Number.NEGATIVE_INFINITY
   const show = (value: T) => {
-    shownAt = Date.now()
+    shownAt = performance.now()
     onShow(value)
   }
   const cancel = () => {
@@ -33,7 +33,7 @@ export function createTextThrottle<T>(onShow: (value: T) => void, windowMs = THR
   }
   return {
     push(value) {
-      const wait = shownAt + windowMs - Date.now()
+      const wait = shownAt + windowMs - performance.now()
       if (wait <= 0) {
         cancel()
         show(value)
@@ -51,27 +51,26 @@ export function createTextThrottle<T>(onShow: (value: T) => void, windowMs = THR
 }
 
 /** `text` changed at most once a second. A change of `resetKey` (the row's status) shows the new text at once, so a settled row never keeps a stale running line. */
-export function useThrottledText(text: string | null, resetKey: string, windowMs = THROTTLE_WINDOW_MS): string | null {
+export function useThrottledText(text: string | null, resetKey: string): string | null {
   const [shown, setShown] = useState({ text, resetKey })
-  const latest = useRef({ resetKey, throttle: undefined as TextThrottle<string | null> | undefined })
+  const control = useRef<{ resetKey: string; throttle: TextThrottle<string | null> | undefined }>({ resetKey, throttle: undefined })
   useEffect(() => {
     const throttle = createTextThrottle<string | null>((value) => {
-      const key = latest.current.resetKey
+      const key = control.current.resetKey
       setShown((prev) => (prev.text === value && prev.resetKey === key ? prev : { text: value, resetKey: key }))
-    }, windowMs)
-    latest.current.throttle = throttle
+    })
+    control.current.throttle = throttle
     return () => {
       throttle.dispose()
-      latest.current.throttle = undefined
+      control.current.throttle = undefined
     }
-  }, [windowMs])
-  const previousKey = useRef(resetKey)
+  }, [])
   useEffect(() => {
-    latest.current.resetKey = resetKey
-    const changed = previousKey.current !== resetKey
-    previousKey.current = resetKey
-    if (changed) latest.current.throttle?.reset(text)
-    else latest.current.throttle?.push(text)
+    const current = control.current
+    const changed = current.resetKey !== resetKey
+    current.resetKey = resetKey
+    if (changed) current.throttle?.reset(text)
+    else current.throttle?.push(text)
   }, [text, resetKey])
   // Between a status change and its effect the old text would show for one frame; the new status shows its own text.
   return shown.resetKey === resetKey ? shown.text : text

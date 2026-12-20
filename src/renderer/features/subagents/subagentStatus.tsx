@@ -38,12 +38,12 @@ function SubagentStatusGlyphIcons({ status }: { status: SubagentRowStatus }) {
   return <Icon aria-hidden className={cn('size-4 shrink-0', status === 'running' ? RUNNING_GLYPH_CLASS : className)} />
 }
 
-/** A distinct icon per state, never colour alone. */
+/** A distinct icon per state, never colour alone. Below a 420 px pane the visible failed and parked words go sr-only: the glyph shape carries the state and the name keeps its share of the row. */
 export function SubagentStatusIcon({ status }: { status: SubagentRowStatus }) {
   return (
     <>
       <SubagentStatusGlyphIcons status={status} />
-      <span className={cn('shrink-0 whitespace-nowrap', (status === 'finished' || status === 'running') && 'sr-only')}>{SUBAGENT_STATUS_LABEL[status]}</span>
+      <span className={cn('shrink-0 whitespace-nowrap', (status === 'finished' || status === 'running') && 'sr-only', (status === 'failed' || status === 'parked') && '@max-[25.25rem]:sr-only')}>{SUBAGENT_STATUS_LABEL[status]}</span>
     </>
   )
 }

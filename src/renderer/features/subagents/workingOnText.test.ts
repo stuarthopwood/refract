@@ -21,14 +21,9 @@ describe('workingOnText', () => {
     })
   })
 
-  describe('finished', () => {
-    it('shows the outcome, trimmed', () => {
-      expect(workingOnText(agent({ status: 'finished', whatItDid: '  Fixed the login bug \n' }))).toBe('Fixed the login bug')
-    })
-
-    it.each([undefined, '', '  \n '])('has no line when the outcome is %j', (whatItDid) => {
-      expect(workingOnText(agent({ status: 'finished', whatItDid, liveDetail: 'Stale live step', subSteps: [step('A step')] }))).toBeNull()
-    })
+  // Successful finishes fold into the panel's "N finished" line, so a row never carries one.
+  it('has nothing to say for a finished agent, whatever else it carries', () => {
+    expect(workingOnText(agent({ status: 'finished', whatItDid: 'Fixed the login bug', liveDetail: 'Stale live step', subSteps: [step('A step')] }))).toBeNull()
   })
 
   describe('failed', () => {

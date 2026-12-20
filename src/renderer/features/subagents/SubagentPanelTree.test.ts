@@ -81,10 +81,18 @@ describe('AgentsGroupSection', () => {
     expect(render([subagentSummary({ nameOrTask: 'Fg', id: 'fg', status: 'running' })])).not.toContain('lucide-layers')
   })
 
-  it('drops the visible Running word but keeps it for a screen reader, and keeps Failed visible', () => {
+  it('drops the visible Running word but keeps it for a screen reader, and keeps Failed visible at ordinary widths', () => {
     const running = render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running' })])
     expect(running).toMatch(/<span class="[^"]*\bsr-only\b[^"]*">Running<\/span>/)
-    expect(render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed' })])).toMatch(/<span class="shrink-0 whitespace-nowrap">Failed<\/span>/)
+    expect(running).not.toContain('@max-[25.25rem]:sr-only')
+    expect(render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed' })])).toMatch(/<span class="shrink-0 whitespace-nowrap @max-\[25\.25rem\]:sr-only">Failed<\/span>/)
+  })
+
+  // At 280 px the glyph shape plus the screen-reader word carry the state, which leaves the name its share of the row.
+  it.each([['failed', 'Failed'], ['parked', 'Parked']] as const)('hides the visible %s word below a 420 px pane but keeps it for a screen reader', (status, word) => {
+    const html = render([subagentSummary({ nameOrTask: 'Row', id: 'w', status })])
+    expect(html).toMatch(new RegExp(`<span class="[^"]*@max-\\[25\\.25rem\\]:sr-only[^"]*">${word}</span>`))
+    expect(textOf(html)).toContain(word)
   })
 
   it('leads a persona row with its display name and a title that hides below a 420 px pane', () => {
@@ -123,10 +131,28 @@ describe('AgentsGroupSection', () => {
 
     it('shows a failed agent its last step in the error colour, and no line without steps', () => {
       const failed = render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed', recentSteps: steps })])
-      expect(failed).toMatch(/aria-hidden="true" class="[^"]*text-severity-error[^"]*"><[^>]*>(?:.*)Searching the repo/)
+      expect(failed).toMatch(/<span class="[^"]*text-severity-error[^"]*">Searching the repo<\/span>/)
       const bare = render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed' })])
       expect(line(bare)).toBeNull()
       expect(bare).not.toContain('aria-describedby')
+    })
+
+    it('colours only the step of a failed row, not its title or role lead, and hides the separator from a screen reader', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed', recentSteps: steps, role: 'builder' })])
+      const container = /<span id="[^"]*" aria-hidden="true" class="([^"]*)"/.exec(html)![1]!
+      expect(container).toContain('text-muted-foreground')
+      expect(container).not.toContain('text-severity-error')
+      expect(html).toMatch(/<span class="hidden max-w-\[40%\][^"]*">builder<\/span>/)
+      expect(html).toMatch(/<span aria-hidden="true" class="[^"]*">\s·\s<\/span>/)
+    })
+
+    it('keeps the persona title on line 1 in a narrow pane when the row has no line 2', () => {
+      const persona = { displayName: 'Priya Shah', title: 'Test lead' }
+      const parked = render([subagentSummary({ nameOrTask: 'Park', id: 'p', status: 'parked', recentSteps: steps, persona })])
+      expect(parked).toContain(', Test lead')
+      expect(parked).not.toContain('@max-[25.25rem]:hidden')
+      const bare = render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed', persona })])
+      expect(bare).not.toContain('@max-[25.25rem]:hidden')
     })
 
     it('shows nothing for a parked agent', () => {

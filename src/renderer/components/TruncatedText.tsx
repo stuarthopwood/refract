@@ -31,16 +31,26 @@ interface TruncatedTextProps {
   focused?: boolean
   /** Opens the tooltip even when the text fits, for a tooltip that says more than the text does. */
   alwaysTooltip?: boolean
+  /** Told whether the keyboard-focus tooltip is open, each time focus arrives or leaves; pass a stable function (a state setter) so a sibling glyph tooltip can yield to it. */
+  onFocusOpenChange?: (open: boolean) => void
 }
 
-export function TruncatedText({ tooltip, children, className, focused = false, alwaysTooltip = false }: TruncatedTextProps) {
+/** A row with a truncatable name and a decorative glyph tooltip: on keyboard focus only one opens, the name's when it is cut off, else the glyph's. */
+export function useFocusTooltipOwner(focused: boolean) {
+  const [nameOpen, setNameOpen] = useState(false)
+  return { onNameFocusOpenChange: setNameOpen, glyphFocused: focused && !nameOpen }
+}
+
+export function TruncatedText({ tooltip, children, className, focused = false, alwaysTooltip = false, onFocusOpenChange }: TruncatedTextProps) {
   const textRef = useRef<HTMLSpanElement>(null)
   const [open, setOpen] = useState(false)
   // The element is measured when the tooltip would open: a width that changed since the render is still right.
   const handleOpenChange = (next: boolean) => setOpen(shouldOpenTooltip(next, textRef.current, alwaysTooltip))
   useEffect(() => {
-    setOpen(shouldOpenTooltip(focused, textRef.current, alwaysTooltip))
-  }, [focused, alwaysTooltip])
+    const next = shouldOpenTooltip(focused, textRef.current, alwaysTooltip)
+    setOpen(next)
+    onFocusOpenChange?.(next)
+  }, [focused, alwaysTooltip, onFocusOpenChange])
   return (
     <Tooltip open={open} onOpenChange={handleOpenChange}>
       <TooltipTrigger asChild aria-describedby={undefined}>

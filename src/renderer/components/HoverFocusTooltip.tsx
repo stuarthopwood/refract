@@ -14,14 +14,19 @@ interface HoverFocusTooltipProps {
 
 export function HoverFocusTooltip({ tooltip, focused, className, children }: HoverFocusTooltipProps) {
   const [hovered, setHovered] = useState(false)
+  // Escape dismisses a focus-opened tooltip without moving focus (WCAG 1.4.13); it stays dismissed until focus leaves.
+  const [dismissed, setDismissed] = useState(false)
+  if (dismissed && !focused) setDismissed(false)
   return (
-    <Tooltip open={hovered || focused} onOpenChange={setHovered}>
+    <Tooltip open={hovered || (focused && !dismissed)} onOpenChange={setHovered}>
       <TooltipTrigger asChild aria-describedby={undefined}>
         <span aria-hidden="true" className={className}>
           {children}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="break-words">{tooltip}</TooltipContent>
+      <TooltipContent className="break-words" onEscapeKeyDown={() => setDismissed(true)}>
+        {tooltip}
+      </TooltipContent>
     </Tooltip>
   )
 }

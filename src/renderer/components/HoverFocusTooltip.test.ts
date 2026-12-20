@@ -53,6 +53,11 @@ function mount(focused: boolean) {
     focus(next: boolean) {
       focused = next
       tree = pass(focused)
+    },
+    escape() {
+      const content = Children.toArray(tree.props.children).filter(isValidElement)[1] as ReactElement<{ onEscapeKeyDown(): void }>
+      content.props.onEscapeKeyDown()
+      tree = pass(focused)
     }
   }
 }
@@ -90,6 +95,24 @@ describe('HoverFocusTooltip open state', () => {
     expect(tooltip.open).toBe(true)
     tooltip.hover(false)
     expect(tooltip.open).toBe(false)
+  })
+
+  it('closes on Escape while its button keeps keyboard focus, and stays closed until focus leaves (WCAG 1.4.13)', () => {
+    const tooltip = mount(true)
+    expect(tooltip.open).toBe(true)
+    tooltip.escape()
+    expect(tooltip.open).toBe(false)
+    tooltip.focus(false)
+    expect(tooltip.open).toBe(false)
+    tooltip.focus(true)
+    expect(tooltip.open).toBe(true)
+  })
+
+  it('still opens on hover after Escape dismissed the focus tooltip', () => {
+    const tooltip = mount(true)
+    tooltip.escape()
+    tooltip.hover(true)
+    expect(tooltip.open).toBe(true)
   })
 })
 

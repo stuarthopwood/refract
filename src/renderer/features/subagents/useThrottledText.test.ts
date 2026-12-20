@@ -146,6 +146,16 @@ describe('createTextThrottle', () => {
     expect(shown).toEqual(['a', 'b', 'c'])
   })
 
+  it('is not moved by a wall-clock change, such as a system clock adjustment or sleep', () => {
+    const { shown, throttle } = setup()
+    throttle.push('a')
+    vi.setSystemTime(Date.now() + 3_600_000)
+    throttle.push('b')
+    expect(shown).toEqual(['a'])
+    vi.advanceTimersByTime(THROTTLE_WINDOW_MS)
+    expect(shown).toEqual(['a', 'b'])
+  })
+
   it('dispose clears the timer and drops the pending value', () => {
     const { shown, throttle } = setup()
     throttle.push('a')

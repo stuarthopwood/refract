@@ -3,7 +3,7 @@
 import { memo, useEffect, useId, useMemo, useState } from 'react'
 import { ChevronRightIcon, LayersIcon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
-import { TruncatedText, useFocusVisibleWithin } from '@/components/TruncatedText'
+import { TruncatedText, useFocusTooltipOwner, useFocusVisibleWithin } from '@/components/TruncatedText'
 import { FileChipList } from '@/components/FileChip'
 import { HoverFocusTooltip } from '@/components/HoverFocusTooltip'
 import { PersonaName } from '@/components/PersonaName'
@@ -59,13 +59,13 @@ function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
 const BACKGROUND_TOOLTIP = 'Runs in the background (async task)'
 
 /** A persona draws its display name and muted title; an agent without one keeps its own name, where a Session reference stays followable. */
-function AgentName({ summary, sessionId, focused }: { summary: AgentRow['summary']; sessionId: string; focused: boolean }) {
+function AgentName({ summary, sessionId, focused, hasLine2, onFocusOpenChange }: { summary: AgentRow['summary']; sessionId: string; focused: boolean; hasLine2: boolean; onFocusOpenChange: (open: boolean) => void }) {
   const name = summary.name ?? summary.nameOrTask
   const display = agentDisplay(summary, name)
-  // Below a 420 px pane (the panel host is the container) the title moves from line 1 to line 2.
-  if (display.title) return <PersonaName {...display} focused={focused} className="min-w-0" titleClassName="@max-[25.25rem]:hidden" />
+  // Below a 420 px pane (the panel host is the container) the title moves from line 1 to line 2, but only when line 2 exists to take it.
+  if (display.title) return <PersonaName {...display} focused={focused} onFocusOpenChange={onFocusOpenChange} className="min-w-0" titleClassName={hasLine2 ? '@max-[25.25rem]:hidden' : undefined} />
   return (
-    <TruncatedText tooltip={name} className="min-w-0" focused={focused}>
+    <TruncatedText tooltip={name} className="min-w-0" focused={focused} onFocusOpenChange={onFocusOpenChange}>
       {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop, FR-258). */}
       <SessionRefText text={name} sessionId={sessionId} nested />
     </TruncatedText>
@@ -75,15 +75,15 @@ function AgentName({ summary, sessionId, focused }: { summary: AgentRow['summary
 /** Line 2: what the agent is doing. Described by, not named by, so the row's name stays short; the lead (title or role) only shows once line 1 has dropped the title. */
 function AgentWorkingOn({ id, text, lead, failed }: { id: string; text: string; lead: string | undefined; failed: boolean }) {
   return (
-    <span id={id} aria-hidden="true" className={cn('col-start-2 flex min-w-0 items-baseline text-xs', failed ? SUBAGENT_ERROR_TEXT_CLASS : 'text-muted-foreground')}>
+    <span id={id} aria-hidden="true" className="col-start-2 flex min-w-0 items-baseline text-xs text-muted-foreground">
       {lead && (
         <>
           <span className="hidden max-w-[40%] shrink-0 truncate @max-[25.25rem]:block">{lead}</span>
-          <span className="hidden shrink-0 whitespace-pre @max-[25.25rem]:block">{' · '}</span>
+          <span aria-hidden="true" className="hidden shrink-0 whitespace-pre @max-[25.25rem]:block">{' · '}</span>
         </>
       )}
       <TruncatedText tooltip={text} className="min-w-0 flex-1">
-        {text}
+        <span className={failed ? SUBAGENT_ERROR_TEXT_CLASS : undefined}>{text}</span>
       </TruncatedText>
     </span>
   )
@@ -97,7 +97,7 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
   const workingOnId = useId()
   const agent = useMemo(() => deriveAgent(fromSummaryOnly(summary), undefined), [summary])
   const text = useThrottledText(workingOnText(agent), summary.status)
-  const display = agentDisplay(summary, summary.name ?? summary.nameOrTask)
+  const { onNameFocusOpenChange, glyphFocused } = useFocusTooltipOwner(focused)
   return (
     <li>
       <Button
@@ -115,15 +115,15 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
         <span className="flex shrink-0 items-center gap-1 text-xs">
           <SubagentStatusIcon status={summary.status} />
           {summary.background && (
-            <HoverFocusTooltip tooltip={BACKGROUND_TOOLTIP} focused={focused} className="flex shrink-0">
+            <HoverFocusTooltip tooltip={BACKGROUND_TOOLTIP} focused={glyphFocused} className="flex shrink-0">
               <LayersIcon className="size-3.5 text-muted-foreground" />
             </HoverFocusTooltip>
           )}
         </span>
-        <AgentName summary={summary} sessionId={sessionId} focused={focused} />
+        <AgentName summary={summary} sessionId={sessionId} focused={focused} hasLine2={Boolean(text)} onFocusOpenChange={onNameFocusOpenChange} />
         <AgentElapsed summary={summary} />
         {summary.background && <span className="sr-only">, background</span>}
-        {text && <AgentWorkingOn id={workingOnId} text={text} lead={display.title ?? summary.role} failed={summary.status === 'failed'} />}
+        {text && <AgentWorkingOn id={workingOnId} text={text} lead={agent.title || agent.role} failed={summary.status === 'failed'} />}
       </Button>
     </li>
   )
