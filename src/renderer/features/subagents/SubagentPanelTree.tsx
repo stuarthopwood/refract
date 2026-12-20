@@ -53,7 +53,14 @@ function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
     return () => clearInterval(interval)
   }, [running])
   const text = agentElapsedText(summary, now)
-  return text ? <span className="shrink-0 tabular-nums text-muted-foreground">{text}</span> : null
+  if (!text) return null
+  // Both forms are drawn and the container query picks one, so the hidden one leaves the accessibility tree and a screen reader hears the label once.
+  return (
+    <>
+      <span className="shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:hidden">{text}</span>
+      <span className="hidden shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:inline">{agentElapsedText(summary, now, true)}</span>
+    </>
+  )
 }
 
 const BACKGROUND_TOOLTIP = 'Runs in the background (async task)'

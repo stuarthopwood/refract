@@ -12,3 +12,9 @@ export function formatElapsed(ms: number): string {
   if (minutes > 0) return `${minutes}m ${seconds}s`
   return `${seconds}s`
 }
+
+/** Whole minutes only for 1m to under an hour ("59m"), where a narrow row has no room for the seconds; shorter and longer spans keep `formatElapsed`'s form (#3012). */
+export function formatElapsedCompact(ms: number): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000))
+  return totalSeconds >= 60 && totalSeconds < 3600 ? `${Math.floor(totalSeconds / 60)}m` : formatElapsed(ms)
+}

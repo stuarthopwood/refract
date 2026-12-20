@@ -137,6 +137,13 @@ describe('AgentsGroupSection', () => {
     expect(textOf(html)).toContain(word)
   })
 
+  // At 280 px "59m 59s" left the title 59.5% of the line (R2 needs 65%), so below the breakpoint the label drops its seconds (#3012).
+  it('draws the elapsed label twice, the full form hidden and the minutes-only form shown below a 420 px pane', () => {
+    const html = render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 3_599_000 })])
+    expect(html).toMatch(/<span class="shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:hidden">59m 59s<\/span>/)
+    expect(html).toMatch(/<span class="hidden shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:inline">59m<\/span>/)
+  })
+
   it('leads a persona row with its display name and a title that hides below a 420 px pane', () => {
     const persona = { displayName: 'Priya Shah', title: 'Test lead' }
     const html = render([subagentSummary({ nameOrTask: 'Flake2668', id: 'p', status: 'running', background: true, persona, ompId: 'Flake2668' })])
