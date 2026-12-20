@@ -268,9 +268,10 @@ function prLookup(branch) {
 
 function evaluate(wt, ctx) {
   if (wt.detached || !wt.branch) return ['skip', 'detached HEAD']
-  if (ctx.registry.paths.has(norm(wt.path))) return ['skip', 'registry Session']
+  const wtPath = norm(realOrResolved(wt.path))
+  if (ctx.registry.paths.has(wtPath)) return ['skip', 'registry Session']
   const cwd = norm(realOrResolved(process.cwd()))
-  if (cwd === norm(wt.path) || cwd.startsWith(`${norm(wt.path)}/`)) return ['skip', 'caller cwd is inside it']
+  if (cwd === wtPath || cwd.startsWith(`${wtPath}/`)) return ['skip', 'caller cwd is inside it']
   const status = git(wt.path, ['status', '--porcelain', '--ignored'])
   if (status.status !== 0) return ['skip', 'git status failed']
   const lines = status.stdout.split(/\r?\n/).filter(Boolean)
