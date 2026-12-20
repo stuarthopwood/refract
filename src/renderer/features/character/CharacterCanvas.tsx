@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
 import './character.css'
+import { fetchDefaultCharacterId } from './defaultCharacterId'
 import { createCharacterRenderer } from './characterRenderer'
 import type { CharacterRenderer } from './characterRenderer'
 import { loadCharacterImagesOrDefault, whenFramesSettle } from './frameImages'
@@ -27,6 +28,11 @@ export interface CharacterCanvasProps {
 /** The accessible name; it carries the emotion so a screen reader user gets the state the picture shows. */
 export function characterLabel(emotion: AvatarEmotion): string {
   return `Personal Agent character, ${emotion}`
+}
+
+/** The loaded frames only while they belong to the picked character, so a swap never draws the old character's frames while the new ones are pending. */
+export function framesForPick(loaded: { characterId: string; images: FrameImages } | null, characterId: string): FrameImages | null {
+  return loaded?.characterId === characterId ? loaded.images : null
 }
 
 /** The Personal Agent character, drawn on a canvas and animated only while the loop gate allows. */
@@ -67,7 +73,7 @@ export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, 
   useEffect(() => {
     let current = true
     let stopWatchingFrames = (): void => undefined
-    loadCharacterImagesOrDefault(characterId).then(
+    loadCharacterImagesOrDefault(characterId, () => fetchDefaultCharacterId(window.refract.avatar)).then(
       (images) => {
         if (!current) return
         setLoaded({ characterId, images })
@@ -82,8 +88,9 @@ export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, 
   }, [characterId])
 
   useEffect(() => {
-    if (loaded?.characterId !== characterId) return
-    rendererRef.current?.update({ images: loaded.images, cssSize: sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
+    const images = framesForPick(loaded, characterId)
+    if (!images) return
+    rendererRef.current?.update({ images, cssSize: sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
   }, [loaded, characterId, sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
 
   return <canvas ref={canvasRef} className="character-canvas" style={{ width: sizePx, height: sizePx }} role="img" aria-label={characterLabel(emotion)} />

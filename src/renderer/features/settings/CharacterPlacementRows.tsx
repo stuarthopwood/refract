@@ -38,7 +38,7 @@ function sizeRowId(placement: CharacterSizePlacement): string {
 const SIZE_LIST = SIZE_OPTIONS.map((option) => `${option.label} ${sizeToPx(option.size)} px`).join(', ')
 
 const SIZE_DESCRIPTION: Record<CharacterSizePlacement, string> = {
-  corner: `${SIZE_LIST}. Hidden when the chat is too narrow.`,
+  corner: `${SIZE_LIST}. Hidden when the chat pane is narrow.`,
   row: `${SIZE_LIST}. Shrinks to fit, and is hidden when there's no room.`,
   footer: `${SIZE_LIST}. Shrinks to fit, and is hidden when there's no room.`
 }

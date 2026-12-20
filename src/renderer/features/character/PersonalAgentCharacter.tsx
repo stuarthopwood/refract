@@ -1,6 +1,6 @@
 import { XIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
-import { FLOATING_ICON_BUTTON_CLASS } from '@/components/ui/message-scroller'
+import { FLOATING_ICON_BUTTON_CLASS } from '@/components/floatingIconButton'
 import { cn } from '@/lib/utils'
 import { useSettingsStore, useSplitStore } from '@/state'
 import { focusComposer } from '@/features/chat/useConversationActions'

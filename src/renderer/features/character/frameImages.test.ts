@@ -4,7 +4,7 @@ import { loadCharacterFrameUrl } from './characterAssets'
 import { loadCharacterImages, loadCharacterImagesOrDefault, whenFramesSettle } from './frameImages'
 import { AVATAR_FRAME_KEYS } from './types'
 
-vi.mock('./characterAssets', () => ({ loadCharacterFrameUrl: vi.fn(), DEFAULT_CHARACTER_ID: 'bot-1' }))
+vi.mock('./characterAssets', () => ({ loadCharacterFrameUrl: vi.fn() }))
 
 const loadUrl = vi.mocked(loadCharacterFrameUrl)
 
@@ -114,33 +114,45 @@ describe('loadCharacterImagesOrDefault', () => {
     src = ''
   }
 
+  const defaultId = vi.fn(() => Promise.resolve('bot-1'))
+
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     loadUrl.mockReset()
+    defaultId.mockClear()
   })
 
   it('Given the default character’s frames also fail, When loaded, Then it rejects', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     loadUrl.mockRejectedValue(new Error('offline'))
-    await expect(loadCharacterImagesOrDefault('bot-6')).rejects.toThrow()
+    await expect(loadCharacterImagesOrDefault('bot-6', defaultId)).rejects.toThrow()
   })
 
-  it('Given a character whose frames fail to load, When loaded, Then the default character’s images return and the failure is logged without the error text', async () => {
+  it('Given a character whose frames fail to load, When loaded, Then the catalogue default’s images return and the failure is logged without the error text', async () => {
     vi.stubGlobal('Image', FakeImage)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     loadUrl.mockImplementation((id, frame) => (id === 'bot-5' ? Promise.reject(new Error('SECRET chunk failed')) : Promise.resolve(`/${id}/${frame}.png`)))
-    const images = await loadCharacterImagesOrDefault('bot-5')
-    expect(images.idle.src).toBe('/bot-1/idle.png')
+    defaultId.mockResolvedValueOnce('bot-3')
+    const images = await loadCharacterImagesOrDefault('bot-5', defaultId)
+    expect(images.idle.src).toBe('/bot-3/idle.png')
     expect(warn).toHaveBeenCalledTimes(1)
     expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET')
   })
 
-  it('Given a character that loads, When loaded, Then it is its own images and nothing is logged', async () => {
+  it('Given the failing character is the default, When loaded, Then it rejects instead of retrying itself', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    loadUrl.mockRejectedValue(new Error('offline'))
+    await expect(loadCharacterImagesOrDefault('bot-8', () => Promise.resolve('bot-8'))).rejects.toThrow()
+    expect(loadUrl.mock.calls.length).toBeLessThanOrEqual(AVATAR_FRAME_KEYS.length)
+  })
+
+  it('Given a character that loads, When loaded, Then it is its own images, nothing is logged and the default is never asked for', async () => {
     vi.stubGlobal('Image', FakeImage)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     loadUrl.mockImplementation((id, frame) => Promise.resolve(`/${id}/${frame}.png`))
-    expect((await loadCharacterImagesOrDefault('bot-7')).idle.src).toBe('/bot-7/idle.png')
+    expect((await loadCharacterImagesOrDefault('bot-7', defaultId)).idle.src).toBe('/bot-7/idle.png')
     expect(warn).not.toHaveBeenCalled()
+    expect(defaultId).not.toHaveBeenCalled()
   })
 })

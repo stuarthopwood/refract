@@ -19,30 +19,28 @@
 }
 
 /*
- * The corner plus its 16 px inset must not sit over transcript text. The ChatPane transcript box is a size
- * container: once it is wide enough for the chosen size the content reserves a gutter for the corner (unlayered,
- * so it outranks the utility padding); below that the corner is hidden instead, which also takes its Hide button
- * out of the tab order. Gutter = size + inset + 8px gap; threshold = gutter + 24.5rem of text.
+ * The character floats over the scrolling transcript, so every message gets the gutter, not just the last block.
+ * 40 rem keeps narrow panes readable: below it the corner is hidden instead (which drops its Hide button from the tab order).
  */
-@container (width >= 30rem) {
+@container (width >= 40rem) {
   :has(> .character-corner[data-character-size='small']) [data-slot='message-scroller-content'] {
     padding-inline-end: 5.5rem;
   }
 }
 
-@container (width < 30rem) {
+@container (width < 40rem) {
   .character-corner[data-character-size='small'] {
     display: none;
   }
 }
 
-@container (width >= 34rem) {
+@container (width >= 40rem) {
   :has(> .character-corner[data-character-size='medium']) [data-slot='message-scroller-content'] {
     padding-inline-end: 9.5rem;
   }
 }
 
-@container (width < 34rem) {
+@container (width < 40rem) {
   .character-corner[data-character-size='medium'] {
     display: none;
   }

@@ -82,8 +82,11 @@ pub(super) async fn run(
     tick: Duration,
     clock: impl Fn() -> Instant,
 ) {
-    let initial = *status.borrow_and_update();
-    driver.signal(&session_id, AvatarSignal::StatusChanged(initial), clock());
+    // A frame can land between `start` and this task running; its pose is newer than the status.
+    if driver.state(&session_id).is_none() {
+        let initial = *status.borrow_and_update();
+        driver.signal(&session_id, AvatarSignal::StatusChanged(initial), clock());
+    }
     let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick, tick);
     loop {
         tokio::select! {
@@ -97,6 +100,7 @@ pub(super) async fn run(
             _ = ticker.tick() => driver.tick(clock()),
         }
     }
+    // No generation check: Session ids are never reused, so this cannot untrack a successor.
     driver.untrack(&session_id);
 }
 

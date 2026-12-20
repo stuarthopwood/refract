@@ -4,6 +4,7 @@ import { createElement, isValidElement } from 'react'
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { Button } from '@/components/ui/button'
 import { RadioGroup } from '@/components/ui/radio-group'
 import { CharacterPickerRow, loadPickerCatalogue, resolveSelectedCharacterId } from './CharacterPicker'
 import type { CharacterPickerRowProps } from './CharacterPicker'
@@ -13,12 +14,12 @@ vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl: vi.fn(as
 vi.mock('@/state', () => ({ useSettingsStore: vi.fn() }))
 
 const CHARACTERS = [
-  { id: 'bot-1', name: 'Bolt' },
-  { id: 'bot-2', name: 'Cog' },
-  { id: 'bot-3', name: 'Pixel' },
-  { id: 'bot-4', name: 'Rivet' },
-  { id: 'girl-1', name: 'Juno' },
-  { id: 'holo-1', name: 'Halo' }
+  { id: 'bot-1', name: 'Bolt the Bot', shortName: 'Bolt' },
+  { id: 'bot-2', name: 'Cog the Bot', shortName: 'Cog' },
+  { id: 'bot-3', name: 'Pixel the Bot', shortName: 'Pixel' },
+  { id: 'bot-4', name: 'Rivet the Bot', shortName: 'Rivet' },
+  { id: 'girl-1', name: 'Juno Starling', shortName: 'Juno' },
+  { id: 'holo-1', name: 'Halo Hologram', shortName: 'Halo' }
 ]
 
 function props(overrides: Partial<CharacterPickerRowProps> = {}): CharacterPickerRowProps {
@@ -48,6 +49,16 @@ function findGroup(node: ReactNode): GroupElement | undefined {
   return undefined
 }
 
+function findButton(node: ReactNode): ReactElement<ComponentProps<typeof Button>> | undefined {
+  if (!isValidElement(node)) return undefined
+  if (node.type === Button) return node as ReactElement<ComponentProps<typeof Button>>
+  const { props } = node as ReactElement<{ children?: ReactNode; note?: ReactNode }>
+  for (const child of [props.note, ...(Array.isArray(props.children) ? props.children : [props.children])]) {
+    const found = findButton(child)
+    if (found) return found
+  }
+  return undefined
+}
 const html = (overrides: Partial<CharacterPickerRowProps> = {}) => renderToStaticMarkup(createElement(CharacterPickerRow, props(overrides)))
 const radios = (markup: string) => [...markup.matchAll(/<button[^>]*role="radio"[^>]*>/g)].map((m) => m[0])
 const valueOf = (tag: string) => tag.match(/value="([^"]*)"/)?.[1]
@@ -58,7 +69,7 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
   it('renders_one_radio_per_character_named_by_aria_label_in_catalog_order', () => {
     const tags = radios(html())
     expect(tags).toHaveLength(6)
-    expect(tags.map((t) => t.match(/aria-label="([^"]*)"/)?.[1])).toEqual(['Bolt', 'Cog', 'Pixel', 'Rivet', 'Juno', 'Halo'])
+    expect(tags.map((t) => t.match(/aria-label="([^"]*)"/)?.[1])).toEqual(['Bolt the Bot', 'Cog the Bot', 'Pixel the Bot', 'Rivet the Bot', 'Juno Starling', 'Halo Hologram'])
   })
 
   it('checks_the_stored_character', () => {
@@ -69,7 +80,7 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     expect(checkedValues(html({ storedId }))).toEqual(['bot-1'])
   })
 
-  it('shows_each_idle_frame_as_a_decorative_undraggable_image_and_the_visible_name', () => {
+  it('shows_each_idle_frame_as_a_decorative_undraggable_image_and_the_visible_short_name', () => {
     const markup = html()
     const imgs = markup.match(/<img[^>]*>/g) ?? []
     expect(imgs).toHaveLength(6)
@@ -80,12 +91,13 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     }
     expect(markup).toContain('src="/frames/holo-1/idle.png"')
     expect(markup).toContain('>Juno</span>')
+    expect(markup).not.toContain('>Juno Starling</span>')
   })
 
   it('keeps_the_tile_well_and_omits_the_image_until_its_frame_has_loaded', () => {
     const markup = html({ frameUrls: { 'bot-2': '/frames/bot-2/idle.png' } })
     expect(markup.match(/<img[^>]*>/g)).toHaveLength(1)
-    expect(markup.match(/size-14/g)).toHaveLength(6)
+    expect(markup.match(/w-14/g)).toHaveLength(6)
   })
 
   it('selecting_a_tile_calls_onSelect_with_that_characters_id', () => {
@@ -119,8 +131,82 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     expect(radios(markup)).toHaveLength(0)
   })
 
-  it('names_a_truncated_character_in_its_title', () => {
-    expect(html()).toContain('title="Bolt"')
+  it('announces_the_load_failure_politely_and_drops_the_applies_at_once_claim', () => {
+    const markup = html({ loadFailed: true })
+    expect(markup).toMatch(/<span id="personal-agent-character-status" role="status"[^>]*>Characters couldn&#x27;t load\.<\/span>/)
+    expect(markup).not.toContain('Applies at once.')
+    expect(markup).toContain('The figure every placement shows.')
+  })
+
+  it('keeps_one_status_element_mounted_and_swaps_its_text_across_load_states', () => {
+    const statusText = (overrides: Partial<CharacterPickerRowProps>) => html(overrides).match(/<span id="personal-agent-character-status" role="status"[^>]*>([^<]*)<\/span>/)?.[1]
+    expect(statusText({})).toBe('')
+    expect(statusText({ loading: true, characters: [] })).toBe('')
+    expect(statusText({ loadFailed: true })).toBe('Characters couldn&#x27;t load.')
+    expect(statusText({ loadFailed: true, retrying: true })).toBe('Loading characters…')
+    expect(statusText({ loadFailed: true, failedAgain: true })).toBe('Still couldn&#x27;t load.')
+    expect(statusText({ loadFailed: true, failedAgain: true, retrying: true })).toBe('Loading characters…')
+  })
+
+  it('marks_the_control_area_busy_only_while_the_catalogue_loads', () => {
+    expect(html({ loading: true, characters: [] })).toContain('aria-busy="true"')
+    expect(html()).not.toContain('aria-busy="true"')
+  })
+
+  it('reserves_two_label_lines_on_the_placeholder_and_the_real_tile_and_dims_a_disabled_placeholder', () => {
+    const placeholder = html({ loading: true, characters: [], disabled: true })
+    expect(placeholder).toMatch(/class="[^"]*\bh-8\b[^"]*w-3\/4/)
+    expect(placeholder).toMatch(/<div aria-hidden="true" class="grid[^"]*opacity-50/)
+    expect(html({ loading: true, characters: [] })).not.toMatch(/<div aria-hidden="true" class="grid[^"]*opacity-50/)
+    expect(html()).toMatch(/<span class="[^"]*\bmin-h-8\b[^"]*">Bolt<\/span>/)
+  })
+
+  it('offers_a_retry_button_only_after_a_load_failure_and_it_runs_the_load_again', () => {
+    const onRetry = vi.fn()
+    const retry = findButton(CharacterPickerRow(props({ loadFailed: true, onRetry })))!
+    expect(retry.props.children).toBe('Retry')
+    retry.props.onClick!({} as never)
+    expect(onRetry).toHaveBeenCalledOnce()
+    expect(findButton(CharacterPickerRow(props()))).toBeUndefined()
+  })
+
+  it('marks_the_retry_button_busy_while_the_retry_is_in_flight', () => {
+    expect(findButton(CharacterPickerRow(props({ loadFailed: true, retrying: true, onRetry: vi.fn() })))!.props.loading).toBe(true)
+    expect(findButton(CharacterPickerRow(props({ loadFailed: true, onRetry: vi.fn() })))!.props.loading).toBeFalsy()
+  })
+
+  it('wraps_the_visible_short_name_over_two_lines_and_keeps_the_full_name_only_on_the_aria_label', () => {
+    const markup = html()
+    expect(markup).toMatch(/<span class="[^"]*line-clamp-2[^"]*">Bolt<\/span>/)
+    expect(markup).not.toMatch(/<span class="[^"]*\btruncate\b/)
+    expect(markup).not.toContain('title=')
+  })
+
+  it('backs_the_ring_with_the_hover_and_disabled_tile_surface', () => {
+    const ring = html().match(/<span class="[^"]*absolute top-1 left-1[^"]*"/)![0]
+    expect(ring).toContain('group-hover/radio-item:bg-muted')
+    expect(ring).toContain('group-disabled/radio-item:bg-background')
+  })
+
+  it('keeps_the_image_well_square_and_clears_the_ring_corner_with_top_padding', () => {
+    const markup = html()
+    expect(markup.match(/<span class="[^"]*aspect-square h-auto[^"]*"/g)).toHaveLength(6)
+    for (const tag of radios(markup)) expect(tag).toContain('pt-6')
+  })
+
+  it('draws_a_same_grid_placeholder_instead_of_tiles_while_the_catalogue_loads', () => {
+    const GRID = 'grid grid-cols-3 gap-2 @xl:grid-cols-6'
+    const loading = html({ loading: true, characters: [] })
+    expect(radios(loading)).toHaveLength(0)
+    expect(loading.match(/data-testid="character-picker-placeholder"/g)).toHaveLength(6)
+    expect(loading).toContain(GRID)
+    expect(html()).toContain(GRID)
+    expect(loading).toContain('Applies at once.')
+  })
+
+  it('keeps_the_disabled_note_in_the_placeholder_so_the_row_height_matches_the_loaded_row', () => {
+    expect(html({ loading: true, characters: [], disabled: true })).toContain('Turn on a character placement to choose a figure.')
+    expect(html({ loading: true, characters: [] })).not.toContain('Turn on a character placement')
   })
 
   it('labels_the_group_from_the_row_label_and_description', () => {

@@ -352,7 +352,7 @@ A small floating panel over content (the previous and next message buttons) is t
 
 ### Floating icon buttons
 
-The icon buttons that float over the transcript (Previous message, Next message, Scroll to end) are a `ghost` `Button` with `size="icon-sm"` and the shared `FLOATING_ICON_BUTTON_CLASS` (`components/ui/message-scroller.tsx`): bordered `bg-surface-1`, `text-foreground`, `hover:bg-muted`. That floating-surface button is the sanctioned style, because it sits over content and needs its own edge and fill; do not copy the class string into a new button. Previous and Next sit in a `FloatingLayer` in `bare` mode (no panel chrome of its own, only the fade and focus-reveal), so each button is its own surface.
+The icon buttons that float over the transcript (Previous message, Next message, Scroll to end) are a `ghost` `Button` with `size="icon-sm"` and the shared `FLOATING_ICON_BUTTON_CLASS` (`components/floatingIconButton.ts`): bordered `bg-surface-1`, `text-foreground`, `hover:bg-muted`. That floating-surface button is the sanctioned style, because it sits over content and needs its own edge and fill; do not copy the class string into a new button. Previous and Next sit in a `FloatingLayer` in `bare` mode (no panel chrome of its own, only the fade and focus-reveal), so each button is its own surface.
 
 ## Chat navigation (spec 041)
 

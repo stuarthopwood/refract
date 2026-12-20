@@ -173,6 +173,7 @@ function drawEye(buf: CharacterCtx, base: FrameImage, cx: number, cy: number, rx
   if (glow > 0.25 && blink < 0.65) {
     buf.save()
     buf.globalCompositeOperation = 'lighter'
+    // The glow colour is the manifest's accent, known only at runtime, so it cannot be a theme token.
     const gradient = buf.createRadialGradient(cx, cy, rx * 0.08, cx, cy, rx * 0.95)
     const alpha = clamp((glow - 0.25) * 0.24 * (1 - blink), 0, 0.26)
     const [gr, gg, gb] = glowRgb
@@ -196,6 +197,7 @@ function drawEye(buf: CharacterCtx, base: FrameImage, cx: number, cy: number, rx
     buf.clip()
 
     const lidBottomY = cy - ry * 1.08 + blink * (ry * 2.18)
+    // Same: a lid shaded from the frame's own colour, so these literals are computed, not hand-picked.
     const lidGradient = buf.createLinearGradient(cx, cy - ry, cx, lidBottomY)
     lidGradient.addColorStop(0, `rgb(${Math.max(18, r - 28)}, ${Math.max(18, g - 28)}, ${Math.max(20, b - 26)})`)
     lidGradient.addColorStop(0.7, `rgb(${r}, ${g}, ${b})`)

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { IconButton } from '@/components/IconButton'
-import { FLOATING_ICON_BUTTON_CLASS } from '@/components/ui/message-scroller'
+import { FLOATING_ICON_BUTTON_CLASS } from '@/components/floatingIconButton'
 import { cn } from '@/lib/utils'
 
 type FloatingScrollButtonProps = Omit<React.ComponentProps<typeof IconButton>, 'variant' | 'inert' | 'ref'> & {

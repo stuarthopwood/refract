@@ -12,14 +12,12 @@ describe('loadCharacterFrameUrl', () => {
     expect(await loadCharacterFrameUrl('bot-2', 'working')).toMatch(/\/bot-2\/working\.png/)
   })
 
-  it('Given an unknown id, When loaded, Then the default character’s frame is returned', async () => {
-    const fallback = await loadCharacterFrameUrl(catalog.defaultCharacterId, 'idle')
-    expect(await loadCharacterFrameUrl('no-such-character', 'idle')).toBe(fallback)
-    expect(fallback).toMatch(/\/bot-1\/idle\.png/)
+  it('Given an unknown id, When loaded, Then it rejects, so the caller chooses the fallback from the catalogue', async () => {
+    await expect(loadCharacterFrameUrl('no-such-character', 'idle')).rejects.toThrow('no-such-character')
   })
 
-  it('Given an id shaped like an object property, When loaded, Then it falls back instead of failing', async () => {
-    expect(await loadCharacterFrameUrl('constructor', 'idle')).toMatch(/\/bot-1\/idle\.png/)
+  it('Given an id shaped like an object property, When loaded, Then it rejects instead of resolving a prototype member', async () => {
+    await expect(loadCharacterFrameUrl('constructor', 'idle')).rejects.toThrow()
   })
 
   it('Given every catalog character, When each frame is loaded, Then it resolves to its own file and none falls back', async () => {

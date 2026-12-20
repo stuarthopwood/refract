@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkBuild, findMarkers, htmlEntries, MARKERS, referencesFrame, runCheck, startupGraph, staticImports } from './check-startup-chunk.mjs';
+import { AVATAR_FRAME_KEYS } from '../src/renderer/features/character/types.ts';
+import { checkBuild, findMarkers, FRAME_REFERENCE, frameKeysFrom, htmlEntries, MARKERS, referencesFrame, runCheck, startupGraph, staticImports } from './check-startup-chunk.mjs';
 
 const at = (name) => path.resolve('/out/assets', name);
 
@@ -45,6 +46,28 @@ describe('findMarkers', () => {
 
   it('keeps a stable marker list for the check to detect', () => {
     expect(MARKERS.length).toBeGreaterThan(3);
+  });
+});
+
+describe('FRAME_REFERENCE', () => {
+  it('matches a built and a source path for every frame the app declares', () => {
+    for (const key of AVATAR_FRAME_KEYS) {
+      expect(FRAME_REFERENCE.test(`assets/${key}-Ab12_c.png`)).toBe(true);
+      expect(FRAME_REFERENCE.test(`assets/bot-1/${key}.png`)).toBe(true);
+    }
+  });
+
+  it('does not match an unrelated asset', () => {
+    expect(FRAME_REFERENCE.test('assets/logo-1.png')).toBe(false);
+  });
+
+  it('reads the frame names from the declaring source, so a new frame needs no second edit', () => {
+    const source = "export const AVATAR_FRAME_KEYS: readonly AvatarFrameKey[] = ['idle', 'dancing']\nconst other = ['x']";
+    expect(frameKeysFrom(source)).toEqual(['idle', 'dancing']);
+  });
+
+  it('refuses a source that does not declare the keys, so the pattern cannot silently go empty', () => {
+    expect(() => frameKeysFrom('export const NOPE = []')).toThrow(/AVATAR_FRAME_KEYS/);
   });
 });
 

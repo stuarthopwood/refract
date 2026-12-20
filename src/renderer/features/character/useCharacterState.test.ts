@@ -2,9 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import type { AvatarApi, AvatarManifestView, AvatarStateEvent } from '../../../shared/ipc-avatar'
 import type { Result } from '../../../shared/ipc'
-import { createCharacterStateSource, fetchManifest } from './useCharacterState'
+import { createCharacterStateSource, fetchManifest, useCharacterState } from './useCharacterState'
 import type { CharacterState } from './useCharacterState'
 import { validManifest } from './manifest.fixture.spec'
+import { renderHook, resetHookHost } from './hookHost.test-utils'
+
+// No jsdom: the hook runs through the shared host, which keeps state between renders and runs effects inline.
+// vi.mock factories are hoisted above static imports, so the host can only be reached by a dynamic import here.
+vi.mock('react', async () => (await import('./hookHost.test-utils')).reactHooks)
 
 const SESSION = 'personal-1'
 
@@ -58,11 +63,13 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
 
-function start(bridge: FakeBridge): { states: Array<CharacterState | null>; stop: () => void; refreshManifest: () => void } {
+function start(bridge: FakeBridge, characterId?: string): { states: Array<CharacterState | null>; stop: () => void; refreshManifest: (id: string | undefined) => void } {
   const states: Array<CharacterState | null> = []
-  const source = createCharacterStateSource(bridge.api, SESSION, (s) => states.push(s))
+  const source = createCharacterStateSource(bridge.api, SESSION, characterId, (s) => states.push(s))
   return { states, stop: source.stop, refreshManifest: source.refreshManifest }
 }
+
+const manifestReads = (bridge: FakeBridge): number => bridge.calls.filter((call) => call === 'getManifest').length
 
 describe('createCharacterStateSource', () => {
   let warn: MockInstance<typeof console.warn>
@@ -191,10 +198,10 @@ describe('createCharacterStateSource', () => {
 
   it('Given the character was swapped, When a state event arrives, Then the new character stays drawn', async () => {
     const bridge = new FakeBridge()
-    const { states, refreshManifest } = start(bridge)
+    const { states, refreshManifest } = start(bridge, 'bot-1')
     await settle()
     bridge.manifest = Promise.resolve(ok({ ...validManifest(), id: 'girl-1' }))
-    refreshManifest()
+    refreshManifest('girl-1')
     await settle()
     expect(states.at(-1)?.manifest.id).toBe('girl-1')
     bridge.emit(event({ seq: 1 }))
@@ -203,27 +210,117 @@ describe('createCharacterStateSource', () => {
 
   it('Given two swaps in a row, When the first answer arrives last, Then the latest pick wins', async () => {
     const bridge = new FakeBridge()
-    const { states, refreshManifest } = start(bridge)
+    const { states, refreshManifest } = start(bridge, 'bot-1')
     await settle()
     const first = deferred<Result<AvatarManifestView>>()
     bridge.manifest = first.promise
-    refreshManifest()
+    refreshManifest('girl-1')
     bridge.manifest = Promise.resolve(ok({ ...validManifest(), id: 'holo-1' }))
-    refreshManifest()
+    refreshManifest('holo-1')
     await settle()
     first.resolve(ok({ ...validManifest(), id: 'girl-1' }))
     await settle()
     expect(states.at(-1)?.manifest.id).toBe('holo-1')
   })
 
-  it('Given a swap whose manifest cannot be read, When it settles, Then the current character stays', async () => {
+  it('Given a swap away and back while the first read is in flight, When that read lands, Then the pick shown is the one wanted', async () => {
     const bridge = new FakeBridge()
-    const { states, refreshManifest } = start(bridge)
+    const { states, refreshManifest } = start(bridge, 'bot-1')
     await settle()
-    bridge.manifest = Promise.reject(new Error('boom'))
-    refreshManifest()
+    const outdated = deferred<Result<AvatarManifestView>>()
+    bridge.manifest = outdated.promise
+    refreshManifest('girl-1')
+    refreshManifest('bot-1')
+    outdated.resolve(ok({ ...validManifest(), id: 'girl-1' }))
     await settle()
     expect(states.at(-1)?.manifest.id).toBe('bot-1')
+  })
+
+  it('Given a swap whose manifest cannot be read, When it settles, Then the current character stays', async () => {
+    const bridge = new FakeBridge()
+    const { states, refreshManifest } = start(bridge, 'bot-1')
+    await settle()
+    bridge.manifest = Promise.reject(new Error('boom'))
+    refreshManifest('girl-1')
+    await settle()
+    expect(states.at(-1)?.manifest.id).toBe('bot-1')
+  })
+
+  it('Given a swap that failed, When a state event arrives, Then it carries the last good manifest', async () => {
+    const bridge = new FakeBridge()
+    const { states, refreshManifest } = start(bridge, 'bot-1')
+    await settle()
+    bridge.manifest = Promise.reject(new Error('boom'))
+    refreshManifest('girl-1')
+    await settle()
+    bridge.emit(event({ seq: 2 }))
+    expect(states.at(-1)).toMatchObject({ emotion: 'working', manifest: { id: 'bot-1' } })
+  })
+
+  it('Given a swap still loading, When state events arrive, Then no second manifest read starts', async () => {
+    const bridge = new FakeBridge()
+    const { refreshManifest } = start(bridge, 'bot-1')
+    await settle()
+    const pending = deferred<Result<AvatarManifestView>>()
+    bridge.manifest = pending.promise
+    refreshManifest('girl-1')
+    bridge.emit(event({ seq: 1 }))
+    bridge.emit(event({ seq: 2 }))
+    expect(manifestReads(bridge)).toBe(2)
+  })
+
+  it('Given the pick the manifest was read for, When it is requested again, Then nothing is read', async () => {
+    const bridge = new FakeBridge()
+    const { refreshManifest } = start(bridge, 'bot-1')
+    await settle()
+    refreshManifest('bot-1')
+    expect(manifestReads(bridge)).toBe(1)
+  })
+})
+
+describe('useCharacterState', () => {
+  const props: { sessionId: string | null; characterId: string | undefined } = { sessionId: SESSION, characterId: 'bot-1' }
+  const show = (): CharacterState | null => renderHook(() => useCharacterState(props.sessionId, props.characterId))
+  let bridge: FakeBridge
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    bridge = new FakeBridge()
+    props.sessionId = SESSION
+    props.characterId = 'bot-1'
+    vi.stubGlobal('window', { refract: { avatar: bridge.api } })
+  })
+  afterEach(() => {
+    resetHookHost()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('Given a pick change whose manifest read failed, When the next state event arrives, Then the read is retried and the new character shows', async () => {
+    show()
+    await settle()
+    bridge.manifest = Promise.reject(new Error('boom'))
+    props.characterId = 'girl-1'
+    show()
+    await settle()
+    expect(show()?.manifest.id).toBe('bot-1')
+    bridge.manifest = Promise.resolve(ok({ ...validManifest(), id: 'girl-1' }))
+    bridge.emit(event({ seq: 1 }))
+    await settle()
+    expect(show()).toMatchObject({ emotion: 'working', manifest: { id: 'girl-1' } })
+    expect(manifestReads(bridge)).toBe(3)
+  })
+
+  it('Given the pick changes in the same pass as the Session, When it renders, Then the manifest is read once, for the new pick', async () => {
+    show()
+    await settle()
+    bridge.manifest = Promise.resolve(ok({ ...validManifest(), id: 'girl-1' }))
+    props.sessionId = 'personal-2'
+    props.characterId = 'girl-1'
+    show()
+    await settle()
+    expect(manifestReads(bridge)).toBe(2)
+    expect(show()?.manifest.id).toBe('girl-1')
   })
 })
 
