@@ -1,10 +1,13 @@
 import type { VoiceErrorCode, VoiceOutcome } from '../../../shared/ipc-voice'
 import { geminiErrorText } from '../settings/gemini-voice-text'
 
-export type VoiceErrorAction = 'download' | 'retry' | 'dismiss' | 'useLocal'
+export type VoiceErrorAction = 'download' | 'retry' | 'dismiss' | 'useLocal' | 'useGemini'
 
 /** The visible text of the one action every Gemini error offers. */
 export const USE_LOCAL_LABEL = 'Use local this time'
+
+/** The visible text of the second action beside Download model when the local route lacks its speech model. */
+export const USE_GEMINI_LABEL = 'Use Gemini'
 
 /** The Gemini failures the `voice-gemini-error` event and `voice.startRecording` / `voice.speak` carry. */
 export const GEMINI_VOICE_ERROR_CODES = [
@@ -28,13 +31,20 @@ export interface VoiceMessage {
   action: VoiceErrorAction
   /** The button text for `download` and `dismiss`; `retry` always reads "Retry" (RetryButton). */
   actionLabel: string
+  /** A second button after the main action; shown only when the caller can run it (Use Gemini needs a saved key). */
+  secondary?: { action: 'useGemini'; actionLabel: string }
 }
 
 const MIC_SETTING_HINT = 'Let desktop apps access your microphone in Windows Settings, then try again.'
 
 // The backend's own error text is never shown: it may carry paths or sidecar output, and these lines are the tested wording.
 export const VOICE_MESSAGES: Record<VoiceErrorCode | GeminiVoiceErrorCode, VoiceMessage> = {
-  model_missing: { message: 'The voice model is not downloaded yet.', action: 'download', actionLabel: 'Download model' },
+  model_missing: {
+    message: 'Local dictation needs the speech model.',
+    action: 'download',
+    actionLabel: 'Download model',
+    secondary: { action: 'useGemini', actionLabel: USE_GEMINI_LABEL }
+  },
   model_corrupt: { message: 'The voice model failed its check and was removed.', action: 'download', actionLabel: 'Download again' },
   mic_unavailable: { message: `Refract could not open the microphone. ${MIC_SETTING_HINT}`, action: 'retry', actionLabel: 'Retry' },
   mic_disconnected: { message: 'The microphone was disconnected, so nothing was transcribed.', action: 'retry', actionLabel: 'Retry' },
@@ -49,9 +59,10 @@ export const VOICE_MESSAGES: Record<VoiceErrorCode | GeminiVoiceErrorCode, Voice
   ) as Record<GeminiVoiceErrorCode, VoiceMessage>
 }
 
-/** An unknown code (a newer backend) reads as `internal`. */
-export function voiceMessageFor(code: string): VoiceMessage {
-  return Object.hasOwn(VOICE_MESSAGES, code) ? VOICE_MESSAGES[code as keyof typeof VOICE_MESSAGES] : VOICE_MESSAGES.internal
+/** An unknown code (a newer backend) reads as `internal`. With no local model, "Use local this time" cannot work, so a Gemini error offers the download instead. */
+export function voiceMessageFor(code: string, localModelReady = true): VoiceMessage {
+  const entry = Object.hasOwn(VOICE_MESSAGES, code) ? VOICE_MESSAGES[code as keyof typeof VOICE_MESSAGES] : VOICE_MESSAGES.internal
+  return entry.action === 'useLocal' && !localModelReady ? { ...entry, action: 'download', actionLabel: 'Download model' } : entry
 }
 
 export const ANNOUNCE_LISTENING = 'Listening'

@@ -57,18 +57,20 @@ interface VoiceMessageAlertProps {
   destructive?: boolean
   /** A `status` alert is announced through the composer's polite region instead, so it does not read twice. */
   status?: boolean
+  /** A second ghost button right after the main action; both wrap onto their own line in a narrow pane. */
+  secondary?: { label: string; ariaLabel: string; onAction: () => void }
   /** Further ghost buttons after the main action. */
   children?: React.ReactNode
 }
 
 /** The inline message in the composer controls, shared by dictation, spoken-reply and Live errors; `basis-full` gives it its own line in the wrapping cluster. */
-export function VoiceMessageAlert({ message, detail, action, actionLabel, actionAriaLabel, onAction, handoffTo, destructive = true, status = false, children }: VoiceMessageAlertProps) {
+export function VoiceMessageAlert({ message, detail, action, actionLabel, actionAriaLabel, onAction, handoffTo, destructive = true, status = false, secondary, children }: VoiceMessageAlertProps) {
   return (
     <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full" {...(status ? { role: 'status', 'aria-live': 'off' as const } : {})}>
       <OctagonXIcon aria-hidden />
       <AlertDescription className="[overflow-wrap:anywhere]">{message}</AlertDescription>
       {detail && <AlertDescription className="text-xs [overflow-wrap:anywhere]">{detail}</AlertDescription>}
-      {(action || children) && (
+      {(action || secondary || children) && (
         <AlertActions>
           {action === 'retry' ? (
             <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
@@ -77,6 +79,11 @@ export function VoiceMessageAlert({ message, detail, action, actionLabel, action
               {actionLabel}
             </Button>
           ) : null}
+          {secondary && (
+            <Button size="sm" variant="ghost" aria-label={secondary.ariaLabel} onClick={secondary.onAction}>
+              {secondary.label}
+            </Button>
+          )}
           {children}
         </AlertActions>
       )}
@@ -92,12 +99,16 @@ interface VoiceErrorAlertProps {
   detail?: string | null
   /** Re-runs the failed step; the label comes from the message table. */
   onAction: () => void
+  /** Set only when a saved key lets the local-model failure offer Use Gemini. */
+  onUseGemini?: () => void
+  /** False when no local model is downloaded: "Use local this time" cannot work, so a Gemini error offers Download model. */
+  localModelReady?: boolean
   handoffTo: React.RefObject<HTMLElement | null>
 }
 
-/** The inline dictation error, with the one action its code offers. */
-export function VoiceErrorAlert({ code, message: backendMessage, detail, onAction, handoffTo }: VoiceErrorAlertProps) {
-  const { message, action, actionLabel } = voiceMessageFor(code)
+/** The inline dictation error, with the action its code offers and, for a missing local model, Use Gemini. */
+export function VoiceErrorAlert({ code, message: backendMessage, detail, onAction, onUseGemini, localModelReady = true, handoffTo }: VoiceErrorAlertProps) {
+  const { message, action, actionLabel, secondary } = voiceMessageFor(code, localModelReady)
   return (
     <VoiceMessageAlert
       message={code.startsWith('gemini_') && backendMessage && !detail ? backendMessage : message}
@@ -107,6 +118,7 @@ export function VoiceErrorAlert({ code, message: backendMessage, detail, onActio
       actionAriaLabel={`${actionLabel} for Dictation`}
       onAction={onAction}
       handoffTo={handoffTo}
+      secondary={secondary && onUseGemini ? { label: secondary.actionLabel, ariaLabel: `${secondary.actionLabel} for Dictation`, onAction: onUseGemini } : undefined}
     />
   )
 }

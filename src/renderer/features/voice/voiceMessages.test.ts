@@ -4,6 +4,7 @@ import {
   ANNOUNCE_LISTENING,
   ANNOUNCE_TRANSCRIBING,
   GEMINI_VOICE_ERROR_CODES,
+  USE_GEMINI_LABEL,
   USE_LOCAL_LABEL,
   createAnnouncementDeduper,
   createDownloadAnnouncer,
@@ -58,6 +59,32 @@ describe('voiceMessages', () => {
       expect(voiceMessageFor(code)).toEqual({ message: wording[code], action: 'useLocal', actionLabel: 'Use local this time' })
     }
     expect(USE_LOCAL_LABEL).toBe('Use local this time')
+  })
+
+  test('Given the local route lacks the speech model, Then the message names it, offers Download model and carries Use Gemini as its second action', () => {
+    expect(voiceMessageFor('model_missing')).toEqual({
+      message: 'Local dictation needs the speech model.',
+      action: 'download',
+      actionLabel: 'Download model',
+      secondary: { action: 'useGemini', actionLabel: 'Use Gemini' }
+    })
+    expect(USE_GEMINI_LABEL).toBe('Use Gemini')
+  })
+
+  test('Given any other code, Then it has no second action', () => {
+    for (const code of Object.keys(VOICE_MESSAGES).filter((name) => name !== 'model_missing')) {
+      expect(voiceMessageFor(code).secondary).toBeUndefined()
+    }
+  })
+
+  test('Given a Gemini error and no local model, Then Use local this time becomes Download model; with the model it stays', () => {
+    expect(voiceMessageFor('gemini_offline', false)).toMatchObject({ action: 'download', actionLabel: 'Download model' })
+    expect(voiceMessageFor('gemini_offline', true)).toMatchObject({ action: 'useLocal', actionLabel: 'Use local this time' })
+  })
+
+  test('Given a non-Gemini code and no local model, Then its action is unchanged', () => {
+    expect(voiceMessageFor('mic_silent', false).action).toBe('retry')
+    expect(voiceMessageFor('busy', false).action).toBe('dismiss')
   })
 
   test('Given a download, When progress arrives, Then it is announced at 0, 10 and 20 percent and not at 11', () => {
