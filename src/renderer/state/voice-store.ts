@@ -125,8 +125,8 @@ interface VoiceState {
   terminal: VoiceTerminal | null
   /** The Session whose recording was requested and has not ended, so a late duplicate event is dropped. */
   activeSessionId: string | null
-  /** Resolves `true` once the backend accepted the start; consumes the one-shot "Use local this time" for Dictation. */
-  startRecording(sessionId: string): Promise<boolean>
+  /** Resolves `true` once the backend accepted the start; consumes the one-shot "Use local this time" for Dictation, and `localOnce` makes this one start local without arming it. */
+  startRecording(sessionId: string, localOnce?: boolean): Promise<boolean>
   stopRecording(): Promise<void>
   cancelRecording(): Promise<void>
   /** Resolves `true` when the model verified. */
@@ -200,6 +200,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     return true
   }
 
+  // An armed "Use local this time" belongs to the shown dictation alert; once that is dismissed or replaced it must not hijack a later start.
+  const dropLocalOnce = (): void => {
+    useVoiceGeminiStore.getState().consumeLocalOnce('dictation')
+  }
+
   // `cancelled` is the developer's own action, not a fault to show.
   const applyStatusResult = (result: Result<VoiceStatus>, model: VoiceModelKind | null = null): boolean => {
     if (result.ok) {
@@ -248,11 +253,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     lastErrorModel: null,
     terminal: null,
     activeSessionId: null,
-    startRecording: async (sessionId) => {
+    startRecording: async (sessionId, localOnce = false) => {
       const api = voiceApi()
       if (!api) return false
       set({ lastError: null, lastErrorModel: null, activeSessionId: sessionId })
-      const once = useVoiceGeminiStore.getState().consumeLocalOnce('dictation')
+      const once = useVoiceGeminiStore.getState().consumeLocalOnce('dictation') || localOnce
       const result = await (once ? api.startRecording(sessionId, true) : api.startRecording(sessionId))
       if (result.ok) return true
       // A refused start produces no terminal event, so the id must not linger and swallow the next recording's.
@@ -273,7 +278,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       const api = voiceApi()
       return api ? applyStatusResult(await api.removeModel(model), model) : false
     },
-    clearError: () => set({ lastError: null, lastErrorModel: null }),
+    clearError: () => {
+      dropLocalOnce()
+      set({ lastError: null, lastErrorModel: null })
+    },
     clearSpeakError: () => set({ speakError: null }),
     isSpeaking: (sessionId) => get().speaking?.sessionId === sessionId,
     speak: async (sessionId, replyId, index, text, localOnce = false) => {
@@ -344,6 +352,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       const known = geminiSpeakCodeOf(code) ?? 'gemini_error'
       const failure: IpcError = { code: known, message, ...detailOf(event) }
       if (mode === 'dictation') {
+        dropLocalOnce()
         clearRecording()
         // The upload failed after the call returned: it ends the recording this window started, like any other recording error.
         const error = failure
@@ -380,6 +389,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (claimTerminal(payload.sessionId)) set({ terminal: { seq: ++terminalSeq, kind: 'outcome', payload } })
     },
     applyError: ({ sessionId, code, message }) => {
+      dropLocalOnce()
       if (sessionId !== null) clearRecording()
       const error: IpcError = { code, message }
       // An error with no recording (a failed download, a lost device) is shown, but ends nothing.

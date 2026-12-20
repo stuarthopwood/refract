@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcError, IpcErrorCode } from '../../shared/ipc'
 import type { GeminiModelList, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
-import { effectiveProvider, useVoiceGeminiStore } from './voice-gemini-store'
+import { effectiveProvider, useVoiceGeminiStore, voiceReadiness, type VoiceReadiness } from './voice-gemini-store'
 
 const bridge = {
   geminiKeyStatus: vi.fn(),
@@ -392,6 +392,40 @@ describe('effectiveProvider (#2931, FR-004, FR-012, research D5)', () => {
 
   it('with_no_key_every_unset_mode_resolves_to_Local_so_no_Gemini_request_is_made', () => {
     for (const mode of ['live', 'dictation', 'replies'] as const) expect(effectiveProvider(DEFAULT_SETTINGS, false, mode)).toBe('local')
+  })
+})
+
+describe('voiceReadiness (#3019, FR-P1, US7/AC1)', () => {
+  const settings = (patch: Partial<Settings>): Settings => ({ ...DEFAULT_SETTINGS, ...patch })
+  const providers: Array<[string, VoiceProvider | undefined]> = [['gemini', 'gemini'], ['local', 'local'], ['unset', undefined]]
+  const providerKeys = { dictation: 'voiceDictationProvider', replies: 'voiceRepliesProvider' } as const
+
+  describe.each(['dictation', 'replies'] as const)('%s', (mode) => {
+    const key = providerKeys[mode]
+    const localMissing: VoiceReadiness = mode === 'replies' ? 'tts_model_missing' : 'model_missing'
+
+    it.each(providers.flatMap(([name, provider]) => [true, false, null].flatMap((keySet) => [true, false].map((model) => [name, provider, keySet, model] as const))))(
+      'provider_%s_keySet_%s_localModelReady_%s',
+      (_name, provider, keySet, model) => {
+        const resolved = provider ?? (keySet === true ? 'gemini' : 'local')
+        const expected: VoiceReadiness = resolved === 'gemini' ? (keySet === true ? 'ready' : 'gemini_missing_key') : model ? 'ready' : localMissing
+        expect(voiceReadiness(settings(provider ? { [key]: provider } : {}), keySet, mode, model)).toBe(expected)
+      }
+    )
+  })
+
+  it('a_saved_Gemini_with_a_key_needs_no_local_model_but_Local_still_does_even_with_a_key', () => {
+    expect(voiceReadiness(settings({ voiceRepliesProvider: 'gemini' }), true, 'replies', false)).toBe('ready')
+    expect(voiceReadiness(settings({ voiceRepliesProvider: 'local' }), true, 'replies', false)).toBe('tts_model_missing')
+  })
+
+  it('an_unknown_key_state_is_not_ready_for_Gemini_and_an_unset_provider_then_reads_as_Local', () => {
+    expect(voiceReadiness(settings({ voiceDictationProvider: 'gemini' }), null, 'dictation', true)).toBe('gemini_missing_key')
+    expect(voiceReadiness(settings({}), null, 'dictation', false)).toBe('model_missing')
+  })
+
+  it('Live_names_the_speech_model_when_Local_is_missing', () => {
+    expect(voiceReadiness(settings({ voiceLiveProvider: 'local' }), true, 'live', false)).toBe('model_missing')
   })
 })
 
