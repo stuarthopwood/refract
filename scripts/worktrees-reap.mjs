@@ -71,7 +71,7 @@ const apply = flag('--apply')
 const prFixturePath = option('--pr-fixture') ? path.resolve(option('--pr-fixture')) : null
 if (prFixturePath) {
   const tmp = realOrResolved(os.tmpdir())
-  if (!isInside(realOrResolved(root), tmp) || !isInside(realOrResolved(repo), tmp)) {
+  if (!isInside(root, tmp) || !isInside(repo, tmp)) {
     console.error('worktrees:reap: --pr-fixture is test-only and needs both --root and --repo under the OS temp directory')
     process.exit(2)
   }
@@ -87,7 +87,7 @@ const registryPath = path.resolve(option('--registry') ?? path.join(dataDir(), '
 
 // Every delete target must be strictly inside the worktrees root. Enforced in code.
 function assertSafeTarget(target) {
-  const forbidden = [root, repo, os.homedir()]
+  const forbidden = [root, repo, realOrResolved(os.homedir())]
   const resolved = path.resolve(String(target ?? ''))
   const isDriveRoot = path.parse(resolved).root.toLowerCase() === resolved.toLowerCase()
   if (!target || !path.isAbsolute(target) || isDriveRoot) throw new Error(`refusing target: ${target}`)
@@ -124,7 +124,7 @@ function loadRegistry() {
   const parsed = JSON.parse(fs.readFileSync(registryPath, 'utf8'))
   const sessions = Array.isArray(parsed.sessions) ? parsed.sessions : []
   return {
-    paths: new Set(sessions.map((s) => s.worktreePath).filter(Boolean).map(norm)),
+    paths: new Set(sessions.map((s) => s.worktreePath).filter(Boolean).map((p) => norm(realOrResolved(p)))),
     note: `registry ${registryPath}: ${sessions.length} Session(s)`,
   }
 }
@@ -269,7 +269,7 @@ function prLookup(branch) {
 function evaluate(wt, ctx) {
   if (wt.detached || !wt.branch) return ['skip', 'detached HEAD']
   if (ctx.registry.paths.has(norm(wt.path))) return ['skip', 'registry Session']
-  const cwd = norm(process.cwd())
+  const cwd = norm(realOrResolved(process.cwd()))
   if (cwd === norm(wt.path) || cwd.startsWith(`${norm(wt.path)}/`)) return ['skip', 'caller cwd is inside it']
   const status = git(wt.path, ['status', '--porcelain', '--ignored'])
   if (status.status !== 0) return ['skip', 'git status failed']
@@ -424,6 +424,11 @@ function main() {
   const removed = []
   for (const wt of reap) {
     try {
+      // Re-checked at the delete site: a junction in the path would make the lexical check pass while the real target lies outside.
+      if (!isInside(realOrResolved(wt.path), root)) {
+        console.log(`SKIP  ${wt.path}  real path is outside the worktrees root`)
+        continue
+      }
       const target = assertSafeTarget(wt.path)
       if (!apply) {
         console.log(`would run: remove "${target}\\node_modules" via cmd rmdir (if present) ; git worktree remove -- "${target}" ; git branch -D ${wt.branch}`)
@@ -471,6 +476,10 @@ function main() {
         if (!reason) continue
         if (!HUSK_NAME.test(e.name) || CMD_META.test(root)) {
           console.log(`SKIP  ${dir}  husk, but the path has characters unsafe for cmd.exe`)
+          continue
+        }
+        if (!isInside(realOrResolved(dir), root)) {
+          console.log(`SKIP  ${dir}  husk, but its real path is outside the worktrees root`)
           continue
         }
         const target = assertSafeTarget(dir)
