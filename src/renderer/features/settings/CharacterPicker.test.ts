@@ -240,6 +240,16 @@ describe('tileAccessibleName (#2847)', () => {
   it('prefixes_the_short_name_when_the_name_does_not_contain_it', () => {
     expect(tileAccessibleName('The Great Automaton', 'Gizmo')).toBe('Gizmo, The Great Automaton')
   })
+
+  it.each([
+    ['Halo', '', 'Halo'],
+    ['Halo', '   ', 'Halo'],
+    ['Halo', 'Halo ', 'Halo'],
+    ['Halo', 'Halo', 'Halo'],
+    ['The Great Automaton', '  Gizmo ', 'Gizmo, The Great Automaton'],
+  ])('ignores_padding_in_the_short_name_%#', (name, shortName, expected) => {
+    expect(tileAccessibleName(name, shortName)).toBe(expected)
+  })
 })
 
 describe('resolveSelectedCharacterId', () => {

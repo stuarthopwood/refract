@@ -49,7 +49,8 @@ export function resolveSelectedCharacterId(characters: readonly PickerCharacter[
 
 /** The tile's accessible name: the full name, led by the visible short name when the name lacks it (WCAG 2.5.3). */
 export function tileAccessibleName(name: string, shortName: string): string {
-  return name.toLowerCase().includes(shortName.toLowerCase()) ? name : `${shortName}, ${name}`
+  const short = shortName.trim().replace(/\s+/g, ' ')
+  return name.toLowerCase().includes(short.toLowerCase()) ? name : `${short}, ${name}`
 }
 
 const GRID_CLASS = 'grid grid-cols-3 gap-2 @xl:grid-cols-6'
