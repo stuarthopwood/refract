@@ -138,7 +138,9 @@ describe('AgentsGroupSection', () => {
   })
 
   // At 280 px "59m 59s" left the title 59.5% of the line (R2 needs 65%), so below the breakpoint the label drops its seconds, and from one hour its minutes (#3012).
+  // At 420 px "123h 39m" left it 62.9%, so from 10 hours the wide label drops its minutes too.
   describe('elapsed label', () => {
+    const WIDE_CLASS = /<span aria-hidden="true" class="shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:hidden"/
     const slow = () => render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 3_544_000 })])
 
     it('draws the full form and the compact form, both hidden from assistive tech, one shown per width', () => {
@@ -156,15 +158,34 @@ describe('AgentsGroupSection', () => {
       expect(textOf(visible).match(/59m/g)).toHaveLength(1)
     })
 
-    it('hands the compact form the full label as a tooltip that row focus never opens', () => {
+    it('hands both clipped forms the full label as a tooltip that row focus never opens', () => {
       stub.rowFocused = true
       stub.glyphFocused = true
       render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 359_940_000 })])
-      expect(stub.glyphs).toEqual([expect.objectContaining({ tooltip: '99h 59m', focused: false })])
-      expect(stub.glyphs[0]!.className).toContain('@max-[25.25rem]:inline')
+      expect(stub.glyphs).toEqual([
+        expect.objectContaining({ tooltip: '99h 59m', focused: false }),
+        expect.objectContaining({ tooltip: '99h 59m', focused: false })
+      ])
+      expect(stub.glyphs[0]!.className).toContain('@max-[25.25rem]:hidden')
+      expect(stub.glyphs[1]!.className).toContain('@max-[25.25rem]:inline')
     })
 
-    it('adds no tooltip where the compact form already is the full label', () => {
+    it('draws 10 hours or more as hours only in the wide form, with the full label for a screen reader once', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 445_140_000 })])
+      expect(html).toMatch(/<span aria-hidden="true" class="shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:hidden"[^>]*data-slot="tooltip-trigger">123h<\/span>/)
+      expect(html).toMatch(/<span aria-hidden="true" class="hidden shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:inline"[^>]*data-slot="tooltip-trigger">123h<\/span>/)
+      expect(html.match(/<span class="sr-only">123h 39m<\/span>/g)).toHaveLength(1)
+    })
+
+    it('keeps 9h 59m in the wide form without a wide tooltip, since it is already the full label', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 35_940_000 })])
+      expect(html).toMatch(new RegExp(`${WIDE_CLASS.source}>9h 59m</span>`))
+      expect(stub.glyphs).toEqual([expect.objectContaining({ tooltip: '9h 59m', focused: false })])
+      expect(stub.glyphs[0]!.className).toContain('@max-[25.25rem]:inline')
+      expect(html.match(/<span class="sr-only">9h 59m<\/span>/g)).toHaveLength(1)
+    })
+
+    it('adds no tooltip where the compact and wide forms already are the full label', () => {
       const html = render([subagentSummary({ nameOrTask: 'Quick', id: 'quick', status: 'failed', durationMs: 4_000 })])
       expect(stub.glyphs).toHaveLength(0)
       expect(html.match(/<span class="sr-only">4s<\/span>/g)).toHaveLength(1)

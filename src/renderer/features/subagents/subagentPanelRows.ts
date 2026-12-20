@@ -3,7 +3,7 @@
 import type { AgentsGroup } from '../../../shared/ipc'
 import type { SubagentSummary } from '../../../shared/model'
 import { NO_AGENTS_TEXT, runningAgentCount, visibleAgentGroups } from '@/state/agents-store'
-import { formatElapsed, formatElapsedCompact } from '../chat/formatElapsed'
+import { formatElapsed, formatElapsedCompact, formatElapsedWide } from '../chat/formatElapsed'
 import { agentKey } from './viewModel/fromTranscript'
 
 /** Anything the panel can hold focus on; focus recovery only needs to know whether it is still on screen. */
@@ -90,11 +90,14 @@ export function groupScrollStep(groups: readonly GroupRows[], collapsed: Readonl
 
 type TimedSummary = Pick<SubagentSummary, 'status' | 'startedAt' | 'durationMs'>
 
-/** A running agent ticks from its start (clamped at zero for a clock behind `startedAt`); a settled one reports the duration Rust recorded. `compact` is the narrow-pane form. */
-export function agentElapsedText(summary: TimedSummary, now: number, compact = false): string | undefined {
+export type ElapsedForm = 'full' | 'wide' | 'compact'
+
+/** A running agent ticks from its start (clamped at zero for a clock behind `startedAt`); a settled one reports the duration Rust recorded. `form` is the full label, or the shortened wide-pane or narrow-pane text. */
+export function agentElapsedText(summary: TimedSummary, now: number, form: ElapsedForm = 'full'): string | undefined {
   const ms = summary.status === 'running' ? Math.max(0, now - summary.startedAt) : summary.durationMs
   if (ms === undefined) return undefined
-  return compact ? formatElapsedCompact(ms) : formatElapsed(ms)
+  if (form === 'compact') return formatElapsedCompact(ms)
+  return form === 'wide' ? formatElapsedWide(ms) : formatElapsed(ms)
 }
 
 export interface Selection {

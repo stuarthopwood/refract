@@ -42,6 +42,19 @@ interface RowHandlers {
   onToggle: (sessionId: string) => void
 }
 
+const WIDE_ELAPSED_CLASS = 'shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:hidden'
+const COMPACT_ELAPSED_CLASS = 'hidden shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:inline'
+
+/** One drawn form of the elapsed label: a plain span when it already is the full label, else a tooltip trigger showing the full label (`focused` stays false: the row owns its focus tooltips, and this glyph is not a focus target). */
+function ElapsedSpan({ shown, full, className }: { shown: string; full: string; className: string }) {
+  if (shown === full) return <span aria-hidden="true" className={className}>{shown}</span>
+  return (
+    <HoverFocusTooltip tooltip={full} focused={false} className={className}>
+      {shown}
+    </HoverFocusTooltip>
+  )
+}
+
 /** A running agent ticks each second on its own clock, so only this text re-renders, not the list around it. */
 function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
   const running = summary.status === 'running'
@@ -52,22 +65,14 @@ function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
     const interval = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(interval)
   }, [running])
-  const text = agentElapsedText(summary, now)
-  if (!text) return null
-  const compact = agentElapsedText(summary, now, true)
-  // Both drawn forms are `aria-hidden` and one sr-only span carries the full label, so a screen reader hears it once and never the clipped form; the compact form's tooltip gives sighted users the full label too.
-  // `focused` stays false: the row owns its focus tooltips, and this glyph is not a focus target.
+  const full = agentElapsedText(summary, now)
+  if (!full) return null
+  // Both drawn forms are `aria-hidden` and one sr-only span carries the full label, so a screen reader hears it once and never a clipped form; a clipped form's tooltip gives sighted users the full label too.
   return (
     <>
-      <span aria-hidden="true" className="shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:hidden">{text}</span>
-      {compact === text ? (
-        <span aria-hidden="true" className="hidden shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:inline">{compact}</span>
-      ) : (
-        <HoverFocusTooltip tooltip={text} focused={false} className="hidden shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:inline">
-          {compact}
-        </HoverFocusTooltip>
-      )}
-      <span className="sr-only">{text}</span>
+      <ElapsedSpan shown={agentElapsedText(summary, now, 'wide')!} full={full} className={WIDE_ELAPSED_CLASS} />
+      <ElapsedSpan shown={agentElapsedText(summary, now, 'compact')!} full={full} className={COMPACT_ELAPSED_CLASS} />
+      <span className="sr-only">{full}</span>
     </>
   )
 }
