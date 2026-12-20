@@ -211,6 +211,21 @@ async fn a_gemini_choice_without_a_key_is_a_missing_key_error() {
 }
 
 #[tokio::test]
+async fn a_gemini_route_with_a_key_takes_the_recording_without_any_local_model() {
+    // The fake sidecar never answers the version probe, so its 5 s wait runs on the paused clock.
+    tokio::time::pause();
+    for saved in [Some(VoiceProvider::Gemini), None] {
+        let state = make_state().await;
+        put_key(&state);
+        choose(&state, saved).await;
+
+        let handled = start_if_gemini(&state, "s1", true, false).await.unwrap();
+
+        assert!(handled, "saved choice {saved:?} with a key resolves to Gemini");
+    }
+}
+
+#[tokio::test]
 async fn voice_input_turned_off_leaves_the_refusal_to_the_local_path_and_reads_no_key() {
     let state = make_state_with(Arc::new(BrokenKeys)).await;
     choose(&state, Some(VoiceProvider::Gemini)).await;

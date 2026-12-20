@@ -174,6 +174,46 @@ async fn a_local_choice_or_local_once_with_a_key_and_no_model_still_asks_for_the
     assert_eq!(once.code, "model_missing");
 }
 
+/// A start with a saved key and no local model; `saved` is the Dictation choice (`None` = unset).
+async fn start_with_key_and_no_model(
+    saved: Option<crate::voice::gemini::VoiceProvider>,
+) -> (Fakes, Value) {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let key = crate::voice::gemini::ApiKey::new("AIzaSy-test-secret-key-0123456789").unwrap();
+    state.key_store.set(&key).unwrap();
+    enable_voice(&state).await;
+    if let Some(provider) = saved {
+        choose_dictation(&state, provider).await;
+    }
+    // The fake sidecar never answers the version probe, so its 5 s wait runs on the paused clock.
+    tokio::time::pause();
+
+    start_recording(state.clone(), vec![json!({ "sessionId": "s1" })])
+        .await
+        .expect("a Gemini start needs no local model");
+    settle().await;
+    let status = get_status(state, vec![]).await.unwrap();
+    (fakes, status)
+}
+
+#[tokio::test]
+async fn a_gemini_choice_with_a_key_starts_without_the_local_model() {
+    let (_fakes, status) =
+        start_with_key_and_no_model(Some(crate::voice::gemini::VoiceProvider::Gemini)).await;
+
+    assert_eq!(status["model"], json!("missing"));
+    assert_eq!(status["recording"]["sessionId"], json!("s1"));
+}
+
+#[tokio::test]
+async fn an_unset_provider_with_a_key_starts_without_the_local_model() {
+    let (_fakes, status) = start_with_key_and_no_model(None).await;
+
+    assert_eq!(status["model"], json!("missing"));
+    assert_eq!(status["recording"]["sessionId"], json!("s1"));
+}
+
 #[tokio::test]
 async fn remove_model_deletes_only_the_voice_model_folder() {
     let fakes = Fakes::default();
