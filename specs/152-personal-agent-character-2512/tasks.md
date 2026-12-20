@@ -60,7 +60,7 @@ Spec FR-021 to FR-029, SC-009 to SC-012, clarification 13. Rust lane first; rend
 ### Renderer
 
 - [x] **T336** Assets and lazy loading. Add the six character folders under `features/character/assets/<character-id>/` (copied from the source art, which is not modified); `frames.ts` becomes a per-character lazy loader; `CharacterCanvas` loads the selected character's frames on demand and keeps the previous frame until they load. Tests: the 36 frames are 512 x 512 RGBA and total at most 6 MB (SC-009); the loader requests only the selected character. Depends on: none. FR-027, SC-009, SC-012.
-- [x] **T337** `RadioGroup` `tile` variant. Extend the shared `RadioGroup` in `src/renderer/components/` with a `tile` variant (visible focus ring, selected state that is not colour alone and holds in forced colours, disabled state). Tests: variant render, keyboard arrows, disabled. Depends on: none. FR-022, FR-023.
+- [x] **T337** `RadioGroup` `tile` variant. Extend the shared `RadioGroup` in `src/renderer/components/` with a `tile` variant (visible focus ring, selected state that is not colour alone and holds in forced colours, disabled state). Tests: variant render and disabled; arrow-key movement is Radix's roving focus, not ours, so it is not tested here. Depends on: none. FR-022, FR-023.
 - [x] **T338** `CharacterPicker`. Add it to `PersonalAgentSection` under Show character using the `tile` variant, one option per character from `avatar.getCharacters` showing the `idle` frame and display name, calling `settings.setPersonalAgentCharacterId`; disabled while Show character is off; renderer model and store carry `personalAgentCharacterId`. Tests: six named options, selection calls the setter once, disabled when Show character is off (SC-011). Depends on: T334, T336, T337. FR-022, FR-023.
 - [x] **T339** About credit. The About window shows "Character art by Stuart Hopwood". Test: the text renders. Depends on: none. FR-028.
 - [x] **T340** Remove the Skippy art. Delete the Skippy-likeness frames, presets and any identifier naming them, and the single-set `frames.ts` table. Tests: no Skippy frame file remains and the bundle holds no reference to it. Depends on: T336. FR-029.
@@ -142,3 +142,35 @@ Spec US5, FR-001, FR-014, FR-015, FR-023, FR-031 to FR-040, SC-014 to SC-019, cl
 Spec FR-041, SC-020 (issue #2937). Rust only.
 
 - [x] **T363** `avatar_tap.rs`: `run` no longer tracks; `start` tracks on the sync path and the deferred task tracks through `settle_deferred` and the new `SessionManager::track_avatar_if_live` (agent still registered, checked under the `agents` lock). Tests in `avatar_tap.test.rs` and `manager.test.rs`: a deferred track after `remove_agent` is dropped, a live agent is tracked, `run` leaves an untracked Session untracked, and the flaky removal test waits for the track. Per FR-041, SC-020. Depends on: none.
+
+## Convergence (2026-12-20): picker and gutter polish, code and test cleanup
+
+Spec FR-042 to FR-055, SC-021, clarification 16 (issue #2846, the deferred Medium and Low items of the #2512 gate, PR #2754). Out of scope, owned elsewhere: the Hide button size (#2874) and the Show character placement (#2873). Tests first: each task adds or updates its co-located test and runs it red before the change and green after. T377 and T378 are spec and issue records done in the amend commit, so they are ticked; every other task is open.
+
+### Renderer
+
+- [ ] **T364** [US4] `src/renderer/features/character/character.css`: reserve the right gutter only on the last transcript block, where the character sits, not on every message; if the transcript DOM (virtualised list) makes a last-block selector unreliable, raise the container threshold to 40 rem instead and report which shipped and why. Per FR-042, FR-038 (partial). Depends on: none.
+- [ ] **T365** [US4] `src/renderer/features/settings/PersonalAgentSection.tsx`: the character row description gains a plain hint that the character is hidden when the chat pane is narrow (below the T364 threshold, 32 rem or 40 rem); no mention of Show character. Per FR-043 (missing). Depends on: T364.
+- [ ] **T366** [US4] `src/renderer/features/settings/CharacterPicker.tsx`: render a placeholder of the same height as the loaded picker while the catalogue loads. Per FR-044 (missing). Depends on: none.
+- [ ] **T367** [US4] `src/renderer/components/` shared `RadioGroup` tile variant: add `group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background` to the ring backing. Per FR-045 (missing). Depends on: none.
+- [ ] **T368** [US4] `CharacterPicker.tsx`: the load-failure note gets `role="status"`, "Applies at once." is hidden when the load failed, and a **Retry** button built from the shared `Button` reloads the catalogue. Per FR-046 (missing). Depends on: T366.
+- [ ] **T369** [US4] `CharacterPicker.tsx` and the `RadioGroup` tile variant: image well `aspect-square h-auto`, tile `pt-6` so the 16 px ring does not clip the well corner at 6 columns. Per FR-047 (partial). Depends on: T367.
+- [ ] **T370** `CharacterPicker.tsx`: rename `hiddenNote` to `showDisabledNote`; move `FLOATING_ICON_BUTTON_CLASS` from `src/renderer/components/ui/message-scroller.tsx` into a shared module under `src/renderer/components/` and update `FloatingScrollButton.tsx`, `chat-nav/MessageStepButtons.tsx` and `features/character/PersonalAgentCharacter.tsx`, with no re-export left. Per FR-048 (partial). Depends on: T368.
+- [ ] **T371** `src/renderer/features/character/characterAssets.ts` and `frameImages.ts`: delete `DEFAULT_CHARACTER_ID` and use the catalogue's `defaultCharacterId`; `scripts/check-startup-chunk.mjs`: derive `FRAME_REFERENCE` from `AVATAR_FRAME_KEYS`. Per FR-049 (partial). Depends on: none.
+- [ ] **T372** `src/renderer/features/character/useCharacterState.ts`: a failed newest refresh keeps the last good value; drop the `react-hooks/exhaustive-deps` suppression. Per FR-050 (partial). Depends on: none.
+- [ ] **T373** [US4] `CharacterPicker.tsx`: the tile's visible label shows the manifest `shortName` and wraps (`line-clamp-2`, no `truncate`); `aria-label` keeps the full `name`; drop the `title`. Per FR-055 (partial), the 200% zoom comment on #2846. Depends on: T369.
+
+### Rust
+
+- [ ] **T374** `src-tauri/src/session/agent/avatar_tap.rs`: skip the initial-status seed when the pose already has a snapshot; one-line why comment that `untrack` keeps no generation check because Session ids are never reused. Per FR-051 (partial), FR-041. Depends on: none.
+
+### Tests and records
+
+- [ ] **T375** Tests: `CharacterCanvas.test.ts` proves the canvas loads through `loadCharacterImagesOrDefault`; `CharacterPicker` test proves the catalogue load aborts on unmount; extract the `loaded?.characterId !== characterId` swap decision in `CharacterCanvas.tsx` into a pure function with a co-located test; strengthen the sync-tracking assertion in `src-tauri/src/session/agent/avatar_tap.test.rs` so it fails when tracking is skipped. Per FR-052 (partial). Depends on: T368, T374.
+- [ ] **T376** `src/renderer/features/character/drawCharacter.ts`: one-line why comment at the computed canvas gradients explaining the 2 literal colours in `scripts/literal-colours-baseline.json`. Per FR-053 (missing). Depends on: none.
+- [x] **T377** Spec records: T337 reworded in place (arrow keys are Radix roving focus, not our tests). Done in the amend commit. Per clarification 16 (D13).
+- [x] **T378** Spec and issue records: FR-054 (`ManualReaction` inert in v1, manifest published on change) added, and the same rule commented on #2513 so it is confirmed when reactions arrive. Done in the amend commit. Per FR-054 (D14).
+
+### Gate
+
+- [ ] **T379** Docs and verify. `docs/PLAN.md` #2846 row updated; scoped `pnpm exec vitest run` on the touched character and settings tests, scoped typecheck, `pnpm check:file-size`, `pnpm check:comment-density`, `pnpm check:startup-chunk` if it needs no build; cargo tests for T374 and T375 in the merge lane only, which holds the build slot with the full `pnpm ci:local`. Depends on: T364-T378. SC-021.
