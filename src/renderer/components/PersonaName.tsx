@@ -3,6 +3,7 @@
 // reads the same to a screen reader; a row with no persona draws its plain name as before.
 import type { ReactNode } from 'react'
 import { TruncatedText } from '@/components/TruncatedText'
+import { cn } from '@/lib/utils'
 
 interface PersonaNameProps {
   /** The persona's display name, or the agent's own name when it has no persona. */
@@ -14,6 +15,8 @@ interface PersonaNameProps {
   /** True while the button holding this name has keyboard focus. */
   focused?: boolean
   className?: string
+  /** Extra classes for the muted title, for example to hide it in a narrow container whose row shows it elsewhere. */
+  titleClassName?: string
   /** What follows the name inside the same truncated line (for example a Background marker). */
   children?: ReactNode
 }
@@ -24,12 +27,12 @@ export function personaTooltip({ displayName, title, ompId }: Pick<PersonaNamePr
   return ompId ? `${displayName}, ${title} (OMP id: ${ompId})` : `${displayName}, ${title}`
 }
 
-export function PersonaName({ displayName, title, ompId, focused, className, children }: PersonaNameProps) {
+export function PersonaName({ displayName, title, ompId, focused, className, titleClassName, children }: PersonaNameProps) {
   const hasPersona = Boolean(title)
   return (
     <TruncatedText tooltip={personaTooltip({ displayName, title, ompId })} alwaysTooltip={hasPersona && Boolean(ompId)} focused={focused} className={className}>
       {displayName}
-      {hasPersona && <span className="font-normal text-muted-foreground">{`, ${title}`}</span>}
+      {hasPersona && <span className={cn('font-normal text-muted-foreground', titleClassName)}>{`, ${title}`}</span>}
       {children}
     </TruncatedText>
   )

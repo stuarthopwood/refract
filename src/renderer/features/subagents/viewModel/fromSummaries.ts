@@ -7,7 +7,8 @@ import { runFacts } from './runFacts'
 import type { TranscriptSubagentItem } from './runs'
 import type { ChatScenario } from './types'
 
-function fromSummaryOnly(item: SubagentSummary): AgentInput {
+/** A panel row holds only the summary, so it feeds `deriveAgent` the same input the chat card would build from it. */
+export function fromSummaryOnly(item: SubagentSummary): AgentInput {
   return {
     id: item.id,
     toolCallId: item.toolCallId,

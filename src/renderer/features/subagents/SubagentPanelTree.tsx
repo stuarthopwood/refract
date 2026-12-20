@@ -1,10 +1,11 @@
 // The panel's presentation: one disclosure group per Session, its agents as rows, its successful finishes as one line (#490).
 // Selection and focus stay in SubagentPanel; this only draws rows and reports what the pointer did.
-import { memo, useEffect, useState } from 'react'
-import { ChevronRightIcon } from 'lucide-react'
+import { memo, useEffect, useId, useMemo, useState } from 'react'
+import { ChevronRightIcon, LayersIcon } from 'lucide-react'
 import { ActiveIndicatorBar } from '@/components/ActiveIndicatorBar'
 import { TruncatedText, useFocusVisibleWithin } from '@/components/TruncatedText'
 import { FileChipList } from '@/components/FileChip'
+import { HoverFocusTooltip } from '@/components/HoverFocusTooltip'
 import { PersonaName } from '@/components/PersonaName'
 import { SessionRefText } from '@/components/SessionRefText'
 import { Button } from '@/components/ui/button'
@@ -16,7 +17,11 @@ import { STATUS_GLYPH } from '../chat/statusGlyph'
 import { ResultMarkdown } from './card/ResultMarkdown'
 import { agentElapsedText, agentsStatusText, finishedText, runningText, type AgentRow, type FinishedRow, type GroupRows } from './subagentPanelRows'
 import { agentDisplay } from './viewModel/agentDisplay'
-import { SubagentStatusIcon } from './subagentStatus'
+import { deriveAgent } from './viewModel/derive'
+import { fromSummaryOnly } from './viewModel/fromSummaries'
+import { SUBAGENT_ERROR_TEXT_CLASS, SubagentStatusIcon } from './subagentStatus'
+import { useThrottledText } from './useThrottledText'
+import { workingOnText } from './workingOnText'
 import { FILES_TOUCHED_LABEL, type SubAgentItem } from './viewModel'
 
 /** Every row shares this inset, so the selected one keeps its text clear of the left accent bar and does not shift. */
@@ -51,29 +56,36 @@ function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
   return text ? <span className="shrink-0 tabular-nums text-muted-foreground">{text}</span> : null
 }
 
+const BACKGROUND_TOOLTIP = 'Runs in the background (async task)'
+
 /** A persona draws its display name and muted title; an agent without one keeps its own name, where a Session reference stays followable. */
 function AgentName({ summary, sessionId, focused }: { summary: AgentRow['summary']; sessionId: string; focused: boolean }) {
   const name = summary.name ?? summary.nameOrTask
   const display = agentDisplay(summary, name)
-  const background = summary.background && (
-    <>
-      {' '}
-      <span className="ml-2 text-xs font-normal text-muted-foreground">Background</span>
-    </>
-  )
-  if (display.title) {
-    return (
-      <PersonaName {...display} focused={focused} className="flex-1">
-        {background}
-      </PersonaName>
-    )
-  }
+  // Below a 420 px pane (the panel host is the container) the title moves from line 1 to line 2.
+  if (display.title) return <PersonaName {...display} focused={focused} className="min-w-0" titleClassName="@max-[25.25rem]:hidden" />
   return (
-    <TruncatedText tooltip={name} className="flex-1" focused={focused}>
+    <TruncatedText tooltip={name} className="min-w-0" focused={focused}>
       {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop, FR-258). */}
       <SessionRefText text={name} sessionId={sessionId} nested />
-      {background}
     </TruncatedText>
+  )
+}
+
+/** Line 2: what the agent is doing. Described by, not named by, so the row's name stays short; the lead (title or role) only shows once line 1 has dropped the title. */
+function AgentWorkingOn({ id, text, lead, failed }: { id: string; text: string; lead: string | undefined; failed: boolean }) {
+  return (
+    <span id={id} aria-hidden="true" className={cn('col-start-2 flex min-w-0 items-baseline text-xs', failed ? SUBAGENT_ERROR_TEXT_CLASS : 'text-muted-foreground')}>
+      {lead && (
+        <>
+          <span className="hidden max-w-[40%] shrink-0 truncate @max-[25.25rem]:block">{lead}</span>
+          <span className="hidden shrink-0 whitespace-pre @max-[25.25rem]:block">{' · '}</span>
+        </>
+      )}
+      <TruncatedText tooltip={text} className="min-w-0 flex-1">
+        {text}
+      </TruncatedText>
+    </span>
   )
 }
 
@@ -82,6 +94,10 @@ type AgentItemProps = { row: AgentRow; sessionId: string; selected: boolean } & 
 const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, onSelect }: AgentItemProps) {
   const { summary } = row
   const { focused, focusProps } = useFocusVisibleWithin()
+  const workingOnId = useId()
+  const agent = useMemo(() => deriveAgent(fromSummaryOnly(summary), undefined), [summary])
+  const text = useThrottledText(workingOnText(agent), summary.status)
+  const display = agentDisplay(summary, summary.name ?? summary.nameOrTask)
   return (
     <li>
       <Button
@@ -90,16 +106,24 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
         variant="ghost"
         size="sm"
         aria-current={selected ? 'true' : undefined}
+        aria-describedby={text ? workingOnId : undefined}
         onClick={() => onSelect(sessionId, row)}
         {...focusProps}
-        className={cn('relative flex min-h-11 w-full min-w-0 items-center justify-start gap-2 rounded-md bg-surface-1 text-left text-sm whitespace-normal hover:bg-surface-hover aria-[current=true]:bg-accent forced-colors:aria-[current=true]:border forced-colors:aria-[current=true]:border-[Highlight]', ROW_PADDING_CLASS, INSET_FOCUS_OUTLINE_CLASS)}
+        className={cn('relative grid min-h-11 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center justify-start gap-x-2 gap-y-0.5 rounded-md bg-surface-1 px-2 py-1.5 text-left text-sm whitespace-normal hover:bg-surface-hover aria-[current=true]:bg-accent forced-colors:aria-[current=true]:border forced-colors:aria-[current=true]:border-[Highlight]', INSET_FOCUS_OUTLINE_CLASS)}
       >
         {selected && <ActiveIndicatorBar />}
         <span className="flex shrink-0 items-center gap-1 text-xs">
           <SubagentStatusIcon status={summary.status} />
+          {summary.background && (
+            <HoverFocusTooltip tooltip={BACKGROUND_TOOLTIP} focused={focused} className="flex shrink-0">
+              <LayersIcon className="size-3.5 text-muted-foreground" />
+            </HoverFocusTooltip>
+          )}
         </span>
         <AgentName summary={summary} sessionId={sessionId} focused={focused} />
         <AgentElapsed summary={summary} />
+        {summary.background && <span className="sr-only">, background</span>}
+        {text && <AgentWorkingOn id={workingOnId} text={text} lead={display.title ?? summary.role} failed={summary.status === 'failed'} />}
       </Button>
     </li>
   )

@@ -72,18 +72,79 @@ describe('AgentsGroupSection', () => {
     expect(html.match(/aria-current="true"/g)).toHaveLength(1)
   })
 
-  it('labels a detached job Background, set apart from its name', () => {
+  it('marks a detached job with a hidden icon and an sr-only ", background", not the word Background', () => {
     const html = render([subagentSummary({ nameOrTask: 'Bg', id: 'bg', status: 'running', background: true })])
-    expect(html).toMatch(/>Background</)
-    expect(textOf(html)).toContain('Bg Background')
+    expect(html).not.toMatch(/>Background</)
+    expect(html).toMatch(/<span class="sr-only">, background<\/span>/)
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*><svg[^>]*lucide-layers/)
+    expect(textOf(html)).toContain(', background')
+    expect(render([subagentSummary({ nameOrTask: 'Fg', id: 'fg', status: 'running' })])).not.toContain('lucide-layers')
   })
 
-  it('leads a persona row with its display name and muted title, still followed by the Background marker', () => {
+  it('drops the visible Running word but keeps it for a screen reader, and keeps Failed visible', () => {
+    const running = render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running' })])
+    expect(running).toMatch(/<span class="[^"]*\bsr-only\b[^"]*">Running<\/span>/)
+    expect(render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed' })])).toMatch(/<span class="shrink-0 whitespace-nowrap">Failed<\/span>/)
+  })
+
+  it('leads a persona row with its display name and a title that hides below a 420 px pane', () => {
     const persona = { displayName: 'Priya Shah', title: 'Test lead' }
     const html = render([subagentSummary({ nameOrTask: 'Flake2668', id: 'p', status: 'running', background: true, persona, ompId: 'Flake2668' })])
-    expect(html).toMatch(/text-muted-foreground[^>]*>, Test lead</)
-    expect(textOf(html)).toContain('Priya Shah, Test lead Background')
+    expect(html).toMatch(/text-muted-foreground @max-\[25\.25rem\]:hidden[^>]*>, Test lead</)
+    expect(textOf(html)).toContain('Priya Shah, Test lead')
     expect(textOf(html)).not.toContain('Flake2668')
+  })
+
+  describe('working-on line', () => {
+    const steps = [{ tool: 'read', target: 'a.ts', endMs: 5 }, { tool: 'grep', intent: 'Searching the repo' }]
+    const line = (html: string) => /<span id="[^"]*" aria-hidden="true"[^>]*>(.*?)<\/span><\/button>/.exec(html)?.[1] ?? null
+
+    it('shows the live step of a running agent, described by the row and out of its name', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running', recentSteps: steps })])
+      expect(line(html)).toContain('Searching the repo')
+      expect(html).toMatch(/<button[^>]*aria-describedby="([^"]+)"/)
+      const id = /<button[^>]*aria-describedby="([^"]+)"/.exec(html)![1]
+      expect(html).toContain(`<span id="${id}" aria-hidden="true"`)
+    })
+
+    it('shows Starting… for a running agent with no step yet', () => {
+      expect(line(render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running' })]))).toContain('Starting…')
+    })
+
+    it('shows a finished agent its outcome, and no line when it has none', () => {
+      const done = render([subagentSummary({ nameOrTask: 'Done', id: 'd', status: 'finished', cardSummary: 'Fixed the login bug' }), subagentSummary({ nameOrTask: 'Quiet', id: 'q', status: 'finished', specIndex: 1 })], { selectedKey: null })
+      // A lone successful finish folds into the "finished" line, so only the failed rows below carry text.
+      expect(done).not.toContain('Fixed the login bug')
+    })
+
+    it('shows a failed agent its last step in the error colour, and no line without steps', () => {
+      const failed = render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed', recentSteps: steps })])
+      expect(failed).toMatch(/aria-hidden="true" class="[^"]*text-severity-error[^"]*"><[^>]*>(?:.*)Searching the repo/)
+      const bare = render([subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed' })])
+      expect(line(bare)).toBeNull()
+      expect(bare).not.toContain('aria-describedby')
+    })
+
+    it('shows nothing for a parked agent', () => {
+      expect(render([subagentSummary({ nameOrTask: 'Park', id: 'p', status: 'parked', recentSteps: steps })])).not.toContain('aria-describedby')
+    })
+
+    it('puts the persona title, or the role, ahead of the step below a 420 px pane', () => {
+      const persona = { displayName: 'Priya Shah', title: 'Test lead' }
+      const titled = render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running', recentSteps: steps, persona })])
+      expect(titled).toMatch(/hidden max-w-\[40%\] shrink-0 truncate @max-\[25\.25rem\]:block">Test lead</)
+      const roled = render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running', recentSteps: steps, role: 'reviewer' })])
+      expect(roled).toMatch(/@max-\[25\.25rem\]:block">reviewer</)
+      expect(render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running', recentSteps: steps })])).not.toContain('max-w-[40%]')
+    })
+
+    it('lays the row out as a three-column grid with line 2 in the middle column and no horizontal scroll', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running', recentSteps: steps })])
+      expect(html).toMatch(/grid-cols-\[auto_minmax\(0,1fr\)_auto\]/)
+      expect(html).toContain('col-start-2')
+      expect(html).toMatch(/class="[^"]*\bmin-h-11\b/)
+      expect(html).not.toContain('overflow-x-auto')
+    })
   })
 
   // #1864, FR-258: the group header and each agent row are one button, so a reference in them is a non-focusable span.
@@ -131,9 +192,9 @@ describe('AgentsGroupSection', () => {
     const header = buttons.find((tag) => /\saria-expanded="/.test(tag))
     const selectedRow = buttons.find((tag) => /\saria-current="true"/.test(tag))
     const otherRow = buttons.find((tag) => !/\saria-expanded="/.test(tag) && !/\saria-current="/.test(tag))
-    for (const button of [header, selectedRow, otherRow]) {
+    for (const [button, padding] of [[header, 'py-1'], [selectedRow, 'py-1.5'], [otherRow, 'py-1.5']] as const) {
       expect(button).toMatch(/class="[^"]*\bpx-2\b[^"]*"/)
-      expect(button).toMatch(/class="[^"]*\bpy-1\b[^"]*"/)
+      expect(button).toContain(` ${padding} `)
     }
   })
 

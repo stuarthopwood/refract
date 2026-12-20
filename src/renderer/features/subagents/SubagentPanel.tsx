@@ -110,7 +110,7 @@ export function SubagentPanel({ sessionId }: { sessionId: string | null }) {
       <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
         <ResizablePanel defaultSize="60%" minSize="20%">
           <ScrollArea viewportRef={treeHostRef} className="h-full">
-            <div onFocus={trackFocus} onBlur={releaseFocus} className="flex flex-col gap-2 px-2 py-2 [overflow-wrap:anywhere]">
+            <div onFocus={trackFocus} onBlur={releaseFocus} className="@container flex flex-col gap-2 px-2 py-2 [overflow-wrap:anywhere]">
               <AgentsStatusLine totalRunning={totalRunning} />
               {groups.map((group) => (
                 <AgentsGroupSection key={group.key} group={group} collapsed={collapsed.has(group.sessionId)} selectedKey={selectedKey} rowRef={rowRef} onSelect={onSelect} onToggle={onToggle} />

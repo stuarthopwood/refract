@@ -1,0 +1,27 @@
+// A tooltip on a decorative, non-focusable glyph (ADR 0003): it opens on the glyph's own hover and while the button that holds
+// it has keyboard focus (`useFocusVisibleWithin`). The glyph is `aria-hidden`, so the holder must carry the same meaning as
+// text a screen reader reads; the tooltip is a sighted-user extra and adds no description of its own.
+import { useState, type ReactNode } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+
+interface HoverFocusTooltipProps {
+  tooltip: string
+  /** True while the button holding this glyph has keyboard focus. */
+  focused: boolean
+  className?: string
+  children: ReactNode
+}
+
+export function HoverFocusTooltip({ tooltip, focused, className, children }: HoverFocusTooltipProps) {
+  const [hovered, setHovered] = useState(false)
+  return (
+    <Tooltip open={hovered || focused} onOpenChange={setHovered}>
+      <TooltipTrigger asChild aria-describedby={undefined}>
+        <span aria-hidden="true" className={className}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="break-words">{tooltip}</TooltipContent>
+    </Tooltip>
+  )
+}
