@@ -302,7 +302,9 @@ describe('AgentsGroupSection', () => {
         expect(inner).toContain(lucide)
         expect(inner).toContain('Test lead')
         expect(inner).not.toContain('·')
-        expect(html).not.toContain('aria-describedby')
+        const id = /<button[^>]*aria-describedby="([^"]+)"/.exec(html)?.[1]
+        expect(id).toBeDefined()
+        expect(html).toContain(`<span id="${id}" aria-hidden="true"`)
         expect(html).toMatch(/text-muted-foreground @max-\[25\.25rem\]:hidden[^>]*>, Test lead</)
       })
 

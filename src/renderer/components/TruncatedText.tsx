@@ -62,8 +62,14 @@ export function TruncatedText({ tooltip, children, className, focused = false, a
         </span>
       </TooltipTrigger>
       <TooltipContent className="break-words">
-        {tooltip}
-        {tooltipFooter && <span className="mt-1 block text-xs opacity-80">{tooltipFooter}</span>}
+        {tooltipFooter ? (
+          <span className="flex flex-col">
+            {tooltip}
+            <span className="mt-1 text-xs">{tooltipFooter}</span>
+          </span>
+        ) : (
+          tooltip
+        )}
       </TooltipContent>
     </Tooltip>
   )

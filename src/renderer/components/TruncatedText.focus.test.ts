@@ -134,7 +134,7 @@ describe('TruncatedText focus report', () => {
   it('shows the footer as an extra line in the tooltip content, after the full text', () => {
     const text = mount({ scrollWidth: 300, clientWidth: 120, tooltipFooter: 'Runs in the background (async task)' })
     text.focus(true)
-    expect(text.contentHtml).toMatch(/^full name<span[^>]*>Runs in the background \(async task\)<\/span>$/)
+    expect(text.contentHtml).toMatch(/^<span class="flex flex-col">full name<span class="(?![^"]*opacity)[^"]*">Runs in the background \(async task\)<\/span><\/span>$/)
   })
 
   it('shows no footer line when none is given', () => {

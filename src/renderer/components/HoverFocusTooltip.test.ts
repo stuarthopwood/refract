@@ -188,5 +188,6 @@ describe('HoverFocusTooltip trigger', () => {
     expect(child.type).toBe('span')
     expect(child.props['aria-hidden']).toBe('true')
     expect(child.props.tabIndex).toBeUndefined()
+    expect('ref' in child ? child.ref : undefined).toBe(stand.state.ref)
   })
 })

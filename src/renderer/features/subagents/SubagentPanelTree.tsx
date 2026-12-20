@@ -132,7 +132,7 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
         variant="ghost"
         size="sm"
         aria-current={selected ? 'true' : undefined}
-        aria-describedby={text ? workingOnId : undefined}
+        aria-describedby={hasLine2 ? workingOnId : undefined}
         onClick={() => onSelect(sessionId, row)}
         {...focusProps}
         className={cn('relative grid min-h-11 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center justify-start gap-x-2 gap-y-0.5 rounded-md bg-surface-1 px-2 py-1.5 text-left text-sm whitespace-normal hover:bg-surface-hover aria-[current=true]:bg-accent forced-colors:aria-[current=true]:border forced-colors:aria-[current=true]:border-[Highlight]', INSET_FOCUS_OUTLINE_CLASS)}
@@ -145,7 +145,7 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
         <AgentName summary={summary} sessionId={sessionId} focused={focused} hasLine2={hasLine2} onFocusOpenChange={onNameFocusOpenChange} />
         <AgentElapsed summary={summary} />
         {summary.background && <span className="sr-only">, background</span>}
-        {hasLine2 && <AgentWorkingOn id={text ? workingOnId : undefined} text={text} lead={agent.title || agent.role} background={Boolean(summary.background)} glyphFocused={glyphFocused} failed={summary.status === 'failed'} />}
+        {hasLine2 && <AgentWorkingOn id={workingOnId} text={text} lead={agent.title || agent.role} background={Boolean(summary.background)} glyphFocused={glyphFocused} failed={summary.status === 'failed'} />}
       </Button>
     </li>
   )
