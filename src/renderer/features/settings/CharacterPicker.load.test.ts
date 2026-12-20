@@ -15,6 +15,7 @@ const stand = vi.hoisted(() => {
   }
   return {
     state,
+    useRef: <T>(initial: T) => slot(() => ({ current: initial })),
     useState: <T>(initial: T) => {
       const cell = slot(() => ({ value: initial }))
       return [cell.value, (next: T | ((previous: T) => T)) => void (cell.value = typeof next === 'function' ? (next as (previous: T) => T)(cell.value) : next)] as const
@@ -35,14 +36,15 @@ const stand = vi.hoisted(() => {
   }
 })
 
-vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof import('react')>()), useState: stand.useState, useEffect: stand.useEffect }))
+vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof import('react')>()), useState: stand.useState, useEffect: stand.useEffect, useRef: stand.useRef }))
 const loadCharacterFrameUrl = vi.hoisted(() => vi.fn(async (id: string) => `/frames/${id}/idle.png`))
 vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl }))
 vi.mock('@/state', () => ({
   useSettingsStore: vi.fn((select: (state: unknown) => unknown) => select({ settings: {}, setPersonalAgentCharacterId: vi.fn() }))
 }))
 
-import type { ReactElement } from 'react'
+import type { ReactElement, RefObject } from 'react'
+import type { Mock } from 'vitest'
 import { CharacterPicker } from './CharacterPicker'
 import type { CharacterPickerRowProps } from './CharacterPicker'
 
@@ -103,6 +105,7 @@ describe('CharacterPicker container', () => {
     const failed = render()
     expect(failed.loadFailed).toBe(true)
     expect(failed.retrying).toBeFalsy()
+    expect(failed.failedAgain).toBeFalsy()
 
     failed.onRetry!()
     const retrying = render()
@@ -122,6 +125,61 @@ describe('CharacterPicker container', () => {
     render().onRetry!()
     render()
     await settle()
-    expect(render()).toMatchObject({ loadFailed: true, retrying: false })
+    expect(render()).toMatchObject({ loadFailed: true, retrying: false, failedAgain: true })
+  })
+
+  describe('focus after a Retry-driven load', () => {
+    interface FakeTile {
+      getAttribute(name: string): string | null
+      focus: Mock
+    }
+    const tile = (checked: boolean): FakeTile => ({ getAttribute: (name) => (name === 'aria-checked' ? String(checked) : null), focus: vi.fn() })
+    const mountGroup = (props: CharacterPickerRowProps, tiles: FakeTile[]) => {
+      // The harness has no DOM: the ref is a plain object, so a fake group stands in for the mounted element.
+      const ref = props.groupRef as RefObject<unknown>
+      ref.current = { querySelectorAll: () => tiles }
+    }
+
+    it('Given Retry succeeds, When the tiles replace the failure row, Then focus moves to the checked tile', async () => {
+      getCharacters.mockResolvedValueOnce({ ok: false, error: { code: 'internal' } }).mockResolvedValueOnce({ ok: true, value: CATALOGUE })
+      render()
+      await settle()
+      const failed = render()
+      const [first, second] = [tile(false), tile(true)]
+      mountGroup(failed, [first, second])
+      failed.onRetry!()
+      render()
+      await settle()
+      render()
+      expect(second.focus).toHaveBeenCalledOnce()
+      expect(first.focus).not.toHaveBeenCalled()
+      render()
+      expect(second.focus).toHaveBeenCalledOnce()
+    })
+
+    it('Given Retry succeeds and no tile is checked, When the tiles mount, Then the first tile takes focus', async () => {
+      getCharacters.mockResolvedValueOnce({ ok: false, error: { code: 'internal' } }).mockResolvedValueOnce({ ok: true, value: CATALOGUE })
+      render()
+      await settle()
+      const failed = render()
+      const [first, second] = [tile(false), tile(false)]
+      mountGroup(failed, [first, second])
+      failed.onRetry!()
+      render()
+      await settle()
+      render()
+      expect(first.focus).toHaveBeenCalledOnce()
+      expect(second.focus).not.toHaveBeenCalled()
+    })
+
+    it('Given the first load succeeds, When the tiles mount, Then focus is left where it was', async () => {
+      getCharacters.mockResolvedValue({ ok: true, value: CATALOGUE })
+      const loading = render()
+      const checked = tile(true)
+      mountGroup(loading, [checked])
+      await settle()
+      render()
+      expect(checked.focus).not.toHaveBeenCalled()
+    })
   })
 })

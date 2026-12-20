@@ -1,5 +1,6 @@
 // Settings > Personal Agent > Character (#2512, FR-021): the picker for which bundled figure shows in the chat corner.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { Ref } from 'react'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { Button } from '@/components/ui/button'
 import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
@@ -11,6 +12,7 @@ import { anyCharacterPlacementOn } from '../../../shared/characterPlacements'
 
 const ROW_ID = 'personal-agent-character'
 const NOTE_ID = `${ROW_ID}-note`
+const STATUS_ID = `${ROW_ID}-status`
 
 type PickerCharacter = Pick<AvatarManifestView, 'id' | 'name' | 'shortName'>
 
@@ -32,6 +34,10 @@ export interface CharacterPickerRowProps {
   loading?: boolean
   /** A Retry is in flight. */
   retrying?: boolean
+  /** The load failed again after a Retry, so the status reads "Still couldn't load." */
+  failedAgain?: boolean
+  /** The tile group, so the container can hand focus to a tile once a Retry succeeds. */
+  groupRef?: Ref<HTMLDivElement>
   onRetry?(): void
   onSelect(id: string): void
 }
@@ -48,24 +54,44 @@ const WELL_CLASS = 'aspect-square h-auto w-14 max-w-full'
 // The bundled catalogue holds six characters.
 const PLACEHOLDER_KEYS = ['a', 'b', 'c', 'd', 'e', 'f'] as const
 
+/** Moves focus to the checked tile, or the first when none is checked (the Retry button that held it has gone). */
+export function focusCheckedTile(group: ParentNode | null): void {
+  const tiles = [...(group?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])]
+  const target = tiles.find((tile) => tile.getAttribute('aria-checked') === 'true') ?? tiles[0]
+  target?.focus()
+}
+
+function statusText(loadFailed: boolean, retrying: boolean, failedAgain: boolean): string {
+  if (retrying) return 'Loading characters…'
+  if (!loadFailed) return ''
+  return failedAgain ? "Still couldn't load." : "Characters couldn't load."
+}
+
 /** The Settings row: tiles, a same-size placeholder while loading, or a failure note with Retry. */
-export function CharacterPickerRow({ characters, defaultCharacterId, storedId, frameUrls, disabled, loadFailed = false, loading = false, retrying = false, onRetry, onSelect }: CharacterPickerRowProps) {
+export function CharacterPickerRow({ characters, defaultCharacterId, storedId, frameUrls, disabled, loadFailed = false, loading = false, retrying = false, failedAgain = false, groupRef, onRetry, onSelect }: CharacterPickerRowProps) {
   const showDisabledNote = disabled && !loadFailed
   const noteText = 'text-xs text-muted-foreground'
-  const note = loadFailed ? (
-    <div className="flex items-center gap-2">
-      <span id={NOTE_ID} role="status" className={noteText}>
-        Characters couldn't load.
-      </span>
-      <Button type="button" variant="ghost" size="sm" loading={retrying} onClick={onRetry}>
-        Retry
-      </Button>
-    </div>
-  ) : showDisabledNote ? (
-    <span id={NOTE_ID} className={noteText}>
-      Turn on a character placement to choose a figure.
-    </span>
-  ) : undefined
+  const status = statusText(loadFailed, retrying, failedAgain)
+  // One live region stays mounted so each text change is announced; empty, it leaves the layout and the visual flow.
+  const note = (
+    <>
+      <div className={loadFailed ? 'flex min-h-8 flex-wrap items-center gap-2' : 'contents'}>
+        <span id={STATUS_ID} role="status" className={status ? noteText : 'sr-only'}>
+          {status}
+        </span>
+        {loadFailed && (
+          <Button type="button" variant="ghost" size="sm" loading={retrying} onClick={onRetry}>
+            Retry
+          </Button>
+        )}
+      </div>
+      {showDisabledNote && (
+        <span id={NOTE_ID} className={noteText}>
+          Turn on a character placement to choose a figure.
+        </span>
+      )}
+    </>
+  )
   return (
     <SettingRow
       id={ROW_ID}
@@ -76,37 +102,42 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
       description={loadFailed ? 'The figure every placement shows.' : 'The figure every placement shows. Applies at once.'}
       note={note}
     >
-      {loading && (
-        <div aria-hidden className={GRID_CLASS}>
-          {PLACEHOLDER_KEYS.map((key) => (
-            <div key={key} data-testid="character-picker-placeholder" className={`flex flex-col items-center gap-1 rounded-lg border border-transparent ${TILE_PADDING_CLASS}`}>
-              <Skeleton className={WELL_CLASS} />
-              <Skeleton className="h-4 w-3/4" />
+      {!loadFailed && (
+        <div aria-busy={loading}>
+          {loading && (
+            <div aria-hidden className={`${GRID_CLASS} ${disabled ? 'opacity-50' : ''}`}>
+              {PLACEHOLDER_KEYS.map((key) => (
+                <div key={key} data-testid="character-picker-placeholder" className={`flex flex-col items-center gap-1 rounded-lg border border-transparent ${TILE_PADDING_CLASS}`}>
+                  <Skeleton className={WELL_CLASS} />
+                  <Skeleton className="h-8 w-3/4" />
+                </div>
+              ))}
             </div>
-          ))}
+          )}
+          {!loading && (
+            <RadioGroup
+              ref={groupRef}
+              className={GRID_CLASS}
+              value={resolveSelectedCharacterId(characters, defaultCharacterId, storedId)}
+              onValueChange={onSelect}
+              disabled={disabled}
+              aria-labelledby={`${ROW_ID}-label`}
+              aria-describedby={showDisabledNote ? `${ROW_ID}-description ${NOTE_ID}` : `${ROW_ID}-description`}
+            >
+              {characters.map((character) => (
+                <RadioGroupItem key={character.id} value={character.id} variant="tile" className={TILE_PADDING_CLASS} aria-label={character.name}>
+                  <span className={`${RADIO_RING_CLASS} absolute top-1 left-1 bg-background group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background`} aria-hidden>
+                    <RadioGroupIndicator />
+                  </span>
+                  <span className={`flex items-center justify-center rounded-md bg-muted ${WELL_CLASS}`}>
+                    {frameUrls[character.id] && <img src={frameUrls[character.id]} alt="" aria-hidden draggable={false} className="size-full object-contain" />}
+                  </span>
+                  <span className="line-clamp-2 min-h-8 w-full [overflow-wrap:anywhere]">{character.shortName}</span>
+                </RadioGroupItem>
+              ))}
+            </RadioGroup>
+          )}
         </div>
-      )}
-      {!loading && !loadFailed && (
-        <RadioGroup
-          className={GRID_CLASS}
-          value={resolveSelectedCharacterId(characters, defaultCharacterId, storedId)}
-          onValueChange={onSelect}
-          disabled={disabled}
-          aria-labelledby={`${ROW_ID}-label`}
-          aria-describedby={showDisabledNote ? `${ROW_ID}-description ${NOTE_ID}` : `${ROW_ID}-description`}
-        >
-          {characters.map((character) => (
-            <RadioGroupItem key={character.id} value={character.id} variant="tile" className="pt-6" aria-label={character.name}>
-              <span className={`${RADIO_RING_CLASS} absolute top-1 left-1 bg-background group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background`} aria-hidden>
-                <RadioGroupIndicator />
-              </span>
-              <span className={`flex items-center justify-center rounded-md bg-muted ${WELL_CLASS}`}>
-                {frameUrls[character.id] && <img src={frameUrls[character.id]} alt="" aria-hidden draggable={false} className="size-full object-contain" />}
-              </span>
-              <span className="line-clamp-2 w-full">{character.shortName}</span>
-            </RadioGroupItem>
-          ))}
-        </RadioGroup>
       )}
     </SettingRow>
   )
@@ -143,6 +174,8 @@ export function CharacterPicker() {
   const [loaded, setLoaded] = useState<{ catalogue: PickerCatalogue; frameUrls: Record<string, string> } | 'failed'>()
   const [attempt, setAttempt] = useState(0)
   const [retrying, setRetrying] = useState(false)
+  const groupRef = useRef<HTMLDivElement>(null)
+  const focusAfterLoad = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -154,13 +187,21 @@ export function CharacterPicker() {
     return () => controller.abort()
   }, [attempt])
 
-  if (!loaded) return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled={!shown} loading onSelect={() => undefined} />
+  // The Retry button that held focus unmounts when the tiles arrive, so hand focus to them.
+  useEffect(() => {
+    if (!loaded || loaded === 'failed' || !focusAfterLoad.current) return
+    focusAfterLoad.current = false
+    focusCheckedTile(groupRef.current)
+  }, [loaded])
+
+  if (!loaded) return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled={!shown} loading groupRef={groupRef} onSelect={() => undefined} />
   if (loaded === 'failed') {
     const retry = () => {
+      focusAfterLoad.current = true
       setRetrying(true)
       setAttempt((count) => count + 1)
     }
-    return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled loadFailed retrying={retrying} onRetry={retry} onSelect={() => undefined} />
+    return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled loadFailed retrying={retrying} failedAgain={attempt > 0} groupRef={groupRef} onRetry={retry} onSelect={() => undefined} />
   }
   return (
     <CharacterPickerRow
@@ -169,6 +210,7 @@ export function CharacterPicker() {
       storedId={storedId}
       frameUrls={loaded.frameUrls}
       disabled={!shown}
+      groupRef={groupRef}
       onSelect={(id) => void setPersonalAgentCharacterId(id)}
     />
   )

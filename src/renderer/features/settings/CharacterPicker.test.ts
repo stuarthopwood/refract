@@ -133,9 +133,32 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
 
   it('announces_the_load_failure_politely_and_drops_the_applies_at_once_claim', () => {
     const markup = html({ loadFailed: true })
-    expect(markup).toMatch(/<span id="personal-agent-character-note" role="status"[^>]*>Characters couldn&#x27;t load\.<\/span>/)
+    expect(markup).toMatch(/<span id="personal-agent-character-status" role="status"[^>]*>Characters couldn&#x27;t load\.<\/span>/)
     expect(markup).not.toContain('Applies at once.')
     expect(markup).toContain('The figure every placement shows.')
+  })
+
+  it('keeps_one_status_element_mounted_and_swaps_its_text_across_load_states', () => {
+    const statusText = (overrides: Partial<CharacterPickerRowProps>) => html(overrides).match(/<span id="personal-agent-character-status" role="status"[^>]*>([^<]*)<\/span>/)?.[1]
+    expect(statusText({})).toBe('')
+    expect(statusText({ loading: true, characters: [] })).toBe('')
+    expect(statusText({ loadFailed: true })).toBe('Characters couldn&#x27;t load.')
+    expect(statusText({ loadFailed: true, retrying: true })).toBe('Loading characters…')
+    expect(statusText({ loadFailed: true, failedAgain: true })).toBe('Still couldn&#x27;t load.')
+    expect(statusText({ loadFailed: true, failedAgain: true, retrying: true })).toBe('Loading characters…')
+  })
+
+  it('marks_the_control_area_busy_only_while_the_catalogue_loads', () => {
+    expect(html({ loading: true, characters: [] })).toContain('aria-busy="true"')
+    expect(html()).not.toContain('aria-busy="true"')
+  })
+
+  it('reserves_two_label_lines_on_the_placeholder_and_the_real_tile_and_dims_a_disabled_placeholder', () => {
+    const placeholder = html({ loading: true, characters: [], disabled: true })
+    expect(placeholder).toMatch(/class="[^"]*\bh-8\b[^"]*w-3\/4/)
+    expect(placeholder).toMatch(/<div aria-hidden="true" class="grid[^"]*opacity-50/)
+    expect(html({ loading: true, characters: [] })).not.toMatch(/<div aria-hidden="true" class="grid[^"]*opacity-50/)
+    expect(html()).toMatch(/<span class="[^"]*\bmin-h-8\b[^"]*">Bolt<\/span>/)
   })
 
   it('offers_a_retry_button_only_after_a_load_failure_and_it_runs_the_load_again', () => {
