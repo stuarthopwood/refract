@@ -100,9 +100,9 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) useChecklistHighlightStore.getState().clear()
       }}
-      // The top padding (pt-4) clears the label (text-xs, leading-none, 12px), so the label never covers the first line and marking a row never moves its neighbours; the bottom matches it so the card reads evenly. The ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
+      // The top padding (pt-4, 16px) clears the 12px label so it never covers the first line and marking a row never moves neighbours; the bottom is plain card padding. The ring is inset. The row takes focus (tabindex set on demand) only when a closed drawer leaves no control to return to.
       className={cn(
-        'relative flex flex-col gap-1 px-2 py-4 text-sm',
+        '@container relative flex flex-col gap-1 px-2 py-4 text-sm',
         'mb-2 rounded-lg last:mb-0 forced-colors:border forced-colors:border-[CanvasText]',
         INSET_FOCUS_RING_CLASS,
         // Next's own fill replaces the card fill; the word "Next" stays, so the fill is never the only signal.
@@ -111,11 +111,11 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
       )}
     >
       {highlight !== undefined && (
-        <span data-dependency-label className="pointer-events-none absolute end-2 top-0 rounded-b-sm bg-muted px-1 text-xs leading-none text-accent-text forced-colors:text-[CanvasText]">
+        <span data-dependency-label className="pointer-events-none absolute end-2 top-1 rounded-sm bg-muted px-1 text-xs leading-none text-accent-text forced-colors:text-[CanvasText]">
           {highlight.relation === 'blocks' ? 'Blocks' : 'Depends on'} #{highlight.of}
         </span>
       )}
-      <div className="grid grid-cols-[18px_minmax(0,1fr)_fit-content(45%)] items-start gap-x-2 gap-y-1">
+      <div className="grid grid-cols-[18px_minmax(0,1fr)] @xs:grid-cols-[18px_minmax(0,1fr)_fit-content(45%)] items-start gap-x-2 gap-y-1">
         <span className="grid size-[18px] place-items-center">
           <CheckboxItem
             checked={complete}
@@ -149,7 +149,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             </span>
           )}
         </span>
-        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2">
+        <span className="col-start-2 flex min-w-0 flex-wrap items-center justify-start gap-x-2 @xs:col-start-3 @xs:justify-end">
           <OwnerAvatar id={ownerId} owner={item.owner} userName={userName} userAvatarUrl={userAvatarUrl} agentName={agentName} assigneeName={assigneeName} />
           {assignedHere && (
             <span id={yoursId} data-slot="assigned-to-open-session" className="shrink-0 text-xs font-medium text-foreground">
@@ -163,7 +163,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             </span>
           )}
         </span>
-        <div className="col-span-2 col-start-2 min-w-0">
+        <div className="col-start-2 min-w-0 @xs:col-span-2">
           <ChecklistItemControls
             sessionId={sessionId}
             checklistId={checklistId}
