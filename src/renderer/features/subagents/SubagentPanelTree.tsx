@@ -54,11 +54,20 @@ function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
   }, [running])
   const text = agentElapsedText(summary, now)
   if (!text) return null
-  // Both forms are drawn and the container query picks one, so the hidden one leaves the accessibility tree and a screen reader hears the label once.
+  const compact = agentElapsedText(summary, now, true)
+  // Both drawn forms are `aria-hidden` and one sr-only span carries the full label, so a screen reader hears it once and never the clipped form; the compact form's tooltip gives sighted users the full label too.
+  // `focused` stays false: the row owns its focus tooltips, and this glyph is not a focus target.
   return (
     <>
-      <span className="shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:hidden">{text}</span>
-      <span className="hidden shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:inline">{agentElapsedText(summary, now, true)}</span>
+      <span aria-hidden="true" className="shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:hidden">{text}</span>
+      {compact === text ? (
+        <span aria-hidden="true" className="hidden shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:inline">{compact}</span>
+      ) : (
+        <HoverFocusTooltip tooltip={text} focused={false} className="hidden shrink-0 tabular-nums text-muted-foreground @max-[25.25rem]:inline">
+          {compact}
+        </HoverFocusTooltip>
+      )}
+      <span className="sr-only">{text}</span>
     </>
   )
 }

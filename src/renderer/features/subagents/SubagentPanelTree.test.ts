@@ -137,11 +137,38 @@ describe('AgentsGroupSection', () => {
     expect(textOf(html)).toContain(word)
   })
 
-  // At 280 px "59m 59s" left the title 59.5% of the line (R2 needs 65%), so below the breakpoint the label drops its seconds (#3012).
-  it('draws the elapsed label twice, the full form hidden and the minutes-only form shown below a 420 px pane', () => {
-    const html = render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 3_599_000 })])
-    expect(html).toMatch(/<span class="shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:hidden">59m 59s<\/span>/)
-    expect(html).toMatch(/<span class="hidden shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:inline">59m<\/span>/)
+  // At 280 px "59m 59s" left the title 59.5% of the line (R2 needs 65%), so below the breakpoint the label drops its seconds, and from one hour its minutes (#3012).
+  describe('elapsed label', () => {
+    const slow = () => render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 3_544_000 })])
+
+    it('draws the full form and the compact form, both hidden from assistive tech, one shown per width', () => {
+      const html = slow()
+      expect(html).toMatch(/<span aria-hidden="true" class="shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:hidden">59m 4s<\/span>/)
+      expect(html).toMatch(/<span aria-hidden="true" class="hidden shrink-0 tabular-nums text-muted-foreground @max-\[25\.25rem\]:inline"[^>]*data-slot="tooltip-trigger">59m<\/span>/)
+    })
+
+    it('gives a screen reader the full label exactly once, between the name and ", background"', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 3_544_000, background: true })])
+      expect(html.match(/<span class="sr-only">59m 4s<\/span>/g)).toHaveLength(1)
+      const button = (html.match(/<button(?:[^>"]|"[^"]*")*>.*?<\/button>/g) ?? []).find((tag) => !/\saria-expanded="/.test(tag))!
+      const visible = button.replace(/<span aria-hidden="true"(?:[^>"]|"[^"]*")*>(?:(?!<\/span>).)*<\/span>/g, '')
+      expect(textOf(visible)).toMatch(/Slow.*59m 4s, background/)
+      expect(textOf(visible).match(/59m/g)).toHaveLength(1)
+    })
+
+    it('hands the compact form the full label as a tooltip that row focus never opens', () => {
+      stub.rowFocused = true
+      stub.glyphFocused = true
+      render([subagentSummary({ nameOrTask: 'Slow', id: 'slow', status: 'failed', durationMs: 359_940_000 })])
+      expect(stub.glyphs).toEqual([expect.objectContaining({ tooltip: '99h 59m', focused: false })])
+      expect(stub.glyphs[0]!.className).toContain('@max-[25.25rem]:inline')
+    })
+
+    it('adds no tooltip where the compact form already is the full label', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Quick', id: 'quick', status: 'failed', durationMs: 4_000 })])
+      expect(stub.glyphs).toHaveLength(0)
+      expect(html.match(/<span class="sr-only">4s<\/span>/g)).toHaveLength(1)
+    })
   })
 
   it('leads a persona row with its display name and a title that hides below a 420 px pane', () => {
@@ -155,25 +182,26 @@ describe('AgentsGroupSection', () => {
   describe('background glyph tooltip wiring', () => {
     const persona = { displayName: 'Priya Shah', title: 'Test lead' }
     const background = (extra: Partial<Parameters<typeof subagentSummary>[0]> = {}) => render([subagentSummary({ nameOrTask: 'Bg', id: 'bg', status: 'running', background: true, ...extra })])
+    // A running row's elapsed label can carry a tooltip of its own, so these tests look only at the background glyph's.
+    const glyphs = () => stub.glyphs.filter((glyph) => glyph.tooltip === BACKGROUND_TEXT)
 
     it('puts the one background tooltip text on each glyph placement of a background row, and no glyph tooltip on a foreground row', () => {
       background()
-      expect(stub.glyphs).toHaveLength(2)
-      expect(stub.glyphs.map((glyph) => glyph.tooltip)).toEqual([BACKGROUND_TEXT, BACKGROUND_TEXT])
+      expect(glyphs()).toHaveLength(2)
       stub.glyphs.length = 0
       render([subagentSummary({ nameOrTask: 'Fg', id: 'fg', status: 'running' })])
-      expect(stub.glyphs).toHaveLength(0)
+      expect(glyphs()).toHaveLength(0)
     })
 
     it('hands the glyph the owner-derived focus, not the row focus, so the name tooltip can keep it closed', () => {
       stub.rowFocused = true
       stub.glyphFocused = false
       background()
-      expect(stub.glyphs.map((glyph) => glyph.focused)).toEqual([false, false])
+      expect(glyphs().map((glyph) => glyph.focused)).toEqual([false, false])
       stub.glyphs.length = 0
       stub.glyphFocused = true
       background()
-      expect(stub.glyphs.map((glyph) => glyph.focused)).toEqual([true, true])
+      expect(glyphs().map((glyph) => glyph.focused)).toEqual([true, true])
     })
 
     it.each([['a plain name', {}], ['a persona name', { persona, ompId: 'Flake2668' }]])('wires %s to report its focus tooltip to the owner and to carry the background footer', (_label, extra) => {

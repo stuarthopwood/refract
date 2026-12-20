@@ -13,8 +13,9 @@ export function formatElapsed(ms: number): string {
   return `${seconds}s`
 }
 
-/** Whole minutes only for 1m to under an hour ("59m"), where a narrow row has no room for the seconds; shorter and longer spans keep `formatElapsed`'s form (#3012). */
+/** The narrow-row form (#3012): whole minutes only for 1m to under an hour, whole hours only from an hour, since "99h 59m" is about as wide as "59m 59s"; shorter spans keep `formatElapsed`'s form. */
 export function formatElapsedCompact(ms: number): string {
   const totalSeconds = Math.max(0, Math.round(ms / 1000))
-  return totalSeconds >= 60 && totalSeconds < 3600 ? `${Math.floor(totalSeconds / 60)}m` : formatElapsed(ms)
+  if (totalSeconds >= 3600) return `${Math.floor(totalSeconds / 3600)}h`
+  return totalSeconds >= 60 ? `${Math.floor(totalSeconds / 60)}m` : formatElapsed(ms)
 }

@@ -144,7 +144,7 @@ describe('agentElapsedText', () => {
   it('writes the compact form when asked, and only shortens a label of a minute or more', () => {
     expect(agentElapsedText({ status: 'running', startedAt: 1_000 }, 5_000, true)).toBe('4s')
     expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 3_599_000 }, 99_000, true)).toBe('59m')
-    expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 7_380_000 }, 99_000, true)).toBe('2h 3m')
+    expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 7_380_000 }, 99_000, true)).toBe('2h')
     expect(agentElapsedText({ status: 'exited', startedAt: 1_000 }, 99_000, true)).toBeUndefined()
   })
 })
