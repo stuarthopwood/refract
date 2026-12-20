@@ -32,6 +32,7 @@ export function voiceBridge(
     setInputEnabled: (enabled) => request(IPC_VOICE_REQUESTS.SET_INPUT_ENABLED, { enabled }),
     setPushToTalkKey: (chord) => request(IPC_VOICE_REQUESTS.SET_PUSH_TO_TALK_KEY, { chord }),
     setSendOnRelease: (enabled) => request(IPC_VOICE_REQUESTS.SET_SEND_ON_RELEASE, { enabled }),
+    setRecordingStyle: (style) => request(IPC_VOICE_REQUESTS.SET_RECORDING_STYLE, { style }),
     setRepliesEnabled: (enabled) => request(IPC_VOICE_REQUESTS.SET_REPLIES_ENABLED, { enabled }),
     geminiKeyStatus: () => request(IPC_VOICE_REQUESTS.GEMINI_KEY_STATUS, {}),
     geminiSetKey: (key) => request(IPC_VOICE_REQUESTS.GEMINI_SET_KEY, { key }),

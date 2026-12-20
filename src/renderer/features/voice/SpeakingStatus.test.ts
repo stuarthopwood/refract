@@ -20,6 +20,7 @@ const dictationOff: ComposerVoiceViewProps = {
   enabled: false,
   chord: ['Ctrl', 'Space'],
   phase: null,
+  recordingStyle: 'click',
   elapsedMs: 0,
   motionReduced: false,
   errorCode: null,

@@ -16,6 +16,7 @@ Version 1. The sidecar protocol is [ADR 0022](../../../docs/adr/0022-voice-runs-
 | `settings.setVoiceInputEnabled` | `{ enabled: boolean }` | settings | `model_missing` when enabling without a verified model |
 | `settings.setVoicePushToTalkKey` | `{ chord: string }` | settings | `invalid-argument` |
 | `settings.setVoiceSendOnRelease` | `{ enabled: boolean }` | settings | none |
+| `settings.setVoiceRecordingStyle` | `{ style: 'click' \| 'hold' }` | settings (issue #3023, spec 001 FR-980) | `invalid-argument` for any other value |
 
 `chord` text is `Ctrl+Shift+Space` form: modifiers in the order Ctrl, Alt, Shift, Meta, then one key (`KeyboardEvent.code`-style names such as `Space`, `KeyD`, `F9`).
 

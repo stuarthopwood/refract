@@ -9,7 +9,7 @@ import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
 import { chooseGeminiForDictation, chooseLocalForDictation, chooseLocalForReplies, ComposerVoiceView, detailLineOf, dictationMicAvailable, type ComposerVoiceViewProps } from './ComposerVoice'
 import { formatElapsed } from './ListeningStatus'
-import { micClickAction, micKeyAction } from './MicButton'
+import { micClickAction, micKeyAction, micPointerAction } from './MicButton'
 import { chordDisplay } from './voiceChord'
 
 // A closed Radix tooltip renders no content, so its text is made visible to assert the chord keys.
@@ -23,6 +23,7 @@ const base: ComposerVoiceViewProps = {
   enabled: true,
   chord: ['Ctrl', 'Shift', 'Space'],
   phase: null,
+  recordingStyle: 'click',
   elapsedMs: 0,
   motionReduced: false,
   errorCode: null,
@@ -48,6 +49,36 @@ const key = (init: Partial<Pick<KeyboardEvent, 'key' | 'repeat' | 'ctrlKey' | 's
 describe('ComposerVoiceView', () => {
   test('Given voice is off, Then nothing renders', () => {
     expect(render({ enabled: false })).toBe('')
+  })
+
+  test.each(['click', 'hold'] as const)('Given %s style, Then the name stays Dictate in every state and aria-pressed follows listening', (recordingStyle) => {
+    const resting = render({ recordingStyle })
+    expect(resting).toContain('aria-label="Dictate"')
+    expect(resting).toContain('aria-pressed="false"')
+    const recording = render({ recordingStyle, phase: 'listening' })
+    expect(recording).toContain('aria-label="Dictate"')
+    expect(recording).toContain('aria-pressed="true"')
+    expect(recording).not.toContain('Stop dictation')
+    const transcribing = render({ recordingStyle, phase: 'transcribing' })
+    expect(transcribing).toContain('aria-label="Dictate"')
+    expect(transcribing).toContain('aria-pressed="false"')
+  })
+
+  test.each([
+    ['click', null, 'Click to start'],
+    ['click', 'listening', 'Click again to stop'],
+    ['hold', null, 'Hold to talk'],
+    ['hold', 'listening', 'Release to stop']
+  ] as const)('Given %s style and phase %s, Then the tooltip description reads "%s"', (recordingStyle, phase, text) => {
+    const html = render({ recordingStyle, phase })
+    expect(html).toContain(`>${text}</span>`)
+    expect(html).toMatch(/aria-describedby="[^"]+"/)
+  })
+
+  test('Given a recording, Then the button shows the stop icon, not the microphone', () => {
+    expect(render({ phase: 'listening' })).toContain('lucide-square')
+    expect(render()).toContain('lucide-mic')
+    expect(render()).not.toContain('lucide-square')
   })
 
   test('Given voice is on, Then the Dictate button is present and not pressed', () => {
@@ -122,14 +153,33 @@ describe('micKeyAction', () => {
 })
 
 describe('micClickAction', () => {
-  test('Given a synthetic click, Then it toggles', () => {
-    expect(micClickAction(0, false)).toBe('start')
-    expect(micClickAction(0, true)).toBe('stop')
+  test('Given a synthetic click in either style, Then it toggles', () => {
+    for (const style of ['click', 'hold'] as const) {
+      expect(micClickAction(0, false, style)).toBe('start')
+      expect(micClickAction(0, true, style)).toBe('stop')
+    }
   })
 
-  test('Given a real pointer click, Then it does nothing because the pointer path already ran', () => {
-    expect(micClickAction(1, false)).toBeNull()
-    expect(micClickAction(2, true)).toBeNull()
+  test('Given a real pointer click in hold style, Then it does nothing because the pointer path already ran', () => {
+    expect(micClickAction(1, false, 'hold')).toBeNull()
+    expect(micClickAction(2, true, 'hold')).toBeNull()
+  })
+
+  test('Given a real pointer click in click style, Then it toggles', () => {
+    expect(micClickAction(1, false, 'click')).toBe('start')
+    expect(micClickAction(1, true, 'click')).toBe('stop')
+  })
+})
+
+describe('micPointerAction', () => {
+  test('Given hold style, Then a press starts and a release stops', () => {
+    expect(micPointerAction('down', 'hold')).toBe('start')
+    expect(micPointerAction('up', 'hold')).toBe('stop')
+  })
+
+  test('Given click style, Then the pointer press and release do nothing', () => {
+    expect(micPointerAction('down', 'click')).toBeNull()
+    expect(micPointerAction('up', 'click')).toBeNull()
   })
 })
 

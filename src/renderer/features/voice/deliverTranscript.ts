@@ -7,7 +7,7 @@ import type { VoiceTranscript } from '../../../shared/ipc-voice'
 import { composerFor, sendFromComposer } from '../chat/composerSend'
 import { cleanTranscript } from './cleanTranscript'
 
-/** Puts a transcript into its originating Session's draft at the caret, and sends it when "Send on release" is on. */
+/** Puts a transcript into its originating Session's draft at the caret, and sends it when "Send when recording stops" is on. */
 export async function deliverTranscript({ sessionId, text }: VoiceTranscript): Promise<void> {
   // A Session deleted while it was transcribing has nowhere to put the text.
   if (!useSessionsStore.getState().sessions.some((session) => session.id === sessionId)) return

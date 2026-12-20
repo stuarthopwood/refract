@@ -121,7 +121,7 @@ export interface Settings {
   mcpPolicy?: McpPolicy; // #2155: global default; read through `mcpPolicyOf`.
   directorStrict?: boolean; directorMcpAllow?: string[]; // Strict off reads as the default; on, the next Director launch lists no read tool. The allow list names exact `mcp__` tools it leaves callable; absent reads as none.
   defaultWorkingMode?: DefaultWorkingMode; // #2826: the mode a root Session you start begins in; absent reads as Director.
-  autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRepliesEnabled?: boolean;
+  autoHandoff?: boolean; /* #2670: absent reads as on */ sessionListCollapse: SessionListCollapse; pullRequestsListWidthPx: number; rightPane: RightPaneSettings; voiceInputEnabled?: boolean; voicePushToTalkKey?: string; voiceSendOnRelease?: boolean; voiceRecordingStyle?: VoiceRecordingStyle; voiceRepliesEnabled?: boolean;
   voiceLiveProvider?: VoiceProvider; voiceDictationProvider?: VoiceProvider; voiceRepliesProvider?: VoiceProvider; // absent follows the key: Gemini with a saved key, otherwise Local.
   voiceLiveModel?: string; voiceDictationModel?: string; voiceRepliesModel?: string; // absent reads as the flagship.
   voiceLiveThinkingLevel?: GeminiThinkingLevel; voicePersona?: string; // absent reads as minimal and the built-in persona.
@@ -129,6 +129,7 @@ export interface Settings {
 /** The three voice features that each choose Local or Gemini. */
 export type VoiceMode = 'live' | 'dictation' | 'replies';
 export type VoiceProvider = 'local' | 'gemini';
+export type VoiceRecordingStyle = 'click' | 'hold';
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
 export interface GeminiModel { id: string; displayName: string; /** Set on the one newest model of a mode that marks its newest (Dictation). */ latest?: boolean }
 export interface GeminiModelList { mode: VoiceMode; models: GeminiModel[]; defaultModelId: string | null }

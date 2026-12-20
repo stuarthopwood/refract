@@ -1,13 +1,15 @@
 import * as React from 'react'
 import { isMotionReduced } from '@/lib/reducedMotion'
 import { useSessionsStore } from '@/state/sessions-store'
-import { useSettingsStore } from '@/state/settings-store'
+import { resolveRecordingStyle, useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { failureDetailLine, geminiFailureText, type FailureDetail } from '../settings/gemini-voice-text'
-import type { Settings } from '../../../shared/model'
+import type { Settings, VoiceRecordingStyle } from '../../../shared/model'
+import { createComposerVoiceWiring } from './composerVoiceWiring'
+import { adoptMicStart } from './usePushToTalk'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
@@ -34,6 +36,8 @@ export function detailLineOf(error: FailureDetail | null | undefined): string | 
 export interface ComposerVoiceViewProps {
   enabled: boolean
   chord: string[]
+  /** Click: press to start and again to stop. Hold: record while the button is held. */
+  recordingStyle: VoiceRecordingStyle
   /** The phase of a recording that belongs to this Session's composer, else null. */
   phase: 'listening' | 'transcribing' | null
   elapsedMs: number
@@ -67,7 +71,14 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
     <>
       {props.enabled && (
         <>
-          <MicButton chord={props.chord} listening={props.phase === 'listening'} onStart={props.onStart} onStop={props.onStop} onCancel={props.onCancel} />
+          <MicButton
+            chord={props.chord}
+            listening={props.phase === 'listening'}
+            recordingStyle={props.recordingStyle}
+            onStart={props.onStart}
+            onStop={props.onStop}
+            onCancel={props.onCancel}
+          />
           {props.phase && <ListeningStatus phase={props.phase} elapsedMs={props.elapsedMs} motionReduced={props.motionReduced} />}
           {props.downloadPercent !== null && <span className="text-xs text-muted-foreground tabular-nums">Downloading voice model {props.downloadPercent}%</span>}
           {props.errorCode && (
@@ -148,6 +159,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const enabled = useSettingsStore((s) => s.settings.voiceInputEnabled === true)
   const repliesEnabled = useSettingsStore((s) => s.settings.voiceRepliesEnabled === true)
   const key = useSettingsStore((s) => s.settings.voicePushToTalkKey ?? '')
+  const recordingStyleSetting = useSettingsStore((s) => resolveRecordingStyle(s.settings))
   const available = useVoiceStore((s) => s.available)
   const recording = useVoiceStore((s) => s.status?.recording ?? null)
   const progress = useVoiceStore((s) => s.progress)
@@ -176,19 +188,25 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
     return () => clearInterval(id)
   }, [phase])
 
-  // A release before the backend accepted the start must wait for it, as the chord path does.
-  const pending = React.useRef<Promise<boolean>>(Promise.resolve(false))
-  const onStart = React.useCallback(() => {
-    pending.current = useVoiceStore.getState().startRecording(sessionId)
-  }, [sessionId])
-  const onStop = React.useCallback(() => {
-    void pending.current.then((started) => { if (started) void useVoiceStore.getState().stopRecording() })
-  }, [])
-  const onCancel = React.useCallback(() => {
-    void pending.current.then((started) => { if (started) void useVoiceStore.getState().cancelRecording() })
-  }, [])
-  // Keyboard toggle: the recording already exists, so there is no start to wait for.
-  const onToggle = phase === 'listening' ? () => void useVoiceStore.getState().stopRecording() : onStart
+  const wiring = React.useMemo(
+    () =>
+      createComposerVoiceWiring({
+        phase: () => {
+          const current = useVoiceStore.getState().status?.recording
+          return current?.sessionId === sessionId ? current.phase : null
+        },
+        setting: () => resolveRecordingStyle(useSettingsStore.getState().settings),
+        start: () => useVoiceStore.getState().startRecording(sessionId),
+        stop: () => void useVoiceStore.getState().stopRecording(),
+        cancel: () => void useVoiceStore.getState().cancelRecording(),
+        adoptStart: adoptMicStart
+      }),
+    [sessionId]
+  )
+  // A style change applies from the next recording, so a running one keeps the style it began with.
+  React.useEffect(() => wiring.observe(phase, recordingStyleSetting), [wiring, phase, recordingStyleSetting])
+  const recordingStyle = wiring.styleFor(phase, recordingStyleSetting)
+  const { onStart, onStop } = wiring.routes(recordingStyle)
 
   React.useEffect(() => {
     if (phase) announce(phase === 'listening' ? ANNOUNCE_LISTENING : ANNOUNCE_TRANSCRIBING)
@@ -294,6 +312,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
       <ComposerVoiceView
         enabled={showMic}
         chord={chordDisplay(key)}
+        recordingStyle={recordingStyle}
         phase={phase}
         elapsedMs={Math.max(0, now - startedAt)}
         motionReduced={isMotionReduced()}
@@ -301,9 +320,9 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
         errorMessage={focused && lastError ? lastError.message : null}
         errorDetail={detailLineOf(focused ? lastError : null)}
         downloadPercent={downloadPercent}
-        onStart={onToggle}
-        onStop={phase === 'listening' ? onToggle : onStop}
-        onCancel={onCancel}
+        onStart={onStart}
+        onStop={onStop}
+        onCancel={wiring.onCancel}
         onErrorAction={onErrorAction}
         onUseGemini={keySet === true ? () => void chooseGeminiForDictation(document.activeElement, sessionId) : undefined}
         localModelReady={localModelReady}

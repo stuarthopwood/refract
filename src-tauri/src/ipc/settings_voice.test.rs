@@ -391,3 +391,40 @@ async fn a_replies_payload_that_is_not_a_boolean_is_invalid_argument() {
         assert_eq!(err.code, "invalid-argument", "{args:?}");
     }
 }
+
+#[tokio::test]
+async fn the_recording_style_is_stored_and_returned() {
+    let state = make_state().await;
+    for style in ["hold", "click"] {
+        let result = set_voice_recording_style(state.clone(), vec![json!({ "style": style })])
+            .await
+            .expect("a known style is accepted");
+        assert_eq!(result["voiceRecordingStyle"], json!(style));
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_or_wrong_typed_recording_style_is_invalid_argument_and_keeps_the_saved_one() {
+    let state = make_state().await;
+    set_voice_recording_style(state.clone(), vec![json!({ "style": "hold" })])
+        .await
+        .unwrap();
+    for args in [
+        vec![],
+        vec![json!({})],
+        vec![json!({ "style": "toggle" })],
+        vec![json!({ "style": "Hold" })],
+        vec![json!({ "style": true })],
+        vec![json!("hold")],
+    ] {
+        let err = set_voice_recording_style(state.clone(), args.clone())
+            .await
+            .expect_err("rejected");
+        assert_eq!(err.code, "invalid-argument", "{args:?}");
+        assert_eq!(
+            state.settings.lock().await.get().voice.recording_style,
+            crate::store::settings::voice::RecordingStyle::Hold,
+            "{args:?}"
+        );
+    }
+}

@@ -18,12 +18,21 @@ use super::{Settings, SettingsStore};
 pub(super) const ENABLED_KEY: &str = "voiceInputEnabled";
 pub(super) const CHORD_KEY: &str = "voicePushToTalkKey";
 pub(super) const SEND_KEY: &str = "voiceSendOnRelease";
+pub(super) const RECORDING_STYLE_KEY: &str = "voiceRecordingStyle";
 pub(super) const REPLIES_KEY: &str = "voiceRepliesEnabled";
 pub(super) const CLIP_KEY: &str = "voiceReplyClip";
 
 /// Whether `key` is one of the voice settings this module parses, so it stays out of `extra`.
 pub(super) fn owns(key: &str) -> bool {
-    [ENABLED_KEY, CHORD_KEY, SEND_KEY, REPLIES_KEY, CLIP_KEY].contains(&key)
+    [
+        ENABLED_KEY,
+        CHORD_KEY,
+        SEND_KEY,
+        RECORDING_STYLE_KEY,
+        REPLIES_KEY,
+        CLIP_KEY,
+    ]
+    .contains(&key)
         || voice_gemini::owns(key)
 }
 
@@ -32,7 +41,33 @@ const MAX_CLIP_NAME: usize = 255;
 
 pub const DEFAULT_CHORD: &str = "Ctrl+Shift+Space";
 
-/// All five travel flat in `Settings`, under their own keys.
+/// How dictation starts and stops: a click or chord press toggles it, or the key is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordingStyle {
+    #[default]
+    Click,
+    Hold,
+}
+
+impl RecordingStyle {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "click" => Some(Self::Click),
+            "hold" => Some(Self::Hold),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Click => "click",
+            Self::Hold => "hold",
+        }
+    }
+}
+
+/// All six travel flat in `Settings`, under their own keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceSettings {
@@ -42,6 +77,8 @@ pub struct VoiceSettings {
     pub push_to_talk_key: String,
     #[serde(rename = "voiceSendOnRelease")]
     pub send_on_release: bool,
+    #[serde(rename = "voiceRecordingStyle")]
+    pub recording_style: RecordingStyle,
     #[serde(rename = "voiceRepliesEnabled")]
     pub replies_enabled: bool,
     /// The chosen clip's file name only; the copy itself lives at `voice/reference/voice.wav`.
@@ -58,6 +95,7 @@ impl Default for VoiceSettings {
             input_enabled: false,
             push_to_talk_key: DEFAULT_CHORD.to_string(),
             send_on_release: false,
+            recording_style: RecordingStyle::default(),
             replies_enabled: false,
             reply_clip: None,
             gemini: VoiceGeminiSettings::default(),
@@ -137,6 +175,11 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceSettings {
             .get(SEND_KEY)
             .and_then(Value::as_bool)
             .unwrap_or(defaults.send_on_release),
+        recording_style: object
+            .get(RECORDING_STYLE_KEY)
+            .and_then(Value::as_str)
+            .and_then(RecordingStyle::from_name)
+            .unwrap_or(defaults.recording_style),
         replies_enabled: object
             .get(REPLIES_KEY)
             .and_then(Value::as_bool)
@@ -157,6 +200,10 @@ pub(super) fn write(map: &mut Map<String, Value>, settings: &VoiceSettings) {
         Value::from(settings.push_to_talk_key.as_str()),
     );
     map.insert(SEND_KEY.to_string(), Value::Bool(settings.send_on_release));
+    map.insert(
+        RECORDING_STYLE_KEY.to_string(),
+        Value::from(settings.recording_style.name()),
+    );
     map.insert(
         REPLIES_KEY.to_string(),
         Value::Bool(settings.replies_enabled),
@@ -190,6 +237,16 @@ impl SettingsStore {
     pub async fn set_voice_send_on_release(&mut self, enabled: bool) -> std::io::Result<Settings> {
         let mut next = self.data.clone();
         next.voice.send_on_release = enabled;
+        self.persist_whole(next).await
+    }
+
+    /// `settings.setVoiceRecordingStyle`.
+    pub async fn set_voice_recording_style(
+        &mut self,
+        style: RecordingStyle,
+    ) -> std::io::Result<Settings> {
+        let mut next = self.data.clone();
+        next.voice.recording_style = style;
         self.persist_whole(next).await
     }
 
