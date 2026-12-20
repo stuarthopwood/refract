@@ -111,10 +111,14 @@ describe('AgentsGroupSection', () => {
       expect(line(render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running' })]))).toContain('Starting…')
     })
 
-    it('shows a finished agent its outcome, and no line when it has none', () => {
-      const done = render([subagentSummary({ nameOrTask: 'Done', id: 'd', status: 'finished', cardSummary: 'Fixed the login bug' }), subagentSummary({ nameOrTask: 'Quiet', id: 'q', status: 'finished', specIndex: 1 })], { selectedKey: null })
-      // A lone successful finish folds into the "finished" line, so only the failed rows below carry text.
-      expect(done).not.toContain('Fixed the login bug')
+    // Successful finishes fold into one "N finished" line, so a finished agent never has a row of its own to carry line 2.
+    it('folds a finished agent into the count line, so its outcome never gets a line 2', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Done', id: 'd', status: 'finished', cardSummary: 'Fixed the login bug' }), subagentSummary({ nameOrTask: 'Quiet', id: 'q', status: 'finished', specIndex: 1 }), subagentSummary({ nameOrTask: 'Bad', id: 'b', status: 'failed', specIndex: 2, recentSteps: steps })])
+      expect(html).toContain('2 finished')
+      expect(html).not.toContain('Fixed the login bug')
+      expect(html).not.toContain('Done')
+      expect(html.match(/aria-describedby="/g)).toHaveLength(1)
+      expect(line(html)).toContain('Searching the repo')
     })
 
     it('shows a failed agent its last step in the error colour, and no line without steps', () => {
@@ -127,6 +131,28 @@ describe('AgentsGroupSection', () => {
 
     it('shows nothing for a parked agent', () => {
       expect(render([subagentSummary({ nameOrTask: 'Park', id: 'p', status: 'parked', recentSteps: steps })])).not.toContain('aria-describedby')
+    })
+
+    it.each(['cancelled', 'exited'] as const)('shows nothing for a %s agent', (status) => {
+      expect(render([subagentSummary({ nameOrTask: 'Gone', id: 'g', status, recentSteps: steps })])).not.toContain('aria-describedby')
+    })
+
+    it('names a running background row by its name, ", background" and a screen-reader-only Running, never by line 2', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Bg', id: 'bg', status: 'running', background: true, recentSteps: steps })])
+      const button = [...html.matchAll(/<button(?:[^>"]|"[^"]*")*>.*?<\/button>/g)].map((match) => match[0]).find((tag) => tag.includes('aria-describedby'))!
+      const hidden = /<span id="[^"]*" aria-hidden="true".*?<\/span><\/button>/.exec(button)![0]
+      const name = textOf(button.replace(hidden, '</button>'))
+      expect(name).toContain('Bg')
+      expect(name).toContain(', background')
+      expect(name).toContain('Running')
+      expect(name).not.toContain('Searching the repo')
+      expect(textOf(button.replace(/<span class="[^"]*\bsr-only\b[^"]*">[^<]*<\/span>/g, ''))).not.toContain('Running')
+    })
+
+    it('gives line 2 no live region, so a step stream is not announced', () => {
+      const html = render([subagentSummary({ nameOrTask: 'Run', id: 'r', status: 'running', recentSteps: steps })])
+      expect(html).not.toContain('aria-live')
+      expect(html).not.toContain('role="status"')
     })
 
     it('puts the persona title, or the role, ahead of the step below a 420 px pane', () => {
