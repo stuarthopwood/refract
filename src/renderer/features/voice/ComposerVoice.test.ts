@@ -3,9 +3,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { Settings } from '../../../shared/model'
+import { useSettingsStore } from '@/state/settings-store'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
-import { chooseLocalForDictation, chooseLocalForReplies, ComposerVoiceView, detailLineOf, type ComposerVoiceViewProps } from './ComposerVoice'
+import { chooseGeminiForDictation, chooseLocalForDictation, chooseLocalForReplies, ComposerVoiceView, detailLineOf, dictationMicAvailable, type ComposerVoiceViewProps } from './ComposerVoice'
 import { formatElapsed } from './ListeningStatus'
 import { micClickAction, micKeyAction } from './MicButton'
 import { chordDisplay } from './voiceChord'
@@ -163,26 +165,83 @@ describe('Gemini dictation error action', () => {
     expect(render({ speech: { ...speech, canUseLocal: false } })).not.toContain('Use local this time')
     expect(render({ speech: { ...speech, canUseLocal: true } })).toContain('Use local this time')
   })
+
+  test('Given a missing local model, Then the alert names it, offers Download model then Use Gemini in that order, and neither truncates', () => {
+    const html = render({ errorCode: 'model_missing', onUseGemini: noop })
+    expect(html).toContain('Local dictation needs the speech model.')
+    expect(html.indexOf('>Download model</button>')).toBeGreaterThan(-1)
+    expect(html.indexOf('>Download model</button>')).toBeLessThan(html.indexOf('>Use Gemini</button>'))
+    expect(html).toContain('aria-label="Use Gemini for Dictation"')
+    expect(html).toContain('flex-wrap')
+    expect(html).not.toMatch(/truncate|text-ellipsis/)
+  })
+
+  test('Given a missing local model and no saved key, Then Use Gemini is absent', () => {
+    const html = render({ errorCode: 'model_missing' })
+    expect(html).toContain('Download model')
+    expect(html).not.toContain('Use Gemini')
+  })
+
+  test('Given a Gemini error and no local model, Then the one action is Download model, not Use local this time', () => {
+    const html = render({ errorCode: 'gemini_offline', localModelReady: false })
+    expect(html).toContain('Download model')
+    expect(html).not.toContain('Use local')
+    expect(render({ errorCode: 'gemini_offline', localModelReady: true })).toContain('Use local this time')
+  })
+
+  test('Given a missing local model, Then the Download model button is named for Dictation', () => {
+    expect(render({ errorCode: 'model_missing' })).toContain('aria-label="Download model for Dictation"')
+    expect(render({ errorCode: 'gemini_offline', localModelReady: false })).toContain('aria-label="Download model for Dictation"')
+  })
+
+  test('Given a dismiss or retry action, Then no extra aria-label overrides its visible text', () => {
+    expect(render({ errorCode: 'busy' })).not.toContain('aria-label="Dismiss')
+  })
+})
+
+describe('dictationMicAvailable', () => {
+  const settings = (provider?: 'gemini' | 'local') => ({ voiceDictationProvider: provider }) as Settings
+
+  test('Given Gemini plus a saved key, Then the mic shows whether or not the local model exists', () => {
+    expect(dictationMicAvailable(settings('gemini'), true)).toBe(true)
+    expect(dictationMicAvailable(settings(), true)).toBe(true)
+  })
+
+  test('Given Gemini and a key known to be missing, Then the mic is hidden', () => {
+    expect(dictationMicAvailable(settings('gemini'), false)).toBe(false)
+  })
+
+  test('Given Gemini chosen and the key status unread or failed to read, Then the mic stays so the start surfaces the real error', () => {
+    expect(dictationMicAvailable(settings('gemini'), null)).toBe(true)
+  })
+
+  test('Given Local (or no choice with no key), Then the mic shows so its press can offer Download model', () => {
+    expect(dictationMicAvailable(settings('local'), true)).toBe(true)
+    expect(dictationMicAvailable(settings('local'), false)).toBe(true)
+    expect(dictationMicAvailable(settings(), false)).toBe(true)
+    expect(dictationMicAvailable(settings(), null)).toBe(true)
+  })
 })
 
 describe('Use local this time handlers', () => {
   const composer = { focus: vi.fn() }
   const inside = { closest: () => ({ querySelector: () => composer }) } as unknown as Element
-  const initial = { gemini: useVoiceGeminiStore.getState(), voice: useVoiceStore.getState() }
+  const initial = { gemini: useVoiceGeminiStore.getState(), voice: useVoiceStore.getState(), settings: useSettingsStore.getState() }
   afterEach(() => {
     useVoiceGeminiStore.setState(initial.gemini)
     useVoiceStore.setState(initial.voice)
+    useSettingsStore.setState(initial.settings)
     composer.focus.mockClear()
   })
 
-  test('Given a failed Dictation, When Use local is pressed, Then the next recording is local once, the error clears and focus goes to the composer', () => {
-    const useLocalThisTime = vi.fn()
+  test('Given a failed Dictation, When Use local is pressed, Then the error clears, the start retries once at once with localOnce and no flag stays armed', async () => {
+    const startRecording = vi.fn(async () => true)
     const clearError = vi.fn()
-    useVoiceGeminiStore.setState({ useLocalThisTime })
-    useVoiceStore.setState({ clearError })
-    chooseLocalForDictation(inside)
-    expect(useLocalThisTime).toHaveBeenCalledExactlyOnceWith('dictation')
+    useVoiceStore.setState({ startRecording, clearError })
+    await expect(chooseLocalForDictation(inside, 'session-1')).resolves.toBe(true)
     expect(clearError).toHaveBeenCalledOnce()
+    expect(startRecording).toHaveBeenCalledExactlyOnceWith('session-1', true)
+    expect(useVoiceGeminiStore.getState().localOnce.dictation).toBeUndefined()
     expect(composer.focus).toHaveBeenCalledOnce()
   })
 
@@ -195,5 +254,55 @@ describe('Use local this time handlers', () => {
     expect(speakLocalOnce).toHaveBeenCalledOnce()
     expect(useLocalThisTime).not.toHaveBeenCalled()
     expect(composer.focus).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Use Gemini handler', () => {
+  const mic = { focus: vi.fn() }
+  const composer = { focus: vi.fn() }
+  const inside = {
+    closest: () => ({ querySelector: (selector: string) => (selector.includes('Dictate') ? mic : composer) })
+  } as unknown as Element
+  const initial = { gemini: useVoiceGeminiStore.getState(), voice: useVoiceStore.getState() }
+  afterEach(() => {
+    useVoiceGeminiStore.setState(initial.gemini)
+    useVoiceStore.setState(initial.voice)
+    mic.focus.mockClear()
+    composer.focus.mockClear()
+  })
+
+  test('Given the local model is missing, When Use Gemini is pressed, Then Dictation is saved as Gemini, the error clears, the start re-runs and focus is on the mic', async () => {
+    const calls: string[] = []
+    useVoiceGeminiStore.setState({ setProvider: vi.fn(async () => { calls.push('setProvider'); return true }) })
+    useVoiceStore.setState({
+      clearError: vi.fn(() => { calls.push('clearError') }),
+      startRecording: vi.fn(async () => { calls.push('startRecording'); return true })
+    })
+    await expect(chooseGeminiForDictation(inside, 'session-1')).resolves.toBe(true)
+    expect(useVoiceGeminiStore.getState().setProvider).toHaveBeenCalledExactlyOnceWith('dictation', 'gemini')
+    expect(useVoiceStore.getState().startRecording).toHaveBeenCalledExactlyOnceWith('session-1')
+    expect(calls).toEqual(['setProvider', 'clearError', 'startRecording'])
+    expect(mic.focus).toHaveBeenCalledOnce()
+    expect(composer.focus).not.toHaveBeenCalled()
+  })
+
+  test('Given the mic cannot be found, When Use Gemini is pressed, Then focus falls back to the composer and the start still re-runs', async () => {
+    const noMic = { closest: () => ({ querySelector: (selector: string) => (selector.includes('Dictate') ? null : composer) }) } as unknown as Element
+    useVoiceGeminiStore.setState({ setProvider: vi.fn(async () => true) })
+    useVoiceStore.setState({ clearError: vi.fn(), startRecording: vi.fn(async () => true) })
+    await expect(chooseGeminiForDictation(noMic, 'session-1')).resolves.toBe(true)
+    expect(composer.focus).toHaveBeenCalledOnce()
+    expect(mic.focus).not.toHaveBeenCalled()
+    expect(useVoiceStore.getState().startRecording).toHaveBeenCalledExactlyOnceWith('session-1')
+  })
+
+  test('Given the provider save is refused, When Use Gemini is pressed, Then nothing is retried and the error stays', async () => {
+    const clearError = vi.fn()
+    const startRecording = vi.fn()
+    useVoiceGeminiStore.setState({ setProvider: vi.fn(async () => false) })
+    useVoiceStore.setState({ clearError, startRecording })
+    await expect(chooseGeminiForDictation(inside, 'session-1')).resolves.toBe(false)
+    expect(clearError).not.toHaveBeenCalled()
+    expect(startRecording).not.toHaveBeenCalled()
   })
 })

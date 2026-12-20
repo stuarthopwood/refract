@@ -17,6 +17,12 @@ export const GEMINI_QUOTA_TIERS_URL = 'https://ai.google.dev/gemini-api/docs/rat
 /** Why the Gemini option is disabled while no key is saved. */
 export const GEMINI_NO_KEY_REASON = 'Add a Gemini API key first.'
 
+/** Shown by every voice page while the saved-key status has not been read, so a saved Gemini choice never reads as "no key". */
+export const GEMINI_KEY_CHECKING_TEXT = 'Checking the Gemini API key…'
+
+/** Shown once the key status read has failed; the shared Retry sits beside it. */
+export const GEMINI_KEY_CHECK_FAILED_TEXT = "Couldn't check the Gemini API key."
+
 const ERROR_TEXT: Record<AnyGeminiErrorCode | LiveErrorCode, string> = {
   gemini_missing_key: 'Add a Gemini API key in Settings.',
   gemini_invalid_key: 'Google rejected the Gemini API key.',

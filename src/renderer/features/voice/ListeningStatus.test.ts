@@ -134,3 +134,61 @@ describe('VoiceErrorAlert detail line', () => {
     expect(shown.detail).toBeNull()
   })
 })
+
+describe('VoiceMessageAlert second action', () => {
+  const onAction = vi.fn()
+  const onSecondary = vi.fn()
+  const alert = VoiceMessageAlert({
+    message: 'Local dictation needs the speech model.',
+    action: 'button',
+    actionLabel: 'Download model',
+    onAction,
+    handoffTo,
+    secondary: { label: 'Use Gemini', ariaLabel: 'Use Gemini for Dictation', onAction: onSecondary }
+  })
+
+  test('Given a second action, Then Download model comes first and Use Gemini second, both small ghost buttons wired to their handlers', () => {
+    const [first, second, ...rest] = buttons(alert)
+    expect(rest).toEqual([])
+    expect(first?.props).toMatchObject({ variant: 'ghost', size: 'sm', children: 'Download model', onClick: onAction })
+    expect(second?.props).toMatchObject({ variant: 'ghost', size: 'sm', children: 'Use Gemini', 'aria-label': 'Use Gemini for Dictation', onClick: onSecondary })
+  })
+
+  test('Given the rendered alert, Then both are real buttons in DOM order inside the wrapping action row with no truncation', () => {
+    const html = renderToStaticMarkup(alert)
+    expect(html.indexOf('>Download model</button>')).toBeGreaterThan(-1)
+    expect(html.indexOf('>Download model</button>')).toBeLessThan(html.indexOf('>Use Gemini</button>'))
+    expect(html).toContain('flex-wrap')
+    expect(html).not.toMatch(/truncate|text-ellipsis/)
+  })
+
+  test('Given no second action, Then only the main action renders', () => {
+    expect(buttons(VoiceMessageAlert({ message: 'm', action: 'button', actionLabel: 'Download model', onAction, handoffTo }))).toHaveLength(1)
+  })
+})
+
+describe('VoiceErrorAlert Use Gemini', () => {
+  const alertProps = (code: string, extra: Partial<Parameters<typeof VoiceErrorAlert>[0]> = {}) =>
+    VoiceErrorAlert({ code, onAction: () => undefined, handoffTo, ...extra }).props as Parameters<typeof VoiceMessageAlert>[0]
+
+  test('Given model_missing and a Use Gemini handler, Then the alert reads the local-model sentence with Download model and Use Gemini named for Dictation', () => {
+    const onUseGemini = vi.fn()
+    const props = alertProps('model_missing', { onUseGemini })
+    expect(props).toMatchObject({ message: 'Local dictation needs the speech model.', action: 'button', actionLabel: 'Download model' })
+    expect(props.secondary).toEqual({ label: 'Use Gemini', ariaLabel: 'Use Gemini for Dictation', onAction: onUseGemini })
+  })
+
+  test('Given model_missing and no handler (no saved key), Then Use Gemini is absent', () => {
+    expect(alertProps('model_missing').secondary).toBeUndefined()
+  })
+
+  test('Given a handler but another code, Then Use Gemini is absent', () => {
+    expect(alertProps('mic_silent', { onUseGemini: vi.fn() }).secondary).toBeUndefined()
+    expect(alertProps('gemini_offline', { onUseGemini: vi.fn() }).secondary).toBeUndefined()
+  })
+
+  test('Given a Gemini error and no local model, Then the one action is Download model with no Use local button', () => {
+    expect(alertProps('gemini_offline', { localModelReady: false })).toMatchObject({ action: 'button', actionLabel: 'Download model' })
+    expect(alertProps('gemini_offline', { localModelReady: true })).toMatchObject({ action: 'useLocal', actionLabel: 'Use local this time' })
+  })
+})

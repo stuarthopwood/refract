@@ -4,7 +4,7 @@ use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
 use crate::voice::model_dir;
-use crate::voice::test_support::{put_model, put_tts_model, settle, Fakes};
+use crate::voice::test_support::{put_model, put_tts_model, settle, Fakes, TEST_API_KEY};
 use crate::voice::{reference_clip_path, tts_model_dir};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -106,6 +106,120 @@ async fn start_recording_follows_the_voice_input_setting_and_the_model() {
     assert_eq!(no_model.code, "model_missing");
     assert_eq!(status["recording"]["sessionId"], json!("s1"));
     assert_eq!(status["recording"]["phase"], json!("listening"));
+}
+
+async fn choose_dictation(state: &AppState, provider: crate::voice::gemini::VoiceProvider) {
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_provider(crate::voice::gemini::VoiceMode::Dictation, Some(provider))
+        .await
+        .expect("save provider");
+}
+
+#[tokio::test]
+async fn a_gemini_start_with_a_broken_credential_store_surfaces_the_key_error_not_model_missing() {
+    let fakes = Fakes::default();
+    let state = AppState {
+        key_store: crate::voice::test_support::broken_keys(),
+        ..make_state(&fakes).await
+    };
+    enable_voice(&state).await;
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Gemini).await;
+
+    let err = start_recording(state, vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, crate::voice::gemini::GeminiError::KeyStore.code());
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_gemini_start_without_a_key_is_a_missing_key_error_not_model_missing() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    enable_voice(&state).await;
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Gemini).await;
+
+    let err = start_recording(state, vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        err.code,
+        crate::voice::gemini::GeminiError::MissingKey.code()
+    );
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_local_choice_or_local_once_with_a_key_and_no_model_still_asks_for_the_model() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let key = crate::voice::gemini::ApiKey::new(TEST_API_KEY).unwrap();
+    state.key_store.set(&key).unwrap();
+    enable_voice(&state).await;
+
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Local).await;
+    let saved_local = start_recording(state.clone(), vec![json!({ "sessionId": "s1" })])
+        .await
+        .unwrap_err();
+    choose_dictation(&state, crate::voice::gemini::VoiceProvider::Gemini).await;
+    let once = start_recording(state, vec![json!({ "sessionId": "s1", "localOnce": true })])
+        .await
+        .unwrap_err();
+
+    assert_eq!(saved_local.code, "model_missing");
+    assert_eq!(once.code, "model_missing");
+    // Refused before any sidecar was launched, so no probe wait is reachable.
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
+}
+
+/// A start with a saved key and no local model; `saved` is the Dictation choice (`None` = unset).
+async fn start_with_key_and_no_model(
+    saved: Option<crate::voice::gemini::VoiceProvider>,
+) -> (Fakes, Value) {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    let key = crate::voice::gemini::ApiKey::new(TEST_API_KEY).unwrap();
+    state.key_store.set(&key).unwrap();
+    enable_voice(&state).await;
+    if let Some(provider) = saved {
+        choose_dictation(&state, provider).await;
+    }
+    // The fake sidecar never answers the version probe, so its 5 s wait runs on the paused clock.
+    tokio::time::pause();
+
+    start_recording(state.clone(), vec![json!({ "sessionId": "s1" })])
+        .await
+        .expect("a Gemini start needs no local model");
+    settle().await;
+    let status = get_status(state, vec![]).await.unwrap();
+    (fakes, status)
+}
+
+#[tokio::test]
+async fn a_gemini_choice_with_a_key_starts_without_the_local_model() {
+    let (fakes, status) =
+        start_with_key_and_no_model(Some(crate::voice::gemini::VoiceProvider::Gemini)).await;
+
+    assert_eq!(status["model"], json!("missing"));
+    assert_eq!(status["recording"]["sessionId"], json!("s1"));
+    // One capture-only sidecar; no model download.
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 1);
+    assert_eq!(fakes.downloads.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn an_unset_provider_with_a_key_starts_without_the_local_model() {
+    let (fakes, status) = start_with_key_and_no_model(None).await;
+
+    assert_eq!(status["model"], json!("missing"));
+    assert_eq!(status["recording"]["sessionId"], json!("s1"));
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 1);
+    assert_eq!(fakes.downloads.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

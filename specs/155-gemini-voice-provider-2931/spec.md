@@ -168,6 +168,10 @@ Decided by Skippy, delegated by Stuart (away), each with its reason. Stuart may 
 
 Parked (not decided; hard to reverse or external): none in this slice. The Tier 3 custom-voice spike and any Google account or billing step stay with Stuart.
 
+### Session 2026-12-17 (#3019)
+
+- Q: Does the resolver rule change? -> A: No. A saved choice stands and an unset mode follows the key. Readiness follows it: Gemini plus a saved key needs no local model, Local needs its verified model, Gemini without a key is not ready. The shared readiness rule and its gates are specified in spec 156 (FR-P1 to FR-P6).
+
 ### Session 2026-12-17 (#3015, Stuart's decisions on the issue)
 
 - Q: How long may Stop plus transcription take? -> A: [DECIDED, Skippy] 60 s plus the recorded duration, from the `stop` write (FR-017). Reason: Stuart's run was under heavy RAM pressure, where a sidecar is slow but working; a fixed short limit would kill good transcriptions, and measuring from the last sign of life is impossible because the protocol sends no event while transcribing. Dead sidecars fail at once already.

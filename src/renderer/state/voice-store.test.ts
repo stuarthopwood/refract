@@ -145,6 +145,39 @@ describe('Gemini Dictation (#2932, FR-E1, FR-E4)', () => {
     expect(useVoiceGeminiStore.getState().localOnce).toEqual({ live: true })
   })
 
+  it('a_dismissed_dictation_alert_drops_an_unused_one_shot_flag_so_a_later_start_is_not_local', async () => {
+    const startRecording = vi.fn(async () => ({ ok: true, value: undefined }))
+    stubVoice({ startRecording: startRecording as never })
+    useVoiceGeminiStore.getState().useLocalThisTime('dictation')
+    useVoiceStore.getState().clearError()
+    await useVoiceStore.getState().startRecording('s1')
+    expect(startRecording).toHaveBeenCalledExactlyOnceWith('s1')
+  })
+
+  it('a_replacing_dictation_error_drops_an_unused_one_shot_flag', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    useVoiceGeminiStore.getState().useLocalThisTime('dictation')
+    handlers.geminiError(failure('gemini_rate_limited') as never)
+    expect(useVoiceGeminiStore.getState().localOnce).toEqual({})
+  })
+
+  it('clearing_the_dictation_alert_leaves_the_Live_and_Replies_flags_alone', () => {
+    stubVoice()
+    useVoiceGeminiStore.getState().useLocalThisTime('live')
+    useVoiceGeminiStore.getState().useLocalThisTime('replies')
+    useVoiceStore.getState().clearError()
+    expect(useVoiceGeminiStore.getState().localOnce).toEqual({ live: true, replies: true })
+  })
+
+  it('an_explicit_local_once_retry_sends_local_once_without_arming_the_flag', async () => {
+    const startRecording = vi.fn(async () => ({ ok: true, value: undefined }))
+    stubVoice({ startRecording: startRecording as never })
+    await useVoiceStore.getState().startRecording('s1', true)
+    await useVoiceStore.getState().startRecording('s2')
+    expect(startRecording.mock.calls).toEqual([['s1', true], ['s2']])
+  })
+
   it('a_dictation_error_after_the_call_returned_fills_the_dictation_error_slot_and_ends_the_recording', async () => {
     const { handlers } = stubVoice()
     initVoiceSubscription()

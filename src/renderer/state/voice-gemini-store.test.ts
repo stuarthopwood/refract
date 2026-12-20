@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcError, IpcErrorCode } from '../../shared/ipc'
 import type { GeminiModelList, Settings, VoiceMode, VoiceProvider } from '../../shared/model'
 import { DEFAULT_SETTINGS, useSettingsStore } from './settings-store'
-import { effectiveProvider, useVoiceGeminiStore } from './voice-gemini-store'
+import { effectiveProvider, useVoiceGeminiStore, voiceReadiness, type VoiceReadiness } from './voice-gemini-store'
 
 const bridge = {
   geminiKeyStatus: vi.fn(),
@@ -392,6 +392,48 @@ describe('effectiveProvider (#2931, FR-004, FR-012, research D5)', () => {
 
   it('with_no_key_every_unset_mode_resolves_to_Local_so_no_Gemini_request_is_made', () => {
     for (const mode of ['live', 'dictation', 'replies'] as const) expect(effectiveProvider(DEFAULT_SETTINGS, false, mode)).toBe('local')
+  })
+})
+
+describe('voiceReadiness (#3019, FR-P1, US7/AC1)', () => {
+  const settings = (patch: Partial<Settings>): Settings => ({ ...DEFAULT_SETTINGS, ...patch })
+  const providerKeys = { dictation: 'voiceDictationProvider', replies: 'voiceRepliesProvider' } as const
+  type Row = [provider: VoiceProvider | undefined, keySet: boolean | null, localModelReady: boolean, expected: VoiceReadiness]
+
+  const dictation: Row[] = [
+    ['gemini', true, true, 'ready'],
+    ['gemini', true, false, 'ready'],
+    ['gemini', false, true, 'gemini_missing_key'],
+    ['gemini', false, false, 'gemini_missing_key'],
+    ['gemini', null, true, 'gemini_missing_key'],
+    ['gemini', null, false, 'gemini_missing_key'],
+    ['local', true, true, 'ready'],
+    ['local', true, false, 'model_missing'],
+    ['local', false, true, 'ready'],
+    ['local', false, false, 'model_missing'],
+    ['local', null, true, 'ready'],
+    ['local', null, false, 'model_missing'],
+    [undefined, true, true, 'ready'],
+    [undefined, true, false, 'ready'],
+    [undefined, false, true, 'ready'],
+    [undefined, false, false, 'model_missing'],
+    [undefined, null, true, 'ready'],
+    [undefined, null, false, 'model_missing']
+  ]
+  const replies: Row[] = dictation.map(([provider, keySet, model, expected]) => [provider, keySet, model, expected === 'model_missing' ? 'tts_model_missing' : expected])
+
+  describe.each([
+    ['dictation', dictation],
+    ['replies', replies]
+  ] as const)('%s', (mode, table) => {
+    it.each(table)('provider_%s_keySet_%s_localModelReady_%s_is_%s', (provider, keySet, model, expected) => {
+      expect(voiceReadiness(settings(provider ? { [providerKeys[mode]]: provider } : {}), keySet, mode, model)).toBe(expected)
+    })
+  })
+
+  it('Local_without_its_model_names_the_model_of_its_own_mode', () => {
+    expect(voiceReadiness(settings({ voiceDictationProvider: 'local' }), true, 'dictation', false)).toBe('model_missing')
+    expect(voiceReadiness(settings({ voiceRepliesProvider: 'local' }), true, 'replies', false)).toBe('tts_model_missing')
   })
 })
 

@@ -26,6 +26,9 @@ use crate::usage::voice_recorder::{EndReason, RowId, VoiceCounts, VoiceMode, Voi
 
 pub(crate) const TRANSCRIPT: &str = "hello world";
 
+/// A neutral Gemini key for tests; any string `ApiKey::new` accepts (1-512 printable characters).
+pub(crate) const TEST_API_KEY: &str = "test-key-0000";
+
 /// Collects the local use the voice side reports, so no test opens a usage database.
 #[derive(Default)]
 pub(crate) struct FakeUsage(Mutex<Vec<(VoiceMode, u64)>>);
@@ -364,6 +367,26 @@ pub(crate) fn inert() -> Arc<VoiceService> {
 /// A fresh, empty in-memory Gemini key store for tests that build an `AppState`.
 pub(crate) fn memory_keys() -> Arc<dyn super::gemini::key_store::KeyStore> {
     Arc::new(super::gemini::key_store::MemoryKeyStore::default())
+}
+
+/// A Gemini key store whose every call fails, for the unreadable Credential Manager case.
+pub(crate) fn broken_keys() -> Arc<dyn super::gemini::key_store::KeyStore> {
+    use super::gemini::key_store::{KeyStore, KeyStoreError};
+
+    struct Broken;
+
+    impl KeyStore for Broken {
+        fn get(&self) -> Result<Option<super::gemini::ApiKey>, KeyStoreError> {
+            Err(KeyStoreError)
+        }
+        fn set(&self, _key: &super::gemini::ApiKey) -> Result<(), KeyStoreError> {
+            Err(KeyStoreError)
+        }
+        fn clear(&self) -> Result<(), KeyStoreError> {
+            Err(KeyStoreError)
+        }
+    }
+    Arc::new(Broken)
 }
 
 /// Lets the spawned fake sidecar and manager tasks run to quiescence without moving the clock.

@@ -31,7 +31,9 @@ const mocks = vi.hoisted(() => ({
   setLiveVoice: vi.fn(),
   liveError: null as { code: string; message: string } | null,
   useLocalThisTime: vi.fn(),
-  clearLiveError: vi.fn()
+  clearLiveError: vi.fn(),
+  download: vi.fn(),
+  models: { stt: 'ready', tts: 'ready' } as { stt: string; tts: string }
 }))
 
 vi.mock('@/state', () => ({
@@ -42,7 +44,8 @@ vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
   useVoiceGeminiStore: (select: (state: object) => unknown) => select(mocks.gemini)
 }))
 vi.mock('@/state/voice-store', () => ({
-  useVoiceStore: (select: (state: object) => unknown) => select({ liveError: mocks.liveError, clearLiveError: mocks.clearLiveError })
+  useVoiceStore: (select: (state: object) => unknown) =>
+    select({ liveError: mocks.liveError, clearLiveError: mocks.clearLiveError, download: mocks.download, status: { model: mocks.models.stt, tts: { model: mocks.models.tts } } })
 }))
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -89,11 +92,14 @@ interface Scene {
   settingsErrors?: Record<string, IpcError>
   localOnce?: Record<string, true>
   liveError?: { code: string; message: string } | null
+  speechModel?: string
+  ttsModel?: string
 }
 
-function render({ settings = {}, keySet = true, keyStatusError = null, keyError = null, keyEpoch = 0, models = {}, errors = {}, settingsErrors = {}, localOnce = {}, liveError = null }: Scene = {}): string {
+function render({ settings = {}, keySet = true, keyStatusError = null, keyError = null, keyEpoch = 0, models = {}, errors = {}, settingsErrors = {}, localOnce = {}, liveError = null, speechModel = 'ready', ttsModel = 'ready' }: Scene = {}): string {
   mocks.settings = settings
   mocks.liveError = liveError
+  mocks.models = { stt: speechModel, tts: ttsModel }
   mocks.gemini = { keySet, keyStatusError, keyError, keyEpoch, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel, setLiveVoice: mocks.setLiveVoice, useLocalThisTime: mocks.useLocalThisTime }
   mocks.selects.length = 0
   mocks.groups.length = 0
@@ -575,5 +581,51 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
   it('a_mode_error_without_detail_shows_only_the_fixed_text', () => {
     const html = render({ errors: { dictation: { code: 'gemini_error', message: 'x' } } })
     expect(alerts(html).filter((inner) => inner.includes('Gemini returned an error.')).join('')).not.toMatch(/Model|status/)
+  })
+
+  describe('with no local model (#3019, FR-P7, FR-E4, US7/AC4)', () => {
+    it.each([
+      ['live', 'Live conversation', 'stt'],
+      ['dictation', 'Dictation', 'stt'],
+      ['replies', 'Spoken replies', 'tts']
+    ] as const)('%s_swaps_Use_local_this_time_for_a_Download_model_button_that_downloads_its_own_model', (mode, label, kind) => {
+      const html = render({ errors: { [mode]: { code: 'gemini_offline', message: 'x' } }, speechModel: 'missing', ttsModel: 'missing' })
+      expect(html).not.toContain('Use local this time')
+      expect(html).toMatch(new RegExp(`<button[^>]*aria-label="Download model for ${label}"[^>]*>Download model</button>`))
+      mocks.buttons.find((props) => props['aria-label'] === `Download model for ${label}`)?.onClick?.({} as never)
+      expect(mocks.download).toHaveBeenCalledExactlyOnceWith(kind)
+      expect(mocks.useLocalThisTime).not.toHaveBeenCalled()
+    })
+
+    it('only_the_model_the_mode_needs_decides_the_action', () => {
+      const html = render({ errors: { replies: { code: 'gemini_offline', message: 'x' } }, speechModel: 'missing', ttsModel: 'ready' })
+      expect(html).toContain('Use local this time for Spoken replies')
+      expect(html).not.toContain('Download model')
+    })
+
+    it('the_download_button_reads_Downloading_and_stays_focusable_with_a_no_op_click_while_the_model_downloads', () => {
+      const html = render({ errors: { dictation: { code: 'gemini_offline', message: 'x' } }, speechModel: 'downloading' })
+      const tag = openingTag(html, 'gemini-fallback-dictation')
+      expect(tag).toContain('aria-disabled="true"')
+      expect(tag).toContain('aria-busy="true"')
+      expect(isDisabled(tag)).toBe(false)
+      expect(html).toMatch(/<button[^>]*id="gemini-fallback-dictation"[^>]*>Downloading…<\/button>/)
+      mocks.buttons.find((props) => props.id === 'gemini-fallback-dictation')?.onClick?.({} as never)
+      expect(mocks.download).not.toHaveBeenCalled()
+      expect(mocks.useLocalThisTime).not.toHaveBeenCalled()
+    })
+
+    it('verifying_reads_Downloading_too', () => {
+      const html = render({ errors: { dictation: { code: 'gemini_offline', message: 'x' } }, speechModel: 'verifying' })
+      expect(html).toMatch(/<button[^>]*id="gemini-fallback-dictation"[^>]*>Downloading…<\/button>/)
+    })
+
+    it('one_button_with_the_same_id_serves_every_state_so_keyboard_focus_survives_the_swap', () => {
+      const errors = { dictation: { code: 'gemini_offline' as const, message: 'x' } }
+      const states = ['ready', 'missing', 'downloading', 'verifying', 'ready'].map((speechModel) => render({ errors, speechModel }))
+      for (const html of states) expect(html.match(/<button[^>]*id="gemini-fallback-dictation"/g)).toHaveLength(1)
+      expect(states.map((html) => openingTag(html, 'gemini-fallback-dictation').includes('aria-busy="true"'))).toEqual([false, false, true, true, false])
+      expect(states.map((html) => /id="gemini-fallback-dictation"[^>]*>([^<]*)</.exec(html)?.[1])).toEqual(['Use local this time', 'Download model', 'Downloading…', 'Downloading…', 'Use local this time'])
+    })
   })
 })

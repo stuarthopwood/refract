@@ -1,4 +1,5 @@
-// One voice mode's Local | Gemini choice, its model picker, and the inline error with the one-shot "Use local this time".
+// One voice mode's Local | Gemini choice, its model picker, and the inline error with the one-shot "Use local this time"
+// (or Download model when Local has no model to run).
 import { InlineStatus } from '@/components/InlineStatus'
 import { OptionSelect } from '@/components/OptionSelect'
 import { RecommendedBadge } from '@/components/RecommendedBadge'
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useSettingsStore } from '@/state'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
+import { useVoiceStore } from '@/state/voice-store'
 import type { VoiceProvider } from '../../../shared/model'
 import { GEMINI_NO_KEY_REASON, geminiFailureText, type VoiceModeDescriptor } from './gemini-voice-text'
 
@@ -26,6 +28,10 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
   const setProvider = useVoiceGeminiStore((state) => state.setProvider)
   const setModel = useVoiceGeminiStore((state) => state.setModel)
   const useLocalThisTime = useVoiceGeminiStore((state) => state.useLocalThisTime)
+  const modelKind = mode === 'replies' ? 'tts' : 'stt'
+  const localState = useVoiceStore((state) => (modelKind === 'tts' ? state.status?.tts.model : state.status?.model))
+  const download = useVoiceStore((state) => state.download)
+  const localModelMissing = localState !== undefined && localState !== 'ready'
   const options = list?.models.map((entry) => entry.id) ?? []
   const names = new Map(list?.models.map((entry) => [entry.id, entry.displayName]))
   const latest = new Set(list?.models.filter((entry) => entry.latest).map((entry) => entry.id))
@@ -34,6 +40,10 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
   const defaultName = list?.defaultModelId ? (names.get(list.defaultModelId) ?? list.defaultModelId) : null
 
   const geminiError = provider === 'gemini' ? error : undefined
+  // One button whose label and handler follow the Local model, so keyboard focus survives the swap; aria-disabled (not disabled) keeps it focusable while the download runs.
+  const downloading = localState === 'downloading' || localState === 'verifying'
+  const fallbackText = downloading ? 'Downloading…' : localModelMissing ? 'Download model' : 'Use local this time'
+  const fallbackAria = downloading ? `Downloading model for ${label}` : localModelMissing ? `Download model for ${label}` : `Use local this time for ${label}`
 
   return (
     <SettingRow
@@ -65,8 +75,21 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
             </InlineStatus>
           )}
           {geminiError && (
-            <Button variant="ghost" size="sm" aria-label={`Use local this time for ${label}`} onClick={() => useLocalThisTime(mode)}>
-              Use local this time
+            <Button
+              key="gemini-fallback"
+              id={`gemini-fallback-${mode}`}
+              variant="ghost"
+              size="sm"
+              aria-label={fallbackAria}
+              aria-disabled={downloading || undefined}
+              aria-busy={downloading || undefined}
+              onClick={() => {
+                if (downloading) return
+                if (localModelMissing) void download(modelKind)
+                else useLocalThisTime(mode)
+              }}
+            >
+              {fallbackText}
             </Button>
           )}
           {localOnce && !geminiError && (

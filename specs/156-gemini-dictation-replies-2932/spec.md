@@ -51,6 +51,13 @@ Every Gemini Dictation and Spoken-reply call that reaches Gemini, successful or 
 
 `pnpm ci:local` passes, files stay under 600 lines, comments are why-only. [FR-Q1]
 
+### US7: Readiness follows the provider (issue #3019, AC1 to AC3; AC4 from the 2026-12-17 decision)
+
+1. Given Dictation is Gemini, a key is saved and no local model exists, when the user turns Voice input on, then it succeeds; the switch is enabled, the Dictate action is listed and the composer mic shows. Given Spoken replies is Gemini with a key, the switch is enabled and `setVoiceRepliesEnabled(true)` succeeds without the TTS model. With a Local provider each still needs its model. [FR-P1, FR-P2]
+2. Given Dictation is Gemini (or unset) with a saved key, when a recording starts, then it never returns `model_missing`; a credential-store error with Gemini chosen shows the Gemini error. [FR-P3]
+3. Given the local route fails with `model_missing`, then the Alert reads "Local dictation needs the speech model." with Download model, plus Use Gemini when a key is saved; Use Gemini sets the Dictation provider to Gemini and retries; with no key it is absent. [FR-P4]
+4. Given a Gemini Dictation error shows (composer Alert or the Settings Dictation row), when the user presses "Use local this time", then the start runs once with Local at once and no flag stays armed; a later mic press or Dictate action follows the saved provider. With no local model downloaded the action is **Download model** instead. [FR-P7]
+
 ## Functional requirements
 
 ### Dictation
@@ -83,7 +90,7 @@ Every Gemini Dictation and Spoken-reply call that reaches Gemini, successful or 
 - **FR-E1** The four error classes (`gemini_missing_key`, `gemini_invalid_key`, `gemini_offline`, `gemini_rate_limited`) map to the #2931 plain-English texts and show inline, next to the control that failed (composer voice area for Dictation; the reply line or Spoken replies row for replies), never as a toast. `gemini_error` and `gemini_custom_voice_unavailable` show the same way.
 - **FR-E2** Each inline error offers exactly one action, "Use local this time"; there is no "Dismiss".
 - **FR-E3** For Spoken replies, "Use local this time" speaks that reply's text once through the local path.
-- **FR-E4** For Dictation, "Use local this time" arms the next push-to-talk press to run locally, once. The failed clip is already discarded (FR-D3).
+- **FR-E4** For Dictation, "Use local this time" retries the start once with Local at once (FR-P7); the failed clip is already discarded (FR-D3).
 - **FR-E5** Neither action changes a saved provider, model or voice.
 
 ### Usage and security
@@ -92,6 +99,15 @@ Every Gemini Dictation and Spoken-reply call that reaches Gemini, successful or 
 - **FR-S1** The #2931 invariants hold: the key never reaches the renderer, logs, events or `settings.json`; the CSP is unchanged; no audio, transcript or key is logged. Cloud audio and text leave the device only for a mode whose resolved provider is Gemini.
 - **FR-S2** Custom voice IDs are user data stored in `settings.json`, not secrets; no ID is a shipped default (FR-V6).
 - **FR-Q1** New files stay under 600 lines, no types/constants dumping grounds, why-only comments, co-located tests for every FR.
+
+### Voice readiness by provider (#3019)
+- **FR-P1** One shared readiness rule answers "can this voice mode run?" from the resolved provider (`resolve_provider` semantics) and key presence: Gemini plus a saved key is ready with no local model; Local needs its verified model; Gemini without a key is not ready and reports `gemini_missing_key`. Rust has one implementation; the renderer has one mirror beside `effectiveProvider`.
+- **FR-P2** The rule gates the Voice input switch (Rust `settings.setVoiceInputEnabled` and `VoiceSection`), the Dictate palette action, the composer mic, and the Spoken replies switch (Rust `settings.setVoiceRepliesEnabled` and the Personal Agent switch, with the TTS model). With a Local provider they still return `model_missing` and `tts_model_missing`.
+- **FR-P3** A `voice.startRecording` with Dictation resolved to Gemini and a key saved never returns `model_missing` or takes the local route, including provider unset plus key saved. A credential-store read error with Gemini chosen surfaces the Gemini error.
+- **FR-P4** A `model_missing` from the local route reads "Local dictation needs the speech model." with **Download model**; when a key is saved it also offers **Use Gemini**, which sets `voiceDictationProvider` to `gemini` and retries the start. Both live in the shared voice Alert, in that DOM order; focus stays on the mic.
+- **FR-P5** The `src/shared/model.ts` provider comment says an absent provider follows the key (Gemini with a saved key, otherwise Local).
+- **FR-P6** Each FR in this section has a co-located test; tests that pinned the old gate are updated, and the Local-only cases keep their coverage.
+- **FR-P7** "Use local this time" for Dictation (composer Alert and `GeminiModeRow`) retries the start with `localOnce` immediately; the one-shot flag is consumed by that retry or cleared when unused (alert dismissed or replaced), so no hidden armed state survives. With no local model downloaded the action is **Download model** instead.
 
 ## UI layout
 
@@ -114,6 +130,14 @@ Condensed from the ui-architect-v3 ruling (13 numbered decisions). Each is **Dec
 **Shared-component changes this ruling needs** (T364 to T366 in tasks.md, each with a co-located test): `OptionSelect` gains `groups` and `optionDescription` (decision 4, plus `SelectItem` `description` only if needed); `ValidatedTextField` gains `describedBy` (decision 5); `VoiceMessageAlert` gains the `'useLocal'` action kind (decision 10).
 
 **Reconciled 2026-12-16 (see Clarifications "Session 2026-12-16 (reconciliation)"):** (a) a custom voice may be added with no key and is stored as "Not checked" (FR-V3); (b) the display name cap is 40 characters (FR-V2) and "Use local this time" is the only error action (FR-E2); (c) the unknown-ID text is "Google has no voice with this ID." (FR-V3); (d) a failed call records `EndReason::Error` (FR-U1, FR-U2). The FRs, tasks, data model and contract match this ruling.
+
+## Edge cases (#3019)
+
+- A Local provider with no model still refuses: `model_missing` for Voice input and the local start, `tts_model_missing` for Spoken replies. #2748 (Spoken replies on while the model is missing) is not regressed.
+- Provider unset and a key saved resolves to Gemini everywhere, readiness included; provider unset and no key resolves to Local.
+- A credential-store read error with Gemini chosen surfaces the Gemini error, not `model_missing`; with the provider unset the read failure still lets the local path run (nothing chose Gemini).
+- No key is read until a Gemini route needs it; readiness takes the key-saved boolean, and the key is never logged or sent to the renderer.
+- "Use Gemini" is absent with no key saved. "Use local this time" retries once at once; a later start never inherits a Local route from an earlier alert.
 
 ## Accessibility
 
@@ -155,3 +179,13 @@ Live (#2504), the Usage page (#2933), in-app voice replication upload, streaming
 - Q: Does spec 156 define a usage data type, and does a failed call record usage? -> A: Decided (Skippy, delegated by Stuart 2026-12-16): no `CallUsage` type and no recorder interface, stub or no-op; the call site exposes model, seconds and raw `usageMetadata`, and the wiring uses #2933's `VoiceUsageRecorder::record` and `parse_usage_metadata` ([API comment](https://github.com/stuarthopwood/refract/issues/2932#issuecomment-7755822581)), because a second type would duplicate #2933's `VoiceCounts`. A failed call records `EndReason::Error`, because #2933's recorder has that reason for exactly this case and a failure then shows on the Usage page; this reverses "a failed call records no usage". The pairwise merge-order rule is unchanged.
 
 Parked (not decided; hard to reverse or external, with Stuart): streaming transcription (`gemini-transcribe-live-1`) after #2504's WebSocket client lands; whether Dictation should later retain a failed clip for a local retry; the Tier 3 custom-voice spike on Live; any Google account, billing or consent-recording step.
+
+### Session 2026-12-17 (#3019, grilled by Stuart with grill-with-docs; all resolved, none deferred)
+
+- Q: What gates voice readiness? -> A: Decided (Stuart 2026-12-17): every gate uses the resolved provider through one shared readiness rule (Rust beside `resolve.rs`, one renderer mirror beside `effectiveProvider`), taking "a key is saved" as a boolean. Gemini plus a saved key needs no local model for the Voice input switch, the Dictate action, the composer mic or the Spoken replies switch (TTS model); Local still needs its verified model; Gemini without a key is not ready and says so (FR-P1, FR-P2).
+- Q: Why can a start take the local route with Gemini chosen? -> A: Decided (Stuart 2026-12-17): find and fix the cause, pinned by a regression test that a start with Dictation resolved to Gemini and a key saved never returns `model_missing`, including provider unset plus key saved; a credential-store read error with Gemini chosen surfaces the Gemini error (FR-P3).
+- Q: What does the local-route error say? -> A: Decided (Stuart 2026-12-17): "Local dictation needs the speech model." with **Download model** and, only when a key is saved, **Use Gemini** (sets `voiceDictationProvider` to `gemini` and retries); the shared voice Alert carries both, no new component (FR-P4).
+- Q: The stale provider comment? -> A: Decided (Stuart 2026-12-17): the `src/shared/model.ts` comment says an absent provider follows the key (FR-P5).
+- Q: Scope and tests? -> A: Decided (Stuart 2026-12-17): one PR with tests for each decision; tests that pin the old behaviour are updated, not deleted, and the Local-only case keeps its coverage (FR-P6). Amendment the same day: the Spoken replies switch in Settings > Personal Agent follows the same rule (the `spokenRepliesBlocker` helper tests only the local TTS state today).
+- Q: How long does "Use local this time" for Dictation last? -> A: Decided (Stuart 2026-12-17): immediate retry only. It retries with Local at once, from both the composer Alert and the `GeminiModeRow` entry; the flag clears if unused, with no hidden armed state; with no local model downloaded the action becomes **Download model** (FR-P7, FR-E4). This supersedes the 2026-12-16 decision that it arms the next push-to-talk press, which let a stale flag send a later Gemini dictation to the missing local model.
+- Note: spec 155's resolver rule is unchanged; the readiness rule is recorded in its Session 2026-12-17 entry.

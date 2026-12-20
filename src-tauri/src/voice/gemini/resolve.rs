@@ -18,6 +18,29 @@ pub fn resolve_provider(
     }
 }
 
+/// Whether one voice mode can run, and if not, why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Readiness {
+    Ready,
+    LocalModelMissing,
+    GeminiKeyMissing,
+}
+
+/// Readiness of a mode from its saved choice. Gemini with a saved key needs no local model; the
+/// local provider needs its own verified one. `key_set` is presence only, never the key.
+pub fn voice_readiness(
+    saved: Option<VoiceProvider>,
+    key_set: bool,
+    local_model_ready: bool,
+) -> Readiness {
+    match resolve_provider(saved, key_set, false) {
+        Ok(VoiceProvider::Gemini) => Readiness::Ready,
+        Ok(VoiceProvider::Local) if local_model_ready => Readiness::Ready,
+        Ok(VoiceProvider::Local) => Readiness::LocalModelMissing,
+        Err(_) => Readiness::GeminiKeyMissing,
+    }
+}
+
 #[cfg(test)]
 #[path = "resolve.test.rs"]
 mod tests;

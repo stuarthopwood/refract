@@ -3,6 +3,7 @@ use crate::events::EventSink;
 use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
+use crate::voice::gemini::{ApiKey, VoiceProvider};
 use serde_json::json;
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as AsyncMutex;
@@ -26,6 +27,21 @@ async fn make_state() -> AppState {
         app_handle: app_handle_slot,
         session_manager,
     }
+}
+
+fn put_key(state: &AppState) {
+    let key = ApiKey::new(crate::voice::test_support::TEST_API_KEY).unwrap();
+    state.key_store.set(&key).unwrap();
+}
+
+async fn choose(state: &AppState, mode: VoiceMode, provider: Option<VoiceProvider>) {
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_provider(mode, provider)
+        .await
+        .unwrap();
 }
 
 fn small_manifest() -> Manifest {
@@ -143,23 +159,87 @@ async fn send_on_release_is_stored_and_returned() {
     assert!(state.settings.lock().await.get().voice.send_on_release);
 }
 
-#[test]
-fn the_model_gate_opens_only_when_every_file_is_on_disk_at_full_size() {
-    let dir = tempfile::tempdir().unwrap();
+async fn enable_input(state: &AppState, manifest: &Manifest) -> Result<Value, IpcError> {
+    set_input(state.clone(), vec![json!({ "enabled": true })], manifest).await
+}
+
+#[tokio::test]
+async fn the_local_model_gate_opens_only_when_every_file_is_on_disk_at_full_size() {
+    let state = make_state().await;
     let manifest = small_manifest();
+    let dir = model_dir(&state.data_dir);
+    std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(
-        require_model(dir.path(), &manifest).unwrap_err().code,
+        enable_input(&state, &manifest).await.unwrap_err().code,
         "model_missing"
     );
 
-    std::fs::write(dir.path().join("a.bin"), b"ab").unwrap();
+    std::fs::write(dir.join("a.bin"), b"ab").unwrap();
     assert_eq!(
-        require_model(dir.path(), &manifest).unwrap_err().code,
+        enable_input(&state, &manifest).await.unwrap_err().code,
         "model_missing"
     );
 
-    std::fs::write(dir.path().join("a.bin"), b"abc").unwrap();
-    assert!(require_model(dir.path(), &manifest).is_ok());
+    std::fs::write(dir.join("a.bin"), b"abc").unwrap();
+    assert!(enable_input(&state, &manifest).await.is_ok());
+}
+
+#[tokio::test]
+async fn enabling_on_gemini_with_a_key_needs_no_local_model() {
+    for saved in [Some(VoiceProvider::Gemini), None] {
+        let state = make_state().await;
+        put_key(&state);
+        choose(&state, VoiceMode::Dictation, saved).await;
+
+        let result = enable_input(&state, &small_manifest())
+            .await
+            .expect("Gemini transcribes without a model");
+
+        assert_eq!(result["voiceInputEnabled"], json!(true), "{saved:?}");
+        assert!(state.settings.lock().await.get().voice.input_enabled);
+    }
+}
+
+#[tokio::test]
+async fn enabling_on_the_local_provider_is_model_missing_even_with_a_key() {
+    let state = make_state().await;
+    put_key(&state);
+    choose(&state, VoiceMode::Dictation, Some(VoiceProvider::Local)).await;
+
+    let err = enable_input(&state, &small_manifest())
+        .await
+        .expect_err("local needs its model");
+
+    assert_eq!(err.code, "model_missing");
+    assert!(!state.settings.lock().await.get().voice.input_enabled);
+}
+
+#[tokio::test]
+async fn enabling_on_gemini_without_a_key_is_a_missing_key_error_not_a_model_error() {
+    let state = make_state().await;
+    choose(&state, VoiceMode::Dictation, Some(VoiceProvider::Gemini)).await;
+
+    let err = enable_input(&state, &small_manifest())
+        .await
+        .expect_err("no key");
+
+    assert_eq!(err.code, GeminiError::MissingKey.code());
+    assert!(!state.settings.lock().await.get().voice.input_enabled);
+}
+
+#[tokio::test]
+async fn a_credential_store_error_with_gemini_chosen_surfaces_the_key_store_error() {
+    let state = AppState {
+        key_store: crate::voice::test_support::broken_keys(),
+        ..make_state().await
+    };
+    choose(&state, VoiceMode::Dictation, Some(VoiceProvider::Gemini)).await;
+
+    let err = enable_input(&state, &small_manifest())
+        .await
+        .expect_err("store unreadable");
+
+    assert_eq!(err.code, GeminiError::KeyStore.code());
 }
 
 fn small_tts_manifest() -> TtsManifest {
@@ -262,6 +342,43 @@ async fn switching_replies_off_needs_neither_model_nor_clip() {
         .expect("off is always allowed");
 
     assert_eq!(result["voiceRepliesEnabled"], json!(false));
+}
+
+#[tokio::test]
+async fn replies_on_gemini_with_a_key_need_no_local_voice_model() {
+    for saved in [Some(VoiceProvider::Gemini), None] {
+        let state = make_state().await;
+        put_key(&state);
+        choose(&state, VoiceMode::Replies, saved).await;
+
+        let result = enable(&state).await.expect("Gemini speaks without a model");
+
+        assert_eq!(result["voiceRepliesEnabled"], json!(true), "{saved:?}");
+        assert!(state.settings.lock().await.get().voice.replies_enabled);
+    }
+}
+
+#[tokio::test]
+async fn replies_on_the_local_provider_still_need_the_voice_model_even_with_a_key() {
+    let state = make_state().await;
+    put_key(&state);
+    choose(&state, VoiceMode::Replies, Some(VoiceProvider::Local)).await;
+
+    let err = enable(&state).await.expect_err("local needs its model");
+
+    assert_eq!(err.code, "tts_model_missing");
+    assert!(!state.settings.lock().await.get().voice.replies_enabled);
+}
+
+#[tokio::test]
+async fn replies_on_gemini_without_a_key_are_a_missing_key_error_not_a_model_error() {
+    let state = make_state().await;
+    choose(&state, VoiceMode::Replies, Some(VoiceProvider::Gemini)).await;
+
+    let err = enable(&state).await.expect_err("no key");
+
+    assert_eq!(err.code, GeminiError::MissingKey.code());
+    assert!(!state.settings.lock().await.get().voice.replies_enabled);
 }
 
 #[tokio::test]

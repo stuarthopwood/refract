@@ -2,15 +2,19 @@
 // `settings.setVoiceSendOnRelease` (#2500) and `settings.setVoiceRepliesEnabled` (#2502). Own file
 // for the 600-line cap of `settings.rs`.
 // Each takes one object argument, as the renderer bridge sends it.
-use std::path::Path;
 
 use serde_json::Value;
 
 use crate::store::settings::voice::validate_chord;
-use crate::voice::manifest::{self, Manifest};
+use crate::voice::manifest::Manifest;
 use crate::voice::manifest_tts::TtsManifest;
 use crate::voice::{model_dir, model_files_present, tts_model_dir};
 
+use crate::voice::gemini::resolve::Readiness;
+use crate::voice::gemini::{GeminiError, VoiceMode};
+
+use super::voice_gemini::gemini_error;
+use super::voice_gemini_dictation::mode_readiness;
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
 pub fn register(d: &mut Dispatcher) {
@@ -27,16 +31,21 @@ fn bool_field(channel: &str, args: &[Value], field: &str) -> Result<bool, IpcErr
         .ok_or_else(|| invalid_argument(format!("{channel} expects {{ {field}: boolean }}")))
 }
 
-/// Turning voice input on needs the model on disk; the downloader only renames a file into place
-/// after it verified, so a full-size file under its final name is a verified one.
-fn require_model(model_dir: &Path, manifest: &Manifest) -> Result<(), IpcError> {
-    if model_files_present(model_dir, manifest) {
-        Ok(())
-    } else {
-        Err(IpcError::new(
-            "model_missing",
-            "Download the speech model before turning voice input on",
-        ))
+/// Turning a mode on needs its resolved provider to be able to run: Gemini with a saved key needs
+/// no local model, the local provider needs its verified one.
+async fn require_ready(
+    state: &AppState,
+    mode: VoiceMode,
+    local_model_ready: bool,
+    missing: (&'static str, &'static str),
+) -> Result<(), IpcError> {
+    match mode_readiness(state, mode, local_model_ready)
+        .await
+        .map_err(gemini_error)?
+    {
+        Readiness::Ready => Ok(()),
+        Readiness::LocalModelMissing => Err(IpcError::new(missing.0, missing.1)),
+        Readiness::GeminiKeyMissing => Err(gemini_error(GeminiError::MissingKey)),
     }
 }
 
@@ -50,20 +59,38 @@ pub(super) async fn finish(
     Ok(value)
 }
 
+/// Turns dictation on or off; turning it on needs the resolved provider to be ready.
+async fn set_input(
+    state: AppState,
+    args: Vec<Value>,
+    manifest: &Manifest,
+) -> Result<Value, IpcError> {
+    let enabled = bool_field("settings.setVoiceInputEnabled", &args, "enabled")?;
+    if enabled {
+        require_ready(
+            &state,
+            VoiceMode::Dictation,
+            // A full-size file under its final name is a verified one: the downloader only
+            // renames a file into place after it verified.
+            model_files_present(&model_dir(&state.data_dir), manifest),
+            (
+                "model_missing",
+                "Download the speech model before turning voice input on",
+            ),
+        )
+        .await?;
+    }
+    let saved = state
+        .settings
+        .lock()
+        .await
+        .set_voice_input_enabled(enabled)
+        .await;
+    finish(&state, saved).await
+}
+
 pub fn set_voice_input_enabled(state: AppState, args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        let enabled = bool_field("settings.setVoiceInputEnabled", &args, "enabled")?;
-        if enabled {
-            require_model(&model_dir(&state.data_dir), manifest::Manifest::pinned())?;
-        }
-        let saved = state
-            .settings
-            .lock()
-            .await
-            .set_voice_input_enabled(enabled)
-            .await;
-        finish(&state, saved).await
-    })
+    Box::pin(async move { set_input(state, args, Manifest::pinned()).await })
 }
 
 pub fn set_voice_push_to_talk_key(state: AppState, args: Vec<Value>) -> HandlerFuture {
@@ -100,16 +127,19 @@ pub fn set_voice_send_on_release(state: AppState, args: Vec<Value>) -> HandlerFu
     })
 }
 
-/// Spoken replies need only the verified text-to-speech files: they include the default voice, so
-/// a user clip is optional.
+/// Spoken replies on the local provider need only the verified text-to-speech files: they include
+/// the default voice, so a user clip is optional. Gemini with a key needs none.
 async fn enable_replies(state: &AppState, tts: &TtsManifest) -> Result<(), IpcError> {
-    if !model_files_present(&tts_model_dir(&state.data_dir), &tts.files_manifest()) {
-        return Err(IpcError::new(
+    require_ready(
+        state,
+        VoiceMode::Replies,
+        model_files_present(&tts_model_dir(&state.data_dir), &tts.files_manifest()),
+        (
             "tts_model_missing",
             "Download the spoken-replies voice model before turning spoken replies on",
-        ));
-    }
-    Ok(())
+        ),
+    )
+    .await
 }
 
 async fn set_replies(
