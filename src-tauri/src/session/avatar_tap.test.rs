@@ -113,6 +113,28 @@ async fn the_pose_starts_from_the_status_the_session_already_has() {
 }
 
 #[tokio::test]
+async fn a_frame_signal_that_landed_before_the_tap_ran_is_not_overwritten_by_the_seed() {
+    let (driver, sink) = recording_driver();
+    driver.signal("p1", AvatarSignal::ToolRunning, Instant::now());
+    let before = driver
+        .state("p1")
+        .expect("the frame produced a snapshot")
+        .rest_emotion;
+    let (_tx, rx) = watch::channel(SessionStatus::Idle);
+    let task = tokio::spawn(run(
+        driver.clone(),
+        "p1".into(),
+        rx,
+        Duration::from_secs(3600),
+        Instant::now,
+    ));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(sink.lock().unwrap().len(), 1, "the seed emitted nothing");
+    assert_eq!(driver.state("p1").map(|e| e.rest_emotion), Some(before));
+    task.abort();
+}
+
+#[tokio::test]
 async fn the_periodic_tick_puts_a_silent_idle_session_to_sleep() {
     let (driver, sink) = recording_driver();
     let (tx, rx) = watch::channel(SessionStatus::Idle);
@@ -189,6 +211,10 @@ async fn only_a_personal_agent_session_gets_a_tap() {
     );
     // A contended registry would settle in a task instead; give that a beat before the last check.
     tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        driver.is_tracked(&personal),
+        "the Personal Session stays tracked once the task has settled"
+    );
     assert!(!driver.is_tracked(&project));
 }
 
