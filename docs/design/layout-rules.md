@@ -26,6 +26,7 @@ In a pane narrower than 420px, line 1 holds the title, its leading status glyph 
 - The title keeps at least 65% of the row's content width.
 - Persona names, roles, subagent counts, lane counts, worktree names and a Hidden marker go on line 2.
 - The checklist action rail (FR-869) is the one place line 2 may wrap onto a second line, as a unit.
+- **Checklist row exception (FR-862).** The row is a container. Below a 320px container width the owner marker and the Next chip move to the line under the title, left-aligned, so the title keeps the full width; at 320px and wider they stay on line 1.
 
 ```text
 Line 1: [icon] chore: Deploy alert manifest and patched versions        3h
