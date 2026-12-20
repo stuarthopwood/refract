@@ -140,8 +140,11 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
       expect(html).not.toContain('Push-to-talk key')
     })
 
-    it('says_a_change_applies_from_the_next_recording', () => {
-      expect(render({}, 'ready')).toContain('A change applies from your next recording.')
+    it('describes_the_recording_style_only_with_the_next_recording_sentence', () => {
+      const html = render({}, 'ready')
+      expect(html).toMatch(/>A change applies from your next recording\.</)
+      expect(html).not.toContain('Click starts and stops a recording')
+      expect(html).not.toContain('Hold records only while')
     })
 
     it('names_the_style_group_after_the_Recording_style_label_and_the_helper_text', () => {

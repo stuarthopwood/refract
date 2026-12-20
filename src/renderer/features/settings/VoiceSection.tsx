@@ -62,7 +62,7 @@ export function VoiceSection() {
           label="Recording style"
           labelAsText
           layout="stacked"
-          description="Click starts and stops a recording; Hold records only while you hold the button or key. A change applies from your next recording."
+          description="A change applies from your next recording."
         >
           <ToggleGroup
             type="single"
