@@ -378,7 +378,7 @@ describe('AgentsGroupSection', () => {
     const header = buttons.find((tag) => /\saria-expanded="/.test(tag))
     const selectedRow = buttons.find((tag) => /\saria-current="true"/.test(tag))
     const otherRow = buttons.find((tag) => !/\saria-expanded="/.test(tag) && !/\saria-current="/.test(tag))
-    for (const [button, padding] of [[header, 'py-1'], [selectedRow, 'py-1.5'], [otherRow, 'py-1.5']] as const) {
+    for (const [button, padding] of [[header, 'py-1'], [selectedRow, 'py-1'], [otherRow, 'py-1']] as const) {
       expect(button).toMatch(/class="[^"]*\bpx-2\b[^"]*"/)
       expect(button).toContain(` ${padding} `)
     }

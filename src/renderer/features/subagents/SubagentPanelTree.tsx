@@ -135,7 +135,7 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
         aria-describedby={hasLine2 ? workingOnId : undefined}
         onClick={() => onSelect(sessionId, row)}
         {...focusProps}
-        className={cn('relative grid min-h-11 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center justify-start gap-x-2 gap-y-0.5 rounded-md bg-surface-1 px-2 py-1.5 text-left text-sm whitespace-normal hover:bg-surface-hover aria-[current=true]:bg-accent forced-colors:aria-[current=true]:border forced-colors:aria-[current=true]:border-[Highlight]', INSET_FOCUS_OUTLINE_CLASS)}
+        className={cn('relative grid min-h-11 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center justify-start gap-x-2 gap-y-1 rounded-md bg-surface-1 px-2 py-1 text-left text-sm whitespace-normal hover:bg-surface-hover aria-[current=true]:bg-accent forced-colors:aria-[current=true]:border forced-colors:aria-[current=true]:border-[Highlight]', INSET_FOCUS_OUTLINE_CLASS)}
       >
         {selected && <ActiveIndicatorBar />}
         <span className="flex shrink-0 items-center gap-1 text-xs">
