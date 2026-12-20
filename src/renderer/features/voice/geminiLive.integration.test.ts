@@ -158,6 +158,18 @@ describe('Gemini Live composer with a fake bridge (#2504)', () => {
     expect(renderLive()).toContain('role="status"')
   })
 
+  it('Given a failure with model, status and reason, Then the visible alert shows the detail line', () => {
+    useVoiceStore.getState().applyLiveError({ ...failure('gemini_error', true), model: 'gemini-nonexistent-live', status: 1008, reason: 'Model not found' })
+    expect(renderLive()).toContain('[overflow-wrap:anywhere]">Model gemini-nonexistent-live, status 1008. Google said: Model not found.</')
+  })
+
+  it('Given a failure with no detail fields, Then the visible alert shows no detail line', () => {
+    useVoiceStore.getState().applyLiveError(failure('gemini_error', true))
+    const html = renderLive()
+    expect(html).toContain('role="status"')
+    expect(html).not.toContain('[overflow-wrap:anywhere]')
+  })
+
   it('Given a start refused with live_local_unavailable, Then only Open Voice settings shows, with no local option', async () => {
     bridge.refuseNextStart('live_local_unavailable')
     await expect(useVoiceStore.getState().startLive(SESSION, true)).resolves.toBe(false)
