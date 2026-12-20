@@ -18,6 +18,8 @@ interface PersonaNameProps {
   titleClassName?: string
   /** Told whether the keyboard-focus tooltip is open (a stable function), so a sibling glyph tooltip can yield to it. */
   onFocusOpenChange?: (open: boolean) => void
+  /** An extra tooltip line, for example that the agent runs in the background; shown whenever the name tooltip opens. */
+  tooltipFooter?: string
 }
 
 /** The tooltip for a persona: who it is, and the OMP id the agent is known by. */
@@ -26,10 +28,10 @@ export function personaTooltip({ displayName, title, ompId }: Pick<PersonaNamePr
   return ompId ? `${displayName}, ${title} (OMP id: ${ompId})` : `${displayName}, ${title}`
 }
 
-export function PersonaName({ displayName, title, ompId, focused, onFocusOpenChange, className, titleClassName }: PersonaNameProps) {
+export function PersonaName({ displayName, title, ompId, focused, onFocusOpenChange, tooltipFooter, className, titleClassName }: PersonaNameProps) {
   const hasPersona = Boolean(title)
   return (
-    <TruncatedText tooltip={personaTooltip({ displayName, title, ompId })} alwaysTooltip={hasPersona && Boolean(ompId)} focused={focused} onFocusOpenChange={onFocusOpenChange} className={className}>
+    <TruncatedText tooltip={personaTooltip({ displayName, title, ompId })} alwaysTooltip={hasPersona && Boolean(ompId)} focused={focused} onFocusOpenChange={onFocusOpenChange} tooltipFooter={tooltipFooter} className={className}>
       {displayName}
       {hasPersona && <span className={cn('font-normal text-muted-foreground', titleClassName)}>{`, ${title}`}</span>}
     </TruncatedText>

@@ -58,33 +58,58 @@ function AgentElapsed({ summary }: { summary: AgentRow['summary'] }) {
 
 const BACKGROUND_TOOLTIP = 'Runs in the background (async task)'
 
+/** The decorative background glyph; the row's screen-reader-only ", background" carries the meaning, and `focused` is the owner-derived value so only one tooltip opens. */
+function BackgroundGlyph({ focused, className }: { focused: boolean; className: string }) {
+  return (
+    <HoverFocusTooltip tooltip={BACKGROUND_TOOLTIP} focused={focused} className={className}>
+      <LayersIcon className="size-3.5 text-muted-foreground" />
+    </HoverFocusTooltip>
+  )
+}
+
+type AgentNameProps = { summary: AgentRow['summary']; sessionId: string; focused: boolean; hasLine2: boolean; onFocusOpenChange: (open: boolean) => void }
+
 /** A persona draws its display name and muted title; an agent without one keeps its own name, where a Session reference stays followable. */
-function AgentName({ summary, sessionId, focused, hasLine2, onFocusOpenChange }: { summary: AgentRow['summary']; sessionId: string; focused: boolean; hasLine2: boolean; onFocusOpenChange: (open: boolean) => void }) {
+function AgentName({ summary, sessionId, focused, hasLine2, onFocusOpenChange }: AgentNameProps) {
   const name = summary.name ?? summary.nameOrTask
   const display = agentDisplay(summary, name)
+  // The name tooltip is the one keyboard focus opens whenever it opens, so it carries the background meaning the glyph tooltip would otherwise show.
+  const tooltipFooter = summary.background ? BACKGROUND_TOOLTIP : undefined
   // Below a 420 px pane (the panel host is the container) the title moves from line 1 to line 2, but only when line 2 exists to take it.
-  if (display.title) return <PersonaName {...display} focused={focused} onFocusOpenChange={onFocusOpenChange} className="min-w-0" titleClassName={hasLine2 ? '@max-[25.25rem]:hidden' : undefined} />
+  if (display.title) return <PersonaName {...display} focused={focused} onFocusOpenChange={onFocusOpenChange} tooltipFooter={tooltipFooter} className="min-w-0" titleClassName={hasLine2 ? '@max-[25.25rem]:hidden' : undefined} />
   return (
-    <TruncatedText tooltip={name} className="min-w-0" focused={focused} onFocusOpenChange={onFocusOpenChange}>
+    <TruncatedText tooltip={name} className="min-w-0" focused={focused} onFocusOpenChange={onFocusOpenChange} tooltipFooter={tooltipFooter}>
       {/* The row is one button, so a reference in the name or task is `nested` (no second tab stop, FR-258). */}
       <SessionRefText text={name} sessionId={sessionId} nested />
     </TruncatedText>
   )
 }
 
-/** Line 2: what the agent is doing. Described by, not named by, so the row's name stays short; the lead (title or role) only shows once line 1 has dropped the title. */
-function AgentWorkingOn({ id, text, lead, failed }: { id: string; text: string; lead: string | undefined; failed: boolean }) {
+interface WorkingOnProps {
+  /** Ties the line to the row's `aria-describedby`; absent when the line holds no step. */
+  id?: string
+  text: string | null
+  lead: string | undefined
+  background: boolean
+  glyphFocused: boolean
+  failed: boolean
+}
+
+/**
+ * Line 2: what the agent is doing. Described by, not named by, so the row's name stays short. Below a 420 px pane line 1 drops the title and the
+ * background glyph, so line 2 starts with the glyph and the lead (title or role); a background row with no step shows only that, and only that narrow.
+ */
+function AgentWorkingOn({ id, text, lead, background, glyphFocused, failed }: WorkingOnProps) {
   return (
-    <span id={id} aria-hidden="true" className="col-start-2 flex min-w-0 items-baseline text-xs text-muted-foreground">
-      {lead && (
-        <>
-          <span className="hidden max-w-[40%] shrink-0 truncate @max-[25.25rem]:block">{lead}</span>
-          <span aria-hidden="true" className="hidden shrink-0 whitespace-pre @max-[25.25rem]:block">{' · '}</span>
-        </>
+    <span id={id} aria-hidden="true" className={cn('col-start-2 min-w-0 items-baseline text-xs text-muted-foreground', text ? 'flex' : 'hidden @max-[25.25rem]:flex')}>
+      {background && <BackgroundGlyph focused={glyphFocused} className="mr-1 hidden shrink-0 self-center @max-[25.25rem]:inline-flex" />}
+      {lead && <span className="hidden max-w-[40%] shrink-0 truncate @max-[25.25rem]:block">{lead}</span>}
+      {lead && text && <span aria-hidden="true" className="hidden shrink-0 whitespace-pre @max-[25.25rem]:block">{' · '}</span>}
+      {text && (
+        <TruncatedText tooltip={text} className="min-w-0 flex-1">
+          <span className={failed ? SUBAGENT_ERROR_TEXT_CLASS : undefined}>{text}</span>
+        </TruncatedText>
       )}
-      <TruncatedText tooltip={text} className="min-w-0 flex-1">
-        <span className={failed ? SUBAGENT_ERROR_TEXT_CLASS : undefined}>{text}</span>
-      </TruncatedText>
     </span>
   )
 }
@@ -98,6 +123,7 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
   const agent = useMemo(() => deriveAgent(fromSummaryOnly(summary), undefined), [summary])
   const text = useThrottledText(workingOnText(agent), summary.status)
   const { onNameFocusOpenChange, glyphFocused } = useFocusTooltipOwner(focused)
+  const hasLine2 = Boolean(text) || Boolean(summary.background)
   return (
     <li>
       <Button
@@ -114,16 +140,12 @@ const AgentItem = memo(function AgentItem({ row, sessionId, selected, rowRef, on
         {selected && <ActiveIndicatorBar />}
         <span className="flex shrink-0 items-center gap-1 text-xs">
           <SubagentStatusIcon status={summary.status} />
-          {summary.background && (
-            <HoverFocusTooltip tooltip={BACKGROUND_TOOLTIP} focused={glyphFocused} className="flex shrink-0">
-              <LayersIcon className="size-3.5 text-muted-foreground" />
-            </HoverFocusTooltip>
-          )}
+          {summary.background && <BackgroundGlyph focused={glyphFocused} className="flex shrink-0 @max-[25.25rem]:hidden" />}
         </span>
-        <AgentName summary={summary} sessionId={sessionId} focused={focused} hasLine2={Boolean(text)} onFocusOpenChange={onNameFocusOpenChange} />
+        <AgentName summary={summary} sessionId={sessionId} focused={focused} hasLine2={hasLine2} onFocusOpenChange={onNameFocusOpenChange} />
         <AgentElapsed summary={summary} />
         {summary.background && <span className="sr-only">, background</span>}
-        {text && <AgentWorkingOn id={workingOnId} text={text} lead={agent.title || agent.role} failed={summary.status === 'failed'} />}
+        {hasLine2 && <AgentWorkingOn id={text ? workingOnId : undefined} text={text} lead={agent.title || agent.role} background={Boolean(summary.background)} glyphFocused={glyphFocused} failed={summary.status === 'failed'} />}
       </Button>
     </li>
   )

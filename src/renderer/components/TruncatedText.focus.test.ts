@@ -1,7 +1,8 @@
-// No jsdom: `useState`, `useRef` and `useEffect` run against a small slot store while the component runs as a plain function,
+// No jsdom: `useState`, `useRef` and `useLayoutEffect` run against a small slot store while the component runs as a plain function,
 // with the measured element swapped in for the DOM node, so the focus wiring is exercised without a renderer.
 import type * as React from 'react'
-import type { ReactElement } from 'react'
+import { Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const stand = vi.hoisted(() => {
@@ -24,7 +25,7 @@ const stand = vi.hoisted(() => {
         state.refs.push(cell)
         return cell
       }),
-    useEffect: (effect: () => void, deps: readonly unknown[]) => {
+    useLayoutEffect: (effect: () => void, deps: readonly unknown[]) => {
       const cell = slot((): EffectCell => ({}))
       if (cell.deps?.length === deps.length && cell.deps.every((dep, i) => Object.is(dep, deps[i]))) return
       cell.deps = deps
@@ -37,7 +38,7 @@ vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof React>()),
   useState: stand.useState,
   useRef: stand.useRef,
-  useEffect: stand.useEffect
+  useLayoutEffect: stand.useLayoutEffect
 }))
 
 import { TruncatedText, useFocusTooltipOwner } from './TruncatedText'
@@ -48,22 +49,43 @@ beforeEach(() => {
   stand.state.pending.length = 0
 })
 
-function mount({ scrollWidth, clientWidth }: { scrollWidth: number; clientWidth: number }) {
+interface MountOptions {
+  scrollWidth: number
+  clientWidth: number
+  alwaysTooltip?: boolean
+  tooltipFooter?: string
+}
+
+function mount({ scrollWidth, clientWidth, alwaysTooltip, tooltipFooter }: MountOptions) {
   const onFocusOpenChange = vi.fn<(open: boolean) => void>()
-  let tree!: ReactElement<{ open: boolean }>
-  const pass = (focused: boolean) => {
+  let tree!: ReactElement<{ open: boolean; onOpenChange(open: boolean): void; children: ReactNode }>
+  const render = (focused: boolean) => {
     stand.state.cursor = 0
-    tree = TruncatedText({ tooltip: 'full name', focused, onFocusOpenChange, children: 'name' }) as typeof tree
+    tree = TruncatedText({ tooltip: 'full name', focused, alwaysTooltip, tooltipFooter, onFocusOpenChange, children: 'name' }) as typeof tree
+  }
+  const pass = (focused: boolean) => {
+    render(focused)
     stand.state.refs[0]!.current = { scrollWidth, clientWidth }
     for (const run of stand.state.pending.splice(0)) run()
     // A state change from an effect shows on the next pass.
-    stand.state.cursor = 0
-    tree = TruncatedText({ tooltip: 'full name', focused, onFocusOpenChange, children: 'name' }) as typeof tree
+    render(focused)
   }
   return {
     focus: pass,
+    // Radix asks to close on Escape; focus stays where it was.
+    escape() {
+      tree.props.onOpenChange(false)
+      render(true)
+    },
     get open() {
       return tree.props.open
+    },
+    get contentHtml() {
+      const content = Children.toArray(tree.props.children).filter(isValidElement)[1] as ReactElement<{ children: ReactNode }>
+      return renderToStaticMarkup(createElement(Fragment, null, content.props.children))
+    },
+    get reports() {
+      return onFocusOpenChange.mock.calls.map(([open]) => open)
     },
     get lastReport() {
       return onFocusOpenChange.mock.lastCall?.[0]
@@ -92,6 +114,33 @@ describe('TruncatedText focus report', () => {
     text.focus(false)
     expect(text.open).toBe(false)
     expect(text.lastReport).toBe(false)
+  })
+
+  it('opens and reports an always-on tooltip for focused text that fits, since it says more than the text does', () => {
+    const text = mount({ scrollWidth: 120, clientWidth: 120, alwaysTooltip: true })
+    text.focus(true)
+    expect(text.open).toBe(true)
+    expect(text.lastReport).toBe(true)
+  })
+
+  it('closes on Escape but keeps the focus claim, so the sibling glyph tooltip stays closed', () => {
+    const text = mount({ scrollWidth: 300, clientWidth: 120 })
+    text.focus(true)
+    text.escape()
+    expect(text.open).toBe(false)
+    expect(text.reports).toEqual([true])
+  })
+
+  it('shows the footer as an extra line in the tooltip content, after the full text', () => {
+    const text = mount({ scrollWidth: 300, clientWidth: 120, tooltipFooter: 'Runs in the background (async task)' })
+    text.focus(true)
+    expect(text.contentHtml).toMatch(/^full name<span[^>]*>Runs in the background \(async task\)<\/span>$/)
+  })
+
+  it('shows no footer line when none is given', () => {
+    const text = mount({ scrollWidth: 300, clientWidth: 120 })
+    text.focus(true)
+    expect(text.contentHtml).toBe('full name')
   })
 })
 

@@ -2,7 +2,7 @@
 // actually cut off, so a short name never grows a pointless tooltip. The text stays in the DOM, so the accessible name
 // is unchanged and the tooltip is a sighted-user extra. The text is not focusable, so a button that holds it passes its
 // keyboard focus in (`useFocusVisibleWithin`) and the tooltip opens for a keyboard user too.
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -33,20 +33,23 @@ interface TruncatedTextProps {
   alwaysTooltip?: boolean
   /** Told whether the keyboard-focus tooltip is open, each time focus arrives or leaves; pass a stable function (a state setter) so a sibling glyph tooltip can yield to it. */
   onFocusOpenChange?: (open: boolean) => void
+  /** An extra line under the tooltip text, for what a sibling glyph tooltip would say while this one holds the keyboard focus. */
+  tooltipFooter?: string
 }
 
-/** A row with a truncatable name and a decorative glyph tooltip: on keyboard focus only one opens, the name's when it is cut off, else the glyph's. */
+/** A row with a truncatable name and a decorative glyph tooltip: on keyboard focus only one opens, the name's whenever it opens (cut off, or `alwaysTooltip`), else the glyph's. */
 export function useFocusTooltipOwner(focused: boolean) {
   const [nameOpen, setNameOpen] = useState(false)
   return { onNameFocusOpenChange: setNameOpen, glyphFocused: focused && !nameOpen }
 }
 
-export function TruncatedText({ tooltip, children, className, focused = false, alwaysTooltip = false, onFocusOpenChange }: TruncatedTextProps) {
+export function TruncatedText({ tooltip, children, className, focused = false, alwaysTooltip = false, onFocusOpenChange, tooltipFooter }: TruncatedTextProps) {
   const textRef = useRef<HTMLSpanElement>(null)
   const [open, setOpen] = useState(false)
   // The element is measured when the tooltip would open: a width that changed since the render is still right.
   const handleOpenChange = (next: boolean) => setOpen(shouldOpenTooltip(next, textRef.current, alwaysTooltip))
-  useEffect(() => {
+  // Before paint, so the glyph tooltip never shows for one frame before it learns the name tooltip took the focus.
+  useLayoutEffect(() => {
     const next = shouldOpenTooltip(focused, textRef.current, alwaysTooltip)
     setOpen(next)
     onFocusOpenChange?.(next)
@@ -58,7 +61,10 @@ export function TruncatedText({ tooltip, children, className, focused = false, a
           {children}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="break-words">{tooltip}</TooltipContent>
+      <TooltipContent className="break-words">
+        {tooltip}
+        {tooltipFooter && <span className="mt-1 block text-xs opacity-80">{tooltipFooter}</span>}
+      </TooltipContent>
     </Tooltip>
   )
 }

@@ -1,12 +1,12 @@
-// No jsdom: the hover state is driven through a `useState` slot store while the component runs as a plain function, and the
-// real Radix tooltip is rendered to a string (the delegating mock below) to check the trigger's markup.
+// No jsdom: the hover state is driven through a `useState` slot store (with `useRef` and `useLayoutEffect` beside it) while the
+// component runs as a plain function, and the real Radix tooltip is rendered to a string (the delegating mock below) to check the trigger's markup.
 import type * as React from 'react'
 import { Children, createElement, isValidElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const stand = vi.hoisted(() => {
-  const state = { active: false, slots: [] as { value: unknown }[], cursor: 0 }
+  const state = { active: false, slots: [] as { value: unknown }[], cursor: 0, ref: { current: null as unknown }, pending: [] as (() => void)[], deps: undefined as readonly unknown[] | undefined }
   return {
     state,
     useState: <S>(initial: S) => {
@@ -14,13 +14,24 @@ const stand = vi.hoisted(() => {
       state.slots[index] ??= { value: initial }
       const cell = state.slots[index]!
       return [cell.value as S, (next: S) => void (cell.value = next)] as const
+    },
+    useRef: () => state.ref,
+    useLayoutEffect: (effect: () => void, deps: readonly unknown[]) => {
+      if (state.deps?.length === deps.length && state.deps.every((dep, i) => Object.is(dep, deps[i]))) return
+      state.deps = deps
+      state.pending.push(effect)
     }
   }
 })
 
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof React>()
-  return { ...actual, useState: (initial: unknown) => (stand.state.active ? stand.useState(initial) : actual.useState(initial)) }
+  return {
+    ...actual,
+    useState: (initial: unknown) => (stand.state.active ? stand.useState(initial) : actual.useState(initial)),
+    useRef: (initial: unknown) => (stand.state.active ? stand.useRef() : actual.useRef(initial)),
+    useLayoutEffect: (effect: () => void, deps: readonly unknown[]) => (stand.state.active ? stand.useLayoutEffect(effect, deps) : actual.useLayoutEffect(effect, deps))
+  }
 })
 
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -65,6 +76,9 @@ function mount(focused: boolean) {
 beforeEach(() => {
   stand.state.active = false
   stand.state.slots.length = 0
+  stand.state.ref.current = null
+  stand.state.pending.length = 0
+  stand.state.deps = undefined
 })
 
 describe('HoverFocusTooltip open state', () => {
@@ -113,6 +127,29 @@ describe('HoverFocusTooltip open state', () => {
     tooltip.escape()
     tooltip.hover(true)
     expect(tooltip.open).toBe(true)
+  })
+})
+
+// The glyph can sit in two places toggled by a container query; the one that is `display: none` has no box, and its tooltip must stay closed.
+describe('HoverFocusTooltip when its glyph is not rendered', () => {
+  const mountWithBox = (hasBox: boolean, focused: boolean) => {
+    stand.state.active = true
+    stand.state.ref.current = { getClientRects: () => (hasBox ? [{}] : []) }
+    const pass = () => {
+      stand.state.cursor = 0
+      return HoverFocusTooltip({ tooltip: TEXT, focused, children: 'glyph' }) as ReactElement<RootProps>
+    }
+    pass()
+    for (const run of stand.state.pending.splice(0)) run()
+    return pass()
+  }
+
+  it('opens on keyboard focus when the glyph has a box', () => {
+    expect(mountWithBox(true, true).props.open).toBe(true)
+  })
+
+  it('stays closed on keyboard focus when the glyph is hidden by a container query', () => {
+    expect(mountWithBox(false, true).props.open).toBe(false)
   })
 })
 

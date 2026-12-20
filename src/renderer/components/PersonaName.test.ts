@@ -1,8 +1,9 @@
 // The repo has no jsdom: the component is rendered to a string and the markup is asserted on.
-import { createElement } from 'react'
+import { createElement, isValidElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { TruncatedText } from './TruncatedText'
 import { PersonaName, personaTooltip } from './PersonaName'
 
 const render = (props: Parameters<typeof PersonaName>[0]) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(PersonaName, props)))
@@ -23,5 +24,14 @@ describe('PersonaName', () => {
     expect(html).toContain('GateA11y')
     expect(html).not.toContain('text-muted-foreground')
     expect(personaTooltip({ displayName: 'GateA11y' })).toBe('GateA11y')
+  })
+
+  // A persona with an OMP id always opens its name tooltip on focus, which keeps the glyph tooltip closed, so the footer carries what the glyph says.
+  it('hands a tooltip footer to the always-on name tooltip', () => {
+    const footer = 'Runs in the background (async task)'
+    const element = PersonaName({ displayName: 'Priya Shah', title: 'Test lead', ompId: 'Flake2668', tooltipFooter: footer }) as ReactElement<{ tooltipFooter?: string; alwaysTooltip: boolean }>
+    expect(isValidElement(element) && element.type === TruncatedText).toBe(true)
+    expect(element.props.alwaysTooltip).toBe(true)
+    expect(element.props.tooltipFooter).toBe(footer)
   })
 })
