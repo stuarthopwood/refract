@@ -30,7 +30,7 @@ async fn make_state() -> AppState {
 }
 
 fn put_key(state: &AppState) {
-    let key = ApiKey::new("AIzaSy-test-secret-key-0123456789").unwrap();
+    let key = ApiKey::new(crate::voice::test_support::TEST_API_KEY).unwrap();
     state.key_store.set(&key).unwrap();
 }
 

@@ -4,7 +4,7 @@ use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
 use crate::voice::model_dir;
-use crate::voice::test_support::{put_model, put_tts_model, settle, Fakes};
+use crate::voice::test_support::{put_model, put_tts_model, settle, Fakes, TEST_API_KEY};
 use crate::voice::{reference_clip_path, tts_model_dir};
 use serde_json::json;
 use std::sync::atomic::Ordering;
@@ -151,13 +151,14 @@ async fn a_gemini_start_without_a_key_is_a_missing_key_error_not_model_missing()
         err.code,
         crate::voice::gemini::GeminiError::MissingKey.code()
     );
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
 async fn a_local_choice_or_local_once_with_a_key_and_no_model_still_asks_for_the_model() {
     let fakes = Fakes::default();
     let state = make_state(&fakes).await;
-    let key = crate::voice::gemini::ApiKey::new("AIzaSy-test-secret-key-0123456789").unwrap();
+    let key = crate::voice::gemini::ApiKey::new(TEST_API_KEY).unwrap();
     state.key_store.set(&key).unwrap();
     enable_voice(&state).await;
 
@@ -172,6 +173,8 @@ async fn a_local_choice_or_local_once_with_a_key_and_no_model_still_asks_for_the
 
     assert_eq!(saved_local.code, "model_missing");
     assert_eq!(once.code, "model_missing");
+    // Refused before any sidecar was launched, so no probe wait is reachable.
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
 }
 
 /// A start with a saved key and no local model; `saved` is the Dictation choice (`None` = unset).
@@ -180,7 +183,7 @@ async fn start_with_key_and_no_model(
 ) -> (Fakes, Value) {
     let fakes = Fakes::default();
     let state = make_state(&fakes).await;
-    let key = crate::voice::gemini::ApiKey::new("AIzaSy-test-secret-key-0123456789").unwrap();
+    let key = crate::voice::gemini::ApiKey::new(TEST_API_KEY).unwrap();
     state.key_store.set(&key).unwrap();
     enable_voice(&state).await;
     if let Some(provider) = saved {
@@ -199,19 +202,24 @@ async fn start_with_key_and_no_model(
 
 #[tokio::test]
 async fn a_gemini_choice_with_a_key_starts_without_the_local_model() {
-    let (_fakes, status) =
+    let (fakes, status) =
         start_with_key_and_no_model(Some(crate::voice::gemini::VoiceProvider::Gemini)).await;
 
     assert_eq!(status["model"], json!("missing"));
     assert_eq!(status["recording"]["sessionId"], json!("s1"));
+    // One capture-only sidecar; no model download.
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 1);
+    assert_eq!(fakes.downloads.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
 async fn an_unset_provider_with_a_key_starts_without_the_local_model() {
-    let (_fakes, status) = start_with_key_and_no_model(None).await;
+    let (fakes, status) = start_with_key_and_no_model(None).await;
 
     assert_eq!(status["model"], json!("missing"));
     assert_eq!(status["recording"]["sessionId"], json!("s1"));
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 1);
+    assert_eq!(fakes.downloads.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

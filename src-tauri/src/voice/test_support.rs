@@ -26,6 +26,9 @@ use crate::usage::voice_recorder::{EndReason, RowId, VoiceCounts, VoiceMode, Voi
 
 pub(crate) const TRANSCRIPT: &str = "hello world";
 
+/// A neutral Gemini key for tests; any string `ApiKey::new` accepts (1-512 printable characters).
+pub(crate) const TEST_API_KEY: &str = "test-key-0000";
+
 /// Collects the local use the voice side reports, so no test opens a usage database.
 #[derive(Default)]
 pub(crate) struct FakeUsage(Mutex<Vec<(VoiceMode, u64)>>);

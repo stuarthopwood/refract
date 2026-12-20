@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use crate::store::settings::voice::validate_chord;
-use crate::voice::manifest::{self, Manifest};
+use crate::voice::manifest::Manifest;
 use crate::voice::manifest_tts::TtsManifest;
 use crate::voice::{model_dir, model_files_present, tts_model_dir};
 
@@ -59,8 +59,7 @@ pub(super) async fn finish(
     Ok(value)
 }
 
-/// A full-size local model file under its final name is a verified one: the downloader only
-/// renames a file into place after it verified.
+/// Turns dictation on or off; turning it on needs the resolved provider to be ready.
 async fn set_input(
     state: AppState,
     args: Vec<Value>,
@@ -71,6 +70,8 @@ async fn set_input(
         require_ready(
             &state,
             VoiceMode::Dictation,
+            // A full-size file under its final name is a verified one: the downloader only
+            // renames a file into place after it verified.
             model_files_present(&model_dir(&state.data_dir), manifest),
             (
                 "model_missing",

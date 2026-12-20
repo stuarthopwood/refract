@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::sync::Mutex as StdMutex;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -14,8 +15,9 @@ use crate::voice::error::VoiceError;
 use crate::voice::gemini::errors::TransportFailure;
 use crate::voice::gemini::key_store::{KeyStore, KeyStoreError};
 use crate::voice::sidecar::ClipRecording;
+use crate::voice::test_support::Fakes;
 
-const SECRET: &str = "AIzaSy-test-secret-key-0123456789";
+const SECRET: &str = crate::voice::test_support::TEST_API_KEY;
 
 async fn make_state_with(keys: Arc<dyn KeyStore>) -> AppState {
     let dir = crate::test_scratch::path(format!(
@@ -215,13 +217,21 @@ async fn a_gemini_route_with_a_key_takes_the_recording_without_any_local_model()
     // The fake sidecar never answers the version probe, so its 5 s wait runs on the paused clock.
     tokio::time::pause();
     for saved in [Some(VoiceProvider::Gemini), None] {
-        let state = make_state().await;
+        let base = make_state().await;
+        let fakes = Fakes::default();
+        let state = AppState {
+            voice: fakes.service(base.data_dir.clone()),
+            ..base
+        };
         put_key(&state);
         choose(&state, saved).await;
 
         let handled = start_if_gemini(&state, "s1", true, false).await.unwrap();
 
         assert!(handled, "saved choice {saved:?} with a key resolves to Gemini");
+        // One capture-only sidecar; no model download.
+        assert_eq!(fakes.spawns.load(Ordering::SeqCst), 1, "{saved:?}");
+        assert_eq!(fakes.downloads.load(Ordering::SeqCst), 0, "{saved:?}");
     }
 }
 
