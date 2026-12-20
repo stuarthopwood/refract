@@ -30,6 +30,11 @@ export function characterLabel(emotion: AvatarEmotion): string {
   return `Personal Agent character, ${emotion}`
 }
 
+/** The loaded frames only while they belong to the picked character, so a swap never draws the old character's frames while the new ones are pending. */
+export function framesForPick(loaded: { characterId: string; images: FrameImages } | null, characterId: string): FrameImages | null {
+  return loaded?.characterId === characterId ? loaded.images : null
+}
+
 /** The Personal Agent character, drawn on a canvas and animated only while the loop gate allows. */
 export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, paneFocused, sizePx }: CharacterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -83,8 +88,9 @@ export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, 
   }, [characterId])
 
   useEffect(() => {
-    if (loaded?.characterId !== characterId) return
-    rendererRef.current?.update({ images: loaded.images, cssSize: sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
+    const images = framesForPick(loaded, characterId)
+    if (!images) return
+    rendererRef.current?.update({ images, cssSize: sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
   }, [loaded, characterId, sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
 
   return <canvas ref={canvasRef} className="character-canvas" style={{ width: sizePx, height: sizePx }} role="img" aria-label={characterLabel(emotion)} />

@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import type * as ReactModule from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CharacterCanvas, characterLabel } from './CharacterCanvas'
+import { CharacterCanvas, characterLabel, framesForPick } from './CharacterCanvas'
 import type { FrameImages } from './frameImages'
 import { BOT_1_LANDMARKS } from './manifest.fixture.spec'
 import { ALL_AVATAR_EMOTIONS } from './types'
@@ -87,6 +87,23 @@ describe('CharacterCanvas loading', () => {
     for (const cleanup of cleanups.splice(0)) cleanup()
     await settle()
     expect(mocks.whenFramesSettle).not.toHaveBeenCalled()
+  })
+})
+
+describe('framesForPick', () => {
+  const imagesA = { frames: { a: 1 } } as unknown as FrameImages
+  const imagesB = { frames: { b: 1 } } as unknown as FrameImages
+
+  it('Given character A loaded and B picked, When the frames are chosen, Then the renderer gets nothing', () => {
+    expect(framesForPick({ characterId: 'girl-1', images: imagesA }, 'bot-1')).toBeNull()
+  })
+
+  it("Given character B loaded and B picked, When the frames are chosen, Then they are B's images", () => {
+    expect(framesForPick({ characterId: 'bot-1', images: imagesB }, 'bot-1')).toBe(imagesB)
+  })
+
+  it('Given nothing loaded, When the frames are chosen, Then the renderer gets nothing', () => {
+    expect(framesForPick(null, 'bot-1')).toBeNull()
   })
 })
 
