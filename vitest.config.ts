@@ -46,6 +46,7 @@ export default defineConfig({
       'scripts/impeccable-hook.test.mjs',
       '.omp/hooks/post/impeccable-design.test.ts',
       'scripts/cargo-target-guard.test.mjs',
+      'scripts/worktrees-reap.test.mjs',
       'scripts/test-fast.test.mjs',
     ],
   },
