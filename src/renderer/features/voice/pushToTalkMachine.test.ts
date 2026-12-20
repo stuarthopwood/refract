@@ -5,7 +5,7 @@ const LISTENING_UNCONFIRMED: PttState = { kind: 'listening', confirmed: false }
 const LISTENING: PttState = { kind: 'listening', confirmed: true }
 const down: PttEvent = { type: 'chordDown' }
 
-describe('pttReduce (#2500)', () => {
+describe('pttReduce', () => {
   it('starts from idle and from an error, and from nowhere else', () => {
     expect(pttReduce(PTT_IDLE, down)).toEqual({ state: LISTENING_UNCONFIRMED, command: 'start' })
     expect(pttReduce({ kind: 'error' }, down).command).toBe('start')
@@ -38,7 +38,16 @@ describe('pttReduce (#2500)', () => {
     expect(pttReduce({ kind: 'error' }, { type: 'statusChanged', phase: 'idle' }).state).toEqual({ kind: 'error' })
   })
 
-  describe('click-to-toggle chordPress (#3023)', () => {
+  it('a mic-button start in flight is tracked without a command, so blur and escape cancel it', () => {
+    const started = pttReduce(PTT_IDLE, { type: 'micStart' })
+    expect(started).toEqual({ state: LISTENING_UNCONFIRMED, command: null })
+    for (const type of ['blur', 'escape'] as const) expect(pttReduce(started.state, { type })).toEqual({ state: PTT_IDLE, command: 'cancel' })
+    expect(pttReduce({ kind: 'error' }, { type: 'micStart' }).state).toEqual(LISTENING_UNCONFIRMED)
+    expect(pttReduce(LISTENING, { type: 'micStart' })).toEqual({ state: LISTENING, command: null })
+    expect(pttReduce({ kind: 'transcribing' }, { type: 'micStart' }).state).toEqual({ kind: 'transcribing' })
+  })
+
+  describe('click-to-toggle chordPress', () => {
     const press: PttEvent = { type: 'chordPress' }
 
     it('starts from idle and from an error', () => {

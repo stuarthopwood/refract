@@ -8,7 +8,8 @@ import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { failureDetailLine, geminiFailureText, type FailureDetail } from '../settings/gemini-voice-text'
 import type { Settings, VoiceRecordingStyle } from '../../../shared/model'
-import { createClickToggle } from './clickToggle'
+import { createComposerVoiceWiring } from './composerVoiceWiring'
+import { adoptMicStart } from './usePushToTalk'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
@@ -187,38 +188,25 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
     return () => clearInterval(id)
   }, [phase])
 
-  // A release before the backend accepted the start must wait for it, as the chord path does.
-  const pending = React.useRef<Promise<boolean>>(Promise.resolve(false))
-  const onStart = React.useCallback(() => {
-    pending.current = useVoiceStore.getState().startRecording(sessionId)
-  }, [sessionId])
-  const onStop = React.useCallback(() => {
-    void pending.current.then((started) => { if (started) void useVoiceStore.getState().stopRecording() })
-  }, [])
-  const onCancel = React.useCallback(() => {
-    void pending.current.then((started) => { if (started) void useVoiceStore.getState().cancelRecording() })
-  }, [])
-  // Click style: one toggle for button, Space/Enter and the retry, so a press during the pending start queues a single stop.
-  const phaseRef = React.useRef(phase)
-  phaseRef.current = phase
-  const clickToggle = React.useMemo(
+  const wiring = React.useMemo(
     () =>
-      createClickToggle({
-        start: () => {
-          onStart()
-          return pending.current
+      createComposerVoiceWiring({
+        phase: () => {
+          const current = useVoiceStore.getState().status?.recording
+          return current?.sessionId === sessionId ? current.phase : null
         },
+        setting: () => resolveRecordingStyle(useSettingsStore.getState().settings),
+        start: () => useVoiceStore.getState().startRecording(sessionId),
         stop: () => void useVoiceStore.getState().stopRecording(),
-        phase: () => phaseRef.current
+        cancel: () => void useVoiceStore.getState().cancelRecording(),
+        adoptStart: adoptMicStart
       }),
-    [onStart]
+    [sessionId]
   )
   // A style change applies from the next recording, so a running one keeps the style it began with.
-  const styleRef = React.useRef(recordingStyleSetting)
-  if (phase === null) styleRef.current = recordingStyleSetting
-  const recordingStyle = styleRef.current
-  // Keyboard toggle (hold style): the recording already exists, so there is no start to wait for.
-  const onToggle = phase === 'listening' ? () => void useVoiceStore.getState().stopRecording() : onStart
+  React.useEffect(() => wiring.observe(phase, recordingStyleSetting), [wiring, phase, recordingStyleSetting])
+  const recordingStyle = wiring.styleFor(phase, recordingStyleSetting)
+  const { onStart, onStop } = wiring.routes(recordingStyle)
 
   React.useEffect(() => {
     if (phase) announce(phase === 'listening' ? ANNOUNCE_LISTENING : ANNOUNCE_TRANSCRIBING)
@@ -332,9 +320,9 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
         errorMessage={focused && lastError ? lastError.message : null}
         errorDetail={detailLineOf(focused ? lastError : null)}
         downloadPercent={downloadPercent}
-        onStart={recordingStyle === 'click' ? clickToggle : onToggle}
-        onStop={recordingStyle === 'click' ? clickToggle : phase === 'listening' ? onToggle : onStop}
-        onCancel={onCancel}
+        onStart={onStart}
+        onStop={onStop}
+        onCancel={wiring.onCancel}
         onErrorAction={onErrorAction}
         onUseGemini={keySet === true ? () => void chooseGeminiForDictation(document.activeElement, sessionId) : undefined}
         localModelReady={localModelReady}

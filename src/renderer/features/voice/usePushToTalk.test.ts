@@ -3,7 +3,8 @@ import { DEFAULT_SETTINGS, useSettingsStore } from '@/state/settings-store'
 import { useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { useVoiceStore } from '@/state/voice-store'
-import { startPushToTalk } from './usePushToTalk'
+import { adoptMicStart, startPushToTalk } from './usePushToTalk'
+import { deferred } from './deferred.test-utils'
 
 type Listener = (event: never) => void
 
@@ -300,6 +301,47 @@ describe('startPushToTalk (#2500)', () => {
     expect(voice.stopRecording).not.toHaveBeenCalled()
   })
 
+  describe('mic button start in flight', () => {
+    it('Given the mic button start has not resolved, When Escape arrives, Then the key is taken and the recording is cancelled once accepted', async () => {
+      const composerEscape = vi.fn()
+      window.addEventListener('keydown', composerEscape)
+      const started = deferred<boolean>()
+      adoptMicStart(started.promise)
+      const event = keydown({ key: 'Escape', code: 'Escape' })
+      await settle()
+      expect(event.prevented).toBe(true)
+      expect(composerEscape).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }))
+      expect(voice.cancelRecording).not.toHaveBeenCalled()
+      started.resolve(true)
+      await settle()
+      expect(voice.cancelRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given the mic button start has not resolved, When the window blurs, Then the recording is cancelled once accepted', async () => {
+      const started = deferred<boolean>()
+      adoptMicStart(started.promise)
+      fire('blur')
+      started.resolve(true)
+      await settle()
+      expect(voice.cancelRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given the mic button start is refused, When Escape arrived meanwhile, Then there is nothing to cancel', async () => {
+      const started = deferred<boolean>()
+      adoptMicStart(started.promise)
+      keydown({ key: 'Escape', code: 'Escape' })
+      started.resolve(false)
+      await settle()
+      expect(voice.cancelRecording).not.toHaveBeenCalled()
+    })
+
+    it('Given the mic button start is accepted with no Escape, Then nothing is cancelled', async () => {
+      adoptMicStart(Promise.resolve(true))
+      await settle()
+      expect(voice.cancelRecording).not.toHaveBeenCalled()
+    })
+  })
+
   it('Given a recording, When a reply-voice error is recorded, Then push-to-talk keeps its phase and Escape still cancels', async () => {
     useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
     useVoiceStore.setState({ lastError: { code: 'tts_model_corrupt', message: 'bad' }, lastErrorModel: 'tts' })
@@ -353,7 +395,7 @@ describe('startPushToTalk (#2500)', () => {
     })
   })
 
-  describe('click recording style (#3023)', () => {
+  describe('click recording style', () => {
     beforeEach(() => enableVoice({ voiceRecordingStyle: 'click' }))
 
     it('Given click mode, When the chord is pressed twice with a keyup between, Then it starts then stops', async () => {
@@ -379,8 +421,7 @@ describe('startPushToTalk (#2500)', () => {
     })
 
     it('Given the start is still pending, When the chord is pressed again, Then one stop follows the start and there is no second start', async () => {
-      let resolveStart: (value: { ok: true; value: undefined }) => void = () => undefined
-      const start = { promise: new Promise<{ ok: true; value: undefined }>((resolve) => (resolveStart = resolve)), resolve: (value: { ok: true; value: undefined }) => resolveStart(value) }
+      const start = deferred<{ ok: true; value: undefined }>()
       voice.startRecording.mockReturnValueOnce(start.promise)
       keydown(SPACE)
       keydown(SPACE)
@@ -389,6 +430,84 @@ describe('startPushToTalk (#2500)', () => {
       start.resolve({ ok: true, value: undefined })
       await settle()
       expect(voice.startRecording).toHaveBeenCalledTimes(1)
+      expect(voice.stopRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given a stop is queued behind the start, When the chord is pressed a third time, Then no duplicate stop is sent', async () => {
+      const start = deferred<{ ok: true; value: undefined }>()
+      voice.startRecording.mockReturnValueOnce(start.promise)
+      keydown(SPACE)
+      keydown(SPACE)
+      keydown(SPACE)
+      start.resolve({ ok: true, value: undefined })
+      await settle()
+      keydown(SPACE)
+      await settle()
+      expect(voice.stopRecording).toHaveBeenCalledTimes(1)
+      expect(voice.startRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given the backend refuses the start, When the chord is pressed again, Then it retries', async () => {
+      voice.startRecording.mockResolvedValueOnce({ ok: false, error: { code: 'busy', message: 'busy' } })
+      keydown(SPACE)
+      await settle()
+      keydown(SPACE)
+      await settle()
+      expect(voice.startRecording).toHaveBeenCalledTimes(2)
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+    })
+
+    it('Given a second press queued a stop and the start is then refused, Then no stop is sent and a later press starts', async () => {
+      const start = deferred<{ ok: false; error: { code: string; message: string } }>()
+      voice.startRecording.mockReturnValueOnce(start.promise)
+      keydown(SPACE)
+      keydown(SPACE)
+      start.resolve({ ok: false, error: { code: 'busy', message: 'busy' } })
+      await settle()
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+      keydown(SPACE)
+      await settle()
+      expect(voice.startRecording).toHaveBeenCalledTimes(2)
+    })
+
+    it('Given the recording is transcribing, When the chord is pressed, Then it neither stops nor starts', async () => {
+      keydown(SPACE)
+      await settle()
+      useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'transcribing' } } as never })
+      keydown(SPACE)
+      await settle()
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+      expect(voice.startRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given a click-mode recording, When the page is hidden, Then it is cancelled', async () => {
+      keydown(SPACE)
+      await settle()
+      Object.assign(document, { visibilityState: 'hidden' })
+      fire('visibilitychange')
+      await settle()
+      expect(voice.cancelRecording).toHaveBeenCalledTimes(1)
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+    })
+
+    it('Given Escape during a click-mode recording, Then the key is taken and the composer handler never sees it', async () => {
+      const composerEscape = vi.fn()
+      window.addEventListener('keydown', composerEscape)
+      keydown(SPACE)
+      const event = keydown({ key: 'Escape', code: 'Escape' })
+      await settle()
+      expect(event.prevented).toBe(true)
+      expect(composerEscape).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'Escape' }))
+      expect(voice.cancelRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given a hold-style recording, When the setting changes to click mid-recording, Then the release still stops it', async () => {
+      enableVoice({ voiceRecordingStyle: 'hold' })
+      keydown(SPACE)
+      await settle()
+      enableVoice({ voiceRecordingStyle: 'click' })
+      keyup({ ...SPACE })
+      await settle()
       expect(voice.stopRecording).toHaveBeenCalledTimes(1)
     })
 

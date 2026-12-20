@@ -22,6 +22,13 @@ async function startAfterSpeech(sessionId: string): Promise<boolean> {
   return useVoiceStore.getState().startRecording(sessionId)
 }
 
+let adoptMicStartImpl: ((started: Promise<boolean>) => void) | null = null
+
+/** Tells the shell listeners the mic button started a recording, so they can cancel it on Esc or blur. A no-op until the shell is mounted. */
+export function adoptMicStart(started: Promise<boolean>): void {
+  adoptMicStartImpl?.(started)
+}
+
 /** The chord listeners; returns the disposer. Settings are read per event so a rebinding needs no remount. */
 export function startPushToTalk(): () => void {
   let state: PttState = PTT_IDLE
@@ -85,7 +92,7 @@ export function startPushToTalk(): () => void {
   }
 
   const onKeyUp = (event: KeyboardEvent): void => {
-    if (state.kind !== 'listening' || !chordHeld || activeStyle === 'click') return
+    if (state.kind !== 'listening' || !chordHeld) return
     if (keyupEndsChord(event, chordFromSetting(useSettingsStore.getState().settings.voicePushToTalkKey ?? ''))) dispatch({ type: 'chordUp' })
   }
 
@@ -102,6 +109,13 @@ export function startPushToTalk(): () => void {
     dispatch({ type: 'statusChanged', phase })
   })
 
+  // A mic-button start enters the machine too, so Esc or a blur during its pending start cancels it once accepted.
+  adoptMicStartImpl = (started) => {
+    if (state.kind !== 'idle' && state.kind !== 'error') return
+    dispatch({ type: 'micStart' })
+    pending = started
+  }
+
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('blur', onBlur)
@@ -112,6 +126,7 @@ export function startPushToTalk(): () => void {
     window.removeEventListener('blur', onBlur)
     document.removeEventListener('visibilitychange', onVisibility)
     if (escapeAttached) window.removeEventListener('keydown', onEscape, true)
+    adoptMicStartImpl = null
     stopStore()
   }
 }

@@ -64,14 +64,14 @@ describe('Given a transcript arrives', () => {
     expect(draftOf('A')).toBe('first second')
   })
 
-  it('When Send on release is off, Then nothing is sent', () => {
+  it('When Send when recording stops is off, Then nothing is sent', () => {
     const a = fakeComposer(0)
     disposers.push(registerComposer('A', a))
     dictate('A', 'ship it')
     expect(a.send).not.toHaveBeenCalled()
   })
 
-  it('When Send on release is on, Then the composer sends once with the whole cleaned draft', () => {
+  it('When Send when recording stops is on, Then the composer sends once with the whole cleaned draft', () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceSendOnRelease: true } })
     const a = fakeComposer(5)
     disposers.push(registerComposer('A', a))

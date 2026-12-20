@@ -14,20 +14,22 @@ export function createClickToggle({ start, stop, phase }: ClickToggleDeps): () =
     if (stopQueued) return
     const current = phase()
     if (current === 'listening') return stop()
+    // The recording may already be past the start while its promise has not settled; only a resting phase queues behind it.
+    if (current === 'transcribing') return
     if (pending) {
       stopQueued = true
-      const accepted = pending
-      void accepted.then((started) => {
+      const queuedStop = (started: boolean): void => {
         stopQueued = false
         if (started) stop()
-      })
+      }
+      void pending.then(queuedStop, () => queuedStop(false))
       return
     }
-    if (current === 'transcribing') return
     const started = start()
     pending = started
-    void started.then(() => {
+    const clear = (): void => {
       if (pending === started) pending = null
-    })
+    }
+    void started.then(clear, clear)
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createClickToggle } from './clickToggle'
+import { deferred } from './deferred.test-utils'
 
 type Phase = 'listening' | 'transcribing' | null
 
@@ -15,13 +16,7 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 4; i++) await Promise.resolve()
 }
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => undefined
-  const promise = new Promise<T>((r) => (resolve = r))
-  return { promise, resolve }
-}
-
-describe('createClickToggle (#3023)', () => {
+describe('createClickToggle', () => {
   it('Given nothing is recording, When toggled, Then it starts', () => {
     const { toggle, start, stop } = setup()
     toggle()
@@ -85,5 +80,32 @@ describe('createClickToggle (#3023)', () => {
     accepted.resolve(true)
     await settle()
     expect(stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given the recording went listening then transcribing while the start still shows pending, When toggled, Then nothing is queued or stopped', async () => {
+    const { toggle, start, stop, setPhase } = setup()
+    const accepted = deferred<boolean>()
+    start.mockReturnValueOnce(accepted.promise)
+    toggle()
+    setPhase('listening')
+    setPhase('transcribing')
+    toggle()
+    accepted.resolve(true)
+    await settle()
+    expect(stop).not.toHaveBeenCalled()
+    expect(start).toHaveBeenCalledTimes(1)
+  })
+
+  it('Given the start rejects after a press queued a stop, Then no stop is sent and a later toggle starts again', async () => {
+    const { toggle, start, stop } = setup()
+    const accepted = deferred<boolean>()
+    start.mockReturnValueOnce(accepted.promise)
+    toggle()
+    toggle()
+    accepted.reject(new Error('ipc down'))
+    await settle()
+    expect(stop).not.toHaveBeenCalled()
+    toggle()
+    expect(start).toHaveBeenCalledTimes(2)
   })
 })
