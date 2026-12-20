@@ -27,6 +27,9 @@ async fn standard_director_and_manager_launches_each_carry_the_pins_overlay_that
             .collect();
         assert_eq!(pins.len(), 1, "{label}: {args:?}");
         let text = std::fs::read_to_string(&pins[0]).unwrap();
-        assert!(text.contains("todo:\n  enabled: false\n"), "{label}: {text}");
+        assert!(
+            text.contains("todo:\n  enabled: false\n"),
+            "{label}: {text}"
+        );
     }
 }

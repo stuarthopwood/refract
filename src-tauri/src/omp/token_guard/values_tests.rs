@@ -570,7 +570,13 @@ fn the_omp_todo_is_off_by_default_and_takes_only_a_boolean() {
     assert_eq!(defaults()["todo.enabled"], json!(false));
     assert!(validate("todo.enabled", &json!(true)).is_ok());
     assert!(validate("todo.enabled", &json!(false)).is_ok());
-    for bad in [json!("false"), json!("true"), json!(0), json!(1), json!(null)] {
+    for bad in [
+        json!("false"),
+        json!("true"),
+        json!(0),
+        json!(1),
+        json!(null),
+    ] {
         assert!(validate("todo.enabled", &bad).is_err(), "{bad}");
     }
 }

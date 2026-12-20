@@ -131,7 +131,10 @@ mod tests {
         assert!(configs[0].ends_with(overlay::FILE_NAME), "{configs:?}");
         assert!(configs[1].ends_with(overlay::PINS_FILE_NAME), "{configs:?}");
         let legacy_text = std::fs::read_to_string(configs[0]).unwrap();
-        assert!(legacy_text.contains("todo:\n  enabled: true\n"), "{legacy_text}");
+        assert!(
+            legacy_text.contains("todo:\n  enabled: true\n"),
+            "{legacy_text}"
+        );
     }
 
     #[tokio::test]

@@ -180,3 +180,7 @@ impl SettingsStore {
         self.persist_whole(next).await
     }
 }
+
+#[cfg(test)]
+#[path = "settings_readout_tests.rs"]
+mod readout_tests;
