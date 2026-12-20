@@ -81,6 +81,7 @@ pub mod settings_alarms;
 pub mod settings_animated_status_text;
 pub mod settings_auto_handoff;
 pub mod settings_chat_row_density;
+pub mod settings_checklist_show_completed;
 pub mod settings_checklist_view;
 pub mod settings_code_ligatures;
 pub mod settings_collapse;
@@ -249,6 +250,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     settings_checklist_view::register(dispatcher);
+    settings_checklist_show_completed::register(dispatcher);
     debug::register(dispatcher);
     readiness::register(dispatcher);
     repositories::register(dispatcher);

@@ -13,40 +13,51 @@ const owned = [
   makeItem({ id: 'huDone', owner: 'human', status: 'complete' })
 ]
 
+const ids = (list: readonly { id: string }[]): string[] => list.map((item) => item.id)
+
 describe('visibleItems', () => {
-  it('todo_drops_complete_items_and_keeps_order', () => {
-    expect(visibleItems(items, 'todo').map((item) => item.id)).toEqual(['b', 'c'])
+  it('todo_drops_complete_items_and_keeps_order_whatever_the_toggle_says', () => {
+    expect(ids(visibleItems(items, 'todo', false))).toEqual(['b', 'c'])
+    expect(ids(visibleItems(items, 'todo', true))).toEqual(['b', 'c'])
   })
 
-  it('all_and_graph_keep_every_item', () => {
-    expect(visibleItems(items, 'all')).toHaveLength(3)
-    expect(visibleItems(items, 'graph')).toHaveLength(3)
+  it('all_drops_complete_items_until_show_completed_is_on', () => {
+    expect(ids(visibleItems(items, 'all', false))).toEqual(['b', 'c'])
+    expect(ids(visibleItems(items, 'all', true))).toEqual(['a', 'b', 'c'])
   })
 
-  it('mine_keeps_human_and_either_steps_whatever_their_status_in_creation_order', () => {
-    expect(visibleItems(owned, 'mine').map((item) => item.id)).toEqual(['hu', 'ei', 'huDone'])
+  it('graph_keeps_every_item_whatever_the_toggle_says', () => {
+    expect(visibleItems(items, 'graph', false)).toHaveLength(3)
+    expect(visibleItems(items, 'graph', true)).toHaveLength(3)
+  })
+
+  it('mine_keeps_human_and_either_steps_in_creation_order_and_drops_complete_ones_until_shown', () => {
+    expect(ids(visibleItems(owned, 'mine', false))).toEqual(['hu', 'ei'])
+    expect(ids(visibleItems(owned, 'mine', true))).toEqual(['hu', 'ei', 'huDone'])
   })
 
   it('mine_is_empty_when_every_step_is_the_agents', () => {
-    expect(visibleItems(owned.filter((item) => item.owner === 'agent'), 'mine')).toEqual([])
+    expect(visibleItems(owned.filter((item) => item.owner === 'agent'), 'mine', true)).toEqual([])
   })
 })
 
 describe('isHiddenByView', () => {
-  it('only_complete_items_are_hidden_under_todo', () => {
-    expect(items.map((item) => isHiddenByView(item, 'todo'))).toEqual([true, false, false])
+  it('only_complete_items_are_hidden_under_todo_even_with_show_completed_on', () => {
+    expect(items.map((item) => isHiddenByView(item, 'todo', false))).toEqual([true, false, false])
+    expect(items.map((item) => isHiddenByView(item, 'todo', true))).toEqual([true, false, false])
   })
 
-  it('nothing_is_hidden_under_all_and_every_row_is_hidden_under_graph', () => {
-    expect(items.some((item) => isHiddenByView(item, 'all'))).toBe(false)
-    expect(items.every((item) => isHiddenByView(item, 'graph'))).toBe(true)
+  it('all_hides_only_complete_items_and_only_while_show_completed_is_off', () => {
+    expect(items.map((item) => isHiddenByView(item, 'all', false))).toEqual([true, false, false])
+    expect(items.some((item) => isHiddenByView(item, 'all', true))).toBe(false)
   })
 
-  it('only_agent_steps_are_hidden_under_mine_so_a_reveal_of_one_needs_all', () => {
-    expect(owned.map((item) => isHiddenByView(item, 'mine'))).toEqual([true, false, false, true, false])
+  it('every_row_is_hidden_under_graph', () => {
+    expect(items.every((item) => isHiddenByView(item, 'graph', true))).toBe(true)
   })
 
-  it('a_complete_step_of_yours_stays_listed_under_mine', () => {
-    expect(isHiddenByView(makeItem({ id: 'x', owner: 'human', status: 'complete' }), 'mine')).toBe(false)
+  it('mine_hides_agent_steps_and_complete_steps_so_a_reveal_of_one_needs_all_or_the_toggle', () => {
+    expect(owned.map((item) => isHiddenByView(item, 'mine', false))).toEqual([true, false, false, true, true])
+    expect(owned.map((item) => isHiddenByView(item, 'mine', true))).toEqual([true, false, false, true, false])
   })
 })

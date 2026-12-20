@@ -27,6 +27,7 @@ interface SettingsState {
   setStatusStyle(value: StatusStyle): Promise<void>
   setChatRowDensity(value: ChatRowDensity): Promise<void>
   setChecklistView(value: ChecklistView): Promise<void>
+  setChecklistShowCompleted(enabled: boolean): Promise<void>
   setTranscriptDisplay(field: TranscriptDisplayFlag, visible: boolean): Promise<void>
   setToolTargets(value: ToolTargets): Promise<void>
   setShowSampleData(enabled: boolean): Promise<void>
@@ -114,6 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rightPane: DEFAULT_RIGHT_PANE,
   pullRequestsListWidthPx: PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, // #930: default and remembered-width floor; see `pull-requests-layout-store.ts`
   checklistView: DEFAULT_CHECKLIST_VIEW,
+  checklistShowCompleted: false,
   // Placeholder until the real row arrives (Rust default is `false`); `true` keeps ghost text from flickering off meanwhile.
   wordPredictionEnabled: true,
   voiceInputEnabled: false,
@@ -191,6 +193,14 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   },
   setChecklistView: async (value) => {
     const result = await window.refract.settings.setChecklistView(value)
+    if (result.ok) {
+      set({ settings: result.value })
+    } else {
+      notify(result.error)
+    }
+  },
+  setChecklistShowCompleted: async (enabled) => {
+    const result = await window.refract.settings.setChecklistShowCompleted(enabled)
     if (result.ok) {
       set({ settings: result.value })
     } else {

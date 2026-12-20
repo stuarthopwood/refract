@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { StepCard, segmentRows, type StepCardRow } from './StepCard'
+import { GROUP_HEADING_CLASS } from './groupHeadingClass'
 
 
 const row = (id: string, extra: Partial<StepCardRow> = {}): StepCardRow => ({ id, text: `Task ${id}`, state: 'open', waitsOn: [], isNext: false, ...extra })
@@ -40,7 +41,7 @@ describe('StepCard', () => {
     const html = render([row('i1'), row('i2')])
     expect(html).not.toContain('data-slot="card"')
     expect(html).not.toMatch(/\b(bg-card|ring-1|ring-2)\b/)
-    expect(html).toContain('<h4 class="px-2 pt-2 text-xs font-medium text-muted-foreground">Ship</h4>')
+    expect(html).toContain(`<h4 class="${GROUP_HEADING_CLASS}">Ship</h4>`)
     expect(html.match(/border-b border-divider/g)).toHaveLength(2)
   })
 

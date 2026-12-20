@@ -3,8 +3,7 @@ import type { StepCardRow } from '@/components/StepCard'
 import { checklistParallelGroups, dependencyOrder, parallelGroupName, parallelGroups, type OrderNode, type ParallelGroup } from '@/lib/dependency-order'
 import type { ChecklistItem } from '../../../../shared/checklist'
 import { graphNodeState } from './checklist-graph-status'
-
-export const OTHER_STEPS_HEADING = 'Other steps'
+import { groupByLabel } from './checklist-groups'
 
 /** The longest title a "Waits on" link shows; the full text stays on the step's own line and its tooltip. */
 const SHORT_TITLE_LIMIT = 24
@@ -20,29 +19,9 @@ export interface GraphCard<T extends CardNode> {
   groups: ParallelGroup[]
 }
 
-const labelOf = (item: CardNode): string | undefined => {
-  const label = item.group?.trim()
-  return label === undefined || label === '' ? undefined : label
-}
-
 /** One card per group label in order of first appearance, steps without a label in a last "Other steps" card, steps in a card in dependency order. */
 export function graphCards<T extends CardNode>(items: readonly T[]): GraphCard<T>[] {
-  const ordered = dependencyOrder(items)
-  const byLabel = new Map<string, T[]>()
-  for (const item of items) {
-    const label = labelOf(item)
-    if (label !== undefined && !byLabel.has(label)) byLabel.set(label, [])
-  }
-  const others: T[] = []
-  for (const item of ordered) {
-    const label = labelOf(item)
-    if (label === undefined) others.push(item)
-    else byLabel.get(label)?.push(item)
-  }
-  const card = (heading: string | null, cardItems: T[]): GraphCard<T> => ({ heading, items: cardItems, groups: parallelGroups(items, cardItems) })
-  if (byLabel.size === 0) return items.length === 0 ? [] : [card(null, others)]
-  const cards = [...byLabel].map(([label, cardItems]) => card(label, cardItems))
-  return others.length === 0 ? cards : [...cards, card(OTHER_STEPS_HEADING, others)]
+  return groupByLabel(items, dependencyOrder(items)).map(({ heading, items: cardItems }) => ({ heading, items: cardItems, groups: parallelGroups(items, cardItems) }))
 }
 
 export interface ShortWait {
