@@ -5,9 +5,8 @@ import { useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
-import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
+import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { failureDetailLine, geminiFailureText, type FailureDetail } from '../settings/gemini-voice-text'
-import { voiceReadiness } from '@/state/voice-gemini-store'
 import type { Settings } from '../../../shared/model'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
@@ -93,9 +92,9 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
 // A download-side failure retries the download; every other retry starts a new recording.
 const DOWNLOAD_RETRY_CODES: Record<string, true> = { network: true, 'insufficient-space': true }
 
-/** Whether the mic shows: Gemini needs a saved key; Local always shows, because a press without the model offers Download model. */
-export function dictationMicAvailable(settings: Settings, keySet: boolean | null, localModelReady: boolean): boolean {
-  return voiceReadiness(settings, keySet, 'dictation', localModelReady) !== 'gemini_missing_key'
+/** Whether the mic shows: Gemini hides it only once the key is known to be missing; an unread or failed key read keeps it so the start surfaces the real error. Local always shows (a press without the model offers Download model). */
+export function dictationMicAvailable(settings: Settings, keySet: boolean | null): boolean {
+  return !(effectiveProvider(settings, keySet === true, 'dictation') === 'gemini' && keySet === false)
 }
 
 /** "Use local this time" for Dictation: retries the start once with Local at once, and the saved provider is untouched. Focus moves to the composer before the alert, and its button, go. */
@@ -108,7 +107,9 @@ export async function chooseLocalForDictation(from: Element | null, sessionId: s
 /** "Use Gemini" for Dictation: saves Gemini as the provider, then re-runs the start. Focus lands on the mic before the alert, and its button, go; a refused save changes nothing. */
 export async function chooseGeminiForDictation(from: Element | null, sessionId: string): Promise<boolean> {
   if (!(await useVoiceGeminiStore.getState().setProvider('dictation', 'gemini'))) return false
-  from?.closest('[data-session-pane]')?.querySelector<HTMLElement>('button[aria-label^="Dictate"]')?.focus()
+  const mic = from?.closest('[data-session-pane]')?.querySelector<HTMLElement>('button[aria-label^="Dictate"]')
+  if (mic) mic.focus()
+  else composerOf(from)?.focus()
   useVoiceStore.getState().clearError()
   return useVoiceStore.getState().startRecording(sessionId)
 }
@@ -249,7 +250,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   React.useEffect(() => {
     if (keySet === null) void useVoiceGeminiStore.getState().refreshKeyStatus()
   }, [keySet])
-  const showMic = enabled && available && dictationMicAvailable(settings, keySet, localModelReady)
+  const showMic = enabled && available && dictationMicAvailable(settings, keySet)
   if (!available || (!enabled && !speechOn)) return null
   const startLive = () => {
     setLocalOnce(false)

@@ -14,8 +14,8 @@ export function effectiveProvider(settings: Settings, keySet: boolean, mode: Voi
 
 export type VoiceReadiness = 'ready' | 'model_missing' | 'tts_model_missing' | 'gemini_missing_key'
 
-/** Whether a mode can run now (mirrors the Rust readiness rule): Gemini needs only a saved key, Local needs its own model; `keySet` null (unread) is not a key. */
-export function voiceReadiness(settings: Settings, keySet: boolean | null, mode: VoiceMode, localModelReady: boolean): VoiceReadiness {
+/** Whether a mode can run now (mirrors the Rust readiness rule): Gemini needs only a saved key, Local needs its own model; `keySet` null (unread) is not a key. Live has no readiness: it is gated at start. */
+export function voiceReadiness(settings: Settings, keySet: boolean | null, mode: 'dictation' | 'replies', localModelReady: boolean): VoiceReadiness {
   if (effectiveProvider(settings, keySet === true, mode) === 'gemini') return keySet === true ? 'ready' : 'gemini_missing_key'
   if (localModelReady) return 'ready'
   return mode === 'replies' ? 'tts_model_missing' : 'model_missing'

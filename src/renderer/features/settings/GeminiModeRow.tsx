@@ -40,6 +40,10 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
   const defaultName = list?.defaultModelId ? (names.get(list.defaultModelId) ?? list.defaultModelId) : null
 
   const geminiError = provider === 'gemini' ? error : undefined
+  // One button whose label and handler follow the Local model, so keyboard focus survives the swap; aria-disabled (not disabled) keeps it focusable while the download runs.
+  const downloading = localState === 'downloading' || localState === 'verifying'
+  const fallbackText = downloading ? 'Downloading…' : localModelMissing ? 'Download model' : 'Use local this time'
+  const fallbackAria = downloading ? `Downloading model for ${label}` : localModelMissing ? `Download model for ${label}` : `Use local this time for ${label}`
 
   return (
     <SettingRow
@@ -70,21 +74,21 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
               {geminiFailureText(geminiError)}
             </InlineStatus>
           )}
-          {geminiError && !localModelMissing && (
-            <Button variant="ghost" size="sm" aria-label={`Use local this time for ${label}`} onClick={() => useLocalThisTime(mode)}>
-              Use local this time
-            </Button>
-          )}
-          {geminiError && localModelMissing && (
+          {geminiError && (
             <Button
-              id={`gemini-download-${mode}`}
+              key="gemini-fallback"
+              id={`gemini-fallback-${mode}`}
               variant="ghost"
               size="sm"
-              aria-label={`Download model for ${label}`}
-              disabled={localState === 'downloading' || localState === 'verifying'}
-              onClick={() => void download(modelKind)}
+              aria-label={fallbackAria}
+              aria-disabled={downloading || undefined}
+              onClick={() => {
+                if (downloading) return
+                if (localModelMissing) void download(modelKind)
+                else useLocalThisTime(mode)
+              }}
             >
-              Download model
+              {fallbackText}
             </Button>
           )}
           {localOnce && !geminiError && (

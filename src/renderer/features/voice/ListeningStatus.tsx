@@ -46,10 +46,10 @@ interface VoiceMessageAlertProps {
   message: string
   /** The model, status and Google's reason as one plain line under the message; absent when nothing is known. */
   detail?: string | null
-  /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel`, `useLocal` the same button carrying `actionAriaLabel`, `null` shows the message alone. */
+  /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel` (and `actionAriaLabel` when given), `useLocal` the same button carrying `actionAriaLabel`, `null` shows the message alone. */
   action: 'retry' | 'button' | 'useLocal' | null
   actionLabel: string
-  /** The accessible name of the `useLocal` button; it must contain `actionLabel`. */
+  /** The accessible name of the `useLocal` or `button` action; it must contain `actionLabel`. */
   actionAriaLabel?: string
   onAction: () => void
   handoffTo: React.RefObject<HTMLElement | null>
@@ -75,7 +75,7 @@ export function VoiceMessageAlert({ message, detail, action, actionLabel, action
           {action === 'retry' ? (
             <RetryButton busy={false} onRetry={onAction} handoffTo={handoffTo} />
           ) : action === 'button' || action === 'useLocal' ? (
-            <Button size="sm" variant="ghost" aria-label={action === 'useLocal' ? actionAriaLabel : undefined} onClick={onAction}>
+            <Button size="sm" variant="ghost" aria-label={actionAriaLabel} onClick={onAction}>
               {actionLabel}
             </Button>
           ) : null}
@@ -115,7 +115,7 @@ export function VoiceErrorAlert({ code, message: backendMessage, detail, onActio
       detail={detail ?? null}
       action={action === 'retry' || action === 'useLocal' ? action : 'button'}
       actionLabel={actionLabel}
-      actionAriaLabel={`${actionLabel} for Dictation`}
+      actionAriaLabel={action === 'useLocal' || action === 'download' ? `${actionLabel} for Dictation` : undefined}
       onAction={onAction}
       handoffTo={handoffTo}
       secondary={secondary && onUseGemini ? { label: secondary.actionLabel, ariaLabel: `${secondary.actionLabel} for Dictation`, onAction: onUseGemini } : undefined}

@@ -139,6 +139,16 @@ describe('Spoken replies readiness follows the provider (#3019, FR-P2, US7/AC1)'
     const html = renderReadiness(null, { voiceRepliesProvider: 'gemini' }, 'ready')
     expect(mocks.rows[0]).toMatchObject({ disabled: true })
     expect(html).not.toContain('Add a Gemini API key')
+    expect(html).toContain('Checking the Gemini API key…')
+  })
+
+  it('a_failed_key_status_read_shows_the_failure_once_on_the_card_with_Retry_and_keeps_the_Provider_row_neutral', () => {
+    mocks.keyStatusError = { code: 'keystore_unavailable', message: 'x' }
+    const html = renderReadiness(null, { voiceRepliesProvider: 'gemini' }, 'ready')
+    expect(html.split('Couldn&#x27;t check the Gemini API key.')).toHaveLength(2)
+    expect(html).toContain('Couldn&#x27;t check which provider spoken replies use.')
+    expect(html).not.toContain('Add a Gemini API key')
+    expect(html).toMatch(/<button[^>]*>Retry<\/button>/)
   })
 
   it('a_ready_Gemini_route_has_no_blocker_even_while_the_local_model_downloads', () => {

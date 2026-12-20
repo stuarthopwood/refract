@@ -603,10 +603,27 @@ describe('Inline errors (#2931, FR-013, US6/AC2)', () => {
       expect(html).not.toContain('Download model')
     })
 
-    it('the_download_button_is_disabled_while_the_model_is_already_downloading', () => {
+    it('the_download_button_reads_Downloading_and_stays_focusable_with_a_no_op_click_while_the_model_downloads', () => {
       const html = render({ errors: { dictation: { code: 'gemini_offline', message: 'x' } }, speechModel: 'downloading' })
-      expect(openingTag(html, 'gemini-download-dictation')).not.toBe('')
-      expect(isDisabled(openingTag(html, 'gemini-download-dictation'))).toBe(true)
+      const tag = openingTag(html, 'gemini-fallback-dictation')
+      expect(tag).toContain('aria-disabled="true"')
+      expect(isDisabled(tag)).toBe(false)
+      expect(html).toMatch(/<button[^>]*id="gemini-fallback-dictation"[^>]*>Downloading…<\/button>/)
+      mocks.buttons.find((props) => props.id === 'gemini-fallback-dictation')?.onClick?.({} as never)
+      expect(mocks.download).not.toHaveBeenCalled()
+      expect(mocks.useLocalThisTime).not.toHaveBeenCalled()
+    })
+
+    it('verifying_reads_Downloading_too', () => {
+      const html = render({ errors: { dictation: { code: 'gemini_offline', message: 'x' } }, speechModel: 'verifying' })
+      expect(html).toMatch(/<button[^>]*id="gemini-fallback-dictation"[^>]*>Downloading…<\/button>/)
+    })
+
+    it('one_button_with_the_same_id_serves_every_state_so_keyboard_focus_survives_the_swap', () => {
+      const errors = { dictation: { code: 'gemini_offline' as const, message: 'x' } }
+      const states = ['ready', 'missing', 'downloading', 'verifying', 'ready'].map((speechModel) => render({ errors, speechModel }))
+      for (const html of states) expect(html.match(/<button[^>]*id="gemini-fallback-dictation"/g)).toHaveLength(1)
+      expect(states.map((html) => /id="gemini-fallback-dictation"[^>]*>([^<]*)</.exec(html)?.[1])).toEqual(['Use local this time', 'Download model', 'Downloading…', 'Downloading…', 'Use local this time'])
     })
   })
 })

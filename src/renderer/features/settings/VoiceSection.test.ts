@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   setVoiceInputEnabled: vi.fn(),
   setVoiceSendOnRelease: vi.fn(),
   keySet: null as boolean | null,
+  keyStatusError: null as { code: string; message: string } | null,
   rows: [] as { id: string; label: string; checked: boolean; disabled?: boolean; note?: unknown; onCheckedChange: (checked: boolean) => void }[]
 }))
 
@@ -22,7 +23,7 @@ vi.mock('@/state/voice-gemini-store', async (importOriginal) => {
   const actual = await importOriginal<typeof GeminiStoreModule>()
   return {
     ...actual,
-    useVoiceGeminiStore: (select: (state: object) => unknown) => select({ ...actual.useVoiceGeminiStore.getState(), keySet: mocks.keySet })
+    useVoiceGeminiStore: (select: (state: object) => unknown) => select({ ...actual.useVoiceGeminiStore.getState(), keySet: mocks.keySet, keyStatusError: mocks.keyStatusError })
   }
 })
 
@@ -57,6 +58,7 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.keySet = null
+    mocks.keyStatusError = null
   })
 
   it('renders_both_switches_off_by_default_in_the_order_input_key_send', () => {
@@ -108,6 +110,24 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
       mocks.keySet = true
       render({ voiceInputEnabled: true, voiceDictationProvider: 'gemini' }, null)
       expect(row('voice-input')).toMatchObject({ checked: true, disabled: false })
+    })
+
+    it('Gemini_chosen_while_the_key_status_is_unread_says_checking_not_add_a_key', () => {
+      mocks.keySet = null
+      const html = render({ voiceInputEnabled: true, voiceDictationProvider: 'gemini' }, 'ready')
+      expect(row('voice-input')).toMatchObject({ checked: false, disabled: true })
+      expect(html).toContain('Checking the Gemini API key…')
+      expect(html).not.toContain('Add a Gemini API key below')
+    })
+
+    it('a_failed_key_status_read_shows_the_failure_once_with_a_Retry_button', () => {
+      mocks.keySet = null
+      mocks.keyStatusError = { code: 'keystore_unavailable', message: 'x' }
+      const html = render({ voiceInputEnabled: true, voiceDictationProvider: 'gemini' }, 'ready')
+      expect(html.split('Couldn&#x27;t check the Gemini API key.')).toHaveLength(2)
+      expect(html).not.toContain('Checking the Gemini API key')
+      expect(html).not.toContain('Add a Gemini API key below')
+      expect(html).toMatch(/<button[^>]*>Retry<\/button>/)
     })
   })
 

@@ -11,6 +11,8 @@ import { useViewStore } from '@/state/view-store'
 import { effectiveProvider, useVoiceGeminiStore, voiceReadiness, type VoiceReadiness } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
 import type { TtsModelState } from '../../../shared/ipc-voice'
+import { GEMINI_KEY_CHECKING_TEXT } from './gemini-voice-text'
+import { GeminiKeyStatusNote } from './GeminiKeyStatusNote'
 import { ReplyClipPicker } from './ReplyClipPicker'
 import { RepliesGeminiVoiceGroup } from './RepliesGeminiVoiceGroup'
 import { VoiceModelPanel } from './VoiceModelPanel'
@@ -30,6 +32,8 @@ export function spokenRepliesBlocker({ available, model, readiness }: BlockerInp
   return 'Download the reply voice model below to turn this on.'
 }
 
+const PROVIDER_LINK_ID = 'voice-replies-provider-link'
+
 export function SpokenRepliesGroup() {
   const available = useVoiceStore((state) => state.available)
   const model = useVoiceStore((state) => state.status?.tts.model ?? null)
@@ -46,12 +50,10 @@ export function SpokenRepliesGroup() {
   }, [keySet, refreshKeyStatus])
   const readiness = voiceReadiness(settings, keySet, 'replies', model === 'ready')
   // A saved Gemini choice reads as missing a key until the first status read answers, so say so instead of asking for one.
-  const blocker =
-    keySet === null && readiness === 'gemini_missing_key' && available
-      ? keyStatusError
-        ? "Couldn't check the Gemini API key."
-        : 'Checking the Gemini API key...'
-      : spokenRepliesBlocker({ available, model, readiness })
+  const keyUnread = available && keySet === null && readiness === 'gemini_missing_key'
+  const blocker = keyUnread ? GEMINI_KEY_CHECKING_TEXT : spokenRepliesBlocker({ available, model, readiness })
+  // The key status lines (checking, or the failure with Retry) live on this card once; the Provider row stays neutral.
+  const keyNote = available && keySet === null && (keyUnread || keyStatusError) ? <GeminiKeyStatusNote handoffId={PROVIDER_LINK_ID} /> : null
 
   return (
     <>
@@ -60,7 +62,7 @@ export function SpokenRepliesGroup() {
           id="voice-replies"
           label="Spoken replies"
           description="Read the Personal Agent's replies aloud, one sentence at a time. A Project Session is never read aloud, and the text stays on screen."
-          note={blocker ?? undefined}
+          note={keyNote ?? blocker ?? undefined}
           checked={enabled && blocker === null}
           disabled={blocker !== null}
           onCheckedChange={(checked) => void setEnabled(checked)}
@@ -77,7 +79,7 @@ export function SpokenRepliesGroup() {
               : `Spoken replies use ${provider === 'gemini' ? 'Gemini' : 'Local'}.`
           }
         >
-          <Button type="button" variant="link" size="xs" onClick={() => useViewStore.getState().openSettings('voice')}>
+          <Button id={PROVIDER_LINK_ID} type="button" variant="link" size="xs" onClick={() => useViewStore.getState().openSettings('voice')}>
             Change in Settings &gt; Voice
           </Button>
         </SettingRow>
