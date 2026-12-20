@@ -37,4 +37,33 @@ describe('pttReduce (#2500)', () => {
     expect(pttReduce(LISTENING_UNCONFIRMED, { type: 'statusChanged', phase: 'error' }).state).toEqual({ kind: 'error' })
     expect(pttReduce({ kind: 'error' }, { type: 'statusChanged', phase: 'idle' }).state).toEqual({ kind: 'error' })
   })
+
+  describe('click-to-toggle chordPress (#3023)', () => {
+    const press: PttEvent = { type: 'chordPress' }
+
+    it('starts from idle and from an error', () => {
+      expect(pttReduce(PTT_IDLE, press)).toEqual({ state: LISTENING_UNCONFIRMED, command: 'start' })
+      expect(pttReduce({ kind: 'error' }, press).command).toBe('start')
+    })
+
+    it('stops a confirmed recording and waits for the transcript', () => {
+      expect(pttReduce(LISTENING, press)).toEqual({ state: { kind: 'transcribing' }, command: 'stop' })
+    })
+
+    it('a press while the start is pending stops once, never starting a second recording', () => {
+      const first = pttReduce(PTT_IDLE, press)
+      const second = pttReduce(first.state, press)
+      expect(second).toEqual({ state: { kind: 'transcribing' }, command: 'stop' })
+      expect(pttReduce(second.state, press).command).toBeNull()
+    })
+
+    it('is ignored while transcribing', () => {
+      expect(pttReduce({ kind: 'transcribing' }, press)).toEqual({ state: { kind: 'transcribing' }, command: null })
+    })
+
+    it('escape and blur still cancel a click-started recording', () => {
+      const started = pttReduce(PTT_IDLE, press).state
+      for (const type of ['escape', 'blur'] as const) expect(pttReduce(started, { type })).toEqual({ state: PTT_IDLE, command: 'cancel' })
+    })
+  })
 })

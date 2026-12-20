@@ -85,8 +85,9 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 6; i++) await Promise.resolve()
 }
 
+// The suite's existing cases describe the hold style; click mode opts in per test.
 function enableVoice(patch: Record<string, unknown> = {}): void {
-  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceInputEnabled: true, ...patch } })
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceInputEnabled: true, voiceRecordingStyle: 'hold', ...patch } })
 }
 
 describe('startPushToTalk (#2500)', () => {
@@ -348,6 +349,89 @@ describe('startPushToTalk (#2500)', () => {
       keyup({ ...SPACE })
       await settle()
       expect(voice.startRecording).toHaveBeenCalledTimes(1)
+      expect(voice.stopRecording).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('click recording style (#3023)', () => {
+    beforeEach(() => enableVoice({ voiceRecordingStyle: 'click' }))
+
+    it('Given click mode, When the chord is pressed twice with a keyup between, Then it starts then stops', async () => {
+      keydown(SPACE)
+      keyup({ ...SPACE })
+      await settle()
+      expect(voice.startRecording).toHaveBeenCalledTimes(1)
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+      useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
+      keydown(SPACE)
+      await settle()
+      expect(voice.stopRecording).toHaveBeenCalledTimes(1)
+      expect(voice.startRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given click mode, When the chord auto-repeats, Then the held key neither restarts nor stops', async () => {
+      keydown(SPACE)
+      keydown({ ...SPACE, repeat: true })
+      keydown({ ...SPACE, repeat: true })
+      await settle()
+      expect(voice.startRecording).toHaveBeenCalledTimes(1)
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+    })
+
+    it('Given the start is still pending, When the chord is pressed again, Then one stop follows the start and there is no second start', async () => {
+      const start = Promise.withResolvers<{ ok: true; value: undefined }>()
+      voice.startRecording.mockReturnValueOnce(start.promise)
+      keydown(SPACE)
+      keydown(SPACE)
+      await settle()
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+      start.resolve({ ok: true, value: undefined })
+      await settle()
+      expect(voice.startRecording).toHaveBeenCalledTimes(1)
+      expect(voice.stopRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('Given the mic button started a recording, When the chord is pressed, Then it stops', async () => {
+      useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
+      keydown(SPACE)
+      await settle()
+      expect(voice.stopRecording).toHaveBeenCalledTimes(1)
+      expect(voice.startRecording).not.toHaveBeenCalled()
+    })
+
+    it('Given a click-mode recording, When Escape or a blur arrives, Then it is cancelled', async () => {
+      keydown(SPACE)
+      keydown({ key: 'Escape', code: 'Escape' })
+      await settle()
+      expect(voice.cancelRecording).toHaveBeenCalledTimes(1)
+      keydown(SPACE)
+      fire('blur')
+      await settle()
+      expect(voice.cancelRecording).toHaveBeenCalledTimes(2)
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+    })
+
+    it('Given the style is missing, When the chord is pressed, Then it behaves as click', async () => {
+      enableVoice({ voiceRecordingStyle: undefined })
+      keydown(SPACE)
+      keyup({ ...SPACE })
+      await settle()
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+    })
+
+    it('Given the style changes to hold mid-recording, Then the running click recording ignores the release and the next one holds', async () => {
+      keydown(SPACE)
+      await settle()
+      enableVoice({ voiceRecordingStyle: 'hold' })
+      keyup({ ...SPACE })
+      await settle()
+      expect(voice.stopRecording).not.toHaveBeenCalled()
+      useVoiceStore.setState({ status: { model: 'ready', recording: { sessionId: 's1', startedAt: 0, phase: 'listening' } } as never })
+      useVoiceStore.setState({ status: { model: 'ready', recording: null } as never })
+      keydown(SPACE)
+      keyup({ ...SPACE })
+      await settle()
+      expect(voice.startRecording).toHaveBeenCalledTimes(2)
       expect(voice.stopRecording).toHaveBeenCalledTimes(1)
     })
   })
