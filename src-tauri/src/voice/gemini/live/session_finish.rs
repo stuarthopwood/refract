@@ -28,8 +28,8 @@ pub(super) fn failure_event(session_id: String, failure: &LiveFailure, model: &s
     }
 }
 
-/// One line per failure for the log: code, model, status and reason, never the key or a URL.
-fn log_failure(session_id: &str, event: &LiveEvent) {
+/// One line per failure for the log: code, model, status and reason, never the key, a URL or the session id.
+fn log_failure(event: &LiveEvent) {
     if let LiveEvent::Error {
         code,
         model,
@@ -39,7 +39,7 @@ fn log_failure(session_id: &str, event: &LiveEvent) {
     } = event
     {
         log::warn!(
-            "voice live failed: session={session_id} code={code} model={} status={} reason={}",
+            "voice live failed: code={code} model={} status={} reason={}",
             model.as_deref().unwrap_or("-"),
             status.map_or_else(|| "-".to_owned(), |s| s.to_string()),
             reason.as_deref().unwrap_or("-"),
@@ -82,7 +82,7 @@ impl Session {
             }),
             End::Failed(failure) => {
                 let event = failure_event(session_id.clone(), &failure, &self.params.model);
-                log_failure(&session_id, &event);
+                log_failure(&event);
                 self.emit(event);
             }
         }
