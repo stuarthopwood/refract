@@ -86,7 +86,7 @@ export function ComposerFooter({ children, end, className, rule }: { children: R
           <div data-composer-cluster="start" className="flex min-w-0 flex-[1_1_10rem] flex-wrap items-center gap-2">
             {children}
           </div>
-          <div data-composer-cluster="end" className="ml-auto flex shrink-0 items-center gap-2 self-end">
+          <div data-composer-cluster="end" className="ml-auto flex max-w-full shrink-0 items-center gap-2 self-end">
             {end}
           </div>
         </>
