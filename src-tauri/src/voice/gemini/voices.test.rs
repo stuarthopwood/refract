@@ -232,19 +232,49 @@ async fn a_failure_on_a_later_page_is_an_error_not_a_short_list() {
 #[tokio::test]
 async fn get_failures_other_than_404_map_to_the_typed_errors() {
     let cases = [
-        (http(401, ""), GeminiError::InvalidKey),
-        (http(403, ""), GeminiError::InvalidKey),
-        (TransportFailure::Network, GeminiError::Offline),
-        (http(500, ""), GeminiError::Other { status: 500 }),
+        (http(401, ""), GeminiError::InvalidKey, Some(401)),
+        (http(403, ""), GeminiError::InvalidKey, Some(403)),
+        (TransportFailure::Network, GeminiError::Offline, None),
+        (http(500, ""), GeminiError::Other { status: 500 }, Some(500)),
     ];
-    for (failure, expected) in cases {
+    for (failure, error, status) in cases {
         let fake = Fake::with_gets(vec![Err(failure)]);
         let err = voices(&fake)
             .get_voice("voice_testfixture1")
             .await
             .unwrap_err();
-        assert_eq!(err, VoiceLookupError::Gemini(expected));
+        let detail = FailureDetail {
+            status,
+            reason: None,
+        };
+        assert_eq!(err, VoiceLookupError::Failed { error, detail });
     }
+}
+
+#[tokio::test]
+async fn a_failed_lookup_names_the_status_and_googles_reason_without_the_key() {
+    let body = format!(r#"{{"error":{{"message":"Voice not allowed for key {KEY}"}}}}"#);
+    let fake = Fake::with_gets(vec![Err(http(500, &body))]);
+    let err = voices(&fake)
+        .get_voice("voice_testfixture1")
+        .await
+        .unwrap_err();
+    let VoiceLookupError::Failed { detail, .. } = &err else {
+        panic!("expected a failed lookup, got {err:?}");
+    };
+    assert_eq!(detail.status, Some(500));
+    assert!(detail
+        .reason
+        .as_deref()
+        .unwrap()
+        .contains("Voice not allowed"));
+    let message = err.to_string();
+    assert!(message.contains("(status 500)."), "{message}");
+    assert!(
+        message.contains("Google said: Voice not allowed"),
+        "{message}"
+    );
+    assert!(!format!("{message} {err:?}").contains(KEY));
 }
 
 #[tokio::test]

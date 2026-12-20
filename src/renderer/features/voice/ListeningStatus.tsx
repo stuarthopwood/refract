@@ -44,6 +44,8 @@ export function ListeningStatus({ phase, elapsedMs, motionReduced }: ListeningSt
 
 interface VoiceMessageAlertProps {
   message: string
+  /** The model, status and Google's reason as one plain line under the message; absent when nothing is known. */
+  detail?: string | null
   /** `retry` is the shared Retry button, `button` a ghost button with `actionLabel`, `useLocal` the same button carrying `actionAriaLabel`, `null` shows the message alone. */
   action: 'retry' | 'button' | 'useLocal' | null
   actionLabel: string
@@ -59,12 +61,13 @@ interface VoiceMessageAlertProps {
   children?: React.ReactNode
 }
 
-/** The inline message under the composer controls, shared by dictation, spoken-reply and Live errors. */
-export function VoiceMessageAlert({ message, action, actionLabel, actionAriaLabel, onAction, handoffTo, destructive = true, status = false, children }: VoiceMessageAlertProps) {
+/** The inline message in the composer controls, shared by dictation, spoken-reply and Live errors; `basis-full` gives it its own line in the wrapping cluster. */
+export function VoiceMessageAlert({ message, detail, action, actionLabel, actionAriaLabel, onAction, handoffTo, destructive = true, status = false, children }: VoiceMessageAlertProps) {
   return (
     <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full" {...(status ? { role: 'status', 'aria-live': 'off' as const } : {})}>
       <OctagonXIcon aria-hidden />
-      <AlertDescription>{message}</AlertDescription>
+      <AlertDescription className="[overflow-wrap:anywhere]">{message}</AlertDescription>
+      {detail && <AlertDescription className="text-xs [overflow-wrap:anywhere]">{detail}</AlertDescription>}
       {(action || children) && (
         <AlertActions>
           {action === 'retry' ? (
@@ -83,17 +86,22 @@ export function VoiceMessageAlert({ message, action, actionLabel, actionAriaLabe
 
 interface VoiceErrorAlertProps {
   code: string
+  /** The backend's message; for a Gemini code with no detail fields it already names the model, status and Google's reason, so it replaces the table sentence. */
+  message?: string | null
+  /** The model, status and Google's reason as one line under the table sentence; when set, the backend message is not shown, so nothing reads twice. */
+  detail?: string | null
   /** Re-runs the failed step; the label comes from the message table. */
   onAction: () => void
   handoffTo: React.RefObject<HTMLElement | null>
 }
 
 /** The inline dictation error, with the one action its code offers. */
-export function VoiceErrorAlert({ code, onAction, handoffTo }: VoiceErrorAlertProps) {
+export function VoiceErrorAlert({ code, message: backendMessage, detail, onAction, handoffTo }: VoiceErrorAlertProps) {
   const { message, action, actionLabel } = voiceMessageFor(code)
   return (
     <VoiceMessageAlert
-      message={message}
+      message={code.startsWith('gemini_') && backendMessage && !detail ? backendMessage : message}
+      detail={detail ?? null}
       action={action === 'retry' || action === 'useLocal' ? action : 'button'}
       actionLabel={actionLabel}
       actionAriaLabel={`${actionLabel} for Dictation`}

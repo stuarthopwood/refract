@@ -142,6 +142,35 @@ describe('Gemini spoken-reply failures (#2932, FR-E2, FR-E4)', () => {
     })
   })
 
+  it('a_reply_failure_keeps_the_model_status_and_reason_the_event_carried', async () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    await useVoiceStore.getState().speak('s9', 'r1', 2, 'Hello there.')
+    handlers.geminiError({ mode: 'replies', code: 'gemini_error', message: 'refused', replyId: 'r1', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' } as never)
+    expect(useVoiceStore.getState().speakError?.error).toEqual({ code: 'gemini_error', message: 'refused', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' })
+  })
+
+  it('a_reply_failure_without_detail_has_no_detail_keys', async () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError(failure())
+    expect(Object.keys(useVoiceStore.getState().speakError?.error ?? {})).toEqual(['code', 'message'])
+  })
+
+  it('a_dictation_failure_keeps_the_model_status_and_reason_the_event_carried', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError({ mode: 'dictation', code: 'gemini_error', message: 'refused', model: 'gemini-3-flash', status: 503, reason: 'overloaded' } as never)
+    expect(useVoiceStore.getState().lastError).toEqual({ code: 'gemini_error', message: 'refused', model: 'gemini-3-flash', status: 503, reason: 'overloaded' })
+  })
+
+  it('a_dictation_failure_without_detail_has_no_detail_keys', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError({ mode: 'dictation', code: 'gemini_offline', message: 'x' } as never)
+    expect(Object.keys(useVoiceStore.getState().lastError ?? {})).toEqual(['code', 'message'])
+  })
+
   it('a_failure_for_a_reply_that_was_not_the_last_accepted_speak_carries_no_retry', async () => {
     const { api, handlers } = stubVoice()
     initVoiceSubscription()
@@ -167,6 +196,14 @@ describe('Gemini spoken-reply failures (#2932, FR-E2, FR-E4)', () => {
     const { handlers } = stubVoice()
     initVoiceSubscription()
     handlers.geminiError({ mode: 'dictation', code: 'gemini_offline', message: 'x' } as never)
+    expect(useVoiceStore.getState().speakError).toBeNull()
+  })
+
+  it('a_sample_failure_event_lands_in_the_audition_error_and_never_the_reply_slot', () => {
+    const { handlers } = stubVoice()
+    initVoiceSubscription()
+    handlers.geminiError({ mode: 'replies', code: 'gemini_error', message: 'refused', replyId: 'audition-7', text: 'Sample', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' } as never)
+    expect(useVoiceGeminiStore.getState().auditionError).toEqual({ code: 'gemini_error', message: 'refused', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' })
     expect(useVoiceStore.getState().speakError).toBeNull()
   })
 

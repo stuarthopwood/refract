@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
-import { chooseLocalForDictation, chooseLocalForReplies, ComposerVoiceView, type ComposerVoiceViewProps } from './ComposerVoice'
+import { chooseLocalForDictation, chooseLocalForReplies, ComposerVoiceView, detailLineOf, type ComposerVoiceViewProps } from './ComposerVoice'
 import { formatElapsed } from './ListeningStatus'
 import { micClickAction, micKeyAction } from './MicButton'
 import { chordDisplay } from './voiceChord'
@@ -137,6 +137,16 @@ describe('Gemini dictation error action', () => {
     expect(html).toContain('Could not reach Google. Check your connection.')
     expect(html).toContain('aria-label="Use local this time for Dictation"')
     expect(html).not.toContain('Retry')
+  })
+
+  test('Given a failure carrying model, status and reason, Then its detail line names all three', () => {
+    expect(detailLineOf({ model: 'gemini-3-flash', status: 503, reason: 'The model is overloaded.' })).toBe('Model gemini-3-flash, status 503. Google said: The model is overloaded.')
+  })
+
+  test('Given no failure or a failure with no detail, Then there is no detail line', () => {
+    expect(detailLineOf(null)).toBeNull()
+    expect(detailLineOf(undefined)).toBeNull()
+    expect(detailLineOf({})).toBeNull()
   })
 
   test('Given a non-Gemini dictation error, Then it keeps its old action and no Use local button', () => {

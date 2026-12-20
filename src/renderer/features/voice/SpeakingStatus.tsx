@@ -12,6 +12,8 @@ export interface SpeakingStatusProps {
   motionReduced: boolean
   /** The speech error of this Session's newest reply, else null. */
   errorCode: string | null
+  /** The model, status and Google's reason of that error as one line; null when none is known. */
+  errorDetail?: string | null
   /** The failed reply can be spoken locally once; without a retry, "Use local this time" would do nothing, so it is not offered. */
   canUseLocal?: boolean
   onStop: () => void
@@ -55,7 +57,7 @@ function StopSpeakingButton({ onStop }: { onStop: () => void }) {
 }
 
 /** The Speaking line with its Stop button and the one inline speech error; text plus icon, never colour alone. The live region is the composer's. */
-export function SpeakingStatus({ speaking, motionReduced, errorCode, canUseLocal = false, onStop, onErrorAction }: SpeakingStatusProps) {
+export function SpeakingStatus({ speaking, motionReduced, errorCode, errorDetail = null, canUseLocal = false, onStop, onErrorAction }: SpeakingStatusProps) {
   const anchor = React.useRef<HTMLSpanElement>(null)
   const errorHandoff = React.useRef<HTMLElement | null>(null)
   // The error's Retry button goes away with the alert, so the composer is where focus lands.
@@ -77,6 +79,7 @@ export function SpeakingStatus({ speaking, motionReduced, errorCode, canUseLocal
       {failure && errorCode && (
         <VoiceMessageAlert
           message={failure.message}
+          detail={errorDetail}
           action={failure.action === null ? null : failure.action === 'retry' || failure.action === 'useLocal' ? failure.action : 'button'}
           actionLabel={failure.actionLabel}
           actionAriaLabel={`${failure.actionLabel} for Spoken replies`}

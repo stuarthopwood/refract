@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { GROUP_HEADING_CLASS } from './groupHeadingClass'
 import { DependencyLinks, type DependencyDetail } from './DependencyLinks'
 import { NodeStatusIcon, type NodeState } from './NodeStatusIcon'
 import { ParallelBracket } from './ParallelBracket'
@@ -68,7 +69,7 @@ interface StepCardProps {
 export function StepCard({ heading, rows, groups, onOpen }: StepCardProps) {
   return (
     <div data-slot="step-card" className="w-full min-w-0">
-      {heading !== null && <h4 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{heading}</h4>}
+      {heading !== null && <h4 className={GROUP_HEADING_CLASS}>{heading}</h4>}
       <ol aria-label={heading ?? 'Steps'} className="min-w-0">
         {segmentRows(rows, groups).map((segment) =>
           segment.kind === 'row' ? (

@@ -92,15 +92,19 @@ function view() {
   const flat = (node: ReactNode): ReactElement[] =>
     Children.toArray(node)
       .filter(isValidElement)
-      .flatMap((child) => [child as ReactElement, ...flat((child.props as { children?: ReactNode }).children)])
+      .flatMap((child) => {
+        const props = child.props as { children?: ReactNode; note?: ReactNode }
+        return [child as ReactElement, ...flat(props.children), ...flat(props.note)]
+      })
   const all = flat(root.props.children)
   const props = <T>(type: unknown) => all.find((child) => child.type === type)?.props as T
   return {
     select: props<{ value: string | null; ariaDisabled?: boolean; describedBy?: string; onChange(value: string | null): void; groups: { label: string; options: string[] }[]; optionLabel(id: string): string }>(OptionSelect),
-    audition: props<{ voiceId: string | null; voiceName: string; unavailableReasonId?: string }>(AuditionButton),
+    audition: props<{ voiceId: string | null; voiceName: string; unavailableReasonId?: string; errorId?: string }>(AuditionButton),
     form: props<{ unavailableReasonId?: string; keySet: boolean | null; describedBy: string }>(CustomVoiceForm),
     list: props<{ disabled: boolean; describedBy?: string; onRemove(voice: CustomVoice): Promise<boolean>; focusIdField(): void }>(CustomVoiceList),
     statuses: all.filter((child) => child.type === InlineStatus).map((child) => ({ id: (child.props as { id?: string }).id, tone: (child.props as { tone?: string }).tone, text: String((child.props as { children: ReactNode }).children) })),
+    errorKeys: all.filter((child) => child.type === InlineStatus && (child.props as { tone?: string }).tone === 'error').map((child) => child.key),
     live: all.find((child) => child.type === 'div' && (child.props as { role?: string }).role === 'status')
   }
 }
@@ -186,6 +190,41 @@ describe('Spoken replies Gemini voice group', () => {
     })
     const errors = view().statuses.filter((status) => status.tone === 'error')
     expect(errors.map((status) => status.text)).toEqual(['Could not reach Google. Check your connection.', 'Gemini returned an error.', 'Google rejected the Gemini API key.'])
+  })
+
+  it('Renders the model, status and reason of a stored audition failure, and points Play sample at that line', () => {
+    setup({ error: { auditionError: { code: 'gemini_error', message: 'raw', model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' } } })
+    const shown = view()
+    const errors = shown.statuses.filter((status) => status.tone === 'error')
+    expect(errors.map((status) => status.text)).toEqual(['Gemini returned an error. Model gemini-3.1-flash-tts-preview, status 400. Google said: Voice not allowed.'])
+    expect(errors[0]?.id).toBeTruthy()
+    expect(shown.audition.errorId).toBe(errors[0]?.id)
+    setup({ error: { auditionError: { code: 'gemini_error', message: 'raw' } } })
+    expect(view().statuses.filter((status) => status.tone === 'error').map((status) => status.text)).toEqual(['Gemini returned an error.'])
+    setup()
+    expect(view().audition.errorId).toBeUndefined()
+  })
+
+  it('Gives every failure line its own React key even when code, message and detail are identical', () => {
+    const same = { code: 'gemini_error', message: 'm', status: 400 }
+    setup({ error: { voicesError: same, auditionError: same, settingsErrors: { repliesVoice: same, customVoicesCheck: same } } })
+    const keys = view().errorKeys
+    expect(keys).toHaveLength(4)
+    expect(new Set(keys).size).toBe(4)
+  })
+
+  it('Puts the failure lines in the row note so they never squeeze the Voice label', () => {
+    setup({ error: { auditionError: { code: 'gemini_error', message: 'raw' } } })
+    stand.state.cursor = 0
+    const root = RepliesGeminiVoiceGroup() as ReactElement<{ children: ReactNode }>
+    type RowProps = { id?: string; children?: ReactNode; note?: ReactNode }
+    const row = Children.toArray(root.props.children)
+      .filter((child): child is ReactElement<RowProps> => isValidElement(child))
+      .find((child) => child.props.id === 'voice-replies-gemini-voice')
+    const rowProps: RowProps = row?.props ?? {}
+    const direct = Children.toArray(rowProps.children).filter(isValidElement)
+    expect(direct.some((child) => child.type === InlineStatus)).toBe(false)
+    expect(rowProps.note).toBeTruthy()
   })
 
   it('Resets to the default voice and announces it when the selected voice is removed', async () => {

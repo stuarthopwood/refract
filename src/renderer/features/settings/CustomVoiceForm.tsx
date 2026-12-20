@@ -4,7 +4,7 @@ import { ValidatedTextField } from '@/components/ValidatedTextField'
 import { Button } from '@/components/ui/button'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import type { CustomVoice } from '../../../shared/gemini-voice'
-import { geminiErrorText } from './gemini-voice-text'
+import { geminiFailureText } from './gemini-voice-text'
 import { MAX_VOICE_NAME_CHARS, validateCustomVoice, type CustomVoiceProblem } from './customVoiceValidation'
 
 interface CustomVoiceFormProps {
@@ -20,6 +20,7 @@ interface CustomVoiceFormProps {
 }
 
 const trimmed = (draft: string) => ({ ok: true as const, value: draft.trim() })
+const ERROR_ID = 'voice-custom-error'
 
 /** The two fields and the Add button for a custom voice; every rule is checked on Add, so no field shows an error mid-typing. */
 export function CustomVoiceForm({ voices, keySet, describedBy, unavailableReasonId, idRef }: CustomVoiceFormProps) {
@@ -85,7 +86,7 @@ export function CustomVoiceForm({ voices, keySet, describedBy, unavailableReason
             return true
           }}
         />
-        <Button type="submit" size="sm" className="mt-6" aria-disabled={blocked || undefined} aria-describedby={unavailableReasonId}>
+        <Button type="submit" size="sm" className="mt-6" aria-disabled={blocked || undefined} aria-describedby={[unavailableReasonId, storeError ? ERROR_ID : undefined].filter(Boolean).join(' ') || undefined}>
           Add
         </Button>
       </div>
@@ -100,8 +101,8 @@ export function CustomVoiceForm({ voices, keySet, describedBy, unavailableReason
         </InlineStatus>
       )}
       {storeError && (
-        <InlineStatus tone="error" density="compact" className="px-0">
-          {geminiErrorText(storeError)}
+        <InlineStatus id={ERROR_ID} tone="error" density="compact" className="px-0 [overflow-wrap:anywhere]">
+          {geminiFailureText(storeError)}
         </InlineStatus>
       )}
     </form>

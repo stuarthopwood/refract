@@ -51,6 +51,8 @@ interface VoiceGeminiState {
   setRepliesVoice(voiceId: string | null): Promise<boolean>
   /** Plays the fixed sample in `voiceId` (`null` is the default voice); true once playback started. */
   auditionVoice(voiceId: string | null): Promise<boolean>
+  /** Records a sample whose synthesis failed after the audition started; the call's own result cannot carry it. */
+  recordAuditionFailure(error: IpcError): void
   /** Not a hook: the name follows the contract; call it from an event handler. */
   useLocalThisTime(mode: VoiceMode): void
   /** True once after `useLocalThisTime(mode)`, then false. */
@@ -170,12 +172,16 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   checkCustomVoices: async () => commitSettings('customVoicesCheck', await voiceApi()?.geminiCheckCustomVoices(), set),
   setRepliesVoice: async (voiceId) => commitSettings('repliesVoice', await voiceApi()?.setRepliesGeminiVoice(voiceId), set),
 
+  // The previous failure is cleared on press, not on the result, so a failure event that lands while the call is pending is not wiped.
   auditionVoice: async (voiceId) => {
+    set({ auditionError: null })
     const result = await voiceApi()?.geminiAudition(voiceId)
     if (!result) return false
-    set({ auditionError: result.ok ? null : result.error })
+    if (!result.ok) set({ auditionError: result.error })
     return result.ok
   },
+
+  recordAuditionFailure: (error) => set({ auditionError: error }),
 
   useLocalThisTime: (mode) => set((state) => ({ localOnce: { ...state.localOnce, [mode]: true }, errors: without(state.errors, mode) })),
 

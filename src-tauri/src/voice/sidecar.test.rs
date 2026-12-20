@@ -87,7 +87,7 @@ async fn a_reply_reaches_the_request_with_its_id_when_replies_come_out_of_order(
     let (loaded, stopped, ()) = within(async {
         tokio::join!(
             client.load(Path::new("model-dir"), 2),
-            client.stop(),
+            client.stop(Duration::ZERO),
             script
         )
     })
@@ -126,8 +126,14 @@ async fn an_error_with_an_id_fails_only_that_request() {
         }
     };
 
-    let (loaded, stopped, ()) =
-        within(async { tokio::join!(client.load(Path::new("m"), 2), client.stop(), script) }).await;
+    let (loaded, stopped, ()) = within(async {
+        tokio::join!(
+            client.load(Path::new("m"), 2),
+            client.stop(Duration::ZERO),
+            script
+        )
+    })
+    .await;
 
     assert_eq!(
         loaded,
@@ -144,7 +150,7 @@ async fn end_of_output_while_a_request_waits_yields_internal_and_closes_the_clie
         fake.command().await;
     };
 
-    let (stopped, ()) = within(async { tokio::join!(client.stop(), script) }).await;
+    let (stopped, ()) = within(async { tokio::join!(client.stop(Duration::ZERO), script) }).await;
 
     assert!(
         matches!(stopped, Err(VoiceError::Internal(_))),
@@ -317,7 +323,7 @@ async fn stop_clip_collects_chunks_in_order_until_the_end() {
         fake.send(Event::AudioEnd { id, seconds: 1.5 }).await;
     };
 
-    let (clip, ()) = within(async { tokio::join!(client.stop_clip(), script) }).await;
+    let (clip, ()) = within(async { tokio::join!(client.stop_clip(Duration::ZERO), script) }).await;
 
     let clip = clip.unwrap();
     assert_eq!(clip.pcm, [1, 0, 2, 0, 0xfd, 0xff]);
@@ -362,7 +368,7 @@ async fn the_chunks_and_end_a_pending_clip_owns_are_not_forwarded_to_the_consume
         fake.send(Event::Ready { id: 9, load_ms: 1 }).await;
     };
 
-    let (clip, ()) = within(async { tokio::join!(client.stop_clip(), script) }).await;
+    let (clip, ()) = within(async { tokio::join!(client.stop_clip(Duration::ZERO), script) }).await;
 
     assert_eq!(clip.unwrap().pcm, [1, 0, 2, 0, 3, 0]);
     assert_eq!(
@@ -381,7 +387,7 @@ async fn a_clip_that_never_ends_fails_after_the_timeout_and_leaves_no_waiter() {
         fake.send(chunk(id, 0, &[1, 2])).await;
     };
 
-    let (clip, ()) = tokio::join!(client.stop_clip(), script);
+    let (clip, ()) = tokio::join!(client.stop_clip(Duration::ZERO), script);
 
     assert!(matches!(clip, Err(VoiceError::Internal(_))), "{clip:?}");
     assert!(lock(&client.shared).clips.is_empty());
@@ -397,7 +403,7 @@ async fn a_chunk_out_of_order_fails_the_clip() {
         fake.send(chunk(id, 1, &[1])).await;
     };
 
-    let (clip, ()) = within(async { tokio::join!(client.stop_clip(), script) }).await;
+    let (clip, ()) = within(async { tokio::join!(client.stop_clip(Duration::ZERO), script) }).await;
 
     assert!(matches!(clip, Err(VoiceError::Internal(_))), "{clip:?}");
 }
@@ -416,7 +422,7 @@ async fn a_clip_over_the_byte_cap_fails_instead_of_growing() {
         fake.send(Event::AudioEnd { id, seconds: 1.0 }).await;
     };
 
-    let (clip, ()) = within(async { tokio::join!(client.stop_clip(), script) }).await;
+    let (clip, ()) = within(async { tokio::join!(client.stop_clip(Duration::ZERO), script) }).await;
 
     assert!(matches!(clip, Err(VoiceError::Internal(_))), "{clip:?}");
 }
@@ -432,7 +438,7 @@ async fn a_clip_longer_than_five_minutes_fails() {
         fake.send(Event::AudioEnd { id, seconds: 300.5 }).await;
     };
 
-    let (clip, ()) = within(async { tokio::join!(client.stop_clip(), script) }).await;
+    let (clip, ()) = within(async { tokio::join!(client.stop_clip(Duration::ZERO), script) }).await;
 
     assert!(matches!(clip, Err(VoiceError::Internal(_))), "{clip:?}");
 }
@@ -453,7 +459,7 @@ async fn an_error_for_the_stop_fails_the_clip_and_is_not_forwarded() {
         fake.send(Event::Ready { id: 9, load_ms: 1 }).await;
     };
 
-    let (clip, ()) = within(async { tokio::join!(client.stop_clip(), script) }).await;
+    let (clip, ()) = within(async { tokio::join!(client.stop_clip(Duration::ZERO), script) }).await;
 
     assert_eq!(clip, Err(VoiceError::MicSilent("nothing heard".to_owned())));
     assert_eq!(
@@ -552,4 +558,123 @@ async fn play_audio_stops_sending_when_the_caller_says_to_stop() {
     assert!(sent.is_ok());
     let more = tokio::time::timeout(Duration::from_millis(100), fake.commands.next_line()).await;
     assert!(more.is_err(), "no chunk after the stop: {more:?}");
+}
+
+#[test]
+fn the_stop_deadline_is_sixty_seconds_plus_the_recording_and_never_over_a_cap() {
+    assert_eq!(stop_deadline(Duration::ZERO), Duration::from_secs(60));
+    assert_eq!(
+        stop_deadline(Duration::from_secs(90)),
+        Duration::from_secs(150)
+    );
+    assert_eq!(
+        stop_deadline(Duration::from_secs(300)),
+        Duration::from_secs(180)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_sidecar_that_answers_inside_the_deadline_still_transcribes() {
+    let (client, _events, mut fake) = connect();
+    let script = async {
+        let Command::Stop { id } = fake.command().await else {
+            panic!("expected stop");
+        };
+        tokio::time::sleep(Duration::from_secs(50)).await;
+        fake.send(transcript(id, "late but fine")).await;
+    };
+
+    let (stopped, ()) = tokio::join!(client.stop(Duration::ZERO), script);
+
+    assert_eq!(stopped.unwrap().text, "late but fine");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sidecar_that_never_answers_stop_fails_at_the_deadline_and_is_told_to_cancel() {
+    let (client, _events, mut fake) = connect();
+    let began = tokio::time::Instant::now();
+    let script = async {
+        assert!(matches!(fake.command().await, Command::Stop { .. }));
+        assert!(matches!(fake.command().await, Command::Cancel { .. }));
+    };
+
+    let (stopped, ()) = tokio::join!(client.stop(Duration::from_secs(30)), script);
+
+    assert!(
+        matches!(&stopped, Err(VoiceError::Internal(m)) if m == "transcription timed out"),
+        "{stopped:?}"
+    );
+    assert_eq!(began.elapsed(), Duration::from_secs(90));
+    assert!(lock(&client.shared).pending.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_transcript_arriving_after_the_timeout_is_discarded_and_leaves_the_next_stop_alone() {
+    let (client, mut events, mut fake) = connect();
+    let script = async {
+        let Command::Stop { id: abandoned } = fake.command().await else {
+            panic!("expected stop");
+        };
+        assert!(matches!(fake.command().await, Command::Cancel { .. }));
+        fake.send(transcript(abandoned, "from the dead recording"))
+            .await;
+        fake.send(Event::Ready { id: 9, load_ms: 1 }).await;
+        let Command::Stop { id } = fake.command().await else {
+            panic!("expected stop");
+        };
+        fake.send(transcript(id, "the new recording")).await;
+    };
+    let client = &client;
+    let sequence = async move {
+        let first = client.stop(Duration::ZERO).await;
+        // Events arrive in wire order, so `Ready` shows the late transcript was not forwarded.
+        let next = events.recv().await;
+        let second = client.stop(Duration::ZERO).await;
+        (first, next, second)
+    };
+
+    let ((first, next, second), ()) = tokio::join!(sequence, script);
+
+    assert!(matches!(first, Err(VoiceError::Internal(_))), "{first:?}");
+    assert_eq!(next, Some(SidecarEvent::Ready { id: 9, load_ms: 1 }));
+    assert_eq!(second.unwrap().text, "the new recording");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_clip_is_not_cut_off_at_the_old_thirty_second_limit() {
+    let (client, _events, mut fake) = connect();
+    let script = async {
+        let Command::Stop { id } = fake.command().await else {
+            panic!("expected stop");
+        };
+        tokio::time::sleep(Duration::from_secs(50)).await;
+        fake.send(chunk(id, 0, &[1])).await;
+        fake.send(Event::AudioEnd { id, seconds: 1.0 }).await;
+    };
+
+    let (clip, ()) = tokio::join!(client.stop_clip(Duration::ZERO), script);
+
+    assert_eq!(clip.unwrap().pcm, [1, 0]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clip_that_times_out_drops_its_late_chunks_instead_of_forwarding_them_as_live_audio() {
+    let (client, mut events, mut fake) = connect();
+    let script = async {
+        let Command::Stop { id } = fake.command().await else {
+            panic!("expected stop");
+        };
+        assert!(matches!(fake.command().await, Command::Cancel { .. }));
+        fake.send(chunk(id, 0, &[1])).await;
+        fake.send(Event::AudioEnd { id, seconds: 1.0 }).await;
+        fake.send(Event::Ready { id: 9, load_ms: 1 }).await;
+    };
+
+    let (clip, ()) = tokio::join!(client.stop_clip(Duration::ZERO), script);
+
+    assert!(matches!(clip, Err(VoiceError::Internal(_))), "{clip:?}");
+    assert_eq!(
+        events.recv().await,
+        Some(SidecarEvent::Ready { id: 9, load_ms: 1 })
+    );
 }

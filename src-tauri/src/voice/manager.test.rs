@@ -10,11 +10,21 @@ use super::*;
 
 type Log = Arc<Mutex<Vec<(usize, Instant, String)>>>;
 
+/// How the fake sidecar answers `stop`.
+#[derive(Clone, Copy)]
+enum StopMode {
+    Answer,
+    /// Answers after this long, as a sidecar under memory pressure does.
+    Delay(Duration),
+    Silent,
+}
+
 /// Plays the sidecar for each spawn: answers `load` and `stop` and logs every command it reads.
 struct FakeSpawner {
     spawns: AtomicUsize,
     log: Log,
     text: Arc<Mutex<String>>,
+    stop_mode: Arc<Mutex<StopMode>>,
     crashes: Mutex<Vec<oneshot::Sender<()>>>,
 }
 
@@ -24,6 +34,7 @@ impl FakeSpawner {
             spawns: AtomicUsize::new(0),
             log: Log::default(),
             text: Arc::new(Mutex::new("hello world".to_owned())),
+            stop_mode: Arc::new(Mutex::new(StopMode::Answer)),
             crashes: Mutex::new(Vec::new()),
         }
     }
@@ -45,6 +56,7 @@ impl Spawner for Arc<FakeSpawner> {
             fake_writes,
             Arc::clone(&self.log),
             Arc::clone(&self.text),
+            Arc::clone(&self.stop_mode),
             crashed,
         ));
         Ok(Launched {
@@ -61,6 +73,7 @@ async fn run_fake(
     mut out: DuplexStream,
     log: Log,
     text: Arc<Mutex<String>>,
+    stop_mode: Arc<Mutex<StopMode>>,
     mut crashed: oneshot::Receiver<()>,
 ) {
     let mut commands = BufReader::new(reads).lines();
@@ -82,14 +95,21 @@ async fn run_fake(
         log.lock()
             .unwrap()
             .push((index, Instant::now(), name.to_owned()));
+        let mode = *stop_mode.lock().unwrap();
         let reply = match command {
             Command::Load { id, .. } => Some(Event::Ready { id, load_ms: 5 }),
-            Command::Stop { id } => Some(Event::Transcript {
-                id,
-                text: text.lock().unwrap().clone(),
-                audio_ms: 900,
-                infer_ms: 100,
-            }),
+            Command::Stop { .. } if matches!(mode, StopMode::Silent) => None,
+            Command::Stop { id } => {
+                if let StopMode::Delay(wait) = mode {
+                    tokio::time::sleep(wait).await;
+                }
+                Some(Event::Transcript {
+                    id,
+                    text: text.lock().unwrap().clone(),
+                    audio_ms: 900,
+                    infer_ms: 100,
+                })
+            }
             _ => None,
         };
         if let Some(reply) = reply {
@@ -425,3 +445,100 @@ async fn cancel_reports_cancelled_once_and_never_asks_for_a_transcript() {
     assert_eq!(h.commands("cancel").len(), 1);
     assert!(h.commands("stop").is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_sidecar_that_never_answers_stop_ends_in_an_error_and_the_next_start_succeeds() {
+    let h = harness();
+    *h.spawner.stop_mode.lock().unwrap() = StopMode::Silent;
+    h.start("a").await.unwrap();
+    advance(Duration::from_secs(10)).await;
+    let stopping = Instant::now();
+
+    h.stop().await;
+
+    assert_eq!(Instant::now() - stopping, Duration::from_secs(70));
+    let terminals = h.terminals();
+    assert_eq!(terminals.len(), 1);
+    assert!(matches!(
+        &terminals[0],
+        VoiceEvent::Error { session_id: Some(id), error: VoiceError::Internal(m) }
+            if id == "a" && m == "transcription timed out"
+    ));
+    assert_eq!(h.manager.recording(), None);
+    assert_eq!(h.commands("cancel").len(), 1);
+
+    *h.spawner.stop_mode.lock().unwrap() = StopMode::Answer;
+    h.start("b").await.unwrap();
+    assert_eq!(h.manager.recording().unwrap().session_id, "b");
+    advance(Duration::from_secs(1)).await;
+    h.stop().await;
+    assert!(matches!(
+        h.terminals().last(),
+        Some(VoiceEvent::Transcript { session_id, .. }) if session_id == "b"
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timed_out_stop_rearms_idle_shutdown() {
+    let h = harness();
+    *h.spawner.stop_mode.lock().unwrap() = StopMode::Silent;
+    h.start("a").await.unwrap();
+    advance(Duration::from_secs(1)).await;
+    h.stop().await;
+    let timed_out = Instant::now();
+
+    advance(IDLE_SHUTDOWN).await;
+
+    let shutdowns = h.commands("shutdown");
+    assert_eq!(shutdowns.len(), 1);
+    assert_eq!(shutdowns[0].1 - timed_out, IDLE_SHUTDOWN);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_sidecar_inside_the_deadline_still_delivers_the_transcript() {
+    let h = harness();
+    *h.spawner.stop_mode.lock().unwrap() = StopMode::Delay(Duration::from_secs(50));
+    h.start("a").await.unwrap();
+    advance(Duration::from_secs(1)).await;
+
+    h.stop().await;
+
+    assert!(matches!(
+        &h.terminals()[..],
+        [VoiceEvent::Transcript { session_id, .. }] if session_id == "a"
+    ));
+    assert!(h.commands("cancel").is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sidecar_exit_while_transcribing_errors_at_once_not_at_the_deadline() {
+    let h = harness();
+    *h.spawner.stop_mode.lock().unwrap() = StopMode::Silent;
+    h.start("a").await.unwrap();
+    advance(Duration::from_secs(1)).await;
+    let inner = h.manager.inner();
+    tokio::spawn(async move { inner.stop(None).await });
+    settle().await;
+    let crashed_at = Instant::now();
+
+    h.spawner
+        .crashes
+        .lock()
+        .unwrap()
+        .remove(0)
+        .send(())
+        .unwrap();
+    settle().await;
+
+    assert_eq!(Instant::now(), crashed_at);
+    let terminals = h.terminals();
+    assert_eq!(terminals.len(), 1);
+    assert!(matches!(
+        &terminals[0],
+        VoiceEvent::Error { session_id: Some(id), error: VoiceError::Internal(_) } if id == "a"
+    ));
+    assert_eq!(h.manager.recording(), None);
+}
+
+#[path = "manager_live.test.rs"]
+mod live;

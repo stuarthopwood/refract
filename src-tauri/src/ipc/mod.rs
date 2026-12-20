@@ -81,6 +81,7 @@ pub mod settings_alarms;
 pub mod settings_animated_status_text;
 pub mod settings_auto_handoff;
 pub mod settings_chat_row_density;
+pub mod settings_checklist_show_completed;
 pub mod settings_checklist_view;
 pub mod settings_code_ligatures;
 pub mod settings_collapse;
@@ -144,6 +145,8 @@ pub struct AppState {
 pub struct IpcError {
     pub code: &'static str,
     pub message: String,
+    /// Extra envelope fields (`model`, `status`, `reason`) of a failed Gemini call; empty otherwise.
+    pub detail: serde_json::Map<String, Value>,
 }
 
 impl IpcError {
@@ -151,7 +154,23 @@ impl IpcError {
         Self {
             code,
             message: message.into(),
+            detail: serde_json::Map::new(),
         }
+    }
+
+    /// This error with the model, status and reason of the Gemini call that caused it.
+    pub fn with_detail(mut self, detail: serde_json::Map<String, Value>) -> Self {
+        self.detail = detail;
+        self
+    }
+
+    /// The `error` object of the envelope: any detail fields, then `code` and `message`, so a
+    /// detail key can never replace them.
+    pub fn to_value(&self) -> Value {
+        let mut error = self.detail.clone();
+        error.insert("code".to_owned(), self.code.into());
+        error.insert("message".to_owned(), self.message.as_str().into());
+        Value::Object(error)
     }
 }
 
@@ -182,9 +201,7 @@ impl Dispatcher {
         let envelope = match self.handlers.get(channel) {
             Some(handler) => match handler(state, args).await {
                 Ok(value) => serde_json::json!({ "ok": true, "value": value }),
-                Err(err) => {
-                    serde_json::json!({ "ok": false, "error": { "code": err.code, "message": err.message } })
-                }
+                Err(err) => serde_json::json!({ "ok": false, "error": err.to_value() }),
             },
             None => serde_json::json!({
                 "ok": false,
@@ -249,6 +266,7 @@ pub fn register_handlers(dispatcher: &mut Dispatcher) {
     settings_director_mcp_allow::register(dispatcher);
     settings_chat_row_density::register(dispatcher);
     settings_checklist_view::register(dispatcher);
+    settings_checklist_show_completed::register(dispatcher);
     debug::register(dispatcher);
     readiness::register(dispatcher);
     repositories::register(dispatcher);

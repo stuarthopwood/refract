@@ -27,7 +27,15 @@ export function liveViewOf(live: VoiceLiveState | null, liveError: LiveFailure |
   return {
     active: here !== null,
     engineText: here && liveEngineText(here.provider, localOnce),
-    failure: failure && { code: failure.code, message: failure.message, canUseLocal: failure.canUseLocal, ...(failure.retry === false && { retry: false as const }) }
+    failure: failure && {
+      code: failure.code,
+      message: failure.message,
+      canUseLocal: failure.canUseLocal,
+      ...(failure.model !== undefined && { model: failure.model }),
+      ...(failure.status !== undefined && { status: failure.status }),
+      ...(failure.reason !== undefined && { reason: failure.reason }),
+      ...(failure.retry === false && { retry: false as const })
+    }
   }
 }
 

@@ -81,3 +81,56 @@ describe('VoiceErrorAlert', () => {
     expect(alertProps('mic_unavailable')).toMatchObject({ action: 'retry' })
   })
 })
+
+describe('VoiceMessageAlert detail line', () => {
+  const render = (detail?: string | null) => renderToStaticMarkup(VoiceMessageAlert({ message: 'Could not reach Gemini.', ...(detail === undefined ? {} : { detail }), action: null, actionLabel: '', onAction: () => undefined, handoffTo, status: true }))
+
+  test('Given a detail line, Then it renders as plain text after the message inside the same status region', () => {
+    const html = render('Model gemini-2.5-flash, status 429. Google said: Quota exceeded.')
+    expect(html).toMatch(/^<div[^>]*role="status"/)
+    expect(html.indexOf('Could not reach Gemini.')).toBeLessThan(html.indexOf('Model gemini-2.5-flash, status 429. Google said: Quota exceeded.'))
+    expect(html.match(/role="status"/g)).toHaveLength(1)
+  })
+
+  test.each([[undefined], [null], ['']])('Given the detail %j, Then only the message shows', (detail) => {
+    expect(render(detail).match(/data-slot="alert-description"/g)).toHaveLength(1)
+  })
+})
+
+describe('VoiceErrorAlert backend message', () => {
+  // VoiceErrorAlert returns the VoiceMessageAlert element unrendered, so its props show what it chose to display.
+  const text = (code: string, message: string | null): string => {
+    const props: Parameters<typeof VoiceMessageAlert>[0] = VoiceErrorAlert({ code, message, onAction: () => undefined, handoffTo }).props
+    return props.message
+  }
+
+  test('Given a Gemini code with the backend message, Then the message shows as given', () => {
+    const message = 'Could not reach Gemini. Model gemini-2.5-flash, status 503. Google said: overloaded.'
+    expect(text('gemini_offline', message)).toBe(message)
+  })
+
+  test('Given a Gemini code with no message, Then the table sentence shows', () => {
+    expect(text('gemini_invalid_key', null)).not.toBe('')
+  })
+
+  test('Given a local code, Then the table sentence stands in for the backend message', () => {
+    expect(text('mic_unavailable', 'raw device detail')).not.toContain('raw device detail')
+  })
+})
+
+describe('VoiceErrorAlert detail line', () => {
+  const props = (message: string | null, detail?: string | null): Parameters<typeof VoiceMessageAlert>[0] =>
+    VoiceErrorAlert({ code: 'gemini_error', message, ...(detail === undefined ? {} : { detail }), onAction: () => undefined, handoffTo }).props
+
+  test('Given a detail line, Then it shows under the table sentence and the backend message, which repeats it, does not', () => {
+    const shown = props('Gemini returned an error. Model m, status 400.', 'Model m, status 400.')
+    expect(shown.message).toBe('Gemini returned an error.')
+    expect(shown.detail).toBe('Model m, status 400.')
+  })
+
+  test('Given no detail line, Then the backend message shows as before and there is no detail', () => {
+    const shown = props('Gemini returned an error. Model m, status 400.')
+    expect(shown.message).toBe('Gemini returned an error. Model m, status 400.')
+    expect(shown.detail).toBeNull()
+  })
+})

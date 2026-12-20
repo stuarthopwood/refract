@@ -477,4 +477,14 @@ describe('Gemini voices (#2932, FR-V1 to FR-V6)', () => {
     expect(store().auditionError).toBeNull()
     expect(useSettingsStore.getState().settings).toBe(DEFAULT_SETTINGS)
   })
+
+  it('an_audition_failure_recorded_while_the_call_is_pending_survives_an_ok_result', async () => {
+    let finish: (result: unknown) => void = () => undefined
+    bridge.geminiAudition.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    const pending = store().auditionVoice('Kore')
+    store().recordAuditionFailure({ code: 'gemini_error', message: 'refused' })
+    finish(ok({ replyId: 'audition-2' }))
+    expect(await pending).toBe(true)
+    expect(store().auditionError?.code).toBe('gemini_error')
+  })
 })

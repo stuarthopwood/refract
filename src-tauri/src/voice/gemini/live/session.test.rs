@@ -161,7 +161,9 @@ fn rig_build(
 
 fn rig(sockets: usize) -> Rig {
     // `vec![x; n]` would clone one shared-state fake n times, so build each socket separately.
-    let sockets = (0..sockets.max(1)).map(|_| FakeTransport::new()).collect();
+    let sockets = (0..sockets.max(1))
+        .map(|_| FakeTransport::holding_key(KEY))
+        .collect();
     rig_with(sockets, None, false)
 }
 

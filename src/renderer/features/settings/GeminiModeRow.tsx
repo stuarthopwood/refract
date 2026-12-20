@@ -1,13 +1,17 @@
 // One voice mode's Local | Gemini choice, its model picker, and the inline error with the one-shot "Use local this time".
 import { InlineStatus } from '@/components/InlineStatus'
 import { OptionSelect } from '@/components/OptionSelect'
+import { RecommendedBadge } from '@/components/RecommendedBadge'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useSettingsStore } from '@/state'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import type { VoiceProvider } from '../../../shared/model'
-import { GEMINI_NO_KEY_REASON, geminiErrorText, type VoiceModeDescriptor } from './gemini-voice-text'
+import { GEMINI_NO_KEY_REASON, geminiFailureText, type VoiceModeDescriptor } from './gemini-voice-text'
+
+/** Shown when the key reports no model for this mode; it is not an error. */
+const GEMINI_NO_MODELS_TEXT = 'No speech models were reported for this key'
 
 export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor }) {
   const { mode, label, description } = descriptor
@@ -24,6 +28,8 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
   const useLocalThisTime = useVoiceGeminiStore((state) => state.useLocalThisTime)
   const options = list?.models.map((entry) => entry.id) ?? []
   const names = new Map(list?.models.map((entry) => [entry.id, entry.displayName]))
+  const latest = new Set(list?.models.filter((entry) => entry.latest).map((entry) => entry.id))
+  const noModels = list !== undefined && list.models.length === 0
   const unlisted = Boolean(list && model && !options.includes(model))
   const defaultName = list?.defaultModelId ? (names.get(list.defaultModelId) ?? list.defaultModelId) : null
 
@@ -43,14 +49,19 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
               {GEMINI_NO_KEY_REASON}
             </InlineStatus>
           )}
+          {provider === 'gemini' && noModels && (
+            <InlineStatus id={`${id}-no-models`} tone="info" density="compact" className="px-0">
+              {GEMINI_NO_MODELS_TEXT}
+            </InlineStatus>
+          )}
           {settingsError && (
             <InlineStatus tone="error" density="compact" className="px-0">
-              {geminiErrorText(settingsError)}
+              {geminiFailureText(settingsError)}
             </InlineStatus>
           )}
           {geminiError && (
             <InlineStatus tone="error" density="compact" className="px-0">
-              {geminiErrorText(geminiError)}
+              {geminiFailureText(geminiError)}
             </InlineStatus>
           )}
           {geminiError && (
@@ -91,6 +102,7 @@ export function GeminiModeRow({ descriptor }: { descriptor: VoiceModeDescriptor 
             value={model}
             options={model && !options.includes(model) ? [model, ...options] : options}
             optionLabel={(option) => (unlisted && option === model ? `${option} (no longer listed)` : (names.get(option) ?? option))}
+            optionMarker={(option) => (latest.has(option) ? <RecommendedBadge label="Latest" /> : null)}
             onChange={(next) => void setModel(mode, next)}
           />
         )}
