@@ -33,31 +33,56 @@ export async function fetchManifest(avatar: AvatarApi): Promise<AvatarManifestVi
 
 export interface CharacterStateSource {
   stop(): void
-  /** Reads the selected character's manifest again (the Settings pick changed); the newest request wins. */
-  refreshManifest(): void
+  /**
+   * Reads the manifest for the Settings pick `characterId`, unless it is already shown or loading; the
+   * newest request wins. A failed read is retried by the next state event.
+   */
+  refreshManifest(characterId: string | undefined): void
 }
 
-/** Whether a Settings pick differs from the one the manifest was last read for. */
-export function shouldRefreshManifest(applied: string | undefined, next: string | undefined): boolean {
-  return applied !== next
-}
+/** No manifest has been read, or requested, yet. */
+const UNREAD = Symbol('unread')
 
 /**
  * The React-free half of `useCharacterState`: one Session's character state from the bridge. It
  * subscribes before reading `getState`, so no event falls between the two, and the one `seq` filter
  * judges both. The manifest is held here, so a swap survives the next state event.
  */
-export function createCharacterStateSource(avatar: AvatarApi, sessionId: string, onChange: (state: CharacterState | null) => void): CharacterStateSource {
+export function createCharacterStateSource(
+  avatar: AvatarApi,
+  sessionId: string,
+  characterId: string | undefined,
+  onChange: (state: CharacterState | null) => void
+): CharacterStateSource {
   let disposed = false
   let manifestRequest = 0
   let manifest: AvatarManifestView | null = null
   let snapshot: Snapshot | null = null
   let lastSeq = 0
+  let wanted = characterId
+  // The pick the shown manifest was read for, only set once that read has landed.
+  let applied: string | undefined | typeof UNREAD = UNREAD
+  let loading: string | undefined | typeof UNREAD = UNREAD
 
   const publish = (): void => {
     if (disposed) return
     if (!manifest) return onChange(null)
     onChange({ manifest, ...(snapshot ?? { emotion: 'idle', restEmotion: 'idle', frameKey: manifest.emotionToFrame.idle }) })
+  }
+
+  const syncManifest = (): void => {
+    if (applied === wanted || loading === wanted) return
+    const request = ++manifestRequest
+    const pick = wanted
+    loading = pick
+    void fetchManifest(avatar).then((value) => {
+      if (disposed || request !== manifestRequest) return
+      loading = UNREAD
+      if (!value) return
+      manifest = value
+      applied = pick
+      publish()
+    })
   }
 
   const apply = (event: AvatarStateEvent): void => {
@@ -70,19 +95,11 @@ export function createCharacterStateSource(avatar: AvatarApi, sessionId: string,
     lastSeq = event.seq
     snapshot = { emotion: event.emotion, restEmotion: event.restEmotion, frameKey: event.frameKey }
     publish()
+    syncManifest()
   }
 
   const stopEvents = avatar.onState(apply)
-
-  const refreshManifest = (): void => {
-    const request = ++manifestRequest
-    void fetchManifest(avatar).then((value) => {
-      if (!value || disposed || request !== manifestRequest) return
-      manifest = value
-      publish()
-    })
-  }
-  refreshManifest()
+  syncManifest()
 
   void avatar
     .getState(sessionId)
@@ -96,7 +113,10 @@ export function createCharacterStateSource(avatar: AvatarApi, sessionId: string,
       disposed = true
       stopEvents()
     },
-    refreshManifest
+    refreshManifest(next) {
+      wanted = next
+      syncManifest()
+    }
   }
 }
 
@@ -106,7 +126,7 @@ export function createCharacterStateSource(avatar: AvatarApi, sessionId: string,
  */
 export function useCharacterState(sessionId: string | null, characterId: string | undefined): CharacterState | null {
   const [state, setState] = useState<CharacterState | null>(null)
-  const sourceRef = useRef<{ source: CharacterStateSource; characterId: string | undefined } | null>(null)
+  const sourceRef = useRef<CharacterStateSource | null>(null)
   const latestId = useRef(characterId)
   useEffect(() => {
     latestId.current = characterId
@@ -114,18 +134,15 @@ export function useCharacterState(sessionId: string | null, characterId: string 
   useEffect(() => {
     setState(null)
     if (sessionId === null) return undefined
-    const source = createCharacterStateSource(window.refract.avatar, sessionId, setState)
-    sourceRef.current = { source, characterId: latestId.current }
+    const source = createCharacterStateSource(window.refract.avatar, sessionId, latestId.current, setState)
+    sourceRef.current = source
     return () => {
       sourceRef.current = null
       source.stop()
     }
   }, [sessionId])
   useEffect(() => {
-    const held = sourceRef.current
-    if (!held || !shouldRefreshManifest(held.characterId, characterId)) return
-    held.characterId = characterId
-    held.source.refreshManifest()
+    sourceRef.current?.refreshManifest(characterId)
   }, [characterId])
   return state
 }

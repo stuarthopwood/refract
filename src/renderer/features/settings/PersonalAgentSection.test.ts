@@ -161,7 +161,7 @@ describe('Settings > Personal Agent (#2061, FR-237)', () => {
     expect(descriptionOf(off, 'row')).toContain('Small 64 px, Medium 128 px, Large 256 px')
     expect(descriptionOf(off, 'row')).toContain('Shrinks to fit, and is hidden when there&#x27;s no room.')
     expect(descriptionOf(off, 'footer')).toContain('Shrinks to fit, and is hidden when there&#x27;s no room.')
-    expect(descriptionOf(off, 'corner')).toContain('Hidden when the chat pane is narrow (below 40 rem, or 42 rem for Large).')
+    expect(descriptionOf(off, 'corner')).toContain('Hidden when the chat pane is narrow.')
     expect(descriptionOf(off, 'corner')).not.toContain('Show character')
     expect(descriptionOf(off, 'row')).not.toContain('Applies at once')
     expect(render({ personalAgentCharacterRow: true })).not.toContain('character-size-row-note')

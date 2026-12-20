@@ -1,15 +1,94 @@
+// No jsdom: the canvas renders to a string; its effects are collected and run after the render, with the
+// frame loader, default-id lookup, loop gate and renderer mocked so the load wiring can be observed.
 import { createElement } from 'react'
+import type * as ReactModule from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CharacterCanvas, characterLabel } from './CharacterCanvas'
+import type { FrameImages } from './frameImages'
 import { BOT_1_LANDMARKS } from './manifest.fixture.spec'
 import { ALL_AVATAR_EMOTIONS } from './types'
 import type { AvatarEmotion } from '../../../shared/ipc-avatar'
 
-const render = (emotion: AvatarEmotion): string =>
-  renderToStaticMarkup(
-    createElement(CharacterCanvas, { characterId: 'bot-1', emotion, frameKey: 'idle', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', paneFocused: true, sizePx: 128 })
-  )
+type Effect = () => void | (() => void)
+
+const mocks = vi.hoisted(() => ({
+  effects: [] as Effect[],
+  loadOrDefault: vi.fn(),
+  whenFramesSettle: vi.fn(),
+  fetchDefaultCharacterId: vi.fn()
+}))
+
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof ReactModule>()),
+  useEffect: (effect: Effect) => void mocks.effects.push(effect)
+}))
+vi.mock('./frameImages', () => ({ loadCharacterImagesOrDefault: mocks.loadOrDefault, whenFramesSettle: mocks.whenFramesSettle }))
+vi.mock('./defaultCharacterId', () => ({ fetchDefaultCharacterId: mocks.fetchDefaultCharacterId }))
+vi.mock('./useCharacterLoopGate', () => ({ useCharacterLoopGate: () => ({ mode: 'animated', animate: false }) }))
+
+const cleanups: (() => void)[] = []
+const avatar = { getCharacters: vi.fn() }
+
+const props = (characterId: string, emotion: AvatarEmotion = 'idle') =>
+  ({ characterId, emotion, frameKey: 'idle', idleFrameKey: 'idle', landmarks: BOT_1_LANDMARKS, accentHex: '#59cfc0', paneFocused: true, sizePx: 128 }) as const
+
+const render = (emotion: AvatarEmotion): string => renderToStaticMarkup(createElement(CharacterCanvas, props('bot-1', emotion)))
+
+/** Renders, then runs the effects the render queued, as a mount would. */
+function mount(characterId: string): void {
+  renderToStaticMarkup(createElement(CharacterCanvas, props(characterId)))
+  for (const effect of mocks.effects.splice(0)) {
+    const cleanup = effect()
+    if (typeof cleanup === 'function') cleanups.push(cleanup)
+  }
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+}
+
+describe('CharacterCanvas loading', () => {
+  const images = { frames: {} } as unknown as FrameImages
+  beforeEach(() => {
+    mocks.effects.length = 0
+    mocks.loadOrDefault.mockReset().mockResolvedValue(images)
+    mocks.whenFramesSettle.mockReset().mockReturnValue(vi.fn())
+    mocks.fetchDefaultCharacterId.mockReset()
+    vi.stubGlobal('window', { refract: { avatar } })
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
+  })
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('Given a picked character, When the canvas mounts, Then its frames load through loadCharacterImagesOrDefault with that id', () => {
+    mount('girl-1')
+    expect(mocks.loadOrDefault).toHaveBeenCalledExactlyOnceWith('girl-1', expect.any(Function))
+  })
+
+  it('Given the picked character cannot be loaded, When the fallback runs, Then it asks the catalogue for its default id', () => {
+    mocks.fetchDefaultCharacterId.mockResolvedValue('bot-1')
+    mount('girl-1')
+    const resolveDefault = mocks.loadOrDefault.mock.calls[0]![1] as () => Promise<string>
+    void resolveDefault()
+    expect(mocks.fetchDefaultCharacterId).toHaveBeenCalledExactlyOnceWith(avatar)
+  })
+
+  it('Given the frames load, When they arrive, Then the canvas redraws as they settle', async () => {
+    mount('girl-1')
+    await settle()
+    expect(mocks.whenFramesSettle).toHaveBeenCalledExactlyOnceWith(images, expect.any(Function))
+  })
+
+  it('Given a swap before the first frames arrive, When they arrive late, Then they are ignored', async () => {
+    mount('girl-1')
+    for (const cleanup of cleanups.splice(0)) cleanup()
+    await settle()
+    expect(mocks.whenFramesSettle).not.toHaveBeenCalled()
+  })
+})
 
 describe('CharacterCanvas', () => {
   it.each(ALL_AVATAR_EMOTIONS.map((emotion) => [emotion]))('Given the %s emotion, When rendered, Then it is an image named with that emotion', (emotion) => {
