@@ -75,7 +75,7 @@ export function ComposerActions({ children }: { children: ReactNode }) {
 }
 
 /** The bottom row inside the box. `rule` draws a faint divider (the `composer-rule` token, `--divider` at 60%) across the top of the row; opt-in, so a footer without it keeps its classes. Forced colours get an explicit `CanvasText` border, as `MENU_SEPARATOR_CLASS` does.
- * `end` opts into two clusters: `children` fill the left one, which wraps and truncates (`min-w-0`), and `end` fills a right one that never shrinks and holds the buttons. DOM order is visual order, so focus follows it. Without `end` the children sit directly in the row. */
+ * `end` opts into two clusters: `children` fill the left one, which wraps and truncates (`min-w-0`), and `end` fills a right one that holds the buttons. The right one never shrinks but is capped at the row width and wraps, so a full-basis inline alert takes its own line instead of crowding the buttons. DOM order is visual order, so focus follows it. Without `end` the children sit directly in the row. */
 export function ComposerFooter({ children, end, className, rule }: { children: ReactNode; end?: ReactNode; className?: string; rule?: boolean }) {
   return (
     <div data-composer-row className={cn('flex flex-wrap items-center gap-2 px-2 pb-2', rule && 'border-t border-composer-rule pt-1 forced-colors:border-[CanvasText]', className)}>
@@ -86,7 +86,7 @@ export function ComposerFooter({ children, end, className, rule }: { children: R
           <div data-composer-cluster="start" className="flex min-w-0 flex-[1_1_10rem] flex-wrap items-center gap-2">
             {children}
           </div>
-          <div data-composer-cluster="end" className="ml-auto flex max-w-full shrink-0 items-center gap-2 self-end">
+          <div data-composer-cluster="end" className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 self-end">
             {end}
           </div>
         </>

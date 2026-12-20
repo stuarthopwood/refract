@@ -167,7 +167,7 @@ describe('Gemini Live composer with a fake bridge (#2504)', () => {
     useVoiceStore.getState().applyLiveError(failure('gemini_error', true))
     const html = renderLive()
     expect(html).toContain('role="status"')
-    expect(html).not.toContain('[overflow-wrap:anywhere]')
+    expect(html).not.toMatch(/Google said|, status \d/)
   })
 
   it('Given a start refused with live_local_unavailable, Then only Open Voice settings shows, with no local option', async () => {
