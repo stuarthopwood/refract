@@ -1,7 +1,7 @@
 // Voice channels: push-to-talk (#2500, specs/148-voice-push-to-talk-2500/contracts/voice-ipc.md) and spoken replies (#2502, specs/149-voice-spoken-replies-2502/contracts/voice-ipc-v2.md).
 
 import type { Result, Unsubscribe } from './ipc'
-import type { GeminiErrorCode, GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider } from './model'
+import type { GeminiErrorCode, GeminiModelList, GeminiThinkingLevel, Settings, VoiceMode, VoiceProvider, VoiceRecordingStyle } from './model'
 import type { GeminiVoice, GeminiVoiceErrorEvent } from './gemini-voice'
 
 export const IPC_VOICE_REQUESTS = {
@@ -15,6 +15,7 @@ export const IPC_VOICE_REQUESTS = {
   SET_INPUT_ENABLED: 'settings.setVoiceInputEnabled',
   SET_PUSH_TO_TALK_KEY: 'settings.setVoicePushToTalkKey',
   SET_SEND_ON_RELEASE: 'settings.setVoiceSendOnRelease',
+  SET_RECORDING_STYLE: 'settings.setVoiceRecordingStyle',
   SPEAK: 'voice.speak',
   STOP_SPEAKING: 'voice.stopSpeaking',
   PICK_REPLY_CLIP: 'voice.pickReplyClip',
@@ -222,6 +223,7 @@ export interface VoiceApi {
   setInputEnabled(enabled: boolean): Promise<Result<Settings>>
   setPushToTalkKey(chord: string): Promise<Result<Settings>>
   setSendOnRelease(enabled: boolean): Promise<Result<Settings>>
+  setRecordingStyle(style: VoiceRecordingStyle): Promise<Result<Settings>>
   setRepliesEnabled(enabled: boolean): Promise<Result<Settings>>
   geminiKeyStatus(): Promise<Result<{ set: boolean }>>
   geminiSetKey(key: string): Promise<Result<{ set: true }>>
