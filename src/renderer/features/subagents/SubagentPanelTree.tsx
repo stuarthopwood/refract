@@ -86,7 +86,7 @@ function AgentName({ summary, sessionId, focused, hasLine2, onFocusOpenChange }:
 }
 
 interface WorkingOnProps {
-  /** Ties the line to the row's `aria-describedby`; absent when the line holds no step. */
+  /** The id the row's `aria-describedby` references. */
   id?: string
   text: string | null
   lead: string | undefined
