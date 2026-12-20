@@ -164,7 +164,7 @@ function ChecklistRowView({ item, sessionId, checklistId, agentRunning, pending,
             </span>
           )}
         </span>
-        <div className="col-start-2 min-w-0 @xs:col-span-2">
+        <div className="col-start-2 min-w-0 @xs:col-start-2 @xs:col-span-2">
           <ChecklistItemControls
             sessionId={sessionId}
             checklistId={checklistId}
