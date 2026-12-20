@@ -7,7 +7,7 @@ export interface RevealView {
   sessionId: string | null
   checklistId: string | null
   loaded: boolean
-  /** The requested item has no row under the chosen view (complete under **To do**, or the **Graph** tab). */
+  /** The requested item has no row under the chosen view (complete under **To do**, or under **Mine** or **All** while completed steps are hidden, or the **Graph** tab). */
   targetHidden: boolean
 }
 
@@ -52,7 +52,7 @@ interface RunReveal {
   scroller: RevealScroller
   findRow: (itemId: string) => RevealRow | null
   clear: () => void
-  showAll: () => void
+  showAll: (itemId: string) => void
 }
 
 /** Scrolls to, focuses and flashes the requested item, then clears the one-shot request. */
@@ -61,7 +61,7 @@ export function runReveal({ request, view, scroller, findRow, clear, showAll }: 
   if (verdict === 'wait') return
   if (verdict === 'show-all') {
     // The request stays: the view change re-renders the rows, then this runs again with a row to find.
-    showAll()
+    showAll(request.itemId)
     return
   }
   const row = verdict === 'reveal' ? findRow(request.itemId) : null
@@ -96,7 +96,8 @@ export function findRevealRow(scroller: ScrollerElement, itemId: string): Reveal
 /** How the panel hides items and switches to **All**, so a reveal can reach any item. */
 export interface RevealViewControl {
   isHidden: (itemId: string) => boolean
-  showAll: () => void
+  /** Switches to **All**; `itemId` is the target, so a completed one the toggle hides can be listed for the reveal. */
+  showAll: (itemId: string) => void
 }
 
 /** Consumes #2014's one-shot reveal request once the panel shows the right Session and checklist. */

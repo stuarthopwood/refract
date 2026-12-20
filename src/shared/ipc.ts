@@ -463,6 +463,7 @@ export const IPC_REQUESTS = {
   SETTINGS_SET_STATUS_STYLE: 'settings.setStatusStyle',
   SETTINGS_SET_CHAT_ROW_DENSITY: 'settings.setChatRowDensity',
   SETTINGS_SET_CHECKLIST_VIEW: 'settings.setChecklistView',
+  SETTINGS_SET_CHECKLIST_SHOW_COMPLETED: 'settings.setChecklistShowCompleted',
   SETTINGS_SET_DEFAULT_CLONE_FOLDER: 'settings.setDefaultCloneFolder',
   DEBUG_GET_OVERRIDES: 'debug.getOverrides',
   MODEL_ROLES_LIST: 'modelRoles.list',
@@ -760,11 +761,10 @@ export interface RefractApi extends UpdatesApi, ImagesApi {
     setConversationRetention(value: ConversationRetention): Promise<Result<Settings>>; // Issue #2161: Rust clamps `days` to 1..3650; off by default.
     setSessionCleanup(value: { archiveAfterDays: number | null; deleteAfterDays: number | null }): Promise<Result<Settings>>; // Issue #476: whole-row write; `invalid-argument` for a period outside the allowed choices; clears `deleteListed` when the delete period changes.
     setIdleStopMinutes(minutes: number | null): Promise<Result<Settings>>; // Issue #846: `null` is Never; `invalid-argument` outside 5..10080; pushes settings:changed.
-    upsertAlarm(alarm: Alarm): Promise<Result<Settings>>; // Issue #1426: create or edit one composer-clock Alarm; `alarm-limit` when the list is full.
-    deleteAlarm(id: string): Promise<Result<Settings>>;
+    upsertAlarm(alarm: Alarm): Promise<Result<Settings>>; deleteAlarm(id: string): Promise<Result<Settings>>; // Issue #1426: create or edit one composer-clock Alarm; `alarm-limit` when the list is full.
     setShowFinishedTurnTimes(enabled: boolean): Promise<Result<Settings>>; // Issue #1250 (FR-119): the settled turn total switch; applies live.
     setSessionNotificationSounds(enabled: boolean): Promise<Result<Settings>>; setAlarmSounds(enabled: boolean): Promise<Result<Settings>>; // Issue #1666: OS notification sound switches, both default on.
-    setStatusStyle(value: StatusStyle): Promise<Result<Settings>>; setChatRowDensity(value: ChatRowDensity): Promise<Result<Settings>>; setChecklistView(value: ChecklistView): Promise<Result<Settings>>; setActivityText(value: ActivityText): Promise<Result<Settings>>; // #482 setStatusStyle (Appearance Status style, applies live). #526 (FR-111): same pattern as setHolidayTouches; applies live.
+    setStatusStyle(value: StatusStyle): Promise<Result<Settings>>; setChatRowDensity(value: ChatRowDensity): Promise<Result<Settings>>; setChecklistView(value: ChecklistView): Promise<Result<Settings>>; setChecklistShowCompleted(enabled: boolean): Promise<Result<Settings>>; setActivityText(value: ActivityText): Promise<Result<Settings>>; // #482 setStatusStyle (Appearance Status style, applies live). #526 (FR-111): same pattern as setHolidayTouches; applies live.
     setSessionListCollapse(value: SessionListCollapse): Promise<Result<Settings>>; // #735: whole-value write, same race-safety pattern as setSplit; session-list-store.ts never reads the reply or a later broadcast back into itself.
     setRightPane(value: Settings['rightPane']): Promise<Result<Settings>>; // Spec 024: sole writer is `right-pane-persistence.ts`; Rust clamps width and repairs the active tab. Pushes settings:changed.
     setPullRequestsListWidth(widthPx: number): Promise<Result<Settings>>; // #930: one width for every Project; clamped, never rejected, by SettingsStore itself. Pushes settings:changed, no new event.

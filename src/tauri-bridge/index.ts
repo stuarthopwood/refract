@@ -352,6 +352,7 @@ const refract: RefractApi = {
     setStatusStyle: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_STATUS_STYLE, value),
     setChatRowDensity: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CHAT_ROW_DENSITY, value),
     setChecklistView: (value) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CHECKLIST_VIEW, value),
+    setChecklistShowCompleted: (enabled) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_CHECKLIST_SHOW_COMPLETED, enabled),
     setDefaultCloneFolder: (path) => request<Settings>(IPC_REQUESTS.SETTINGS_SET_DEFAULT_CLONE_FOLDER, path)
   },
 

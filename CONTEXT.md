@@ -28,6 +28,10 @@ _Avoid_: MCP settings, tool filter
 One unit of work: a **Worktree** plus the **Conversations** held in it. One entry in the session list; lives until the developer archives or deletes it. A **Project** has many **Sessions**; a **Session** has exactly one **Worktree**, except the **Personal Agent**, which belongs to no **Project** and has none. Its display name is independent of its branch and worktree folder name: renaming never touches either, and the new name shows everywhere at once (list, chat header, branch picker, notifications).
 _Avoid_: Task, thread, chat (for the whole unit)
 
+**Session instructions**:
+Optional text the developer gives one **Session** (#3054, proposed): a role such as "gather facts and check for duplicates before filing", folded into the Session's launch rules file and applied from the next launch. It steers the agent; an optional read-only tool profile is what enforces "never change code".
+_Avoid_: persona (that is the Personal Agent's display name, #2675), system prompt (it is one part of the rules file)
+
 **Personal Agent**:
 The single built-in **Session** not linked to a **Project**: a general-purpose chat agent for questions and side work, run from the developer's home folder with no **Worktree**. Exactly one; opened from the launcher button above the **Projects** list, and created the first time it is opened. Its display name is the **Agent name**; "Personal Agent" stays the role term (#2510). It cannot be archived or deleted; it can be stopped, started, paused and renamed, and can hold many **Conversations**. Repo-only features (git changes, file explorer, pull requests, diff, **Worktree** actions) show disabled in it. With the Settings switch on (the default), other **Sessions** can list and message it by name and it can reply to the sender; its messages arrive in an envelope marked `personal="true"`, which no name, id or body can forge; status and lifecycle tools always refuse it (ADR 0021).
 _Avoid_: My Agent (the default **Agent name**, not a second term), project-less session, chatbot, assistant
