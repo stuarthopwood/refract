@@ -85,9 +85,6 @@ function MessageScrollerItem({
   )
 }
 
-/** The sanctioned look for icon buttons floating over the transcript: Previous, Next, Scroll to top and Scroll to end. */
-const FLOATING_ICON_BUTTON_CLASS = "border-border bg-surface-1 text-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted"
-
 function MessageScrollerButton({
   direction = "end",
   className,
@@ -126,7 +123,6 @@ function MessageScrollerButton({
 }
 
 export {
-  FLOATING_ICON_BUTTON_CLASS,
   MessageScrollerProvider,
   MessageScroller,
   MessageScrollerViewport,

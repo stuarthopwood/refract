@@ -37,6 +37,11 @@ export interface CharacterStateSource {
   refreshManifest(): void
 }
 
+/** Whether a Settings pick differs from the one the manifest was last read for. */
+export function shouldRefreshManifest(applied: string | undefined, next: string | undefined): boolean {
+  return applied !== next
+}
+
 /**
  * The React-free half of `useCharacterState`: one Session's character state from the bridge. It
  * subscribes before reading `getState`, so no event falls between the two, and the one `seq` filter
@@ -102,20 +107,23 @@ export function createCharacterStateSource(avatar: AvatarApi, sessionId: string,
 export function useCharacterState(sessionId: string | null, characterId: string | undefined): CharacterState | null {
   const [state, setState] = useState<CharacterState | null>(null)
   const sourceRef = useRef<{ source: CharacterStateSource; characterId: string | undefined } | null>(null)
+  const latestId = useRef(characterId)
+  useEffect(() => {
+    latestId.current = characterId
+  })
   useEffect(() => {
     setState(null)
     if (sessionId === null) return undefined
     const source = createCharacterStateSource(window.refract.avatar, sessionId, setState)
-    sourceRef.current = { source, characterId }
+    sourceRef.current = { source, characterId: latestId.current }
     return () => {
       sourceRef.current = null
       source.stop()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the pick is read once; later picks go through the effect below
   }, [sessionId])
   useEffect(() => {
     const held = sourceRef.current
-    if (!held || held.characterId === characterId) return
+    if (!held || !shouldRefreshManifest(held.characterId, characterId)) return
     held.characterId = characterId
     held.source.refreshManifest()
   }, [characterId])

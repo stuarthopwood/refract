@@ -13,9 +13,18 @@ export const MARKERS = ['\u037c', 'cm-editor', 'cm-content', 'cm-scroller', 'tab
 
 // A built frame is `assets/<frame>-<hash>.png` (a source path keeps `assets/<id>/<frame>.png`). There is no data-URI branch:
 // every frame is over 90 KB and tauri.vite.config.ts leaves Vite's 4 KB assetsInlineLimit alone, so a frame is never
-// inlined, and a PNG data URI is just as likely some unrelated icon. Keep the frame names in step with AVATAR_FRAME_KEYS in
-// features/character/types.ts.
-export const FRAME_REFERENCE = /assets\/(?:[\w-]+\/)?(?:idle|working|thinking|excited|surprised|concerned)(?:-[\w-]+)?\.png/;
+// inlined, and a PNG data URI is just as likely some unrelated icon.
+const FRAME_KEYS_SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/renderer/features/character/types.ts');
+
+/** The frame names in `AVATAR_FRAME_KEYS`, read from the TypeScript source because this script runs in plain Node. */
+export function frameKeysFrom(typesSource) {
+  const list = /AVATAR_FRAME_KEYS[^=]*=\s*\[([^\]]*)\]/.exec(typesSource)?.[1];
+  const keys = [...(list ?? '').matchAll(/'([\w-]+)'/g)].map((match) => match[1]);
+  if (keys.length === 0) throw new Error('check-startup-chunk: AVATAR_FRAME_KEYS not found in features/character/types.ts');
+  return keys;
+}
+
+export const FRAME_REFERENCE = new RegExp(`assets/(?:[\\w-]+/)?(?:${frameKeysFrom(readFileSync(FRAME_KEYS_SOURCE, 'utf8')).join('|')})(?:-[\\w-]+)?\\.png`);
 
 // `from"./x.js"` and a bare `import"./x.js"` are static edges; `import("./x.js")` has a paren, so it is the dynamic edge.
 const STATIC_IMPORT = /(?:\bfrom|\bimport)\s*["'](\.{1,2}\/[^"']+\.js)["']/g;

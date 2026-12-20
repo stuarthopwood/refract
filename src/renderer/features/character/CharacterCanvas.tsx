@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
 import './character.css'
+import { fetchDefaultCharacterId } from './defaultCharacterId'
 import { createCharacterRenderer } from './characterRenderer'
 import type { CharacterRenderer } from './characterRenderer'
 import { loadCharacterImagesOrDefault, whenFramesSettle } from './frameImages'
@@ -67,7 +68,7 @@ export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, 
   useEffect(() => {
     let current = true
     let stopWatchingFrames = (): void => undefined
-    loadCharacterImagesOrDefault(characterId).then(
+    loadCharacterImagesOrDefault(characterId, () => fetchDefaultCharacterId(window.refract.avatar)).then(
       (images) => {
         if (!current) return
         setLoaded({ characterId, images })

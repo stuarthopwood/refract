@@ -1,5 +1,5 @@
 import type { AvatarFrameKey } from '../../../shared/ipc-avatar'
-import { DEFAULT_CHARACTER_ID, loadCharacterFrameUrl } from './characterAssets'
+import { loadCharacterFrameUrl } from './characterAssets'
 import { AVATAR_FRAME_KEYS } from './types'
 
 export type FrameImages = Record<AvatarFrameKey, HTMLImageElement>
@@ -33,14 +33,15 @@ export function loadCharacterImages(characterId: string): Promise<FrameImages> {
   return pending
 }
 
-/** The character's images, or the default character's when its own cannot load (logged, never with the error text). */
-export async function loadCharacterImagesOrDefault(characterId: string): Promise<FrameImages> {
+/** The character's images, or the catalogue default's when its own cannot load (logged, never with the error text). */
+export async function loadCharacterImagesOrDefault(characterId: string, resolveDefaultId: () => Promise<string>): Promise<FrameImages> {
   try {
     return await loadCharacterImages(characterId)
-  } catch {
-    if (characterId === DEFAULT_CHARACTER_ID) throw new Error(`no bundled frames for ${DEFAULT_CHARACTER_ID}`)
+  } catch (error) {
+    const defaultId = await resolveDefaultId()
+    if (characterId === defaultId) throw error
     console.warn('[refract] avatar frames failed to load; showing the default character')
-    return loadCharacterImages(DEFAULT_CHARACTER_ID)
+    return loadCharacterImages(defaultId)
   }
 }
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
 import type { AvatarApi, AvatarManifestView, AvatarStateEvent } from '../../../shared/ipc-avatar'
 import type { Result } from '../../../shared/ipc'
-import { createCharacterStateSource, fetchManifest } from './useCharacterState'
+import { createCharacterStateSource, fetchManifest, shouldRefreshManifest } from './useCharacterState'
 import type { CharacterState } from './useCharacterState'
 import { validManifest } from './manifest.fixture.spec'
 
@@ -224,6 +224,29 @@ describe('createCharacterStateSource', () => {
     refreshManifest()
     await settle()
     expect(states.at(-1)?.manifest.id).toBe('bot-1')
+  })
+
+  it('Given a swap that failed, When a state event arrives, Then it carries the last good manifest', async () => {
+    const bridge = new FakeBridge()
+    const { states, refreshManifest } = start(bridge)
+    await settle()
+    bridge.manifest = Promise.reject(new Error('boom'))
+    refreshManifest()
+    await settle()
+    bridge.emit(event({ seq: 2 }))
+    expect(states.at(-1)).toMatchObject({ emotion: 'working', manifest: { id: 'bot-1' } })
+  })
+})
+
+describe('shouldRefreshManifest', () => {
+  it.each([
+    ['bot-1', 'girl-1', true],
+    ['bot-1', 'bot-1', false],
+    ['bot-1', undefined, true],
+    [undefined, 'bot-1', true],
+    [undefined, undefined, false]
+  ] as const)('Given the applied pick %s and the new pick %s, When compared, Then a manifest read is %s', (applied, next, expected) => {
+    expect(shouldRefreshManifest(applied, next)).toBe(expected)
   })
 })
 
