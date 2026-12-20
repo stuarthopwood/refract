@@ -6,6 +6,8 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { getActions, spokenChord, type Chord } from '@/features/palette/actionRegistry'
 import { chordDisplay } from '@/features/voice/voiceChord'
 import { useSettingsStore } from '@/state'
+import { resolveRecordingStyle } from '@/state/settings-store'
+import type { VoiceRecordingStyle } from '../../../shared/model'
 
 export interface KeyboardShortcutsDialogProps {
   open: boolean
@@ -42,9 +44,9 @@ const GROUP_ORDER = ['Message box', 'Sessions', 'Pause', 'Chat pane', 'Right pan
 
 // Bound-chord rows are display metadata from the action registry; useChordDispatcher matches them.
 // Dictate has no registry chord: its key is the user's push-to-talk setting, shown only while voice input is on.
-export function buildShortcutGroups(voiceKey: string | null): ShortcutGroup[] {
+export function buildShortcutGroups(voiceKey: string | null, recordingStyle: VoiceRecordingStyle): ShortcutGroup[] {
   const rows = new Map<string, ShortcutRow[]>(Object.entries(CONTEXTUAL_ROWS).map(([heading, list]) => [heading, [...list]]))
-  if (voiceKey) rows.get('Message box')?.push({ action: 'Dictate (hold to talk)', chords: [chordDisplay(voiceKey)] })
+  if (voiceKey) rows.get('Message box')?.push({ action: recordingStyle === 'hold' ? 'Dictate (hold to talk)' : 'Dictate (press to start and stop)', chords: [chordDisplay(voiceKey)] })
   for (const action of getActions()) {
     if (!action.chord) continue
     const list = rows.get(action.group) ?? []
@@ -59,7 +61,8 @@ export function buildShortcutGroups(voiceKey: string | null): ShortcutGroup[] {
 export function KeyboardShortcutsDialog({ open, onOpenChange, onCloseFocus }: KeyboardShortcutsDialogProps) {
   const doneRef = useRef<HTMLButtonElement>(null)
   const voiceKey = useSettingsStore((state) => (state.settings.voiceInputEnabled ? state.settings.voicePushToTalkKey : null))
-  const groups = open ? buildShortcutGroups(voiceKey ?? null) : []
+  const recordingStyle = useSettingsStore((state) => resolveRecordingStyle(state.settings))
+  const groups = open ? buildShortcutGroups(voiceKey ?? null, recordingStyle) : []
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

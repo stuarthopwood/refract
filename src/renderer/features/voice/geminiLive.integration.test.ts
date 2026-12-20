@@ -51,6 +51,7 @@ function renderLive(sessionId = SESSION, localOnce = false): string {
     enabled: false,
     chord: [],
     phase: null,
+    recordingStyle: 'click',
     elapsedMs: 0,
     motionReduced: false,
     errorCode: null,

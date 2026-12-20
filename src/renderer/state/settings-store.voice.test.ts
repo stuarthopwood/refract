@@ -1,14 +1,14 @@
 // #2500: the voice setters keep Rust's returned row on success, toast and keep the row on failure, and
 // quietly refuse on a shell without the voice bridge.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SETTINGS, DEFAULT_VOICE_PUSH_TO_TALK_KEY, useSettingsStore } from './settings-store'
+import { DEFAULT_SETTINGS, DEFAULT_VOICE_PUSH_TO_TALK_KEY, resolveRecordingStyle, useSettingsStore } from './settings-store'
 import { notify } from './notify'
 
 vi.mock('./notify', () => ({ notify: vi.fn() }))
 
 function stubVoice(result: unknown) {
   const call = vi.fn(async () => result)
-  vi.stubGlobal('window', { refract: { voice: { setInputEnabled: call, setPushToTalkKey: call, setSendOnRelease: call, setRepliesEnabled: call } } })
+  vi.stubGlobal('window', { refract: { voice: { setInputEnabled: call, setPushToTalkKey: call, setSendOnRelease: call, setRepliesEnabled: call, setRecordingStyle: call } } })
   return call
 }
 
@@ -58,5 +58,34 @@ describe('settings-store voice setters (#2500)', () => {
     await expect(useSettingsStore.getState().setVoiceSendOnRelease(true)).resolves.toBe(false)
     expect(useSettingsStore.getState().settings).toEqual(DEFAULT_SETTINGS)
     expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('stores the row Rust returns after a recording style change', async () => {
+    const call = stubVoice({ ok: true, value: { ...DEFAULT_SETTINGS, voiceRecordingStyle: 'hold' } })
+    await expect(useSettingsStore.getState().setVoiceRecordingStyle('hold')).resolves.toBe(true)
+    expect(call).toHaveBeenCalledWith('hold')
+    expect(resolveRecordingStyle(useSettingsStore.getState().settings)).toBe('hold')
+  })
+
+  it('keeps the saved recording style and notifies when the write is refused', async () => {
+    const error = { code: 'invalid-argument', message: 'bad style' }
+    stubVoice({ ok: false, error })
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceRecordingStyle: 'hold' } })
+    await expect(useSettingsStore.getState().setVoiceRecordingStyle('click')).resolves.toBe(false)
+    expect(resolveRecordingStyle(useSettingsStore.getState().settings)).toBe('hold')
+    expect(notify).toHaveBeenCalledWith(error)
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['unknown', 'tap'],
+    ['wrong typed', 3]
+  ])('reads a %s recording style as click', (_name, stored) => {
+    expect(resolveRecordingStyle({ ...DEFAULT_SETTINGS, voiceRecordingStyle: stored as never })).toBe('click')
+  })
+
+  it('reads a stored hold as hold and a stored click as click', () => {
+    expect(resolveRecordingStyle({ ...DEFAULT_SETTINGS, voiceRecordingStyle: 'hold' })).toBe('hold')
+    expect(resolveRecordingStyle({ ...DEFAULT_SETTINGS, voiceRecordingStyle: 'click' })).toBe('click')
   })
 })

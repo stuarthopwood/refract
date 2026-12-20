@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { DEFAULT_CONVERSATION_RETENTION, DEFAULT_SESSION_CLEANUP, DEFAULT_SESSION_LIST_COLLAPSE, DEFAULT_SESSION_READOUT, DEFAULT_TRANSCRIPT_DISPLAY } from '../../shared/model'
-import type { Alarm, ApprovalMode, CharacterSize, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag } from '../../shared/model'
+import type { Alarm, ApprovalMode, CharacterSize, ConversationRetention, PersonalAgentOrbPlacement, ReadoutKind, SessionCleanupSettings, Settings, ToolTargets, TranscriptDisplayFlag, VoiceRecordingStyle } from '../../shared/model'
 import type { CharacterPlacement, CharacterSizePlacement } from '../../shared/ipc-avatar'
 import type { McpPolicy } from '../../shared/mcpPolicy'
 import type { AgentPersonaTone } from '../../shared/agentPersonas'
@@ -66,6 +66,7 @@ interface SettingsState {
   setVoiceInputEnabled(enabled: boolean): Promise<boolean>
   setVoicePushToTalkKey(chord: string): Promise<boolean>
   setVoiceSendOnRelease(enabled: boolean): Promise<boolean>
+  setVoiceRecordingStyle(style: VoiceRecordingStyle): Promise<boolean>
   setVoiceRepliesEnabled(enabled: boolean): Promise<boolean>
   /** #2161: resolves `true` on success; Rust clamps `days`. */
   setConversationRetention(value: ConversationRetention): Promise<boolean>
@@ -83,6 +84,11 @@ interface SettingsState {
 
 /** Matches the Rust default so the composer binds the right chord before the settings row arrives. */
 export const DEFAULT_VOICE_PUSH_TO_TALK_KEY = 'Ctrl+Shift+Space'
+
+/** A row from before the setting, or a wrong-typed value, reads as click. */
+export function resolveRecordingStyle(settings: Settings): VoiceRecordingStyle {
+  return settings.voiceRecordingStyle === 'hold' ? 'hold' : 'click'
+}
 
 function commitVoiceSetting(set: (partial: Pick<SettingsState, 'settings'>) => void, result: Result<Settings> | undefined): boolean {
   if (!result) return false
@@ -385,6 +391,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setVoiceInputEnabled: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setInputEnabled(enabled)),
   setVoicePushToTalkKey: async (chord) => commitVoiceSetting(set, await voiceApi()?.setPushToTalkKey(chord)),
   setVoiceSendOnRelease: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setSendOnRelease(enabled)),
+  setVoiceRecordingStyle: async (style) => commitVoiceSetting(set, await voiceApi()?.setRecordingStyle(style)),
   setVoiceRepliesEnabled: async (enabled) => commitVoiceSetting(set, await voiceApi()?.setRepliesEnabled(enabled)),
   setConversationRetention: async (value) => {
     const result = await window.refract.settings.setConversationRetention(value)

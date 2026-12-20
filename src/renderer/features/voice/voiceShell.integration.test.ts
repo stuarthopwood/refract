@@ -161,6 +161,7 @@ function renderComposerVoice(): string {
     enabled: voiceInputEnabled === true,
     chord: chordDisplay(voicePushToTalkKey ?? ''),
     phase: recording?.sessionId === 's1' ? recording.phase : null,
+    recordingStyle: useSettingsStore.getState().settings.voiceRecordingStyle ?? 'click',
     elapsedMs: 0,
     motionReduced: false,
     errorCode: null,
@@ -172,7 +173,8 @@ function renderComposerVoice(): string {
   })
   return renderToStaticMarkup(createElement(TooltipProvider, null, view))
 }
-const setVoiceEnabled = (voiceInputEnabled: boolean): void => useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceInputEnabled, voiceSendOnRelease: false } })
+const setVoiceEnabled = (voiceInputEnabled: boolean, patch: Partial<typeof DEFAULT_SETTINGS> = {}): void =>
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceInputEnabled, voiceSendOnRelease: false, voiceRecordingStyle: 'hold', ...patch } })
 
 /** What MessageInput's Escape branch does with the draft; it stands down when the event was already handled. */
 const composerEscapeClear = (event: FakeKeyEvent): void => {
@@ -251,6 +253,54 @@ describe('voice shell hooks with a fake bridge (#2500)', () => {
     keydown(ESCAPE)
     expect(draftOf()).toBe('')
     expect(useDraftStore.getState().restoreEscapeCleared('s1')).toBe('keep this')
+  })
+
+  describe('click recording style', () => {
+    beforeEach(() => setVoiceEnabled(true, { voiceRecordingStyle: 'click' }))
+
+    it('Given click style, When the chord is pressed twice and the transcript lands, Then the real draft gets the text and nothing is sent', async () => {
+      const composer = { send: vi.fn(async () => {}), selection: () => ({ start: 3, end: 3 }), restoreCaret: vi.fn() }
+      disposers.push(registerComposer('s1', composer))
+      useDraftStore.getState().setText('s1', 'fixbug')
+      keydown(SPACE)
+      keyup({ ...SPACE })
+      await settle()
+      expect(bridge.calls).toEqual(['start'])
+      keydown(SPACE)
+      keyup({ ...SPACE })
+      await settle()
+      expect(bridge.calls).toEqual(['start', 'stop'])
+      bridge.emitTranscript('Um, the')
+      expect(draftOf()).toBe('fix The bug')
+      expect(composer.send).not.toHaveBeenCalled()
+    })
+
+    it('Given Send when recording stops is on, When the second press stops the recording, Then the transcript is sent once', async () => {
+      setVoiceEnabled(true, { voiceRecordingStyle: 'click', voiceSendOnRelease: true })
+      const composer = { send: vi.fn(async () => {}), selection: () => ({ start: 0, end: 0 }), restoreCaret: vi.fn() }
+      disposers.push(registerComposer('s1', composer))
+      keydown(SPACE)
+      await settle()
+      keydown(SPACE)
+      await settle()
+      bridge.emitTranscript('ship it')
+      await settle()
+      expect(bridge.calls).toEqual(['start', 'stop'])
+      expect(composer.send).toHaveBeenCalledTimes(1)
+      expect(composer.send).toHaveBeenCalledWith('ship it')
+    })
+
+    it('Given a draft, When Escape ends a click recording, Then the draft is untouched', async () => {
+      useDraftStore.getState().setText('s1', 'keep this')
+      keydown(SPACE)
+      keyup({ ...SPACE })
+      await settle()
+      const during = keydown(ESCAPE)
+      await settle()
+      expect(bridge.calls).toEqual(['start', 'cancel'])
+      expect(during.prevented).toBe(true)
+      expect(draftOf()).toBe('keep this')
+    })
   })
 
   it('Given voice is off, Then no Escape interception exists, the chord is left alone and no mic button renders', async () => {

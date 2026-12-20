@@ -64,14 +64,14 @@ describe('Given a transcript arrives', () => {
     expect(draftOf('A')).toBe('first second')
   })
 
-  it('When Send on release is off, Then nothing is sent', () => {
+  it('When Send when recording stops is off, Then nothing is sent', () => {
     const a = fakeComposer(0)
     disposers.push(registerComposer('A', a))
     dictate('A', 'ship it')
     expect(a.send).not.toHaveBeenCalled()
   })
 
-  it('When Send on release is on, Then the composer sends once with the whole cleaned draft', () => {
+  it('When Send when recording stops is on, Then the composer sends once with the whole cleaned draft', () => {
     useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceSendOnRelease: true } })
     const a = fakeComposer(5)
     disposers.push(registerComposer('A', a))
@@ -79,6 +79,24 @@ describe('Given a transcript arrives', () => {
     dictate('A', 'Um, ship it')
     expect(a.send).toHaveBeenCalledTimes(1)
     expect(a.send).toHaveBeenCalledWith('plan: Ship it')
+  })
+
+  it.each(['click', 'hold'] as const)('When Send when recording stops is on in %s style, Then the transcript is sent the same way', (voiceRecordingStyle) => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceSendOnRelease: true, voiceRecordingStyle } })
+    const a = fakeComposer(0)
+    disposers.push(registerComposer('A', a))
+    dictate('A', 'ship it')
+    expect(a.send).toHaveBeenCalledTimes(1)
+    expect(a.send).toHaveBeenCalledWith('ship it')
+  })
+
+  it('When Send when recording stops is off in click style, Then the text is inserted and nothing is sent', () => {
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceSendOnRelease: false, voiceRecordingStyle: 'click' } })
+    const a = fakeComposer(0)
+    disposers.push(registerComposer('A', a))
+    dictate('A', 'ship it')
+    expect(draftOf('A')).toBe('ship it')
+    expect(a.send).not.toHaveBeenCalled()
   })
 
   it('When the same terminal event is announced again, Then it is delivered once', () => {

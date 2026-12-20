@@ -1,11 +1,11 @@
 // IPC handlers for `settings.setVoiceInputEnabled`, `settings.setVoicePushToTalkKey`,
-// `settings.setVoiceSendOnRelease` (#2500) and `settings.setVoiceRepliesEnabled` (#2502). Own file
-// for the 600-line cap of `settings.rs`.
+// `settings.setVoiceSendOnRelease` (#2500), `settings.setVoiceRecordingStyle` and
+// `settings.setVoiceRepliesEnabled` (#2502). Own file for the 600-line cap of `settings.rs`.
 // Each takes one object argument, as the renderer bridge sends it.
 
 use serde_json::Value;
 
-use crate::store::settings::voice::validate_chord;
+use crate::store::settings::voice::{validate_chord, RecordingStyle};
 use crate::voice::manifest::Manifest;
 use crate::voice::manifest_tts::TtsManifest;
 use crate::voice::{model_dir, model_files_present, tts_model_dir};
@@ -21,6 +21,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("settings.setVoiceInputEnabled", set_voice_input_enabled);
     d.register("settings.setVoicePushToTalkKey", set_voice_push_to_talk_key);
     d.register("settings.setVoiceSendOnRelease", set_voice_send_on_release);
+    d.register("settings.setVoiceRecordingStyle", set_voice_recording_style);
     d.register("settings.setVoiceRepliesEnabled", set_voice_replies_enabled);
 }
 
@@ -122,6 +123,28 @@ pub fn set_voice_send_on_release(state: AppState, args: Vec<Value>) -> HandlerFu
             .lock()
             .await
             .set_voice_send_on_release(enabled)
+            .await;
+        finish(&state, saved).await
+    })
+}
+
+pub fn set_voice_recording_style(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let style = args
+            .first()
+            .and_then(|payload| payload.get("style"))
+            .and_then(Value::as_str)
+            .and_then(RecordingStyle::from_name)
+            .ok_or_else(|| {
+                invalid_argument(
+                    "settings.setVoiceRecordingStyle expects { style: \"click\" | \"hold\" }",
+                )
+            })?;
+        let saved = state
+            .settings
+            .lock()
+            .await
+            .set_voice_recording_style(style)
             .await;
         finish(&state, saved).await
     })

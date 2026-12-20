@@ -120,6 +120,7 @@ function renderSpeech(sessionId: string): string {
     enabled: false,
     chord: [],
     phase: null,
+    recordingStyle: 'click',
     elapsedMs: 0,
     motionReduced: false,
     errorCode: null,

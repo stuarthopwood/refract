@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
-import { useSettingsStore } from '@/state/settings-store'
+import { resolveRecordingStyle, useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import type { IpcError } from '../../../shared/ipc'
 import type { VoiceModelKind, VoiceStatus } from '../../../shared/ipc-voice'
+import type { VoiceRecordingStyle } from '../../../shared/model'
 import { chordFromSetting, codeChordMatches, keyupEndsChord } from './voiceChord'
 import { PTT_IDLE, pttReduce, type BackendPhase, type PttCommand, type PttEvent, type PttState } from './pushToTalkMachine'
 
@@ -21,6 +22,13 @@ async function startAfterSpeech(sessionId: string): Promise<boolean> {
   return useVoiceStore.getState().startRecording(sessionId)
 }
 
+let adoptMicStartImpl: ((started: Promise<boolean>) => void) | null = null
+
+/** Tells the shell listeners the mic button started a recording, so they can cancel it on Esc or blur. A no-op until the shell is mounted. */
+export function adoptMicStart(started: Promise<boolean>): void {
+  adoptMicStartImpl?.(started)
+}
+
 /** The chord listeners; returns the disposer. Settings are read per event so a rebinding needs no remount. */
 export function startPushToTalk(): () => void {
   let state: PttState = PTT_IDLE
@@ -29,6 +37,8 @@ export function startPushToTalk(): () => void {
   let escapeAttached = false
   // Only a recording the chord started ends on its release: a mic-button recording shares the Space key.
   let chordHeld = false
+  // Read when a recording begins, so changing the style mid-recording applies from the next one.
+  let activeStyle: VoiceRecordingStyle = 'click'
 
   // Capture phase plus stopPropagation keeps Escape from reaching MessageInput, whose Esc clears the draft (FR-005).
   const onEscape = (event: KeyboardEvent): void => {
@@ -50,6 +60,7 @@ export function startPushToTalk(): () => void {
     const before = state
     const step = pttReduce(state, event)
     state = step.state
+    if (state.kind === 'listening' && before.kind !== 'listening') activeStyle = resolveRecordingStyle(useSettingsStore.getState().settings)
     if (state.kind !== 'listening') chordHeld = false
     syncEscape()
     const voice = useVoiceStore.getState()
@@ -75,7 +86,9 @@ export function startPushToTalk(): () => void {
     event.preventDefault()
     // Auto-repeat of a held chord must not restart a recording that just ended.
     if (event.repeat) return
-    if (dispatch({ type: 'chordDown' }, sessionId) === 'start') chordHeld = true
+    const style = state.kind === 'listening' ? activeStyle : resolveRecordingStyle(settings)
+    if (style === 'click') dispatch({ type: 'chordPress' }, sessionId)
+    else if (dispatch({ type: 'chordDown' }, sessionId) === 'start') chordHeld = true
   }
 
   const onKeyUp = (event: KeyboardEvent): void => {
@@ -96,6 +109,13 @@ export function startPushToTalk(): () => void {
     dispatch({ type: 'statusChanged', phase })
   })
 
+  // A mic-button start enters the machine too, so Esc or a blur during its pending start cancels it once accepted.
+  adoptMicStartImpl = (started) => {
+    if (state.kind !== 'idle' && state.kind !== 'error') return
+    dispatch({ type: 'micStart' })
+    pending = started
+  }
+
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('blur', onBlur)
@@ -106,6 +126,7 @@ export function startPushToTalk(): () => void {
     window.removeEventListener('blur', onBlur)
     document.removeEventListener('visibilitychange', onVisibility)
     if (escapeAttached) window.removeEventListener('keydown', onEscape, true)
+    adoptMicStartImpl = null
     stopStore()
   }
 }

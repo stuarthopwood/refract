@@ -9,9 +9,13 @@ export type BackendPhase = 'idle' | 'listening' | 'transcribing' | 'error'
 
 export type PttEvent =
   | { type: 'chordDown' }
+  /** Click mode: one press starts, the next stops, and the key release means nothing. */
+  | { type: 'chordPress' }
   | { type: 'chordUp' }
   | { type: 'blur' }
   | { type: 'escape' }
+  /** The mic button began a recording itself; there is no command, the caller already has the start in flight. */
+  | { type: 'micStart' }
   | { type: 'statusChanged'; phase: BackendPhase }
 
 /** What the caller must do to the backend for this step. */
@@ -28,9 +32,15 @@ const stay = (state: PttState): PttStep => ({ state, command: null })
 
 export function pttReduce(state: PttState, event: PttEvent): PttStep {
   switch (event.type) {
+    case 'micStart':
+      // The mic button's start is already in flight; tracking it lets Esc or a blur cancel it once the backend accepts.
+      return state.kind === 'idle' || state.kind === 'error' ? { state: { kind: 'listening', confirmed: false }, command: null } : stay(state)
     case 'chordDown':
       // Held keys repeat and a second recording is refused app-wide, so only a resting state starts one.
       return state.kind === 'idle' || state.kind === 'error' ? { state: { kind: 'listening', confirmed: false }, command: 'start' } : stay(state)
+    case 'chordPress':
+      // A second press while the start is unconfirmed still stops: the caller holds the stop until the backend accepts the start.
+      return pttReduce(state, { type: state.kind === 'listening' ? 'chordUp' : 'chordDown' })
     case 'chordUp':
       return state.kind === 'listening' ? { state: { kind: 'transcribing' }, command: 'stop' } : stay(state)
     case 'blur':
