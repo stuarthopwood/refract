@@ -51,15 +51,34 @@ describe('ComposerVoiceView', () => {
     expect(render({ enabled: false })).toBe('')
   })
 
-  test.each(['click', 'hold'] as const)('Given %s style, Then the name is Dictate at rest and Stop dictation while recording, and aria-pressed follows', (recordingStyle) => {
+  test.each(['click', 'hold'] as const)('Given %s style, Then the name stays Dictate in every state and aria-pressed follows listening', (recordingStyle) => {
     const resting = render({ recordingStyle })
     expect(resting).toContain('aria-label="Dictate"')
     expect(resting).toContain('aria-pressed="false"')
     const recording = render({ recordingStyle, phase: 'listening' })
-    expect(recording).toContain('aria-label="Stop dictation"')
+    expect(recording).toContain('aria-label="Dictate"')
     expect(recording).toContain('aria-pressed="true"')
-    expect(recording).not.toContain('aria-label="Dictate"')
-    expect(render({ recordingStyle, phase: 'transcribing' })).toContain('aria-label="Dictate"')
+    expect(recording).not.toContain('Stop dictation')
+    const transcribing = render({ recordingStyle, phase: 'transcribing' })
+    expect(transcribing).toContain('aria-label="Dictate"')
+    expect(transcribing).toContain('aria-pressed="false"')
+  })
+
+  test.each([
+    ['click', null, 'Click to start'],
+    ['click', 'listening', 'Click again to stop'],
+    ['hold', null, 'Hold to talk'],
+    ['hold', 'listening', 'Release to stop']
+  ] as const)('Given %s style and phase %s, Then the tooltip description reads "%s"', (recordingStyle, phase, text) => {
+    const html = render({ recordingStyle, phase })
+    expect(html).toContain(`>${text}</span>`)
+    expect(html).toMatch(/aria-describedby="[^"]+"/)
+  })
+
+  test('Given a recording, Then the button shows the stop icon, not the microphone', () => {
+    expect(render({ phase: 'listening' })).toContain('lucide-square')
+    expect(render()).toContain('lucide-mic')
+    expect(render()).not.toContain('lucide-square')
   })
 
   test('Given voice is on, Then the Dictate button is present and not pressed', () => {

@@ -1,4 +1,4 @@
-// Settings > Voice (#2500, FR-001, FR-009; #3023, FR-980): the toggle follows the dictation provider (Gemini needs a saved key, Local needs the model).
+// Settings > Voice: the toggle follows the dictation provider (Gemini needs a saved key, Local needs the model).
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
@@ -22,7 +22,7 @@ const RECORDING_STYLES = [
 ] as const
 
 const KEY_DESCRIPTIONS = {
-  click: 'Focus the field, then press the keys to use. Press once to start and again to stop. Use Ctrl, Alt, Shift or Meta with a key; Escape and Enter are reserved.',
+  click: 'Focus the field, then press the keys to use. Press once to start and again to stop. Esc cancels. Use Ctrl, Alt, Shift or Meta with a key; Escape and Enter are reserved.',
   hold: 'Focus the field, then press the keys to use. Hold while you speak. Use Ctrl, Alt, Shift or Meta with a key; Escape and Enter are reserved.'
 } as const
 
@@ -69,7 +69,6 @@ export function VoiceSection() {
             variant="segmented"
             value={recordingStyle}
             onValueChange={(value) => {
-              // Radix reports '' when the selected segment is clicked again.
               const next = RECORDING_STYLES.find((option) => option.value === value)
               if (next) void setRecordingStyle(next.value)
             }}
@@ -83,7 +82,7 @@ export function VoiceSection() {
             ))}
           </ToggleGroup>
         </SettingRow>
-        <SettingRow id="voice-push-to-talk-key" label="Push-to-talk key" description={KEY_DESCRIPTIONS[recordingStyle]}>
+        <SettingRow id="voice-push-to-talk-key" label="Dictation key" description={KEY_DESCRIPTIONS[recordingStyle]}>
           <ChordField id="voice-push-to-talk-key" />
         </SettingRow>
         <SettingSwitchRow

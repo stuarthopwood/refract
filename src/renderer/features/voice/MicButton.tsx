@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { MicIcon } from 'lucide-react'
+import { MicIcon, SquareIcon } from 'lucide-react'
 import { IconButton } from '@/components/IconButton'
 import type { VoiceRecordingStyle } from '../../../shared/model'
 
@@ -35,27 +35,29 @@ interface MicButtonProps {
   onCancel: () => void
 }
 
-/** Click style: click to start and again to stop. Hold style: hold the pointer. Either way Space/Enter toggle, and a synthetic press toggles. */
+/** Click style: click to start and again to stop. Hold style: hold the pointer. Either way Space/Enter toggle, and a synthetic press toggles. The name stays "Dictate" and `aria-pressed` carries the state, so a screen reader or voice command never meets a renamed control. */
 export function MicButton({ chord, listening, recordingStyle, onStart, onStop, onCancel }: MicButtonProps) {
   // The pointer that started the recording, so a second finger or button cannot end it.
   const holder = React.useRef<number | null>(null)
+  const description = recordingStyle === 'hold' ? (listening ? 'Release to stop' : 'Hold to talk') : listening ? 'Click again to stop' : 'Click to start'
   return (
     <IconButton
-      label={listening ? 'Stop dictation' : 'Dictate'}
+      label="Dictate"
+      description={description}
       size="icon-xs"
       shortcut={chord}
       aria-pressed={listening}
-      className="cursor-pointer border-composer-control-border"
+      className="cursor-pointer border-composer-control-border aria-pressed:bg-muted aria-pressed:text-accent-text forced-colors:aria-pressed:border-2 forced-colors:aria-pressed:border-[Highlight]"
       onPointerDown={(event) => {
-        if (micPointerAction('down', recordingStyle) === null || event.button !== 0 || holder.current !== null) return
+        if (micPointerAction('down', recordingStyle) !== 'start' || event.button !== 0 || holder.current !== null) return
         holder.current = event.pointerId
         event.currentTarget.setPointerCapture(event.pointerId)
         onStart()
       }}
       onPointerUp={(event) => {
-        if (micPointerAction('up', recordingStyle) === null || holder.current !== event.pointerId) return
+        if (holder.current !== event.pointerId) return
         holder.current = null
-        onStop()
+        if (micPointerAction('up', recordingStyle) === 'stop') onStop()
       }}
       onPointerCancel={(event) => {
         if (holder.current !== event.pointerId) return
@@ -81,7 +83,7 @@ export function MicButton({ chord, listening, recordingStyle, onStart, onStop, o
         else if (action === 'stop') onStop()
       }}
     >
-      <MicIcon />
+      {listening ? <SquareIcon /> : <MicIcon />}
     </IconButton>
   )
 }

@@ -85,7 +85,7 @@ interface SettingsState {
 /** Matches the Rust default so the composer binds the right chord before the settings row arrives. */
 export const DEFAULT_VOICE_PUSH_TO_TALK_KEY = 'Ctrl+Shift+Space'
 
-/** A row from before the setting, or a wrong-typed value, reads as click (FR-980). */
+/** A row from before the setting, or a wrong-typed value, reads as click. */
 export function resolveRecordingStyle(settings: Settings): VoiceRecordingStyle {
   return settings.voiceRecordingStyle === 'hold' ? 'hold' : 'click'
 }

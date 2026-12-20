@@ -89,11 +89,11 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
       ['Send when recording stops', false]
     ])
     expect(html.indexOf('Voice input')).toBeLessThan(html.indexOf('Recording style'))
-    expect(html.indexOf('Recording style')).toBeLessThan(html.indexOf('Push-to-talk key'))
-    expect(html.indexOf('Push-to-talk key')).toBeLessThan(html.indexOf('Send when recording stops'))
+    expect(html.indexOf('Recording style')).toBeLessThan(html.indexOf('Dictation key'))
+    expect(html.indexOf('Dictation key')).toBeLessThan(html.indexOf('Send when recording stops'))
   })
 
-  describe('recording style (#3023, FR-980)', () => {
+  describe('recording style', () => {
     it('offers_click_then_hold_with_the_two_labels', () => {
       const html = render({}, 'ready')
       expect(styleRadios(html).map((m) => [m[1], m[2]])).toEqual([
@@ -127,11 +127,29 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
 
     it('describes_the_key_as_press_once_in_click_mode_and_hold_in_hold_mode', () => {
       const click = render({}, 'ready')
-      expect(click).toContain('Press once to start and again to stop')
+      expect(click).toContain('Press once to start and again to stop. Esc cancels.')
       expect(click).not.toContain('Hold while you speak')
       const hold = render({ voiceRecordingStyle: 'hold' }, 'ready')
       expect(hold).toContain('Hold while you speak')
       expect(hold).not.toContain('Press once to start and again to stop')
+    })
+
+    it('labels_the_key_Dictation_key_and_keeps_the_old_name_out', () => {
+      const html = render({}, 'ready')
+      expect(html).toContain('Dictation key')
+      expect(html).not.toContain('Push-to-talk key')
+    })
+
+    it('says_a_change_applies_from_the_next_recording', () => {
+      expect(render({}, 'ready')).toContain('A change applies from your next recording.')
+    })
+
+    it('names_the_style_group_after_the_Recording_style_label_and_the_helper_text', () => {
+      const html = render({}, 'ready')
+      const group = html.match(/<div[^>]*role="radiogroup"[^>]*aria-labelledby="voice-recording-style-label"[^>]*>/)?.[0]
+      expect(group).toContain('aria-labelledby="voice-recording-style-label"')
+      expect(group).toContain('aria-describedby="voice-recording-style-description"')
+      expect(html).toMatch(/id="voice-recording-style-label"[^>]*>Recording style</)
     })
 
     it('no_longer_says_the_key_is_always_held', () => {

@@ -1,5 +1,5 @@
 // IPC handlers for `settings.setVoiceInputEnabled`, `settings.setVoicePushToTalkKey`,
-// `settings.setVoiceSendOnRelease` (#2500), `settings.setVoiceRecordingStyle` (#3023) and
+// `settings.setVoiceSendOnRelease` (#2500), `settings.setVoiceRecordingStyle` and
 // `settings.setVoiceRepliesEnabled` (#2502). Own file for the 600-line cap of `settings.rs`.
 // Each takes one object argument, as the renderer bridge sends it.
 
