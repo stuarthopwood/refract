@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.84.0 (2026-12-20)
+
+### Features
+
+- feat(checklist): group list tabs and hide completed in Mine and All (https://github.com/stuarthopwood/refract/pull/3043)
+
+### Fixes
+
+- fix(scripts): reap merged worktrees holding generated src-tauri/binaries (https://github.com/stuarthopwood/refract/pull/3021)
+- fix(voice): name the model, status and reason when a voice call fails (https://github.com/stuarthopwood/refract/pull/3059)
+
+### Other
+
+- docs(plan): move #2514 avatar packs to v1 (https://github.com/stuarthopwood/refract/pull/3016)
+- docs(plan): add #3019 Gemini dictation local-model bug (https://github.com/stuarthopwood/refract/pull/3020)
+- docs(plan): add voice and shortcut issues #3023-#3027 (https://github.com/stuarthopwood/refract/pull/3028)
+- chore(deps-dev): bump vite from 7.3.7 to 7.3.8 in the npm_and_yarn group across 1 directory (https://github.com/stuarthopwood/refract/pull/3017)
+- docs(plan): add checklist, notification sound and Gemini voice sample issues #3030-#3036 and #3029 (https://github.com/stuarthopwood/refract/pull/3037)
+- docs(plan): add #3038 voice settings consolidation row (https://github.com/stuarthopwood/refract/pull/3040)
+- docs(plan): add OMP 19.7.1 review and re-verify rows (#3041) (https://github.com/stuarthopwood/refract/pull/3042)
+- docs/plan 2026 12 17 gemini (https://github.com/stuarthopwood/refract/pull/3045)
+- docs(plan): add #3046 single voice picker row before #3038 (https://github.com/stuarthopwood/refract/pull/3047)
+- docs(plan): add #3048 checklist remove and cap bug (https://github.com/stuarthopwood/refract/pull/3049)
+- docs(plan): add #3051 to #3054 (Director steering, MCP approval, MCP grouping, Session instructions) (https://github.com/stuarthopwood/refract/pull/3055)
+- docs(plan): add #3057 too-short dictation recording row (https://github.com/stuarthopwood/refract/pull/3058)
+- docs(plan): add #3060 and record #3015 merged (https://github.com/stuarthopwood/refract/pull/3061)
+
 ## v0.83.0 (2026-12-17)
 
 ### Features
