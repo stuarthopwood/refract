@@ -78,6 +78,8 @@ export function createCharacterStateSource(
     void fetchManifest(avatar).then((value) => {
       if (disposed || request !== manifestRequest) return
       loading = UNREAD
+      // The pick moved on (A to B and back to A) while this read ran: drop it and let a fresh sync decide.
+      if (pick !== wanted) return syncManifest()
       if (!value) return
       manifest = value
       applied = pick

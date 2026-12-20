@@ -223,6 +223,19 @@ describe('createCharacterStateSource', () => {
     expect(states.at(-1)?.manifest.id).toBe('holo-1')
   })
 
+  it('Given a swap away and back while the first read is in flight, When that read lands, Then the pick shown is the one wanted', async () => {
+    const bridge = new FakeBridge()
+    const { states, refreshManifest } = start(bridge, 'bot-1')
+    await settle()
+    const outdated = deferred<Result<AvatarManifestView>>()
+    bridge.manifest = outdated.promise
+    refreshManifest('girl-1')
+    refreshManifest('bot-1')
+    outdated.resolve(ok({ ...validManifest(), id: 'girl-1' }))
+    await settle()
+    expect(states.at(-1)?.manifest.id).toBe('bot-1')
+  })
+
   it('Given a swap whose manifest cannot be read, When it settles, Then the current character stays', async () => {
     const bridge = new FakeBridge()
     const { states, refreshManifest } = start(bridge, 'bot-1')

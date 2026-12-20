@@ -182,6 +182,7 @@ export function CharacterPicker() {
     void loadPickerCatalogue(window.refract.avatar, loadCharacterFrameUrl, controller.signal).then((result) => {
       if (controller.signal.aborted) return
       setRetrying(false)
+      if (!result) focusAfterLoad.current = false
       setLoaded(result ?? 'failed')
     })
     return () => controller.abort()
