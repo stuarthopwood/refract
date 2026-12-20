@@ -238,7 +238,13 @@ async fn the_recording_style_leaves_send_on_release_alone() {
 
 #[test]
 fn an_unknown_or_wrong_typed_stored_recording_style_reads_as_click() {
-    for stored in [json!("toggle"), json!("Hold"), json!(""), json!(1), json!(null)] {
+    for stored in [
+        json!("toggle"),
+        json!("Hold"),
+        json!(""),
+        json!(1),
+        json!(null),
+    ] {
         let read = parse(&object(json!({ RECORDING_STYLE_KEY: stored })));
         assert_eq!(read.recording_style, RecordingStyle::Click, "{stored}");
     }
