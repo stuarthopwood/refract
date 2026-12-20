@@ -61,7 +61,7 @@ interface VoiceMessageAlertProps {
   children?: React.ReactNode
 }
 
-/** The inline message under the composer controls, shared by dictation, spoken-reply and Live errors. */
+/** The inline message in the composer controls, shared by dictation, spoken-reply and Live errors; `basis-full` gives it its own line in the wrapping cluster. */
 export function VoiceMessageAlert({ message, detail, action, actionLabel, actionAriaLabel, onAction, handoffTo, destructive = true, status = false, children }: VoiceMessageAlertProps) {
   return (
     <Alert variant={destructive ? 'destructive' : 'default'} box="inline" className="basis-full" {...(status ? { role: 'status', 'aria-live': 'off' as const } : {})}>
