@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use crate::store::settings::voice::{validate_display_name, CustomVoice, CustomVoiceStatus};
+use crate::voice::gemini::errors::{detailed_message, log_failed_call, status_reason_fields};
 use crate::voice::gemini::key_store::KeyStore;
 use crate::voice::gemini::voice_id::CustomVoiceId;
 use crate::voice::gemini::voices::{GeminiVoices, VoiceLookup, VoiceLookupError, VoicesTransport};
@@ -45,7 +46,11 @@ fn string_field<'a>(channel: &str, args: &'a [Value], name: &str) -> Result<&'a 
 fn lookup_error(err: VoiceLookupError) -> IpcError {
     match err {
         VoiceLookupError::BadId(why) => invalid_argument(why.message()),
-        VoiceLookupError::Gemini(err) => gemini_error(err),
+        VoiceLookupError::Failed { error, detail } => {
+            log_failed_call("gemini voice lookup", &error, "", &detail);
+            IpcError::new(error.code(), detailed_message(&error, "", &detail))
+                .with_detail(status_reason_fields(&detail))
+        }
     }
 }
 

@@ -77,3 +77,24 @@ describe('GeminiLiveAlert announcement', () => {
     expect(render(failure('gemini_offline'))).toContain('basis-full')
   })
 })
+
+describe('GeminiLiveAlert detail line', () => {
+  const detailed = (detail: Partial<GeminiLiveFailure>): string => stripTags(render({ ...failure('gemini_error'), ...detail }))
+
+  test('Given the model, status and reason, Then one line under the sentence carries all three', () => {
+    const text = detailed({ model: 'gemini-live-2.5-flash', status: 1008, reason: 'Policy violation' })
+    expect(text).toContain('Model gemini-live-2.5-flash, status 1008. Google said: Policy violation.')
+  })
+
+  test('Given only a status, Then the line names just that', () => {
+    const text = detailed({ status: 503 })
+    expect(text).toContain('Status 503.')
+    expect(text).not.toContain('Model')
+    expect(text).not.toContain('Google said')
+  })
+
+  test('Given no detail, Then no detail line shows', () => {
+    const text = detailed({})
+    expect(text).not.toMatch(/Model|[Ss]tatus \d|Google said/)
+  })
+})

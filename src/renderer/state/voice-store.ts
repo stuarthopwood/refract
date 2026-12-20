@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { IpcError, Result } from '../../shared/ipc'
-import type { AnyGeminiErrorCode, GeminiVoiceErrorEvent } from '../../shared/gemini-voice'
+import { AUDITION_REPLY_PREFIX, type AnyGeminiErrorCode, type GeminiVoiceErrorEvent } from '../../shared/gemini-voice'
 import type {
   LiveErrorCode,
   SpeakErrorCode,
@@ -73,6 +73,15 @@ const GEMINI_SPEAK_CODES: Record<GeminiSpeakErrorCode, true> = {
 
 function geminiSpeakCodeOf(code: string): GeminiSpeakErrorCode | null {
   return Object.hasOwn(GEMINI_SPEAK_CODES, code) ? (code as GeminiSpeakErrorCode) : null
+}
+
+/** The detail fields the event carries, each only when present: an absent field stays a missing key. */
+function detailOf({ model, status, reason }: Pick<GeminiVoiceErrorEvent, 'model' | 'status' | 'reason'>): Pick<IpcError, 'model' | 'status' | 'reason'> {
+  return {
+    ...(model !== undefined ? { model } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(reason !== undefined ? { reason } : {})
+  }
 }
 
 const LIVE_ERROR_CODES: Record<LiveErrorCode, true> = {
@@ -214,6 +223,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     if (result && !result.ok) set({ lastError: result.error, lastErrorModel: model })
   }
 
+  // An error event ends the recording whatever else it reports, so a stale "Transcribing" row and the "Finish the recording" refusal cannot outlive it.
+  const clearRecording = (): void => {
+    const { status } = get()
+    if (status?.recording) set({ status: { ...status, recording: null } })
+  }
+
   // A clip change returns the text-to-speech row alone; a status not yet loaded has nothing to patch.
   const applyTts = (tts: TtsStatus): void => {
     const { status } = get()
@@ -324,14 +339,22 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (get().speakError?.replyId === replyId) return
       set({ speakError: { sessionId, replyId, code, error: { code, message } } })
     },
-    applyGeminiError: ({ mode, code, message, replyId, text }) => {
+    applyGeminiError: (event) => {
+      const { mode, code, message, replyId, text } = event
       const known = geminiSpeakCodeOf(code) ?? 'gemini_error'
+      const failure: IpcError = { code: known, message, ...detailOf(event) }
       if (mode === 'dictation') {
-        const error: IpcError = { code: known, message }
+        clearRecording()
         // The upload failed after the call returned: it ends the recording this window started, like any other recording error.
+        const error = failure
         const sessionId = get().activeSessionId
         if (sessionId !== null && claimTerminal(sessionId)) set({ lastError: error, lastErrorModel: null, terminal: { seq: ++terminalSeq, kind: 'error', sessionId, error } })
         else set({ lastError: error, lastErrorModel: null })
+        return
+      }
+      // A sample's failure belongs beside the Play sample control: no session shows it, and it is not a reply's error.
+      if (replyId?.startsWith(AUDITION_REPLY_PREFIX)) {
+        useVoiceGeminiStore.getState().recordAuditionFailure(failure)
         return
       }
       if (replyId === undefined || get().speakError?.replyId === replyId) return
@@ -339,7 +362,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       const sessionId = previous?.sessionId ?? get().speaking?.sessionId ?? ''
       // Without the accepted speak the sentence index is unknown, so the local retry would speak the wrong place: leave it off.
       const retry = text !== undefined && previous !== null ? { retry: { index: previous.index, text } } : {}
-      set({ speakError: { sessionId, replyId, code: known, error: { code: known, message }, ...retry } })
+      set({ speakError: { sessionId, replyId, code: known, error: failure, ...retry } })
     },
     applyStatus: (status) => {
       const patch: Partial<VoiceState> = { status, speaking: status.tts.speaking }
@@ -357,6 +380,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (claimTerminal(payload.sessionId)) set({ terminal: { seq: ++terminalSeq, kind: 'outcome', payload } })
     },
     applyError: ({ sessionId, code, message }) => {
+      if (sessionId !== null) clearRecording()
       const error: IpcError = { code, message }
       // An error with no recording (a failed download, a lost device) is shown, but ends nothing.
       if (sessionId === null) return set({ lastError: error, lastErrorModel: null })
@@ -396,7 +420,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
       if (begins) patch.liveStartedAt = Date.now()
       set(patch)
     },
-    applyLiveError: (payload) => set({ liveError: payload }),
+    applyLiveError: (payload) => {
+      clearRecording()
+      set({ liveError: payload })
+    },
     applyLiveNotice: (notice) => {
       const known = get().liveNotices[notice.sessionId] ?? []
       set({ liveNotices: { ...get().liveNotices, [notice.sessionId]: [...known, { notice, at: Date.now() }] } })

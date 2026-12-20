@@ -150,8 +150,36 @@ async fn a_sidecar_that_exits_during_the_probe_is_unreachable() {
 async fn a_failed_probe_send_is_unreachable() {
     let port = Arc::new(FakePort::default());
     *port.fail.lock().unwrap() = true;
-    let result = SidecarAudio::connect(port, Arc::new(LiveRoute::default())).await;
+    let route = Arc::new(LiveRoute::default());
+    let shared: Arc<dyn SidecarPort> = port.clone();
+    let result = SidecarAudio::connect(shared, route.clone()).await;
+
     assert!(matches!(result.err(), Some(LiveAudioError::Unreachable(_))));
+    assert_eq!(
+        Arc::strong_count(&port),
+        1,
+        "the hold travels with the port, so a kept clone would keep it"
+    );
+    assert!(lock(&route.slot).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_connect_keeps_neither_the_port_nor_the_route_subscription() {
+    let port = Arc::new(FakePort::default());
+    let route = Arc::new(LiveRoute::default());
+    let shared: Arc<dyn SidecarPort> = port.clone();
+    let (result, ()) = tokio::join!(SidecarAudio::connect(shared, route.clone()), async {
+        settle().await;
+        route.deliver(&SidecarEvent::Exited);
+    });
+
+    assert!(matches!(result.err(), Some(LiveAudioError::Unreachable(_))));
+    assert_eq!(
+        Arc::strong_count(&port),
+        1,
+        "the hold travels with the port, so a kept clone would keep it"
+    );
+    assert!(lock(&route.slot).is_none());
 }
 
 #[tokio::test(start_paused = true)]

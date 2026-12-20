@@ -9,7 +9,7 @@ The join point between the Rust slice and the renderer slice. Each side builds a
 | `voice.gemini.keyStatus` | `{}` | `{ "set": boolean }` |
 | `voice.gemini.setKey` | `{ "key": string }` | `{ "set": true }` |
 | `voice.gemini.clearKey` | `{}` | `{ "set": false }` (idempotent) |
-| `voice.gemini.listModels` | `{ "mode": "live" \| "dictation" \| "replies" }` | `{ "mode": VoiceMode, "models": [{ "id": string, "displayName": string }], "defaultModelId": string \| null }` |
+| `voice.gemini.listModels` | `{ "mode": "live" \| "dictation" \| "replies" }` | `{ "mode": VoiceMode, "models": [{ "id": string, "displayName": string, "latest"?: true }], "defaultModelId": string \| null }`; `latest` is set on exactly one Dictation model (the newest) and is absent elsewhere |
 | `voice.gemini.resolveProvider` | `{ "mode": VoiceMode, "localOnce": boolean }` | `{ "provider": "local" \| "gemini" }` |
 | `settings.setVoiceProvider` | `{ "mode": VoiceMode, "provider": "local" \| "gemini" \| null }` | the full `Settings` object (`null` clears to unset) |
 | `settings.setVoiceModel` | `{ "mode": VoiceMode, "model": string \| null }` | full `Settings` (`null` clears to the flagship) |
@@ -39,6 +39,8 @@ Returned as `IpcError`; `message` is plain English with no key, URL or raw body.
 | `keystore_unavailable` | Credential Manager failed | "Windows Credential Manager is unavailable." |
 | `invalid-argument` | bad request field (existing code) | shown as the message |
 | `settings-write-failed` | save failed (existing code) | shown as the message |
+
+A failure raised after a connection was tried may also carry `model` (string), `status` (the HTTP status or WebSocket close code, number) and `reason` (the body's `error.message`, or the plain text of a non-JSON body or close reason, with the key and URLs removed and cut to 200 characters). Each is omitted when unknown; `offline` (connect, DNS or timeout) carries `model` only. A failure raised before any connection was tried carries none. The Live `voice:liveError` event carries the same three fields (spec 158 contract).
 
 ## Settings keys (flat in `Settings`; see data-model.md for validation)
 

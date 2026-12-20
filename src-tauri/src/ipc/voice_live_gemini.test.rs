@@ -503,6 +503,9 @@ fn every_event_has_the_contract_name_and_camel_case_fields() {
                 code: "gemini_invalid_key".into(),
                 message: "The key was refused.".into(),
                 can_use_local: false,
+                model: None,
+                status: None,
+                reason: None,
             },
             VOICE_LIVE_ERROR,
             json!({
@@ -554,6 +557,32 @@ fn every_event_has_the_contract_name_and_camel_case_fields() {
 }
 
 #[test]
+fn an_error_event_carries_model_status_and_reason_only_when_known() {
+    let error = |model: Option<&str>, status: Option<u16>, reason: Option<&str>| LiveEvent::Error {
+        session_id: "s1".into(),
+        code: "gemini_error".into(),
+        message: "Gemini returned an error.".into(),
+        can_use_local: false,
+        model: model.map(str::to_owned),
+        status,
+        reason: reason.map(str::to_owned),
+    };
+
+    let (_, full) = event_payload(
+        &error(Some("gemini-live-x"), Some(1008), Some("Policy violation")),
+        "error",
+    );
+    let (_, status_only) = event_payload(&error(None, Some(503), None), "error");
+
+    assert_eq!(full["model"], json!("gemini-live-x"));
+    assert_eq!(full["status"], json!(1008));
+    assert_eq!(full["reason"], json!("Policy violation"));
+    assert!(status_only.get("model").is_none());
+    assert!(status_only.get("reason").is_none());
+    assert_eq!(status_only["status"], json!(503));
+}
+
+#[test]
 fn the_ended_state_carries_why_the_conversation_ended() {
     let sent: Arc<StdMutex<Vec<(&'static str, Value)>>> = Arc::default();
     let sink = Arc::clone(&sent);
@@ -578,6 +607,9 @@ fn the_ended_state_carries_why_the_conversation_ended() {
         code: "gemini_offline".into(),
         message: "Offline.".into(),
         can_use_local: false,
+        model: None,
+        status: None,
+        reason: None,
     });
     events.emit(ended());
 
@@ -616,6 +648,9 @@ async fn no_refusal_or_event_ever_carries_the_key() {
             code: "gemini_invalid_key".into(),
             message: "The key was refused.".into(),
             can_use_local: false,
+            model: None,
+            status: None,
+            reason: None,
         },
         "error",
     );
@@ -627,3 +662,6 @@ async fn no_refusal_or_event_ever_carries_the_key() {
         assert!(!text.contains(SECRET), "key leaked in {text}");
     }
 }
+
+#[path = "voice_live_gemini_build.test.rs"]
+mod build;

@@ -5,6 +5,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -14,7 +15,6 @@ use super::error::VoiceError;
 use super::events::{Outcome, VoiceEvent};
 use super::gemini::errors::FailedCall;
 use super::gemini::transcribe::Transcript;
-use super::gemini::GeminiError;
 use super::manager::Inner;
 use super::sidecar::{ClipRecording, SidecarClient};
 use super::spawn::Spawner;
@@ -40,12 +40,13 @@ pub fn transcript_event(
     }
 }
 
-/// The failure event for a clip Gemini could not transcribe; the message never carries the key.
-pub fn error_event(session_id: String, error: &GeminiError) -> VoiceEvent {
+/// The failure event for a clip Gemini could not transcribe; the message names the model, the
+/// status and Google's reason and never carries the key.
+pub fn error_event(session_id: String, failed: &FailedCall) -> VoiceEvent {
     VoiceEvent::GeminiError {
         session_id,
-        code: error.code(),
-        message: error.to_string(),
+        code: failed.error.code(),
+        message: failed.message(),
     }
 }
 
@@ -61,6 +62,8 @@ pub(super) struct ClipJob<W> {
     pub(super) model: Option<String>,
     /// Set by the length cap, so a clean finish reads as `Limit`.
     pub(super) hit_limit: Arc<AtomicBool>,
+    /// How long the recording ran, which sets how long the sidecar may take to hand the clip back.
+    pub(super) recorded: Duration,
 }
 
 impl<S: Spawner> Inner<S> {
@@ -76,9 +79,10 @@ impl<S: Spawner> Inner<S> {
             abort,
             model,
             hit_limit,
+            recorded,
         } = job;
         let work = async {
-            let clip = client.stop_clip().await?;
+            let clip = client.stop_clip(recorded).await?;
             let seconds = clip.seconds;
             // Opened only now: a use that never reaches Gemini is not a Gemini use.
             let usage = self.open_clip_row(seq, model.as_deref());
@@ -133,7 +137,16 @@ impl<S: Spawner> Inner<S> {
                     infer_ms,
                 ));
             }
-            Ok((Err(failed), _, _, _)) => self.emit(error_event(session_id, &failed.error)),
+            Ok((Err(failed), _, _, _)) => {
+                log::warn!(
+                    "gemini dictation failed: code={} model={} status={:?} reason={}",
+                    failed.error.code(),
+                    failed.model,
+                    failed.detail.status,
+                    failed.detail.reason.as_deref().unwrap_or("none")
+                );
+                self.emit(error_event(session_id, &failed));
+            }
             Err(error) => self.emit(VoiceEvent::Error {
                 session_id: Some(session_id),
                 error,

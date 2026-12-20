@@ -75,3 +75,7 @@
 - Slice R and Slice U are independent until T237; the renderer tests use a mocked bridge built from the contract.
 - Within a slice: tests first and seen failing, then implementation.
 - Acceptance-to-test map: US1: T201, T202, T208, T221, T224. US2: T206, T207, T209, T225. US3: T204, T205, T222. US4: T207, T227. US5: T207, T228, T229. US6: T203, T223, T226, T234. Security: T202, T208, T210.
+
+## Phase 4: Convergence (#3015, 2026-12-17)
+
+FR-017 to FR-021, US7 and SC-007 to SC-009 are built by tasks T350 to T365 in [spec 158's tasks.md](../158-voice-gemini-live-2504/tasks.md#phase-6-convergence-3015-2026-12-17): Slice B (T350 to T353) for the dictation deadline and error detail, Slice M (T360 to T364) for the model filters. Numbered there because the Live lane (spec 158) and these fixes ship in one PR.

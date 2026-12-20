@@ -169,12 +169,14 @@ async fn a_failed_sentence_closes_its_row_as_an_error_with_what_the_call_spent()
         model: MODEL.to_owned(),
         audio_seconds: 0.5,
         usage_metadata: Some(usage_metadata(FIRST)),
+        detail: Default::default(),
     };
+    let expected = CloudSpeakError::from(failed.clone());
     let (speaker, synth, usage) = counted(vec![Step::Fail(failed)]);
 
     let result = say(&speaker, &synth, 0, "one").await;
 
-    assert_eq!(result, Err(CloudSpeakError::Gemini(GeminiError::Offline)));
+    assert_eq!(result, Err(expected));
     assert_eq!(
         usage.calls(),
         [opened(1), closed(1, 0.5, FIRST, EndReason::Error)]

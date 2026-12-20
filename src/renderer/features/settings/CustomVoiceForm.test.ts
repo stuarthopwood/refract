@@ -195,6 +195,14 @@ describe('CustomVoiceForm', () => {
     expect(focus.id).toHaveBeenCalled()
   })
 
+  it('adds the model, status and reason to a failed add only when the backend gave them', async () => {
+    const failure = { code: 'gemini_error', message: 'raw' }
+    mocks.gemini = { addCustomVoice: mocks.add, settingsErrors: { customVoices: { ...failure, model: 'gemini-3.1-flash-tts-preview', status: 400, reason: 'Voice not allowed' } } }
+    expect(read().statuses).toContainEqual({ tone: 'error', text: 'Gemini returned an error. Model gemini-3.1-flash-tts-preview, status 400. Google said: Voice not allowed.' })
+    mocks.gemini = { addCustomVoice: mocks.add, settingsErrors: { customVoices: failure } }
+    expect(read().statuses).toContainEqual({ tone: 'error', text: 'Gemini returned an error.' })
+  })
+
   it('says a voice is not checked when there is no key, and still adds it', async () => {
     const view = read({ keySet: false })
     expect(view.statuses.some((status) => status.text.startsWith('Not checked'))).toBe(true)
@@ -226,5 +234,12 @@ describe('CustomVoiceForm', () => {
     await type(view, 'voice_abc', 'Dad')
     await submit(view)
     expect(mocks.add).not.toHaveBeenCalled()
+  })
+
+  it('points Add at the failure line only while the store holds an add error', () => {
+    expect(read().add['aria-describedby']).toBeUndefined()
+    mocks.gemini = { addCustomVoice: mocks.add, settingsErrors: { customVoices: { code: 'x', message: 'no' } } }
+    expect(read().add['aria-describedby']).toBe('voice-custom-error')
+    expect(read({ unavailableReasonId: 'why' }).add['aria-describedby']).toBe('why voice-custom-error')
   })
 })

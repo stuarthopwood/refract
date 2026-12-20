@@ -36,6 +36,29 @@ export function geminiErrorText(error: Pick<IpcError, 'message'> & { code: strin
   return ERROR_TEXT[error.code as AnyGeminiErrorCode | LiveErrorCode] ?? error.message
 }
 
+/** What the backend knows about a failed Gemini call; each part is absent when unknown. */
+export interface FailureDetail {
+  model?: string | undefined
+  status?: number | undefined
+  reason?: string | undefined
+}
+
+/** "Model X, status N. Google said: reason." with each absent part left out; null when none is known. */
+export function failureDetailLine({ model, status, reason }: FailureDetail): string | null {
+  const facts: string[] = []
+  if (model) facts.push(`Model ${model}`)
+  if (status !== undefined) facts.push(`${facts.length > 0 ? 's' : 'S'}tatus ${status}`)
+  const sentences: string[] = []
+  if (facts.length > 0) sentences.push(`${facts.join(', ')}.`)
+  if (reason) sentences.push(`Google said: ${reason.replace(/[.!?]+$/, '')}.`)
+  return sentences.length > 0 ? sentences.join(' ') : null
+}
+
+/** The copy and its detail line as one sentence run, for the live region that announces a failure. */
+export function geminiFailureText(error: Pick<IpcError, 'message'> & { code: string } & FailureDetail): string {
+  return [geminiErrorText(error), failureDetailLine(error)].filter(Boolean).join(' ')
+}
+
 type ModelKey = 'voiceLiveModel' | 'voiceDictationModel' | 'voiceRepliesModel'
 
 /** One voice mode: its id, its label and blurb, and the setting that stores its model. */

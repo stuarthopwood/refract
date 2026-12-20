@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::audio::{decode_audio, AudioClip, MAX_DECODED_BYTES};
 use super::client::{key_header, read_capped, GeminiClient, MAX_ERROR_BYTES};
-use super::errors::{map_speech_failure, FailedCall, TransportFailure};
+use super::errors::{map_speech_failure, FailedCall, FailureDetail, TransportFailure};
 use super::models::is_valid_model_id;
 use super::voice_id::{is_prebuilt_name, CustomVoiceId};
 use super::{ApiKey, GeminiError};
@@ -149,6 +149,7 @@ impl<T: SpeechTransport> GeminiClient<T> {
                     map_speech_failure(&failure, self.key.expose(), custom),
                     model,
                 )
+                .with_detail(FailureDetail::from_failure(&failure, self.key.expose()))
             })?;
         match decode_response(&response) {
             Ok(clip) => Ok(SpeechAudio {
