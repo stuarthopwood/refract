@@ -16,7 +16,9 @@ use super::cloud_usage::{CloudUsage, UsageRow};
 use super::error::VoiceError;
 use super::gemini::audio::AudioClip;
 use super::gemini::client::GeminiClient;
-use super::gemini::errors::{FailedCall, TransportFailure};
+use super::gemini::errors::{
+    detail_fields, detailed_message, log_failed_call, FailedCall, FailureDetail, TransportFailure,
+};
 use super::gemini::speech::{ReqwestSpeechTransport, SpeechAudio, SpeechResponse, SpeechTransport};
 use super::gemini::{ApiKey, GeminiError, VoiceMode};
 use super::spawn::Spawner;
@@ -103,32 +105,57 @@ pub struct SentenceRequest {
 /// A sentence that was not spoken, by who refused it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CloudSpeakError {
+    /// Refused before any request was sent, so there is no model, status or reason to name.
     #[error(transparent)]
     Gemini(#[from] GeminiError),
+    /// A request Google did not answer with audio; the message names the model, the status and
+    /// Google's reason.
+    #[error("{}", detailed_message(.error, .model, .detail))]
+    Failed {
+        error: GeminiError,
+        model: String,
+        detail: FailureDetail,
+    },
     #[error(transparent)]
     Voice(#[from] VoiceError),
+}
+
+impl From<FailedCall> for CloudSpeakError {
+    fn from(failed: FailedCall) -> Self {
+        Self::Failed {
+            error: failed.error,
+            model: failed.model,
+            detail: failed.detail,
+        }
+    }
 }
 
 impl CloudSpeakError {
     /// The wire code the renderer maps to its own text.
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Gemini(error) => error.code(),
+            Self::Gemini(error) | Self::Failed { error, .. } => error.code(),
             Self::Voice(error) => error.code(),
         }
     }
 }
 
 /// The `voice-gemini-error` event body for a failed reply sentence; `text` lets the renderer
-/// offer "Use local this time". The messages are already free of the key.
+/// offer "Use local this time". `model`, `status` and `reason` appear only when known.
 pub fn gemini_error_payload(error: &CloudSpeakError, reply_id: &str, text: &str) -> Value {
-    json!({
+    let mut payload = json!({
         "mode": VoiceMode::Replies,
         "code": error.code(),
         "message": error.to_string(),
         "replyId": reply_id,
         "text": text,
-    })
+    });
+    if let (Some(fields), CloudSpeakError::Failed { model, detail, .. }) =
+        (payload.as_object_mut(), error)
+    {
+        fields.extend(detail_fields(model, detail));
+    }
+    payload
 }
 
 /// A reply's turn counter: sentence `n` plays once every sentence before it is done or has given up.
@@ -478,9 +505,15 @@ impl CloudSpeaker {
         }
         match spoken {
             None => Ok(()),
-            Some(Err(error)) => {
+            Some(Err(failed)) => {
                 reply.kill();
-                Err(error.error.into())
+                log_failed_call(
+                    "gemini speech",
+                    &failed.error,
+                    &failed.model,
+                    &failed.detail,
+                );
+                Err(failed.into())
             }
             Some(Ok(audio)) => player.play(request, &audio.clip).await.map_err(|error| {
                 reply.kill();

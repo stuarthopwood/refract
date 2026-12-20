@@ -3,7 +3,7 @@ use crate::events::EventSink;
 use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
 use crate::store::settings::SettingsStore;
-use crate::voice::gemini::errors::TransportFailure;
+use crate::voice::gemini::errors::{FailureDetail, TransportFailure};
 use crate::voice::gemini::key_store::MemoryKeyStore;
 use crate::voice::gemini::voices::{RawVoice, RawVoicePage};
 use crate::voice::gemini::ApiKey;
@@ -280,6 +280,48 @@ async fn a_typed_failure_while_adding_is_reported_and_stores_nothing() {
 }
 
 #[tokio::test]
+async fn a_refused_lookup_reaches_the_renderer_with_its_status_and_reason_but_not_the_key() {
+    let state = make_state().await;
+    store_secret(&state);
+    let body = format!(r#"{{"error":{{"message":"Voice refused for key {SECRET}"}}}}"#);
+    let fake = Fake {
+        failure: Some(TransportFailure::Http { status: 500, body }),
+        ..Fake::knowing(&[], &counter())
+    };
+
+    let (result, _) = add(&state, "voice_s178vb19ruqy", "Mine", fake).await;
+
+    let err = result.unwrap_err();
+    assert_eq!(
+        err.message,
+        "Gemini returned an error (status 500). \
+         Google said: Voice refused for key <redacted>."
+    );
+    let wire = err.to_value();
+    assert_eq!(wire["code"], json!("gemini_error"));
+    assert_eq!(wire["status"], json!(500));
+    assert_eq!(wire["reason"], json!("Voice refused for key <redacted>"));
+    assert!(wire.get("model").is_none());
+    assert!(!wire.to_string().contains(SECRET));
+}
+
+#[tokio::test]
+async fn an_error_with_no_detail_is_only_a_code_and_a_message_on_the_wire() {
+    let state = make_state().await;
+    store_secret(&state);
+    let fake = Fake {
+        failure: Some(TransportFailure::Network),
+        ..Fake::knowing(&[], &counter())
+    };
+
+    let (result, _) = add(&state, "voice_offline", "Offline", fake).await;
+
+    let wire = result.unwrap_err().to_value();
+    let keys: Vec<_> = wire.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["code", "message"]);
+}
+
+#[tokio::test]
 async fn removing_the_selected_voice_clears_the_replies_choice_and_removal_is_idempotent() {
     let state = make_state().await;
     for id in ["voice_a", "voice_b"] {
@@ -520,4 +562,36 @@ async fn every_command_is_registered_and_the_keyless_paths_answer_over_the_envel
         )
         .await;
     assert_eq!(picked["value"]["voiceRepliesGeminiVoice"], json!("Puck"));
+}
+
+fn refuse_with_detail(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async {
+        let mut detail = status_reason_fields(&FailureDetail {
+            status: Some(503),
+            reason: Some("overloaded".to_owned()),
+        });
+        detail.insert("code".to_owned(), json!("hijacked"));
+        detail.insert("message".to_owned(), json!("hijacked"));
+        Err(IpcError::new("gemini_error", "Gemini returned an error.").with_detail(detail))
+    })
+}
+
+#[tokio::test]
+async fn the_dispatcher_envelope_carries_the_detail_without_letting_it_replace_code_or_message() {
+    let state = make_state().await;
+    let mut d = Dispatcher::new();
+    // A const, not a literal: the parity check reads literal registrations as real channels.
+    const CHANNEL: &str = "test.refuse";
+    d.register(CHANNEL, refuse_with_detail);
+
+    let envelope = d.dispatch(CHANNEL, state, vec![]).await;
+
+    assert_eq!(envelope["ok"], json!(false));
+    assert_eq!(envelope["error"]["status"], json!(503));
+    assert_eq!(envelope["error"]["reason"], json!("overloaded"));
+    assert_eq!(envelope["error"]["code"], json!("gemini_error"));
+    assert_eq!(
+        envelope["error"]["message"],
+        json!("Gemini returned an error.")
+    );
 }

@@ -2,7 +2,7 @@
 // A malformed or `voicekey_` ID is refused here, so it never reaches a URL or the network.
 use serde::Deserialize;
 
-use super::errors::{map_failure, TransportFailure};
+use super::errors::{detailed_message, map_failure, FailureDetail, TransportFailure};
 use super::voice_id::{is_prebuilt_name, CustomVoiceId, VoiceIdError};
 use super::{ApiKey, GeminiError};
 
@@ -67,8 +67,13 @@ pub enum VoiceLookupError {
     /// The ID was refused before any request was made.
     #[error("{}", .0.message())]
     BadId(VoiceIdError),
-    #[error(transparent)]
-    Gemini(#[from] GeminiError),
+    /// Google did not answer with the voice. The message names the status and Google's reason; no
+    /// model applies, since this is the voices endpoint.
+    #[error("{}", detailed_message(.error, "", .detail))]
+    Failed {
+        error: GeminiError,
+        detail: FailureDetail,
+    },
 }
 
 /// Lists and checks voices for a stored key through any transport.
@@ -115,7 +120,10 @@ impl<T: VoicesTransport> GeminiVoices<T> {
         match self.transport.get_voice(&self.key, id.as_str()).await {
             Ok(raw) => Ok(VoiceLookup::Found(info(raw, id.as_str().to_owned()))),
             Err(TransportFailure::Http { status: 404, .. }) => Ok(VoiceLookup::Unknown),
-            Err(failure) => Err(map_failure(&failure, self.key.expose()).into()),
+            Err(failure) => Err(VoiceLookupError::Failed {
+                error: map_failure(&failure, self.key.expose()),
+                detail: FailureDetail::from_failure(&failure, self.key.expose()),
+            }),
         }
     }
 }

@@ -34,6 +34,10 @@ pub enum LiveEvent {
         code: String,
         message: String,
         can_use_local: bool,
+        /// Set only when the failure reached Google; `reason` is already redacted.
+        model: Option<String>,
+        status: Option<u16>,
+        reason: Option<String>,
     },
     Notice {
         session_id: String,

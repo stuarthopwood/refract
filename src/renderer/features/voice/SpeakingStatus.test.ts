@@ -70,6 +70,13 @@ describe('SpeakingStatus', () => {
     expect(html).not.toContain('Retry')
   })
 
+  test('Given a reply error with a detail line, Then it shows under the message; without one the message stands alone', () => {
+    const line = 'Model gemini-3.1-flash-tts-preview, status 400. Google said: Voice not allowed.'
+    const html = render({ speaking: false, errorCode: 'gemini_error', canUseLocal: true, errorDetail: line })
+    expect(html.indexOf('Gemini returned an error.')).toBeLessThan(html.indexOf(line))
+    expect(render({ speaking: false, errorCode: 'gemini_error', canUseLocal: true }).match(/data-slot="alert-description"/g)).toHaveLength(1)
+  })
+
   test('Given a non-Gemini reply error, Then it keeps its old action and no Use local button', () => {
     expect(render({ speaking: false, errorCode: 'audio_output_unavailable' })).not.toContain('Use local')
     expect(render({ speaking: false, errorCode: 'tts_model_missing' })).toContain('Download speech model')

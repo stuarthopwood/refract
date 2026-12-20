@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde_json::{json, Value};
 
-use super::errors::{map_failure, FailedCall, TransportFailure};
+use super::errors::{map_failure, FailedCall, FailureDetail, TransportFailure};
 use super::{ApiKey, GeminiError};
 
 /// What the model is asked to do with the audio (FR-D6).
@@ -61,13 +61,17 @@ impl<T: TranscribeTransport> GeminiTranscriber<T> {
             model: model.to_owned(),
             audio_seconds,
             usage_metadata,
+            detail: FailureDetail::default(),
         };
         let body = request_body(wav);
         let response = self
             .transport
             .generate(&self.key, model, &body)
             .await
-            .map_err(|failure| failed(map_failure(&failure, self.key.expose()), None))?;
+            .map_err(|failure| {
+                failed(map_failure(&failure, self.key.expose()), None)
+                    .with_detail(FailureDetail::from_failure(&failure, self.key.expose()))
+            })?;
         let usage_metadata = response.get("usageMetadata").cloned();
         match answer_text(&response) {
             Ok(text) => Ok(Transcript {

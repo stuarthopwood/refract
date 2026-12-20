@@ -2,6 +2,7 @@
 // The key travels only in the `x-goog-api-key` upgrade header, never in the URL, and no error here
 // carries it.
 use std::fmt;
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -12,6 +13,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::{connect_async_with_config, MaybeTlsStream, WebSocketStream};
+use zeroize::Zeroize;
 
 use super::super::errors::TransportFailure;
 use super::clock::BoxFuture;
@@ -25,6 +27,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 /// RFC 6455: a close frame with no status code reads as 1005.
 const NO_STATUS_CODE: u16 = 1005;
+const REDACTED: &str = "<redacted>";
+/// Shortest key prefix treated as a cut-off key: shorter tails are likely ordinary words.
+const MIN_KEY_FRAGMENT: usize = 8;
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -51,12 +56,7 @@ impl ConnectError {
     }
 
     fn http(status: u16, body: &[u8], key: &str) -> Self {
-        let body = String::from_utf8_lossy(body).into_owned();
-        let body = if key.is_empty() {
-            body
-        } else {
-            body.replace(key, "<redacted>")
-        };
+        let body = scrub_key(String::from_utf8_lossy(body).into_owned(), key);
         Self {
             failure: TransportFailure::Http { status, body },
         }
@@ -67,6 +67,87 @@ impl ConnectError {
             failure: TransportFailure::Network,
         }
     }
+}
+
+/// `text` with the key replaced wherever it appears: raw, percent-encoded in any hex case, or
+/// cut short at the end by the close-reason byte limit.
+pub(super) fn scrub_key(mut text: String, key: &str) -> String {
+    if key.is_empty() {
+        return text;
+    }
+    let encoded = percent_encode(key);
+    let forms = [encoded.as_str(), key];
+    for form in forms {
+        replace_form(&mut text, form);
+    }
+    for form in forms {
+        redact_cut_tail(&mut text, form);
+    }
+    text
+}
+
+/// Whether `candidate` is a prefix of `form`; the hex digits after a `%` match in either case.
+fn is_form_prefix(candidate: &[u8], form: &[u8]) -> bool {
+    candidate.len() <= form.len()
+        && candidate
+            .iter()
+            .zip(form)
+            .enumerate()
+            .all(|(index, (got, want))| {
+                let is_hex = form[..index].iter().rev().take(2).any(|byte| *byte == b'%');
+                if is_hex {
+                    got.eq_ignore_ascii_case(want)
+                } else {
+                    got == want
+                }
+            })
+}
+
+fn replace_form(text: &mut String, form: &str) {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let (mut copied, mut index) = (0, 0);
+    while index + form.len() <= bytes.len() {
+        if is_form_prefix(&bytes[index..index + form.len()], form.as_bytes()) {
+            out.push_str(&text[copied..index]);
+            out.push_str(REDACTED);
+            index += form.len();
+            copied = index;
+        } else {
+            index += 1;
+        }
+    }
+    out.push_str(&text[copied..]);
+    *text = out;
+}
+
+/// Replaces a trailing prefix of `form` (at least `MIN_KEY_FRAGMENT` bytes) with `REDACTED`.
+fn redact_cut_tail(text: &mut String, form: &str) {
+    let start = text
+        .char_indices()
+        .map(|(index, _)| index)
+        .skip_while(|&index| text.len() - index > form.len())
+        .find(|&index| {
+            let tail = &text.as_bytes()[index..];
+            tail.len() >= MIN_KEY_FRAGMENT && is_form_prefix(tail, form.as_bytes())
+        });
+    if let Some(start) = start {
+        text.truncate(start);
+        text.push_str(REDACTED);
+    }
+}
+
+/// RFC 3986 percent-encoding: everything but the unreserved characters becomes `%XX`.
+fn percent_encode(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
 }
 
 impl fmt::Display for ConnectError {
@@ -93,9 +174,16 @@ impl std::error::Error for ConnectError {}
 /// One open Live WebSocket.
 pub struct WsTransport {
     socket: Socket,
+    key: String,
     /// Set once the socket reported its end, so a later `recv` repeats it instead of polling a
     /// finished stream.
     ended: Option<Option<CloseInfo>>,
+}
+
+impl Drop for WsTransport {
+    fn drop(&mut self) {
+        self.key.zeroize();
+    }
 }
 
 impl WsTransport {
@@ -124,6 +212,7 @@ impl WsTransport {
         match connected {
             Ok(Ok((socket, _response))) => Ok(Self {
                 socket,
+                key: key.to_owned(),
                 ended: None,
             }),
             Ok(Err(WsError::Http(response))) => Err(ConnectError::http(
@@ -169,7 +258,7 @@ impl LiveTransport for WsTransport {
                         let info = match frame {
                             Some(frame) => CloseInfo {
                                 code: u16::from(frame.code),
-                                reason: frame.reason.to_string(),
+                                reason: scrub_key(frame.reason.to_string(), &self.key),
                             },
                             None => CloseInfo {
                                 code: NO_STATUS_CODE,

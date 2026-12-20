@@ -11,7 +11,7 @@ use refract_voice::PROTOCOL_VERSION;
 use tokio::io::AsyncWrite;
 use tokio::sync::oneshot;
 
-use super::{exited, internal, lock, Shared, SidecarClient};
+use super::{exited, internal, lock, stop_deadline, Shared, SidecarClient};
 use crate::voice::error::VoiceError;
 use crate::voice::gemini::GeminiError;
 
@@ -20,8 +20,6 @@ const MAX_CLIP_SECONDS: f64 = 300.0;
 /// 300 s of 16 kHz mono 16-bit PCM (9.6 MB).
 const MAX_CLIP_BYTES: usize = 300 * 16_000 * 2;
 
-/// How long `stop_clip` waits for the sidecar to deliver the whole clip after `stop`.
-const CLIP_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a first cloud capture waits for the sidecar to say which version it speaks.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Base64 of a full chunk; a longer line is not one of ours.
@@ -175,8 +173,8 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
             .await?)
     }
 
-    /// Ends an `Audio` capture and collects its clip: at most 300 s (9.6 MB).
-    pub async fn stop_clip(&self) -> Result<ClipRecording, VoiceError> {
+    /// Ends an `Audio` capture and collects its clip (at most 300 s, 9.6 MB) within `stop_deadline(recorded)`.
+    pub async fn stop_clip(&self, recorded: Duration) -> Result<ClipRecording, VoiceError> {
         let id = self.next_id();
         let (reply, clip) = oneshot::channel();
         {
@@ -197,10 +195,10 @@ impl<W: AsyncWrite + Unpin + Send> SidecarClient<W> {
             lock(&self.shared).clips.remove(&id);
             return Err(err);
         }
-        match tokio::time::timeout(CLIP_TIMEOUT, clip).await {
+        match tokio::time::timeout(stop_deadline(recorded), clip).await {
             Ok(reply) => reply.unwrap_or_else(|_| Err(exited())),
             Err(_) => {
-                lock(&self.shared).clips.remove(&id);
+                self.abandon(id).await;
                 Err(internal("the recording did not arrive in time"))
             }
         }

@@ -174,6 +174,12 @@ export interface VoiceLiveError {
   message: string
   /** True only when the local Live engine can start; it gates "Use local this time". */
   canUseLocal: boolean
+  /** The Live model that failed; absent when the failure was raised before any connection was tried. */
+  model?: string
+  /** The HTTP status or WebSocket close code Google gave; absent when none was. */
+  status?: number
+  /** The body's `error.message`, or the plain text of a non-JSON body or close reason, with the key and URLs removed and cut to 200 characters; absent when none was given. */
+  reason?: string
 }
 
 /** `playback-dropped` is a warning during a run; the other kinds end it. */

@@ -5,7 +5,7 @@ export type AgentToolReply = { ok: true; value: Record<string, unknown> } | { ok
 import type { GithubChangedPayload } from './ipc-github-changed';
 import type { GitHubAccount, OmpProviderState, GitHubAddFlowProgress } from './accounts'; import type { LowMemoryWarning } from './lowMemoryWarning';
 import type { TokenGuardAutoHandoff, TokenGuardCalls, TokenGuardHandoffResult, TokenGuardLaunchWarning, TokenGuardSnapshot } from './tokenGuard';
-import type { OmpSettingsSnapshot, OmpSettingValue } from './ompSettings'; import type { AnyGeminiErrorCode } from './gemini-voice';
+import type { OmpSettingsSnapshot, OmpSettingValue } from './ompSettings'; import type { AnyGeminiErrorCode, GeminiFailureFields } from './gemini-voice';
 import type {
   Alarm,
   ApprovalMode,
@@ -133,7 +133,7 @@ export type IpcErrorCode =
   | 'tts_model_missing' | 'tts_model_corrupt' | 'clip_missing' | 'clip_invalid' | 'audio_output_unavailable' // spec 149 voice.speak
   | 'not-personal-agent' | 'replies-disabled' | AnyGeminiErrorCode; // voice.gemini.* and the Gemini setters carry the Gemini codes
 
-export interface IpcError {
+export interface IpcError extends GeminiFailureFields {
   code: IpcErrorCode;
   message: string;
 }

@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
+import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, test } from 'vitest'
 import { OptionSelect, type OptionSelectProps } from './OptionSelect'
 import { SelectGroup, SelectItem, SelectLabel } from '@/components/ui/select'
@@ -65,5 +65,21 @@ describe('OptionSelect descriptions', () => {
   test('Given a describer and groups, Then grouped options are described too', () => {
     const rows = items({ groups: [{ label: 'Prebuilt', options: ['Kore'] }], optionDescription: () => 'Firm' })
     expect(rows.find((row) => row.value === 'Kore')?.description).toBe('Firm')
+  })
+})
+
+describe('OptionSelect markers', () => {
+  const badge = createElement('em', null, 'Latest')
+  const childrenOf = (props: Partial<OptionSelectProps>, value: string) => items(props).find((item) => item.value === value)?.children
+  const partsOf = (node: ReactNode) => (node as ReactElement<{ children: ReactNode[] }>).props.children
+
+  test('Given a marker for one option, Then it follows that option text only', () => {
+    const props = { options: ['a', 'b'], optionLabel: (option: string) => `Name ${option}`, optionMarker: (option: string) => (option === 'b' ? badge : null) }
+    expect(childrenOf(props, 'a')).toBe('Name a')
+    expect(partsOf(childrenOf(props, 'b'))).toEqual(['Name b', badge])
+  })
+
+  test('Given a marker and groups, Then grouped options are marked too', () => {
+    expect(partsOf(childrenOf({ groups: [{ label: 'More', options: ['c'] }], optionMarker: () => badge }, 'c'))).toEqual(['c', badge])
   })
 })

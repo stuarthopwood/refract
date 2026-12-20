@@ -468,15 +468,27 @@ pub(super) fn event_payload(event: &LiveEvent, reason: &str) -> (&'static str, V
             code,
             message,
             can_use_local,
-        } => (
-            VOICE_LIVE_ERROR,
-            json!({
+            model,
+            status,
+            reason,
+        } => {
+            let mut payload = json!({
                 "sessionId": session_id,
                 "code": code,
                 "message": message,
                 "canUseLocal": can_use_local,
-            }),
-        ),
+            });
+            if let Some(model) = model {
+                payload["model"] = json!(model);
+            }
+            if let Some(status) = status {
+                payload["status"] = json!(status);
+            }
+            if let Some(reason) = reason {
+                payload["reason"] = json!(reason);
+            }
+            (VOICE_LIVE_ERROR, payload)
+        }
         LiveEvent::Notice {
             session_id,
             kind,

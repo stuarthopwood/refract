@@ -381,9 +381,10 @@ async fn a_failed_sentence_emits_the_error_payload_without_the_key() {
         vec![json!({
             "mode": "replies",
             "code": "gemini_invalid_key",
-            "message": GeminiError::InvalidKey.to_string(),
+            "message": format!("{} Model {DEFAULT_REPLIES_MODEL}.", GeminiError::InvalidKey),
             "replyId": "r1",
             "text": "Hello.",
+            "model": DEFAULT_REPLIES_MODEL,
         })]
     );
     assert!(!events[0].to_string().contains(SECRET));
@@ -484,6 +485,7 @@ async fn a_failure_that_spent_tokens_still_reports_only_its_error() {
         model: DEFAULT_REPLIES_MODEL.to_owned(),
         audio_seconds: 1.5,
         usage_metadata: Some(json!({ "promptTokenCount": 9 })),
+        detail: Default::default(),
     };
     let (synth, player) = (FakeSynth::failing_call(spent), FakePlayer::default());
     let (events, emit) = collector();

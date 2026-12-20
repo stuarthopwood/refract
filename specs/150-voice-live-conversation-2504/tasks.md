@@ -92,3 +92,7 @@ Order inside lane A: T201, then T202 (`sonora` spike) and T203 (VAD proof) in ei
 | SC-008 | T241 |
 | SC-009 | T210, T240 |
 | SC-010 | T242 |
+
+## Phase 6: Convergence (#3015, 2026-12-17)
+
+FR-027 and SC-011 (local Live releases its hold on every failure exit) are built by T356 and T357 in [spec 158's tasks.md](../158-voice-gemini-live-2504/tasks.md#phase-6-convergence-3015-2026-12-17).

@@ -349,6 +349,11 @@ async fn an_audition_plays_the_sample_under_a_fresh_reply_id_with_the_chosen_voi
     assert_eq!(rig.synth.voices(), ["Puck", DEFAULT_REPLIES_VOICE]);
 }
 
+#[test]
+fn a_fresh_audition_id_keeps_the_prefix_the_renderer_routes_failures_on() {
+    assert!(CloudSpeaker::fresh_audition_id().starts_with("audition-"));
+}
+
 #[tokio::test]
 async fn a_failed_sentence_ends_its_reply_after_the_earlier_ones_played() {
     let rig = Rig::new();
@@ -358,7 +363,14 @@ async fn a_failed_sentence_ends_its_reply_after_the_earlier_ones_played() {
     let failure = rig.say("r", 1, "one").await.unwrap_err();
     rig.say("r", 2, "two").await.unwrap();
 
-    assert_eq!(failure, CloudSpeakError::Gemini(GeminiError::Offline));
+    assert_eq!(
+        failure,
+        CloudSpeakError::Failed {
+            error: GeminiError::Offline,
+            model: "gemini-3.8-flash-tts".to_owned(),
+            detail: FailureDetail::default(),
+        }
+    );
     assert_eq!(rig.player.indices(), [0]);
     assert_eq!(rig.synth.started_texts(), ["zero", "one"]);
 }
@@ -377,7 +389,14 @@ async fn a_failure_that_finishes_early_waits_for_the_earlier_sentence_to_play() 
     let (zero, one, ()) = tokio::join!(rig.say("r", 0, "zero"), rig.say("r", 1, "one"), release);
 
     assert!(zero.is_ok());
-    assert_eq!(one, Err(CloudSpeakError::Gemini(GeminiError::InvalidKey)));
+    assert_eq!(
+        one,
+        Err(CloudSpeakError::Failed {
+            error: GeminiError::InvalidKey,
+            model: "gemini-3.8-flash-tts".to_owned(),
+            detail: FailureDetail::default(),
+        })
+    );
     assert_eq!(rig.player.indices(), [0]);
 }
 
@@ -448,6 +467,50 @@ fn every_error_maps_to_the_event_payload() {
             })
         );
     }
+}
+
+fn refused_call(status: u16, body: &str) -> FailedCall {
+    let failure = TransportFailure::Http {
+        status,
+        body: body.to_owned(),
+    };
+    FailedCall::unsent(map_failure(&failure, KEY), "gemini-3.8-flash-tts")
+        .with_detail(FailureDetail::from_failure(&failure, KEY))
+}
+
+#[tokio::test]
+async fn a_refused_sentence_reaches_the_payload_with_its_model_status_and_reason() {
+    let rig = Rig::new();
+    let body = format!(r#"{{"error":{{"message":"Voice not allowed for {KEY}"}}}}"#);
+    rig.synth.fail_call("zero", refused_call(500, &body));
+
+    let error = rig.say("r", 0, "zero").await.unwrap_err();
+    let payload = gemini_error_payload(&error, "r", "zero");
+
+    assert_eq!(payload["model"], json!("gemini-3.8-flash-tts"));
+    assert_eq!(payload["status"], json!(500));
+    assert_eq!(payload["reason"], json!("Voice not allowed for <redacted>"));
+    assert_eq!(
+        payload["message"],
+        json!(
+            "Gemini returned an error (status 500). Model gemini-3.8-flash-tts. \
+             Google said: Voice not allowed for <redacted>."
+        )
+    );
+    assert!(!payload.to_string().contains(KEY));
+}
+
+#[tokio::test]
+async fn a_refusal_without_a_status_or_reason_names_only_the_model() {
+    let rig = Rig::new();
+    rig.synth.fail("zero", GeminiError::Offline);
+
+    let error = rig.say("r", 0, "zero").await.unwrap_err();
+    let payload = gemini_error_payload(&error, "r", "zero");
+
+    assert_eq!(payload["model"], json!("gemini-3.8-flash-tts"));
+    assert!(payload.get("status").is_none());
+    assert!(payload.get("reason").is_none());
 }
 
 #[tokio::test]
@@ -612,6 +675,7 @@ async fn a_failed_request_reaches_the_render_call_site_with_what_it_spent() {
         model: "gemini-3.8-flash-tts".to_owned(),
         audio_seconds: 1.5,
         usage_metadata: Some(json!({ "promptTokenCount": 9 })),
+        detail: Default::default(),
     };
     rig.synth.fail_call("zero", spent.clone());
 
@@ -624,7 +688,7 @@ async fn a_failed_request_reaches_the_render_call_site_with_what_it_spent() {
     let reported = rig.say("r", 0, "zero").await.unwrap_err();
 
     assert_eq!(failed, spent);
-    assert_eq!(reported, CloudSpeakError::Gemini(spent.error));
+    assert_eq!(reported, CloudSpeakError::from(spent));
 }
 
 #[tokio::test]

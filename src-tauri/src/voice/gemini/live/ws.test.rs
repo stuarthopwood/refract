@@ -142,6 +142,24 @@ async fn the_server_close_code_and_reason_surface() {
 }
 
 #[tokio::test]
+async fn a_close_reason_naming_the_key_arrives_with_it_replaced() {
+    let reason = format!("Duplicate session {KEY}");
+    let (url, _) = serve(None, move |mut socket: Served| async move {
+        socket.send(close_message(1008, &reason)).await.unwrap();
+        while socket.next().await.is_some() {}
+    })
+    .await;
+    let mut transport = WsTransport::connect(&url, KEY).await.unwrap();
+    assert_eq!(
+        transport.recv().await,
+        Incoming::Closed(Some(CloseInfo {
+            code: 1008,
+            reason: "Duplicate session <redacted>".to_owned(),
+        }))
+    );
+}
+
+#[tokio::test]
 async fn a_close_frame_with_no_status_reads_as_1005() {
     let (url, _) = serve(None, |mut socket: Served| async move {
         socket.send(Message::Close(None)).await.unwrap();
@@ -265,4 +283,80 @@ async fn a_message_over_the_size_cap_ends_the_socket_and_a_smaller_one_arrives()
 async fn a_malformed_url_is_a_network_failure() {
     let error = WsTransport::connect("not a url", KEY).await.err().unwrap();
     assert_eq!(error.failure(), &TransportFailure::Network);
+}
+
+#[test]
+fn scrub_replaces_a_key_inside_a_url() {
+    let text = format!("failed wss://host/ws?key={KEY}&alt=sse");
+    assert_eq!(
+        scrub_key(text, KEY),
+        "failed wss://host/ws?key=<redacted>&alt=sse"
+    );
+}
+
+#[test]
+fn scrub_leaves_text_alone_for_an_empty_key() {
+    assert_eq!(scrub_key("nothing to hide".into(), ""), "nothing to hide");
+}
+
+#[test]
+fn scrub_replaces_the_percent_encoded_key_and_the_raw_one() {
+    let key = "AIza+te/st=key-123456";
+    let text = "wss://h/ws?key=AIza%2Bte%2Fst%3Dkey-123456 and AIza+te/st=key-123456";
+    assert_eq!(
+        scrub_key(text.into(), key),
+        "wss://h/ws?key=<redacted> and <redacted>"
+    );
+}
+
+#[test]
+fn scrub_replaces_a_key_cut_short_at_the_end_of_the_text() {
+    assert_eq!(
+        scrub_key("Duplicate session AIzaSyTEST-sec".into(), KEY),
+        "Duplicate session <redacted>"
+    );
+    let key = "AIza+te/st=key-123456";
+    assert_eq!(
+        scrub_key("key=AIza%2Bte%2Fst%3Dk".into(), key),
+        "key=<redacted>"
+    );
+}
+
+#[test]
+fn scrub_keeps_short_or_unrelated_tails() {
+    for text in [
+        "ends with AIzaSyT",
+        "ends with AIzaSyTEST-xyz",
+        "AIzaSyTEST-sec then more",
+    ] {
+        assert_eq!(scrub_key(text.into(), KEY), text);
+    }
+}
+
+#[test]
+fn scrub_replaces_a_cut_tail_of_exactly_the_minimum_length() {
+    assert_eq!(scrub_key("ends AIzaSyTE".into(), KEY), "ends <redacted>");
+}
+
+#[test]
+fn scrub_replaces_a_cut_tail_that_follows_multibyte_text() {
+    assert_eq!(
+        scrub_key("é reason AIzaSyTEST-sec".into(), KEY),
+        "é reason <redacted>"
+    );
+}
+
+#[test]
+fn scrub_replaces_the_percent_encoded_key_in_lowercase_hex() {
+    let key = "AIza+te/st=key-123456";
+    let text = "key=AIza%2bte%2fst%3dkey-123456 and AIza%2bte%2fst%3dk";
+    assert_eq!(scrub_key(text.into(), key), "key=<redacted> and <redacted>");
+}
+
+#[test]
+fn percent_encode_keeps_unreserved_and_escapes_the_rest_as_utf8_bytes() {
+    assert_eq!(
+        percent_encode("a+b/c=d-._~ é"),
+        "a%2Bb%2Fc%3Dd-._~%20%C3%A9"
+    );
 }

@@ -118,6 +118,7 @@ A developer with live conversation turned on presses Start conversation beside t
 - **FR-024**: The conversation MUST ignore nothing silently: every refusal or end the developer did not cause has a message and a live-region announcement; the text conversation is never blocked by a voice failure.
 - **FR-025**: Before this slice ships, Stuart MUST confirm the 0.8 s default silence timer and the Speakers default, and listen to barge-in on his laptop speakers (task T242, owner human). The slice does not ship, and release notes do not announce live conversation, until a `Decided:` comment from Stuart exists on #2504.
 - **FR-026**: This slice MUST NOT add a semantic end-of-turn model, a word-count barge-in gate, WASAPI communications mode, device pickers, or live mode for any Session other than the Personal Agent.
+- **FR-027** (new 2026-12-17, #3015): Every path on which a local conversation fails to start or ends in error (sidecar launch or `live_port` failure, `liveStart` rejected by the sidecar, model or VAD load failure, capture failure, sidecar exit) releases the manager's live hold (`live_holds` back to 0, which re-arms the 120 s idle shutdown of FR-021), closes capture and playback, clears the conversation, and emits the one end event with its `reason`, within the 1 s of SC-007. A `recording-active` refusal (FR-017) only ever reflects a recording that is really running: a dictation stuck at Transcribing clears by spec 155 FR-017's deadline, so it cannot block `voice.liveStart` for good. This extends FR-016; nothing in specs 150's other FR is superseded.
 
 ### Key Entities
 
@@ -140,6 +141,7 @@ A developer with live conversation turned on presses Start conversation beside t
 - **SC-008**: `cargo test`, `pnpm test`, typecheck, lint, `check:file-size` pass; the CSP and capability files differ from spec 149's result by nothing (the `sonora` crate adds no capability).
 - **SC-009**: CPU and memory of a running conversation are recorded: the VAD adds under 5% of one core on average and under 160 MB working set over spec 149's TTS-loaded figure [INFERENCE from ADR 0024's measurements, not met until T210 records it].
 - **SC-010**: Stuart's confirmation of the 0.8 s default, the Speakers default and a barge-in listen on his own speakers exist on #2504 before release.
+- **SC-011** (new 2026-12-17, #3015): For each failure exit in FR-027, a backend test with a fake sidecar asserts `live_holds == 0`, no capture open, and that a following `voice.liveStart` is accepted.
 
 ## Assumptions
 
@@ -181,3 +183,4 @@ Decided (Skippy, delegated by Stuart 2026-12-05, from the grilled decisions on #
 24. **Spec numbering.** Decided: this is spec 150 (149 is the highest on `origin/main`; no open PR claims 150).
 25. **Branch and PR.** Decided: docs on `docs/2504-live-conversation`; implementation lanes branch from the spec 149 implementation branches and stack with `gh stack`.
 26. **Stop versus Session stopped.** Decided: stopping the agent's run (`chat.stop`, which a barge-in itself sends) leaves the conversation running; only the Personal Agent Session itself becoming stopped, archived or deleted ends it (`session-stopped`), because otherwise every barge-in would end the conversation (T223 and T231 test it).
+27. **Failure clean-up and a stuck dictation (#3015).** Decided (Stuart's report on #3015, 2026-12-17): Live failed first, then a dictation stuck at Transcribing refused Live with "Finish the recording before starting a Live conversation." Every failure exit releases the hold (FR-027), and the bound on the dictation wait lives in spec 155 FR-017 because it is a dictation fix.
