@@ -228,7 +228,10 @@ async fn a_gemini_route_with_a_key_takes_the_recording_without_any_local_model()
 
         let handled = start_if_gemini(&state, "s1", true, false).await.unwrap();
 
-        assert!(handled, "saved choice {saved:?} with a key resolves to Gemini");
+        assert!(
+            handled,
+            "saved choice {saved:?} with a key resolves to Gemini"
+        );
         // One capture-only sidecar; no model download.
         assert_eq!(fakes.spawns.load(Ordering::SeqCst), 1, "{saved:?}");
         assert_eq!(fakes.downloads.load(Ordering::SeqCst), 0, "{saved:?}");

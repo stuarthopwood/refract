@@ -37,7 +37,7 @@ async fn require_ready(
     state: &AppState,
     mode: VoiceMode,
     local_model_ready: bool,
-    missing: (&str, &str),
+    missing: (&'static str, &'static str),
 ) -> Result<(), IpcError> {
     match mode_readiness(state, mode, local_model_ready)
         .await
