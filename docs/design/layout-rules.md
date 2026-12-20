@@ -10,7 +10,7 @@ This page does not restate tokens, colours or components. For those, see [Tokens
 
 ### R1. A collapsed row has two lines
 
-A collapsed row in a sidebar list (a Session, a Checklist item, a Stage) takes at most two lines.
+A collapsed row in a sidebar list (a Session, a Checklist item, a Stage) takes at most two lines. (Checklist row exception: R2, FR-862.)
 
 - **Line 1** is identity: the status icon or checkbox, the full title, and one right-aligned value (a relative time or an owner word).
 - **Line 2** is a quiet metadata rail: one line of secondary context joined by ` · `.
@@ -26,7 +26,7 @@ In a pane narrower than 420px, line 1 holds the title, its leading status glyph 
 - The title keeps at least 65% of the row's content width.
 - Persona names, roles, subagent counts, lane counts, worktree names and a Hidden marker go on line 2.
 - The checklist action rail (FR-869) is the one place line 2 may wrap onto a second line, as a unit.
-- **Checklist row exception (FR-862).** The row is a container. Below a 320px container width the owner marker and the Next chip move to the line under the title, left-aligned, so the title keeps the full width; at 320px and wider they stay on line 1.
+- **Checklist row exception (FR-862).** The row is a container. Below a container content width of 320px (about 336px of row width) the owner marker and the Next chip move to the line under the title, left-aligned, so the title keeps the full width; at 320px and wider they stay on line 1.
 
 ```text
 Line 1: [icon] chore: Deploy alert manifest and patched versions        3h
@@ -141,8 +141,8 @@ Shipped by #2318; the Spine and green-done rules come from [Product chat](produc
 
 Check every item before you merge a UI change to a sidebar, drawer, list row, checklist or chat card. `.github/pull_request_template.md` carries a short version of this list.
 
-- [ ] **Two lines.** Every collapsed row stays within two lines at pane widths from 280px to 390px (R1).
-- [ ] **Title width.** The title keeps at least 65% of the row width (R2).
+- [ ] **Two lines.** Every collapsed row stays within two lines at pane widths from 280px to 390px (R1; checklist row exception: R2, FR-862).
+- [ ] **Title width.** The title keeps at least 65% of the row width (R2; checklist row exception: R2, FR-862).
 - [ ] **Direct triggers.** Each concern opens from its own trigger, one drawer at a time (R3).
 - [ ] **No dead rows.** No permanent wrapper row, empty-state row or "N done" sub-line (R4, R10).
 - [ ] **No parent echo.** An indented child never repeats its parent's name (R4).
