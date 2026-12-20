@@ -23,7 +23,7 @@ pub async fn launch_args(
 }
 
 /// Split from `launch_args` so a test can pick the migrated or legacy branch without touching the real omp config.
-async fn build_args(
+pub(crate) async fn build_args(
     dir: &Path,
     migrated: bool,
     stacked: bool,
@@ -45,6 +45,17 @@ async fn build_args(
                 format!("could not write the agent overlay ({err})"),
             ),
         }
+    }
+    // Later `--config` overlays win, so the pins go last to beat a stored legacy choice.
+    match overlay::write_pins(dir).await {
+        Ok(path) => {
+            args.push("--config".to_string());
+            args.push(path.to_string_lossy().into_owned());
+        }
+        Err(err) => warn(
+            &mut warnings,
+            format!("could not write the agent pins overlay ({err})"),
+        ),
     }
     match rules::write(dir, stacked, staff_names, peer).await {
         Ok(path) => {
@@ -74,22 +85,72 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    fn rules_path(args: &[String]) -> &str {
+        let at = args
+            .iter()
+            .position(|a| a == "--append-system-prompt")
+            .expect("rules flag");
+        &args[at + 1]
+    }
+
+    fn config_paths(args: &[String]) -> Vec<&str> {
+        args.windows(2)
+            .filter(|pair| pair[0] == "--config")
+            .map(|pair| pair[1].as_str())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn every_launch_pins_the_omp_todo_off_whether_migrated_or_not() {
+        let dir = tempfile::tempdir().unwrap();
+        for migrated in [true, false] {
+            let (args, warnings) = build_args(dir.path(), migrated, false, false, None).await;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let pins = config_paths(&args)
+                .into_iter()
+                .find(|path| path.ends_with(overlay::PINS_FILE_NAME))
+                .expect("pins overlay");
+            let text = std::fs::read_to_string(pins).unwrap();
+            assert!(text.contains("todo:\n  enabled: false\n"), "{text}");
+        }
+    }
+
+    // Later overlays win (omp://config-usage.md "later files override earlier files").
+    #[tokio::test]
+    async fn a_stored_todo_enabled_override_cannot_beat_the_pins_overlay() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            legacy::path(dir.path()),
+            r#"{"version":2,"overrides":{"todo.enabled":true}}"#,
+        )
+        .unwrap();
+        let (args, warnings) = build_args(dir.path(), false, false, false, None).await;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let configs = config_paths(&args);
+        assert_eq!(configs.len(), 2, "{configs:?}");
+        assert!(configs[0].ends_with(overlay::FILE_NAME), "{configs:?}");
+        assert!(configs[1].ends_with(overlay::PINS_FILE_NAME), "{configs:?}");
+        let legacy_text = std::fs::read_to_string(configs[0]).unwrap();
+        assert!(
+            legacy_text.contains("todo:\n  enabled: true\n"),
+            "{legacy_text}"
+        );
+    }
+
     #[tokio::test]
     async fn stacked_adds_the_block_without_a_second_append_flag() {
-        let dir = std::env::temp_dir().join(format!("refract-args-stacked-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         for stacked in [false, true] {
-            let (args, _) = build_args(&dir, true, stacked, false, None).await;
+            let (args, _) = build_args(dir.path(), true, stacked, false, None).await;
             assert_eq!(
                 args.iter()
                     .filter(|a| *a == "--append-system-prompt")
                     .count(),
                 1
             );
-            let text = std::fs::read_to_string(&args[1]).unwrap();
+            let text = std::fs::read_to_string(rules_path(&args)).unwrap();
             assert_eq!(text.contains("gh stack"), stacked);
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
@@ -105,9 +166,9 @@ mod tests {
         let (personal_args, _) = build_args(dir.path(), true, false, false, Some(&personal)).await;
         let (project_args, _) = build_args(dir.path(), true, false, false, Some(&project)).await;
         let (plain_args, _) = build_args(dir.path(), true, false, false, None).await;
-        assert_ne!(personal_args[1], project_args[1]);
-        assert_ne!(project_args[1], plain_args[1]);
-        let read = |args: &[String]| std::fs::read_to_string(&args[1]).unwrap();
+        assert_ne!(rules_path(&personal_args), rules_path(&project_args));
+        assert_ne!(rules_path(&project_args), rules_path(&plain_args));
+        let read = |args: &[String]| std::fs::read_to_string(rules_path(args)).unwrap();
         assert!(read(&personal_args).contains("Your name is Skippy."));
         assert!(read(&project_args)
             .contains("personal=\"true\" comes from Skippy, the developer's Personal Agent."));

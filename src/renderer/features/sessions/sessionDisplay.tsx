@@ -245,7 +245,6 @@ export function activeSessionLine(s: Pick<SessionSummary, 'status' | 'unread' | 
   const readout = s.activity ?? null
   return deriveActivity({
     needsYou: s.status === 'needs-you',
-    todo: readout?.todo ?? null,
     latestIntent: readout?.latestIntent,
     latestTool: readout?.latestTool,
     retry: readout?.retry,

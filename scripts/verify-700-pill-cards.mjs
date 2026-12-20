@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live CDP check for #700 (b): hover/focus cards on the Todo and Agents readouts, driven by the
+// Live CDP check for #700 (b): the hover/focus card on the Agents readout, driven by the
 // `700-pill-cards` fake-omp tape (scripts/fixtures/omp-frames/700-pill-cards.jsonl).
 
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ import {
 } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim } from './verify-tauri-560-helpers.mjs';
 import { launchBuiltExe } from './verify-926-launch-helpers.mjs';
-import { TODO_PILL_SELECTOR, readPill, clickTodoPill, settleForScreenshot, waitTwoFrames } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot, waitTwoFrames } from './verify-settle-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -64,10 +64,8 @@ function expectedTaskSummary(rawTask) {
 const EXPECTED_BETA_SUMMARY = expectedTaskSummary(BETA_TASK);
 
 const AGENTS_PILL_SELECTOR = `Array.from(document.querySelectorAll('[data-slot="readout-chip"]')).find((el) => (el.getAttribute('aria-label') ?? '').startsWith('Open subagents panel'))`;
-const TODO_CARD_SELECTOR = `document.querySelector('[data-slot="todo-card"]')`;
 const AGENTS_CARD_SELECTOR = `document.querySelector('[data-slot="agents-card"]')`;
 const SUBAGENTS_PANEL_SELECTOR = `document.querySelector('[role="tree"][aria-label="Subagents"]')`;
-const TODO_CARD_HEADER_SELECTOR = `(${TODO_CARD_SELECTOR})?.querySelector('[data-slot="todo-card-header"]')`;
 const AGENTS_CARD_HEADER_SELECTOR = `(${AGENTS_CARD_SELECTOR})?.querySelector('[data-slot="agents-card-header"]')`;
 
 const report = [];
@@ -89,36 +87,6 @@ function assertEqual(actual, expected, label) {
 async function assertNoStrayOverlay(cdp, label) {
   const stray = await cdp.evaluate(`!!document.querySelector('[role="tooltip"], [data-slot="tooltip-content"], [data-slot="hover-card-content"]')`);
   assertTrue(stray === false, `No unrelated tooltip/hover-card open before ${label}`);
-}
-
-/** Compares a completed row's icon/text colour with a throwaway `text-severity-success` span; the raw
- * CSS custom property may be an unresolved `oklch(...)` that never matches a computed RGB. `distinct`
- * guards against the reference colour collapsing into the neutral text colour, which would pass vacuously. */
-async function completedRowMatchesSeveritySuccess(cdp, cardSelector, rowTextIncludes) {
-  const read = await cdp.evaluate(`(() => {
-    const colorOf = (cls) => {
-      const probe = document.createElement('span');
-      probe.className = cls;
-      document.body.appendChild(probe);
-      const color = getComputedStyle(probe).color;
-      probe.remove();
-      return color;
-    };
-    const refColor = colorOf('text-severity-success');
-    const neutralColor = colorOf('text-foreground');
-    const card = ${cardSelector};
-    const row = Array.from(card.querySelectorAll('li')).find((li) => li.textContent.includes(${JSON.stringify(rowTextIncludes)}));
-    const icon = row?.querySelector('svg') ?? null;
-    const text = row?.querySelector('span.block') ?? null;
-    return {
-      found: !!row,
-      refColor,
-      neutralColor,
-      iconColor: icon ? getComputedStyle(icon).color : null,
-      textColor: text ? getComputedStyle(text).color : null
-    };
-  })()`);
-  return { ...read, matches: read.found && read.refColor !== read.neutralColor && read.iconColor === read.refColor && read.textColor === read.refColor };
 }
 
 async function hoverElement(cdp, selector) {
@@ -174,16 +142,14 @@ function isInsidePane(rects) {
   return rects.left >= rects.pane.left && rects.right <= rects.pane.right && rects.top >= rects.pane.top && rects.bottom <= rects.pane.bottom;
 }
 
-/** Both readout pills (looked up inside pane A only) must render with a real box wholly inside it, unclipped at narrow width. */
-async function pillsLegibleInPane(cdp, paneId) {
+/** The Agents pill (looked up inside pane A only) must render with a real box wholly inside it, unclipped at narrow width. */
+async function pillLegibleInPane(cdp, paneId) {
   return cdp.evaluate(`(() => {
     const pane = document.querySelector('[data-session-pane="${paneId}"]');
     const p = pane.getBoundingClientRect();
-    const chip = (match) => Array.from(pane.querySelectorAll('[data-slot="readout-chip"]')).find(match);
-    return [(el) => (el.querySelector('span.sr-only')?.textContent ?? '').startsWith('Todo:'), (el) => (el.getAttribute('aria-label') ?? '').startsWith('Open subagents panel')].map(chip).every((el) => {
-      const r = el?.getBoundingClientRect();
-      return !!r && r.width > 0 && r.height > 0 && r.left >= p.left && r.right <= p.right && (el.textContent ?? '').trim().length + (el.getAttribute('aria-label') ?? '').length > 0;
-    });
+    const el = Array.from(pane.querySelectorAll('[data-slot="readout-chip"]')).find((chip) => (chip.getAttribute('aria-label') ?? '').startsWith('Open subagents panel'));
+    const r = el?.getBoundingClientRect();
+    return !!r && r.width > 0 && r.height > 0 && r.left >= p.left && r.right <= p.right && (el.textContent ?? '').trim().length + (el.getAttribute('aria-label') ?? '').length > 0;
   })()`);
 }
 
@@ -290,7 +256,7 @@ async function main() {
   const dirtyLines = spawnSync('git', ['-C', REPO_ROOT, 'status', '--porcelain'], { encoding: 'utf8', windowsHide: true }).stdout.split('\n').filter(Boolean);
   const dirty = dirtyLines.length > 0;
   console.log(`${LOG}: git HEAD ${head}${dirty ? ` (DIRTY: ${dirtyLines.length} path(s))` : ''}`);
-  clearKnownOutputFiles(SHOTS_DIR, 'refract-700-pill-cards-shots', [...THEMES.map((t) => `todo-card-${t.id}.png`), ...THEMES.map((t) => `agents-card-${t.id}.png`), 'todo-card-split-360.png', 'agents-card-split-360.png', 'todo-card-completed-green.png', 'pinned-panel-completed-green.png', 'report.json']);
+  clearKnownOutputFiles(SHOTS_DIR, 'refract-700-pill-cards-shots', [...THEMES.map((t) => `agents-card-${t.id}.png`), 'agents-card-split-360.png', 'report.json']);
   mkdirSync(SHOTS_DIR, { recursive: true });
 
   const dataDir = mkdtempSync(path.join(tmpdir(), 'refract-700b-data-'));
@@ -344,85 +310,15 @@ async function main() {
 
     await cdp.typeIntoByLabel('Message', 'run the batch and the plan');
     await cdp.clickByLabel('Send message');
-    await cdp.waitFor(`!!(${TODO_PILL_SELECTOR})`, { timeoutMs: 15_000, label: 'Todo pill appears once the first todo tool call lands' });
     await cdp.waitFor(`!!(${AGENTS_PILL_SELECTOR})`, { timeoutMs: 15_000, label: 'Agents pill appears once the subagent batch starts' });
     await cdp.waitFor(`document.querySelector('[aria-label="Message"]') && !document.querySelector('[aria-label="Message"]').disabled`, { timeoutMs: 30_000, label: 'Turn settled, composer re-enabled' });
-    // `get_state` reconciliation runs as a separate task after the composer re-enables; poll the pill.
-    await cdp.waitFor(`(() => { const p = ${TODO_PILL_SELECTOR}; return !!p && (p.querySelector('span[aria-hidden]')?.textContent ?? '').trim() === 'Todo 5/7'; })()`, { timeoutMs: 10_000, label: 'Todo pill reads the settled "Todo 5/7" figure' });
 
-    // Fresh keyboard path: nothing has hovered either chip yet, so no earlier pointer interaction can mask a focus handler that fails to open its card.
-    await assertKeyboardFocusCardLifecycle(cdp, { pillSelector: TODO_PILL_SELECTOR, cardSelector: TODO_CARD_SELECTOR, label: 'Todo (fresh, no prior hover)' });
+    // Fresh keyboard path: nothing has hovered the chip yet, so no earlier pointer interaction can mask a focus handler that fails to open its card.
+    await assertKeyboardFocusCardLifecycle(cdp, { pillSelector: AGENTS_PILL_SELECTOR, cardSelector: AGENTS_CARD_SELECTOR, label: 'Agents (fresh, no prior hover)' });
     await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
     await waitForCardGone(cdp, AGENTS_CARD_SELECTOR, 'Agents card');
-    await assertNoStrayOverlay(cdp, 'the Todo card hover test');
-    await hoverElement(cdp, TODO_PILL_SELECTOR);
-    assertTrue(!!(await cdp.evaluate(`!!(${TODO_CARD_SELECTOR})`)) === false, 'Todo card is not yet open the instant the pointer arrives (the ~400ms delay has not elapsed)');
-    await sleep(550);
-    await cdp.waitFor(`!!(${TODO_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Todo card opens after the hover delay' });
-    const todoCardRead = await cdp.evaluate(`(() => {
-      const card = ${TODO_CARD_SELECTOR};
-      const rows = Array.from(card.querySelectorAll('li')).map((li) => ({
-        text: li.textContent.trim(),
-        lineThrough: !!li.querySelector('.line-through'),
-        hasBlockedLine: /Blocked:/.test(li.textContent)
-      }));
-      const phaseHeaders = Array.from(card.querySelectorAll('div')).map((d) => d.textContent.trim()).filter((t) => /^(Setup|Work) \\d+\\/\\d+$/.test(t));
-      const headerText = (${TODO_CARD_HEADER_SELECTOR})?.textContent?.trim() ?? null;
-      return { tagName: card.tagName, rows, phaseHeaders, headerText };
-    })()`);
-    assertEqual(todoCardRead.headerText, '5 of 7', 'Todo card header reads "5 of 7", matching the pill\'s own "Todo 5/7" figure');
-    // `foldFinished={false}`: the finished Setup phase is not folded here, unlike the pinned panel.
-    assertEqual(todoCardRead.rows.length, 8, 'Todo card shows all eight tasks across both phases (Setup never folds here, unlike the pinned panel)');
-    assertTrue(todoCardRead.phaseHeaders.some((h) => h.startsWith('Setup')), 'Todo card shows the "Setup" phase header', todoCardRead.phaseHeaders);
-    assertTrue(todoCardRead.phaseHeaders.some((h) => h.startsWith('Work')), 'Todo card shows the "Work" phase header', todoCardRead.phaseHeaders);
-    assertTrue(todoCardRead.rows.some((r) => r.text.includes('Scaffold')), 'Todo card still shows the finished Setup phase\'s own "Scaffold" row (not folded)', todoCardRead.rows);
-    assertTrue(todoCardRead.rows.some((r) => r.text.includes('Configure')), 'Todo card still shows the finished Setup phase\'s own "Configure" row (not folded)', todoCardRead.rows);
-    const docsRow = todoCardRead.rows.find((r) => r.text.includes('Update docs'));
-    assertTrue(!!docsRow?.hasBlockedLine && docsRow.text.includes('waiting on API docs'), 'Todo card shows the blocked task\'s own "Blocked: <reason>" line', docsRow);
-    const cleanupRow = todoCardRead.rows.find((r) => r.text.includes('Clean up'));
-    assertTrue(cleanupRow?.lineThrough === true, 'Todo card shows the abandoned task with a strike-through', cleanupRow);
-    const finalizeRow = todoCardRead.rows.find((r) => r.text.includes('Finalize'));
-    assertTrue(!!finalizeRow && /In progress/.test(finalizeRow.text), 'Todo card shows the in-progress task\'s visible "In progress" word', finalizeRow);
-    const scaffoldColorInCard = await completedRowMatchesSeveritySuccess(cdp, TODO_CARD_SELECTOR, 'Scaffold');
-    assertTrue(scaffoldColorInCard.matches, 'Todo card\'s completed "Scaffold" row -- icon AND text -- renders in text-severity-success, distinct from neutral text', scaffoldColorInCard);
-    await cdp.screenshot(path.join(SHOTS_DIR, 'todo-card-completed-green.png'));
-    await assertCardIsInert(cdp, TODO_CARD_SELECTOR, 'Todo card');
-
-    await hoverElement(cdp, TODO_CARD_SELECTOR);
-    await sleep(200);
-    assertTrue(await cdp.evaluate(`!!(${TODO_CARD_SELECTOR})`), 'Todo card stays open while the pointer is over the card itself (hoverable)');
     await moveToNeutralPoint(cdp);
-    await cdp.waitFor(`!(${TODO_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Todo card closes once the pointer leaves both the pill and the card' });
-
-    await assertKeyboardFocusCardLifecycle(cdp, { pillSelector: TODO_PILL_SELECTOR, cardSelector: TODO_CARD_SELECTOR, label: 'Todo' });
-    // A real Tab off the Todo chip lands on its sibling chip, whose card opens in turn; blur it so the pinning steps start clean.
-    await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
-    await waitForCardGone(cdp, AGENTS_CARD_SELECTOR, 'Agents card');
-    await clickTodoPill(cdp);
-    assertEqual((await readPill(cdp)).ariaPressed, 'true', 'Todo pill is pinned');
-    await cdp.waitFor(`!!document.querySelector('[data-slot="pinned-todo-panel"]')`, { timeoutMs: 2_000, label: 'Pinned todo panel mounts once pinned' });
-    // "Scaffold" sits in the fully completed Setup phase, which the pinned panel folds away; "Write tests" is in the open Work phase.
-    const writeTestsColorInPanel = await completedRowMatchesSeveritySuccess(cdp, `document.querySelector('[data-slot="pinned-todo-panel"]')`, 'Write tests');
-    assertTrue(writeTestsColorInPanel.matches, 'Pinned todo panel\'s completed "Write tests" row -- icon AND text -- renders in text-severity-success, distinct from neutral text', writeTestsColorInPanel);
-    await cdp.screenshot(path.join(SHOTS_DIR, 'pinned-panel-completed-green.png'));
-    await assertNoStrayOverlay(cdp, 'the pinned-Todo-card-never-opens test');
-    await hoverElement(cdp, TODO_PILL_SELECTOR);
-    await sleep(700); // comfortably past the 400ms open delay
-    assertTrue(!(await cdp.evaluate(`!!(${TODO_CARD_SELECTOR})`)), 'Todo card does not open on hover while the todo list is pinned');
-    await moveToNeutralPoint(cdp);
-    await tabUntilFocused(cdp, TODO_PILL_SELECTOR);
-    assertTrue(await cdp.evaluate(`document.activeElement === (${TODO_PILL_SELECTOR}) && document.activeElement.matches(':focus-visible')`), 'Tab-focused pinned Todo pill genuinely matches :focus-visible before the no-open check');
-    await sleep(100);
-    assertTrue(!(await cdp.evaluate(`!!(${TODO_CARD_SELECTOR})`)), 'Todo card does not open on keyboard focus-visible while the todo list is pinned');
-    await moveToNeutralPoint(cdp);
-    await clickTodoPill(cdp);
-    assertEqual((await readPill(cdp)).ariaPressed, 'false', 'Todo pill unpinned again, restoring the hover/focus card for the remaining checks');
-    // The preceding Tab press leaves keyboard modality on, so the re-enabled pill would open its own card on focus; drop focus first.
-    await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
-    await cdp.waitFor(`!(${TODO_CARD_SELECTOR})`, { timeoutMs: 2_000, label: 'Todo card closed after unpin and blur' });
-    await moveToNeutralPoint(cdp);
-    await cdp.waitFor(`!document.querySelector('[role="tooltip"], [data-slot="tooltip-content"], [data-slot="hover-card-content"]')`, { timeoutMs: 3_000, label: 'tooltips settle after the pointer leaves the Todo pill' });
-
+    await cdp.waitFor(`!document.querySelector('[role="tooltip"], [data-slot="tooltip-content"], [data-slot="hover-card-content"]')`, { timeoutMs: 3_000, label: 'tooltips settle before the Agents card hover test' });
     await assertNoStrayOverlay(cdp, 'the Agents card hover test');
     await hoverElement(cdp, AGENTS_PILL_SELECTOR);
     await sleep(550);
@@ -517,11 +413,7 @@ async function main() {
 
     // The split menu returns focus to its row trigger, which keeps that button's tooltip open.
     await cdp.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
-    await settleCardScreenshot(cdp, { anchorSelector: TODO_PILL_SELECTOR });
-    const todoCardRectInSplit = await cdp.evaluate(PANE_RECTS_EXPR(TODO_CARD_SELECTOR, sessionIdA));
-    assertTrue(isInsidePane(todoCardRectInSplit), 'Todo card stays fully inside the 360px split pane, never clipped', todoCardRectInSplit);
-    assertTrue(await pillsLegibleInPane(cdp, sessionIdA), 'Todo and Agents pills stay visible, non-empty and inside the 360px split pane');
-    await cdp.screenshot(path.join(SHOTS_DIR, 'todo-card-split-360.png'));
+    assertTrue(await pillLegibleInPane(cdp, sessionIdA), 'Agents pill stays visible, non-empty and inside the 360px split pane');
     await moveToNeutralPoint(cdp);
     await settleCardScreenshot(cdp, { anchorSelector: AGENTS_PILL_SELECTOR });
     const agentsCardRectInSplit = await cdp.evaluate(PANE_RECTS_EXPR(AGENTS_CARD_SELECTOR, sessionIdA));
@@ -538,9 +430,6 @@ async function main() {
       if (theme.id !== 'dark') await switchTheme(cdp, theme.id, theme.name);
       // switchTheme can leave a tooltip mid-close-animation, so settle on every iteration.
       await settleForScreenshot(cdp);
-      await settleCardScreenshot(cdp, { anchorSelector: TODO_PILL_SELECTOR });
-      await cdp.screenshot(path.join(SHOTS_DIR, `todo-card-${theme.id}.png`));
-      await moveToNeutralPoint(cdp);
       await settleCardScreenshot(cdp, { anchorSelector: AGENTS_PILL_SELECTOR });
       await cdp.screenshot(path.join(SHOTS_DIR, `agents-card-${theme.id}.png`));
       await moveToNeutralPoint(cdp);
@@ -568,7 +457,7 @@ async function main() {
     report.push({
       step: 'screenshots',
       ok: true,
-      screenshots: citeScreenshots(SHOTS_DIR, [...THEMES.map((t) => `todo-card-${t.id}.png`), ...THEMES.map((t) => `agents-card-${t.id}.png`), 'todo-card-split-360.png', 'agents-card-split-360.png', 'todo-card-completed-green.png', 'pinned-panel-completed-green.png'])
+      screenshots: citeScreenshots(SHOTS_DIR, [...THEMES.map((t) => `agents-card-${t.id}.png`), 'agents-card-split-360.png'])
     });
   } catch (err) {
     report.push({ step: 'run crashed', ok: false, error: String(err && err.stack ? err.stack : err) });

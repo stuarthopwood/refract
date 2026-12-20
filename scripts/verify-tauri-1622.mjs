@@ -12,7 +12,7 @@ import { gitHead, buildLauncher, makeScratchRepo, buildAndCopyExeFresh, safeRmSy
 import { buildOmpShim, launchBuiltExeWithEnv } from './verify-941-stage-naming-helpers.mjs';
 import { addRepository, createSessionViaQuickCreate } from './verify-tauri-session-list-helpers.mjs';
 import { latestSessionIdAndName } from './verify-tauri-560-helpers.mjs';
-import { settleForScreenshot } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot } from './verify-settle-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');

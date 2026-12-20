@@ -26,7 +26,7 @@ import {
 import { buildOmpShim, worktreesDirFor } from './verify-tauri-560-helpers.mjs';
 import { launchBuiltExe } from './verify-926-launch-helpers.mjs';
 import { createSessionViaQuickCreate, getAccessibleName, pressKey } from './verify-tauri-session-list-helpers.mjs';
-import { settleForScreenshot } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot } from './verify-settle-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');

@@ -180,7 +180,7 @@ The app-wide setting for how much the agent may do without asking: **Ask** (prom
 _Avoid_: Permission level, yolo (internal OMP name for Auto)
 
 **Queued panel**:
-The panel above the message box listing messages waiting to send, one row each with Send now and Remove (#1145). Sits below the pinned Todo panel; shows only while something is queued.
+The panel above the message box listing messages waiting to send, one row each with Send now and Remove (#1145). Shows only while something is queued.
 _Avoid_: Queue chips, queued pills
 
 **Status banner**:
@@ -204,7 +204,7 @@ A Settings option, off by default, that deletes **Conversations** untouched for 
 A one-off removal of OMP session log folders whose **Session** no longer exists, limited to folders Refract can tie to a deleted Refract **Session** (issue #2161).
 
 **Status line**:
-The row between the transcript and the message box (spec 004), spanning the chat column's full width: one **Readout** per glanceable fact about a **Chat pane**'s **Session**'s current state -- Changes, Context window usage, Turn time, Current time, Pull request, Subagents, or Todo progress -- live, each hidden entirely or reading "Not available" per its own rule, never conveyed by colour alone. Plain text, no boxes (2026-10-15 grill, issue #564): a read-only Readout is an icon plus text with no border or fill; one that opens something (Pull request, Subagents) is a quiet text button with a hover background and no border. Which kinds show is chosen per-kind in Settings; each pane of a **Split** reads its own Session's data independently. Two health readouts, "RPC slow" and "Agent memory high" (#561, spec 044), are degraded-only: they render nothing, and reserve no space, until the Session's agent is degraded, and have no Settings row.
+The row between the transcript and the message box (spec 004), spanning the chat column's full width: one **Readout** per glanceable fact about a **Chat pane**'s **Session**'s current state -- Changes, Context window usage, Turn time, Current time, Pull request, or Subagents -- live, each hidden entirely or reading "Not available" per its own rule, never conveyed by colour alone. Plain text, no boxes (2026-10-15 grill, issue #564): a read-only Readout is an icon plus text with no border or fill; one that opens something (Pull request, Subagents) is a quiet text button with a hover background and no border. Which kinds show is chosen per-kind in Settings; each pane of a **Split** reads its own Session's data independently. Two health readouts, "RPC slow" and "Agent memory high" (#561, spec 044), are degraded-only: they render nothing, and reserve no space, until the Session's agent is degraded, and have no Settings row.
 _Avoid_: Readout chip, chip row, Status chip, badge (for this row specifically)
 
 **Alarm**:
@@ -223,20 +223,12 @@ _Avoid_: Batch (in UI text), gate, phase (a phase is a **Todo phase**)
 A short title of about 6 words, at most 80 characters, written from the agents' own assignments in the same cached `tiny`-role call as the **Overall goal** and **Role**, so two Stages that share one batch brief still differ. Absent when the `tiny` role is unset or the call fails; the **Stage** then shows its agent names (issue #2557, ADR 0013 Q5).
 _Avoid_: Stage name, label, heading, batch brief line
 
-**Todo task**:
-One item in a **Todo phase** of the agent's own todo list (OMP `todoPhases`), shown in the Todo panel and the Todo **Readout** (issue #1432). In user-facing text "task" means only this; delegated work is a subagent, a **Stage** or a Delegate. The one exception is the model role label "Task" in Settings, the model picker and the composer chip (#1879), which names OMP's `task` role that runs **Subagents**; its description says so. The model role id `task` and the `task()` tool name are protocol identifiers and stay.
+**Todo task**, **Todo phase**, **Up next** (removed by #3030):
+The agent's own OMP todo list, and the Todo panel, Todo **Readout** and **Up next** list that showed it, are gone. Refract turns the OMP `todo` tool off in every Session; the **Checklist** is the plan. Do not use these terms for new work. The Rust parser and the shared `todoPhases`/`todoTree` fields stay only so older transcripts still load. In user-facing text "task" still means only the model role label "Task" in Settings, the model picker and the composer chip (#1879), which names OMP's `task` role that runs **Subagents**; its description says so. The model role id `task` and the `task()` tool name are protocol identifiers and stay.
 _Avoid_: Task for a subagent, Stage, step (outside that role label)
 
-**Todo phase**:
-A named group of **Todo tasks** in the agent's own todo list (OMP `todoPhases`). Pending todo phases are what **Up next** lists; a todo phase is planned work, never a **Stage**.
-_Avoid_: Stage, step
-
-**Up next**:
-The muted list of the agent's pending **Todo phases** shown after a turn's **Stages** (issue #941). Live state only; a reopened Conversation does not show it.
-_Avoid_: Upcoming stages, queue
-
 **Checklist**:
-A durable, ordered list of steps that the agent and the developer both edit, kept in the right pane (epic #2015, protocol in `docs/design/checklist-protocol.md`, ADR 0011). One active **Checklist** per **Session**; Refract stores it, the agent changes it through the **Checklist tool** within limits (it cannot edit what the developer wrote, cannot complete a human-owned step, and cannot change a completed item), and the developer ticks items, gives values, asks about a step or asks the agent to complete it. It is not the agent's own todo, does not replace the Todo panel, and is not a **Working mode**.
+A durable, ordered list of steps that the agent and the developer both edit, kept in the right pane (epic #2015, protocol in `docs/design/checklist-protocol.md`, ADR 0011). One active **Checklist** per **Session**; Refract stores it, the agent changes it through the **Checklist tool** within limits (it cannot edit what the developer wrote, cannot complete a human-owned step, and cannot change a completed item), and the developer ticks items, gives values, asks about a step or asks the agent to complete it. Since #3030 it replaces the OMP todo: the todo tool is off in Refract Sessions, so the Checklist is the agent's plan. It is not a **Working mode**.
 _Avoid_: Plan (for the Checklist), todo list, task list
 
 **Checklist item**:
@@ -288,7 +280,7 @@ The **Working mode** for when the developer is not at the computer. Refract answ
 _Avoid_: unattended mode, auto mode, autopilot
 
 **Director mode**:
-The **Working mode** where the **Session**'s agent, the **Director**, delegates and cannot change anything itself (#2672, ADR 0025). Refract restricts the tool list when it launches `omp` (`--tools`): the Director keeps the read tools, `web_search`, `task`, `wait` and `todo`, and has no `edit`, `write`, `bash`, `eval` or other tool that changes files or runs commands. A hidden instruction steers the model; only the tool list is the limit. **Strict** is a global setting that also removes the read tools, so the Director sees only what **Staff** report. Switching in or out restarts `omp` once, after the turn settles, because the tool list is fixed at launch. Unlike Plan mode, this limit is not an approval policy ([ADR 0015](docs/adr/0015-plan-mode-is-an-approval-policy.md)).
+The **Working mode** where the **Session**'s agent, the **Director**, delegates and cannot change anything itself (#2672, ADR 0025). Refract restricts the tool list when it launches `omp` (`--tools`): the Director keeps the read tools, `web_search`, `task` and `wait`, and has no `edit`, `write`, `bash`, `eval` or other tool that changes files or runs commands. It plans in the **Checklist**; OMP's `todo` tool is off for every Session (#3030). A hidden instruction steers the model; only the tool list is the limit. **Strict** is a global setting that also removes the read tools, so the Director sees only what **Staff** report. Switching in or out restarts `omp` once, after the turn settles, because the tool list is fixed at launch. Unlike Plan mode, this limit is not an approval policy ([ADR 0015](docs/adr/0015-plan-mode-is-an-approval-policy.md)).
 _Avoid_: read-only mode (the Director can still read and delegate), supervisor mode
 
 **Director**:

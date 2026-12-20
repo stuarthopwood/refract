@@ -12,7 +12,7 @@ import { EMPTY_QUEUE, notify, useDraftStore, useQueueStore } from '@/state'
 import { queuedChipRpcText } from './imageOnlySend'
 import { deriveQueuedChips, EMPTY_CHIP_POOL, type ChipPoolState, type DerivedChip } from './queuedChips'
 
-/** Per-Session collapse state for the Queued panel; in memory only, like the Todo panel's. */
+/** Per-Session collapse state for the Queued panel; in memory only. */
 export const useQueuedPanelCollapseStore = createSessionCollapseStore()
 
 export interface QueuedMessages {

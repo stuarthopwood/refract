@@ -1,6 +1,6 @@
 // #526 (FR-108, FR-110, US5/AC9): the Session row's Activity line text -- the same shared derive
 // and hold as the current-work banner, fed by `SessionSummary.activity` (patched live from
-// `session:activity`). Always passes the current todo: the todo pin affects the banner only.
+// `session:activity`).
 import { useHeldActivityText, usePendingActivity } from '@/features/chat/useHeldActivityText'
 import { deriveActivity } from '../../../shared/activity'
 import type { SessionSummary } from '../../../shared/ipc'
@@ -17,7 +17,6 @@ export function useSessionRowActivity(session: SessionSummary): string | null {
       ? deriveActivity({
           needsYou,
           pending,
-          todo: readout?.todo ?? null,
           latestIntent: readout?.latestIntent,
           latestTool: readout?.latestTool,
           retry: readout?.retry,

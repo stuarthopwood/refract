@@ -12,7 +12,6 @@ export const SUPPORTED_OMP_COMMANDS: Readonly<Record<string, readonly string[]>>
   prewalk: ['restart', 'off'],
   effort: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'auto'],
   dump: ['all'],
-  todo: ['expand', 'collapse', 'append', 'start', 'done', 'rm'],
   session: ['info'],
   jobs: ['full'],
   usage: ['show'],
@@ -69,7 +68,7 @@ function isBuiltinSource(source: string | undefined): boolean {
   return source !== 'file' && source !== 'skill' && source !== 'extension' && source !== 'custom';
 }
 
-// Drops unverified subcommands (e.g. `/todo copy`) so neither the menu nor `chat.send` can see them (#129).
+// Drops unverified subcommands (e.g. `/tools copy`) so neither the menu nor `chat.send` can see them (#129).
 function pruneSubcommands(command: SlashCommandDescriptor): SlashCommandDescriptor {
   if (!command.subcommands) return command;
   const allowed = SUPPORTED_OMP_COMMANDS[command.name] ?? [];

@@ -14,9 +14,6 @@ export interface ReadoutItemProps extends Omit<HTMLAttributes<HTMLButtonElement>
   onActivate?: (event: MouseEvent<HTMLButtonElement>) => void
   href?: string
   accessibleName?: string
-  pressed?: boolean
-  controls?: string
-  pinHookId?: string
   onPointerEnter?: () => void
   onPointerLeave?: () => void
   onFocus?: (event: FocusEvent<HTMLElement>) => void
@@ -27,7 +24,7 @@ export interface ReadoutItemProps extends Omit<HTMLAttributes<HTMLButtonElement>
 }
 
 export const ReadoutItem = forwardRef<HTMLButtonElement | HTMLAnchorElement | HTMLSpanElement, ReadoutItemProps>(function ReadoutItem(
-  { icon: Icon, children, onActivate, href, accessibleName, className, pressed, controls, pinHookId, onPointerEnter, onPointerLeave, onFocus, onBlur, warning, ...rest },
+  { icon: Icon, children, onActivate, href, accessibleName, className, onPointerEnter, onPointerLeave, onFocus, onBlur, warning, ...rest },
   ref
 ) {
   const baseClasses = cn(READOUT_ITEM_BASE_CLASS, className)
@@ -65,9 +62,6 @@ export const ReadoutItem = forwardRef<HTMLButtonElement | HTMLAnchorElement | HT
         type="button"
         onClick={onActivate}
         aria-label={accessibleName}
-        aria-pressed={pressed}
-        aria-controls={pressed ? controls : rest['aria-controls']}
-        data-todo-pin-hook={pinHookId}
         className={interactiveClasses}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}

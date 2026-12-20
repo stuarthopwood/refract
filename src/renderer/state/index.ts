@@ -34,7 +34,6 @@ import { PULL_REQUESTS_LIST_DEFAULT_WIDTH_PX, PULL_REQUESTS_LIST_MIN_WIDTH_PX, u
 import { useThemeStore } from './theme-store'
 import { useChatWidthStore } from './chat-width-store'
 import { useStageToggleStore } from './stage-toggle-store'
-import { useTodoPinStore } from './todo-pin-store'
 import { useUpdateStore } from './update-store'
 import { EMPTY_CHAT_NAV, useChatNavStore } from './chat-nav-store'
 
@@ -80,7 +79,6 @@ export { useUpdateStore }
 export { useAgentsStore }
 export { EMPTY_AGENT_GROUPS, NO_AGENTS_TEXT, runningAgentCount, totalRunningAgents, visibleAgentGroups } from './agents-store'
 export { useStageToggleStore }
-export { useTodoPinStore }
 export { EMPTY_CHAT_NAV, useChatNavStore }
 export type { ScrollBridge, ScrollBridgeJumpOptions, ScrollView, ChatNavEntry } from './chat-nav-store'
 
@@ -117,7 +115,6 @@ export interface RefractDevStores {
   holiday: typeof useHolidayStore
   updates: typeof useUpdateStore
   stageToggle: typeof useStageToggleStore
-  todoPin: typeof useTodoPinStore
 }
 
 declare global {
@@ -161,7 +158,6 @@ if (import.meta.env.DEV) {
     chatWidth: useChatWidthStore,
     holiday: useHolidayStore,
     updates: useUpdateStore,
-    stageToggle: useStageToggleStore,
-    todoPin: useTodoPinStore
+    stageToggle: useStageToggleStore
   }
 }

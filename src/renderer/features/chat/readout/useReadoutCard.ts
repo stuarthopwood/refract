@@ -1,4 +1,4 @@
-// One shared hover/focus controller for the Todo and Agents readout cards. Not a Radix HoverCard/Tooltip: the
+// One shared hover/focus controller for the readout cards. Not a Radix HoverCard/Tooltip: the
 // anchor button already has its own click behaviour and those triggers want exclusive ownership of its events.
 // The card body has no focus trap; its one link is tabIndex -1, so keyboard focus stays on the anchor. (#700)
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'

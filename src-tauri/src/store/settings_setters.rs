@@ -170,7 +170,6 @@ impl SettingsStore {
             "turn-time" => readout.turn_time = visible,
             "current-time" => readout.current_time = visible,
             "subagents" => readout.subagents = visible,
-            "todo-progress" => readout.todo_progress = visible,
             "current-work" => readout.current_work = visible,
             _ => return Ok(self.data.clone()),
         }
@@ -181,3 +180,7 @@ impl SettingsStore {
         self.persist_whole(next).await
     }
 }
+
+#[cfg(test)]
+#[path = "settings_readout_tests.rs"]
+mod readout_tests;

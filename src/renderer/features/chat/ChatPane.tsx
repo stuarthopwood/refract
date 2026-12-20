@@ -713,7 +713,7 @@ export function ChatPane({ sessionId, paneIndex, reservesWindowControls, otherSe
           Agent stopped while idle. Send a message to wake this Session.
         </p>
       )}
-      <ComposerAboveStack key={`todo-${sessionId}`} sessionId={sessionId} stoppedBarAllowed={!showBanner && !effectiveStartProgress && !sleeping} queued={queued} />
+      <ComposerAboveStack key={`above-${sessionId}`} sessionId={sessionId} stoppedBarAllowed={!showBanner && !effectiveStartProgress && !sleeping} queued={queued} />
       <MessageInput key={`composer-${sessionId}`} queued={queued} sessionId={sessionId}
         stopReason={effectiveStopReason} stopDetail={effectiveStopDetail}
         extraDescribedById={sleeping ? sleepingHintId : undefined}

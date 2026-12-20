@@ -1,4 +1,4 @@
-// Start-of-turn probes (#1935 T011): plan.defaultOnStartup, prewalk.enabled, todo.eager, each read on the turn after a mid-process edit.
+// Start-of-turn probes (#1935 T011): plan.defaultOnStartup and prewalk.enabled, each read on the turn after a mid-process edit.
 import { sequence } from '../provider.mjs';
 import { requestModelId, systemText } from '../observe.mjs';
 import { nest, ROOMY_MODELS } from './helpers.mjs';
@@ -24,7 +24,7 @@ async function twoTurns(ctx, { baseline, key, value, models = ROOMY_MODELS, scri
 }
 
 export const promptGroup = {
-  description: 'plan.defaultOnStartup, prewalk.enabled and todo.eager, observed on the next turn of the same process',
+  description: 'plan.defaultOnStartup and prewalk.enabled, observed on the next turn of the same process',
   keys: [
     {
       key: 'plan.defaultOnStartup',
@@ -53,21 +53,6 @@ export const promptGroup = {
           read: (reqs) => requestModelId(reqs[reqs.length - 1]?.body),
         });
       },
-    },
-    {
-      key: 'todo.eager',
-      observable: 'which eager-todo reminder ("always" / "preferred" / none) the turn\'s first request carries, turn 1 (default) vs turn 2 (always)',
-      run: (ctx) => twoTurns(ctx, {
-        baseline: { 'todo.eager': 'default' },
-        key: 'todo.eager',
-        value: 'always',
-        script: sequence([], { type: 'text', text: 'ok' }),
-        read(reqs) {
-          const text = JSON.stringify(reqs[0]?.body?.messages ?? []);
-          if (text.includes('create a phased todo')) return 'always';
-          return text.includes('Consider calling `todo` first') ? 'preferred' : 'none';
-        },
-      }),
     },
   ],
 };

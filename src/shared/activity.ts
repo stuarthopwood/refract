@@ -1,6 +1,6 @@
 // Issue #687 (spec 004 FR-035 to FR-040): the one pure derive behind the current-work banner's
 // line and the Session row's Activity line (#526); neither re-derives priorities. Every
-// string that came from the agent (tool `intent`, todo task text, a target path) is untrusted:
+// string that came from the agent (tool `intent`, a target path) is untrusted:
 // it is reduced to plain text here, control characters stripped, and capped at
 // `ACTIVITY_TEXT_MAX_CHARS`, so no consumer can render a raw one.
 import { toolIntentLabel } from './toolIntentLabel'
@@ -19,7 +19,7 @@ export interface ActivityReadoutFields {
 
 export const ACTIVITY_TEXT_MAX_CHARS = 160
 
-export type ActivityKind = 'needs-you' | 'retrying' | 'compacting' | 'todo' | 'intent' | 'tool' | 'working'
+export type ActivityKind = 'needs-you' | 'retrying' | 'compacting' | 'intent' | 'tool' | 'working'
 
 /** #526 (spec 004 FR-041): the first pending request, reduced to what the needs-you line shows. */
 export type ActivityPending =
@@ -33,9 +33,6 @@ export interface ActivityInput {
   needsYou: boolean
   /** #526: the Session's first pending request, if known; only read when `needsYou`. */
   pending?: ActivityPending | null
-  /** The current todo task ("n of m" is derived by the caller's todo derive); `null` when there is
-   * none or the todo panel is pinned (the pinned panel already shows it, issue #687 decision 2). */
-  todo: { number: number; total: number; content: string } | null
   latestIntent?: ActivityReadoutFields['latestIntent']
   latestTool?: ActivityReadoutFields['latestTool']
   retry?: ActivityReadoutFields['retry']
@@ -46,7 +43,6 @@ export interface ActivityInput {
  * `SessionSummary.activity` -- `ActivityInput` minus the renderer-side `needsYou`/`pending`. */
 export interface SessionActivity {
   runningSubagents: number
-  todo: { number: number; total: number; content: string } | null
   latestIntent: string | null
   latestTool: { name: string; target: string | null } | null
   retry: { attempt: number; maxAttempts: number } | null
@@ -118,7 +114,6 @@ const TOOL_PHRASES: Record<string, string> = {
   glob: 'Finding files',
   lsp: 'Checking code',
   task: 'Running subagents',
-  todo: 'Updating the task list',
   web_search: 'Searching the web',
   fetch: 'Reading a web page',
   browser: 'Using the browser',
@@ -131,8 +126,8 @@ function toolPhrase(tool: NonNullable<ActivityReadoutFields['latestTool']>): str
   return TOOL_PHRASES[tool.name] ?? null
 }
 
-/** Priority: needs you, retrying, compacting, current todo task, the brief
- * label of the latest intent, a plain verb for the latest tool call, then "Working…". */
+/** Priority: needs you, retrying, compacting, the brief label of the latest intent, a plain verb
+ * for the latest tool call, then "Working…". */
 export function deriveActivity(input: ActivityInput): Activity {
   const text = (kind: ActivityKind, line: string): Activity => ({ kind, text: sanitizeActivityText(line) })
   if (input.needsYou) {
@@ -150,7 +145,6 @@ export function deriveActivity(input: ActivityInput): Activity {
   }
   if (input.retry) return text('retrying', `Retrying · attempt ${input.retry.attempt} of ${input.retry.maxAttempts}`)
   if (input.compacting) return text('compacting', 'Compacting context…')
-  if (input.todo) return text('todo', `Task ${input.todo.number} of ${input.todo.total} · ${input.todo.content}`)
   // FR-140: the line shows the intent's brief label with trailing full stops trimmed, as OMP's working
   // message does (`normalizeIntent` after `toolIntentLabel`); the full intent is on the tool row.
   const intent = input.latestIntent ? sanitizeActivityText(toolIntentLabel(sanitizeActivityText(input.latestIntent, Infinity)).replace(/\s*\.+$/, '')) : ''

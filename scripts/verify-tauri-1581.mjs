@@ -71,7 +71,6 @@ const MANY_ROWS = {
   'grep.contextAfter': 4,
   'read.defaultLimit': 500,
   'read.summarize.enabled': true,
-  'todo.eager': 'always',
   'prewalk.enabled': true,
   'plan.defaultOnStartup': true,
   'tools.artifactSpillThreshold': 100,

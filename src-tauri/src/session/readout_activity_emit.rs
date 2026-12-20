@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use super::super::super::agent::SessionAgent;
-use super::super::readout_todo::TodoPhaseState;
 use super::super::State;
 
 /// At most one `session:activity` per Session per second, with a trailing update.
@@ -25,40 +24,11 @@ fn activity_value(s: &State, running_subagents: u64) -> Value {
         if running_subagents == 0 {
             return Value::Null;
         }
-        return json!({ "runningSubagents": running_subagents, "todo": Value::Null });
+        return json!({ "runningSubagents": running_subagents });
     }
-    let mut activity = json!({
-        "runningSubagents": running_subagents,
-        "todo": current_todo(s.todo_phases.as_ref()),
-    });
+    let mut activity = json!({ "runningSubagents": running_subagents });
     s.activity.write_into(&mut activity);
     activity
-}
-
-fn current_todo(phases: Option<&Vec<TodoPhaseState>>) -> Value {
-    let Some(phases) = phases else {
-        return Value::Null;
-    };
-    let open: Vec<_> = phases
-        .iter()
-        .flat_map(|p| p.tasks.iter())
-        .filter(|t| t.status != "abandoned")
-        .collect();
-    let done = open.iter().filter(|t| t.status == "completed").count();
-    if open.is_empty() || done == open.len() {
-        return Value::Null;
-    }
-    let current = open
-        .iter()
-        .find(|t| t.status == "in_progress")
-        .or_else(|| open.iter().find(|t| t.status != "completed"));
-    match current {
-        Some(task) => {
-            let content = super::bounded(&task.content).unwrap_or_default();
-            json!({ "number": done + 1, "total": open.len(), "content": content })
-        }
-        None => Value::Null,
-    }
 }
 
 async fn running_subagents(agent: &SessionAgent) -> u64 {

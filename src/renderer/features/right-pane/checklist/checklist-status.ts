@@ -12,7 +12,6 @@ export interface ChecklistStatusGlyph {
   showWord: boolean
 }
 
-// Feature-local on purpose: a Checklist item is not a Todo task, so `TodoTree`'s map is not shared.
 // `complete` and `in_progress` share a colour in dark presets, so their icon shape and word must differ.
 // A complete item's circle-check is `COMPLETE_LOOK` (the Graph's too); the row shows it in the tick slot, never again beside the status text.
 export const CHECKLIST_STATUS_GLYPH: Record<ItemStatus, ChecklistStatusGlyph> = {

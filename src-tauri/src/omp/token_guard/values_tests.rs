@@ -563,3 +563,34 @@ async fn resetting_the_advisor_clears_the_role_and_the_review_mode_resets_on_its
     assert_eq!(omp.resets(), vec!["advisor.reviewMode".to_string()]);
     assert!(omp.sets().is_empty());
 }
+
+#[test]
+fn the_omp_todo_is_off_by_default_and_takes_only_a_boolean() {
+    assert_eq!(default_for("todo.enabled"), Some(json!(false)));
+    assert_eq!(defaults()["todo.enabled"], json!(false));
+    assert!(validate("todo.enabled", &json!(true)).is_ok());
+    assert!(validate("todo.enabled", &json!(false)).is_ok());
+    for bad in [
+        json!("false"),
+        json!("true"),
+        json!(0),
+        json!(1),
+        json!(null),
+    ] {
+        assert!(validate("todo.enabled", &bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_retired_eager_todo_key_is_unknown_and_a_config_that_still_holds_it_reads_fine() {
+    assert!(!is_key("todo.eager"));
+    assert!(validate("todo.eager", &json!("always")).is_err());
+    let list = json!({
+        "todo.eager": { "value": "always" },
+        "task.maxConcurrency": { "value": 3 }
+    });
+    let values = effective_from_list(&list);
+    assert!(!values.contains_key("todo.eager"));
+    assert_eq!(values["task.maxConcurrency"], json!(3));
+    assert_eq!(values["todo.enabled"], json!(false));
+}

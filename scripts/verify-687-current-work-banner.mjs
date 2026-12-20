@@ -20,14 +20,13 @@ import {
 } from './verify-tauri-scratch-helpers.mjs';
 import { buildOmpShim } from './verify-tauri-560-helpers.mjs';
 import { launchBuiltExe } from './verify-926-launch-helpers.mjs';
-import { TODO_PILL_SELECTOR, PANEL_SELECTOR, clickTodoPill } from './verify-700-todo-pin-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const LOG = 'verify-687';
 const BUILD_OUTPUT_DIR = requireSharedCargoTarget(REPO_ROOT);
 const SHOTS_DIR = process.env.REFRACT_687_SHOTS_DIR || path.join(tmpdir(), 'refract-687-banner-shots');
-const SHOT_NAMES = ['intent.png', 'retrying.png', 'compacting.png', 'todo.png', 'pinned.png', 'needs-you.png', 'idle.png'];
+const SHOT_NAMES = ['intent.png', 'retrying.png', 'compacting.png', 'todo-ignored.png', 'needs-you.png', 'idle.png'];
 
 const BANNER = `document.querySelector('[data-testid="current-work-banner"]')`;
 const BANNER_TEXT = `(document.querySelector('[data-testid="current-work-banner-text"]')?.textContent ?? null)`;
@@ -135,20 +134,10 @@ async function main() {
     await expectBanner(cdp, /Compacting context…/, 'Banner shows the compaction variant');
     await shot(cdp, 'compacting.png');
 
-    const todoText = await expectBanner(cdp, /Task 1 of 2 · Wire the banner/, 'Banner shows the current todo task "n of m"');
-    assertTrue(!/Planning the work/.test(todoText), 'The todo line outranks the intent');
-    await shot(cdp, 'todo.png');
-
-    // Pinned: the todo line drops; the intent line stays.
-    await cdp.waitFor(`!!(${TODO_PILL_SELECTOR})`, { timeoutMs: 10_000, label: 'Todo pill present' });
-    await clickTodoPill(cdp);
-    await cdp.waitFor(`!!(${PANEL_SELECTOR})`, { timeoutMs: 5_000, label: 'Todo panel pinned' });
-    await expectBanner(cdp, /Planning the work/, 'With the todo panel pinned the todo line drops and the intent shows');
-    assertTrue(!/Task 1 of 2/.test(await cdp.evaluate(BANNER_TEXT)), 'Pinned: the todo line is gone');
-    await shot(cdp, 'pinned.png');
-    await clickTodoPill(cdp);
-    await cdp.waitFor(`!(${PANEL_SELECTOR})`, { timeoutMs: 5_000, label: 'Todo panel unpinned' });
-    await expectBanner(cdp, /Task 1 of 2 · Wire the banner/, 'Unpinned: the todo line returns');
+    // The scripted todo plan must not outrank the latest intent: the checklist, not the OMP todo, is the plan.
+    await expectBanner(cdp, /Planning the work/, 'Banner shows the latest intent while a todo plan is scripted');
+    assertTrue(!/Task 1 of 2/.test(await cdp.evaluate(BANNER_TEXT)), 'No todo "n of m" line is shown');
+    await shot(cdp, 'todo-ignored.png');
 
     // Setting off hides it, on restores it.
     assertTrue((await cdp.evaluate(`window.refract.settings.setReadoutVisibility('current-work', false).then((r) => r.ok)`)) === true, 'Turned the current-work readout off');

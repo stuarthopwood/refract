@@ -28,7 +28,7 @@ import {
 import { buildOmpShim, worktreesDirFor } from './verify-tauri-560-helpers.mjs';
 import { launchBuiltExe } from './verify-926-launch-helpers.mjs';
 import { pressKey } from './verify-tauri-session-list-helpers.mjs';
-import { settleForScreenshot } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot } from './verify-settle-helpers.mjs';
 import {
   readSelectedSite,
   readExplorerRowTone,

@@ -12,7 +12,7 @@ import { CdpSession, getFreePort, waitForCdpTarget, isTargetOwningPort, stopLaun
 import { gitHead, computeDirty, buildLauncher, makeScratchRepo, citeScreenshots, sha256OfFile, assertExeUnchanged, switchTheme, getAccessibleNameAndRole, axText } from './verify-tauri-scratch-helpers.mjs';
 import { launchBuiltExe } from './verify-926-launch-helpers.mjs';
 import { buildOmpShim } from './verify-tauri-560-helpers.mjs';
-import { settleForScreenshot } from './verify-700-todo-pin-helpers.mjs';
+import { settleForScreenshot } from './verify-settle-helpers.mjs';
 import { measuredContrastRatio, parseComputedColorToEntry } from './contrast-math.mjs';
 import { contextUsageLinear } from './context-usage-contrast.mjs';
 

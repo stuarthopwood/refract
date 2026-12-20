@@ -108,6 +108,16 @@ mod tests {
     }
 
     #[test]
+    fn the_rules_tell_agents_to_plan_in_the_checklist() {
+        let line = RULES
+            .lines()
+            .find(|line| line.contains("Plan your work in"))
+            .expect("checklist planning rule line");
+        assert!(line.contains("`refract_checklist`"));
+        assert!(line.contains("todo tool is off"));
+    }
+
+    #[test]
     fn the_rules_tell_agents_to_name_sessions_and_tasks_for_their_work() {
         let line = RULES
             .lines()

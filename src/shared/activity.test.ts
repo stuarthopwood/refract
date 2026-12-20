@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deriveActivity, type ActivityInput } from './activity'
 
-const idle: ActivityInput = { needsYou: false, todo: null }
+const idle: ActivityInput = { needsYou: false }
 
 it('words an idle Session as Working', () => {
   expect(deriveActivity(idle).text).toBe('Working…')

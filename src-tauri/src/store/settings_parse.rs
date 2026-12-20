@@ -13,7 +13,6 @@ fn default_session_readout() -> SessionReadout {
         turn_time: true,
         current_time: false,
         subagents: true,
-        todo_progress: true,
         current_work: true,
     }
 }
@@ -32,7 +31,6 @@ pub(super) fn parse_session_readout(value: Option<&Value>) -> SessionReadout {
                 turn_time: flag("turn-time", true),
                 current_time: flag("current-time", false),
                 subagents: flag("subagents", true),
-                todo_progress: flag("todo-progress", true),
                 current_work: flag("current-work", true),
             }
         })

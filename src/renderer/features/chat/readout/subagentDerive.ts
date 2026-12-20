@@ -1,7 +1,5 @@
-// Issue #700/#701 slice (b): the subagent-count wording `Readouts.tsx`'s `SubagentsReadout` and
-// the new Agents hover-focus card (`AgentsCard.tsx`) both need -- extracted so the two never
-// phrase one batch's counts two different ways (the same lesson slice (a)'s `todoDerive.ts`
-// drew for the Todo pill/card/panel).
+// The subagent-count wording `Readouts.tsx`'s `SubagentsReadout` and the Agents hover-focus card
+// (`AgentsCard.tsx`) both need, shared so the two never phrase one batch's counts two different ways.
 import type { SessionReadout } from '../../../../shared/model'
 
 export type SubagentCount = NonNullable<SessionReadout['subagentCount']>

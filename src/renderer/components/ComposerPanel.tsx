@@ -1,5 +1,5 @@
-// The collapsible panel shape shared by the panels stacked above the composer (the pinned Todo
-// panel, #700, and the Queued panel, #1145; ADR 0003): a full-width header row that toggles the
+// The collapsible panel shape shared by the panels stacked above the composer (today the Queued
+// panel, #1145; ADR 0003): a full-width header row that toggles the
 // body (title, then a chevron), optional header actions beside it, a top divider, `text-xs`, and
 // a body capped at one shared max height that then scrolls. Callers own the body's content and
 // padding, so a body can span the pane and keep its scrollbar on the pane edge (#1130).

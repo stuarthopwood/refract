@@ -43,6 +43,59 @@ fn the_readout_has_a_null_subagent_count_when_the_pill_is_hidden() {
     assert_eq!(readout["subagentCount"], Value::Null);
 }
 
+fn todo_tool_end() -> Value {
+    json!({
+        "type": "tool_execution_end",
+        "toolName": "todo",
+        "toolCallId": "call_1",
+        "result": { "details": { "phases": [
+            { "name": "Build", "tasks": [
+                { "content": "write it", "status": "completed" },
+                { "content": "ship it", "status": "blocked", "blocker": "needs review" },
+                { "content": "odd", "status": "someday" }
+            ] },
+            { "name": "Verify", "tasks": [{ "content": "run it", "status": "in_progress" }] }
+        ] } }
+    })
+}
+
+fn tree_of(phases: Option<Vec<TodoPhaseState>>) -> Value {
+    let state = State {
+        todo_phases: phases,
+        ..State::default()
+    };
+    build_readout_value(&state, Value::Null, Value::Null, None)["todoTree"].clone()
+}
+
+#[test]
+fn an_old_transcripts_todo_tool_end_frame_still_yields_its_tree() {
+    let tree = tree_of(todo_phases_from_tool_end(&todo_tool_end()));
+    assert_eq!(tree[0]["name"], json!("Build"));
+    assert_eq!(tree[0]["tasks"][1]["blocker"], json!("needs review"));
+    assert_eq!(tree[0]["tasks"][2]["status"], json!("pending"));
+    assert_eq!(tree[1]["tasks"][0]["status"], json!("in_progress"));
+}
+
+#[test]
+fn a_get_state_carrying_todo_phases_yields_the_same_tree() {
+    let from_frame = todo_phases_from_tool_end(&todo_tool_end());
+    let state = json!({ "todoPhases": todo_tool_end()["result"]["details"]["phases"] });
+    let from_state = state.get("todoPhases").and_then(parse_todo_phases);
+    assert_eq!(tree_of(from_state), tree_of(from_frame));
+}
+
+#[test]
+fn only_a_todo_tool_end_with_phases_updates_the_tree() {
+    let mut other = todo_tool_end();
+    other["toolName"] = json!("bash");
+    assert!(todo_phases_from_tool_end(&other).is_none());
+    let mut malformed = todo_tool_end();
+    malformed["result"]["details"]["phases"] = json!("none");
+    assert!(todo_phases_from_tool_end(&malformed).is_none());
+    assert!(todo_phases_from_tool_end(&json!({ "toolName": "todo" })).is_none());
+    assert_eq!(tree_of(None), Value::Null);
+}
+
 #[tokio::test]
 async fn an_uncommitted_file_with_no_commits_ahead_counts_as_one_file() {
     let repo = init_repo().await;

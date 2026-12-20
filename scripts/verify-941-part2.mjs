@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Live CDP check for #941 part 2: Subagent panel Stage grouping + green state, and the per-turn "Up next"
-// Todo-phase list. Reuses part 1's fake `omp` harness and fixture (stages-941.jsonl,
+// Live CDP check for #941 part 2: Subagent panel Stage grouping + green state. Reuses part 1's fake `omp`
+// harness and fixture (stages-941.jsonl,
 // `REFRACT_FAKE_OMP_SCENARIO=stages-941`); never spawns a real `omp`.
 //
 // Scope: `SubagentSummary` carries no `context`, so no Stage header can resolve a "Uses:" line. This proves
@@ -153,72 +153,6 @@ async function assertPanelStructure(cdp, findings, failures, themeName) {
   }
 }
 
-/** Checks the "Up next" Todo phases (FR-079) below the Subagent chain in the CHAT pane. Reads the real
- * `ul[aria-labelledby]` `li` children (a whole-transcript substring match could never fail), locates the
- * `<ul>` via its heading, compares each `li` exactly, and checks the wrapper follows the chain row's
- * "Show subagents panel" button in document order. */
-async function assertUpNextList(cdp, findings, failures, themeName) {
-  const failuresAtStart = failures.length;
-  const result = await cdp.evaluate(`
-    (() => {
-      const transcript = document.querySelector('[aria-label="Transcript"]');
-      if (!transcript) return { transcriptFound: false };
-      const heading = Array.from(transcript.querySelectorAll('span[id]')).find((el) => el.textContent.trim() === 'Up next');
-      if (!heading) return { transcriptFound: true, headingFound: false };
-      const wrapper = heading.parentElement;
-      // Gate round 4 fix (issue #941 part 2, item 4, LOW, sec): compares the real attribute
-      // value in JS instead of interpolating the heading's own id into a CSS selector string --
-      // useId() ids are safe today, but a selector built by string concatenation is the wrong
-      // habit regardless, and getAttribute plus === proves the exact same relationship with no
-      // injection surface at all.
-      const ul = wrapper ? Array.from(wrapper.children).find((el) => el.tagName === 'UL' && el.getAttribute('aria-labelledby') === heading.id) : null;
-      if (!ul) return { transcriptFound: true, headingFound: true, ulFound: false };
-      const items = Array.from(ul.children).filter((el) => el.tagName === 'LI').map((li) => li.textContent);
-      const chainButton = Array.from(transcript.querySelectorAll('button')).find((el) => el.getAttribute('aria-label') === 'Show subagents panel');
-      const afterChain = chainButton ? !!(chainButton.compareDocumentPosition(wrapper) & Node.DOCUMENT_POSITION_FOLLOWING) : null;
-      return { transcriptFound: true, headingFound: true, ulFound: true, items, afterChain, ariaLive: wrapper.getAttribute('aria-live') };
-    })()
-  `);
-  if (!result.transcriptFound) {
-    failures.push(`[${themeName}] No [aria-label="Transcript"] element found at all.`);
-    return;
-  }
-  if (!result.headingFound) {
-    failures.push(`[${themeName}] No "Up next" heading span found despite the fixture's own get_state carrying two pending Todo phases.`);
-    return;
-  }
-  if (!result.ulFound) {
-    failures.push(`[${themeName}] The "Up next" heading exists but no sibling ul[aria-labelledby] pointing at its own id was found -- the list/label relationship is broken.`);
-    return;
-  }
-  findings.push(`[${themeName}] The "Up next" heading and its own aria-labelledby ul[...] relationship both exist.`);
-  if (result.afterChain === false) {
-    failures.push(`[${themeName}] The "Up next" wrapper does NOT come after the chain row's own "Show subagents panel" button in document order -- it is not rendered below the Subagent chain.`);
-  } else if (result.afterChain === true) {
-    findings.push(`[${themeName}] The "Up next" wrapper comes after the Subagent chain row in document order (below it, as required).`);
-  }
-  if (result.ariaLive !== 'off') {
-    failures.push(`[${themeName}] The "Up next" wrapper's own aria-live is ${JSON.stringify(result.ariaLive)}, expected "off" (it renders inside role="log" and must not queue its own updates as log additions).`);
-  }
-  const expected = [
-    ['Ship #941 part 2 follow-ups', 2],
-    ['Write the verify-941-part2 live-check', 1]
-    // Singular "1 task", plural otherwise.
-  ].map(([name, count]) => `${name} \u00b7 ${count} task${count === 1 ? '' : 's'}`);
-  if (result.items.length !== expected.length) {
-    failures.push(`[${themeName}] "Up next" has ${result.items.length} <li> item(s), expected exactly ${expected.length}.`);
-  } else {
-    expected.forEach((expectedText, index) => {
-      if (result.items[index] !== expectedText) {
-        failures.push(`[${themeName}] "Up next" item ${index}'s exact textContent is ${JSON.stringify(result.items[index])}, expected ${JSON.stringify(expectedText)}.`);
-      }
-    });
-  }
-  if (failures.length === failuresAtStart) {
-    findings.push(`[${themeName}] "Up next" shows exactly the ${expected.length} expected entries (singular/plural wording correct), in order, below the Subagent chain.`);
-  }
-}
-
 async function main() {
   let shimDir, dataDir, importSourceDir, repoDir, exeDir, launcherDir;
   let child;
@@ -319,7 +253,7 @@ async function main() {
       timeoutMs: 60_000,
       label: 'Session opened, composer enabled'
     });
-    findings.push('Session created, agent attached (fake omp, stages-941.jsonl scenario, todoPhases extension).');
+    findings.push('Session created, agent attached (fake omp, stages-941.jsonl scenario).');
 
     await cdp.typeIntoByLabel('Message', PROMPT_MESSAGE);
     await clickByLabelScrolled(cdp, 'Send message');
@@ -358,15 +292,14 @@ async function main() {
         await switchTheme(cdp, theme.id, theme.name);
       } catch (err) {
         if (themeIndex === 0) throw err;
-        notExercised.push(`Could not re-run the panel structure/Up-next assertions under the ${theme.name} theme (Dark's own earlier pass already proved the real structure once): ${err.message}`);
+        notExercised.push(`Could not re-run the panel structure assertions under the ${theme.name} theme (Dark's own earlier pass already proved the real structure once): ${err.message}`);
         continue;
       }
       await assertPanelStructure(cdp, findings, failures, theme.name);
-      await assertUpNextList(cdp, findings, failures, theme.name);
 
       const shotName = `part2-${theme.id}.png`;
       await cdp.screenshot(path.join(SHOTS_DIR, shotName));
-      findings.push(`Screenshot captured: Panel grouping/green + Up next under the ${theme.name} theme (${shotName}).`);
+      findings.push(`Screenshot captured: Panel grouping/green under the ${theme.name} theme (${shotName}).`);
     }
 
     notExercised.push(

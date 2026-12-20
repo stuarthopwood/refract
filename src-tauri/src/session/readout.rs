@@ -27,7 +27,9 @@ mod readout_touched;
 
 #[path = "readout_todo.rs"]
 mod readout_todo;
-use readout_todo::{build_todo_tree, compute_up_next, parse_todo_phases, TodoPhaseState};
+use readout_todo::{
+    build_todo_tree, compute_up_next, parse_todo_phases, todo_phases_from_tool_end, TodoPhaseState,
+};
 #[path = "readout_usage_limit.rs"]
 mod readout_usage_limit;
 use readout_usage_limit::{parse_usage_limit, UsageLimitState};
@@ -122,18 +124,11 @@ pub(super) async fn on_frame(agent: &SessionAgent, frame_type: &str, frame: &Val
             }
         }
         "tool_execution_end" => {
-            // The `todo` call-end frame carries the full phases tree; a malformed one keeps the old tree.
-            if frame.get("toolName").and_then(Value::as_str) == Some("todo") {
-                if let Some(phases) = frame
-                    .get("result")
-                    .and_then(|r| r.get("details"))
-                    .and_then(|d| d.get("phases"))
-                    .and_then(parse_todo_phases)
-                {
-                    agent
-                        .with_readout_state(|s| s.todo_phases = Some(phases))
-                        .await;
-                }
+            // A malformed `todo` frame keeps the old tree.
+            if let Some(phases) = todo_phases_from_tool_end(frame) {
+                agent
+                    .with_readout_state(|s| s.todo_phases = Some(phases))
+                    .await;
             }
             schedule_readout_update(agent).await;
         }

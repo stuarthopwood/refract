@@ -64,7 +64,7 @@ const KEYS: &[(&str, Kind)] = &[
     ("grep.contextAfter", Kind::Int),
     ("read.defaultLimit", Kind::Int),
     ("read.summarize.enabled", Kind::Bool),
-    ("todo.eager", Kind::Text),
+    ("todo.enabled", Kind::Bool),
     ("prewalk.enabled", Kind::Bool),
     ("prewalk.auto", Kind::Text),
     ("plan.defaultOnStartup", Kind::Bool),
@@ -108,7 +108,8 @@ pub fn default_for(key: &str) -> Option<Value> {
         "grep.contextAfter" => json!(1),
         "read.defaultLimit" => json!(1000),
         "read.summarize.enabled" => json!(false),
-        "todo.eager" => json!("default"),
+        // The checklist is the plan, so the OMP todo tool stays off in every Session.
+        "todo.enabled" => json!(false),
         "prewalk.enabled" => json!(false),
         "prewalk.auto" => json!("on"),
         "plan.defaultOnStartup" => json!(false),
@@ -133,7 +134,6 @@ const MAX_TEXT_CHARS: usize = 200;
 const MAX_ENTRIES: usize = 64;
 const METHODS: &[&str] = &["remote", "snapcompact", "shake", "handoff", "soft"];
 const REVIEW_MODES: &[&str] = &["agent-end", "turn"];
-const TODO_EAGER_MODES: &[&str] = &["default", "preferred", "always"];
 const CACHE_WARMING_MODES: &[&str] = &["off", "streaming", "idle"];
 const CACHE_WARMING_STRATEGIES: &[&str] = &["auto", "keepalive", "compact"];
 const CACHE_RETENTION_MODES: &[&str] = &["auto", "short", "long", "none"];
@@ -238,7 +238,6 @@ pub fn validate(key: &str, value: &Value) -> Result<(), String> {
         }
         (Kind::Text, "providers.cacheRetention") => is_member(value, CACHE_RETENTION_MODES),
         (Kind::Text, "prewalk.auto") => is_member(value, PREWALK_AUTO_MODES),
-        (Kind::Text, "todo.eager") => is_member(value, TODO_EAGER_MODES),
         (Kind::Text, _) => is_text(value),
         (Kind::Usd, _) => is_usd(value),
         (Kind::TextList, _) => value.as_array().is_some_and(|items| {

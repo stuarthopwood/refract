@@ -37,6 +37,8 @@ mod turn_error;
 use turn_error::{build_turn_error_item, current_turn_has_error};
 mod stream_delta;
 use stream_delta::DeltaStream;
+#[cfg(test)]
+mod hidden_tool_tests;
 mod notice_source;
 #[cfg(test)]
 mod notice_source_tests;

@@ -2,7 +2,7 @@
 
 Status: Decided, revised after two adversarial reviews (spike #2010, child of epic #2015). Decider: Skippy, delegated by Stuart, 2026-11-19. Recorded as [ADR 0011](../adr/0011-checklist-protocol.md).
 
-This document defines how a **Checklist** (a durable, per-item agent and human list, distinct from the agent's own todo) moves between the agent, Refract and the developer. It fixes the protocol only. The data-model child (#2011) owns the exact field names. The panel child (#2012) owns the layout. The chat-card and controls children (#2013, #2014) own the item controls and the card. None of them needs to re-decide a channel, an id rule, an authority rule, a status rule or a conflict rule from this document.
+This document defines how a **Checklist** (a durable, per-item agent and human list that replaces the agent's own todo, #3030) moves between the agent, Refract and the developer. It fixes the protocol only. The data-model child (#2011) owns the exact field names. The panel child (#2012) owns the layout. The chat-card and controls children (#2013, #2014) own the item controls and the card. None of them needs to re-decide a channel, an id rule, an authority rule, a status rule or a conflict rule from this document.
 
 Claims cite a file and line as of `origin/main` at `dd56b639`. Anything not read from a file or an OMP doc is marked `[INFERENCE]`.
 
@@ -15,7 +15,7 @@ Claims cite a file and line as of `origin/main` at `dd56b639`. Anything not read
 - Rust **owns the checklist** and **persists** it per Session in the Refract data directory. The OMP transcript is not the source of truth.
 - The agent **learns of developer edits** from a persisted `agentSeenRev` watermark, which moves when the agent quotes a `seenRev` or calls a plain `get`. A lost result frame never loses an edit, except for a plain `get`, whose result carries the changes it marks seen.
 - Everything ships on **today's rpc-ui wire**. No OMP-upstream capability is required, so no upstream request is raised.
-- The checklist **coexists** with the OMP todo pill and panel.
+- The checklist **replaces** the OMP todo (#3030): Refract turns the todo tool off in every Session, so the checklist is the plan. The sections below that describe the todo record how it worked before.
 
 ## Background: what exists today
 
@@ -458,19 +458,19 @@ Bounds: `sendRecords` keeps the newest 500 (hash-only, about 45 KB at most), `re
 
 **Open question for #2011.** Whether OMP host tools stay callable in OMP's plan mode is `[INFERENCE]` and unverified. #2011 verifies it live. If they do not, the tool description tells the agent to leave plan mode to edit the Checklist, and the panel stays usable by the developer.
 
-## Coexistence with the OMP todo
+## Replaces the OMP todo
 
-Confirmed: the checklist and the OMP todo coexist, and neither replaces the other.
+The checklist is the plan. Refract starts every OMP child with `todo.enabled: false`, so OMP drops its `todo` tool and the agent plans in `refract_checklist`.
 
-| | OMP todo | Checklist |
+| | OMP todo (removed) | Checklist |
 |---|---|---|
 | Owner | The agent (OMP `todo` tool) | Refract, edited by agent and developer |
-| Lifetime | Live state only (`CONTEXT.md`: Up next) | Durable per Session |
+| Lifetime | Live state only | Durable per Session |
 | Item identity | None (by task name) | Stable id |
-| Surface | Todo pill, Todo panel, Up next | Right-pane checklist panel |
-| Developer writes | Only name-matched `/todo` verbs | Tick, value, ask, complete, edit |
+| Surface | None: the pinned panel, the pill and the pending-phase list are gone | Right-pane checklist panel |
+| Developer writes | None | Tick, value, ask, complete, edit |
 
-Nothing in the todo path changes: `todoPhases` ingestion (`readout.rs:118-129`), the pinned Todo panel and the `/todo` allowlist stay as they are. The `refract_checklist` description tells the model to use the todo for its own scratch tracking and the checklist for work the developer will see and take part in.
+Old transcripts still load: the `todo` frame parser (`readout.rs`, `todoPhases`), the shared IPC types and the hidden-tool list stay, but no panel, pill or banner line renders the todo any more. Where focus used to return to the todo pill it lands on the composer.
 
 ## Failure cases
 

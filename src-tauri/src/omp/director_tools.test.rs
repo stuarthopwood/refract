@@ -22,18 +22,28 @@ fn director_list_is_the_read_only_set() {
             "ast_grep",
             "web_search",
             "task",
-            "wait",
-            "todo"
+            "wait"
         ]
     );
 }
 
 #[test]
-fn strict_list_is_task_wait_todo() {
+fn strict_list_is_task_wait() {
     assert_eq!(
         allow_list(ToolProfile::Director { strict: true }).unwrap(),
-        ["task", "wait", "todo"]
+        ["task", "wait"]
     );
+}
+
+#[test]
+fn no_director_or_manager_list_carries_the_omp_todo() {
+    for profile in [
+        ToolProfile::Director { strict: false },
+        ToolProfile::Director { strict: true },
+        ToolProfile::Manager,
+    ] {
+        assert!(!allow_list(profile).unwrap().contains(&"todo"));
+    }
 }
 
 #[test]

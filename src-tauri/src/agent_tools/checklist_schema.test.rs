@@ -19,10 +19,12 @@ fn description_says_a_plain_get_marks_developer_changes_seen() {
 }
 
 #[test]
-fn description_says_not_checklist_mode_and_todo_for_scratch() {
+fn description_says_the_checklist_is_the_plan() {
     let text = description();
-    assert!(text.contains("not the working mode's plan"));
-    assert!(text.contains("OMP todo is for your own scratch"));
+    assert!(text.contains("This checklist is your plan for the work"));
+    assert!(text.contains("does not replace the working mode's plan"));
+    assert!(!text.contains("scratch"));
+    assert!(!text.contains("OMP todo"));
     assert!(text.contains("`owner` to `human`"));
 }
 
