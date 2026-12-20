@@ -10,7 +10,8 @@ const isWindows = process.platform === 'win32';
 const VOICE_EXE = 'src-tauri/binaries/refract-voice-x86_64-pc-windows-msvc.exe';
 
 // Fixtures live only under the OS temp dir, and each test's folder is removed by the path mkdtemp returned.
-const scratchParent = path.join(os.tmpdir(), 'scratch', '2995');
+// Canonical, because git reports real paths and some assertions compare against them (CI's temp dir is an 8.3 short path).
+const scratchParent = path.join(fs.realpathSync.native(os.tmpdir()), 'scratch', '2995');
 fs.mkdirSync(scratchParent, { recursive: true });
 const bases = [];
 
@@ -31,7 +32,8 @@ function write(file, text) {
 }
 
 // One repo with a single merged, clean worktree; `seed` writes its ignored content.
-function mergedWorktree(seed) {
+// `viaAlias` hands the script a junction to the fixture instead of its real path.
+function mergedWorktree(seed, { viaAlias = false } = {}) {
   const base = fs.mkdtempSync(path.join(scratchParent, 'reap-'));
   bases.push(base);
   const repo = path.join(base, 'repo');
@@ -53,9 +55,24 @@ function mergedWorktree(seed) {
   const prFile = path.join(base, 'prs.json');
   fs.writeFileSync(prFile, JSON.stringify({ 'lane/a': { state: 'MERGED', headRefOid: tip } }));
   seed(wt, base);
+  let scriptBase = base;
+  if (viaAlias) {
+    scriptBase = path.join(base, 'alias');
+    fs.symlinkSync(base, scriptBase, 'junction');
+  }
   const r = spawnSync(
     process.execPath,
-    [reapScript, '--apply', '--no-registry', '--repo', repo, '--root', root, '--pr-fixture', prFile],
+    [
+      reapScript,
+      '--apply',
+      '--no-registry',
+      '--repo',
+      path.join(scriptBase, 'repo'),
+      '--root',
+      path.join(scriptBase, 'repo-worktrees'),
+      '--pr-fixture',
+      prFile,
+    ],
     { cwd: os.tmpdir(), encoding: 'utf8', env: { ...process.env, CARGO_TARGET_DIR: '' } },
   );
   return { repo, wt, base, out: r.stdout + r.stderr, status: r.status };
@@ -65,6 +82,14 @@ function mergedWorktree(seed) {
 describe.skipIf(!isWindows)('worktrees:reap ignored-folder allow-list', () => {
   it('reaps a merged worktree whose only ignored content is the voice sidecar binaries', () => {
     const { wt, out, status } = mergedWorktree((dir) => write(path.join(dir, VOICE_EXE), 'bin'));
+    expect(out).toMatch(/REAP\s/);
+    expect(fs.existsSync(wt)).toBe(false);
+    expect(status).toBe(0);
+  }, 60_000);
+
+  // git lists real paths, so a --repo/--root given through a junction or an 8.3 short name must still match them.
+  it('reaps a merged worktree when --repo and --root are given through a junction alias', () => {
+    const { wt, out, status } = mergedWorktree((dir) => write(path.join(dir, VOICE_EXE), 'bin'), { viaAlias: true });
     expect(out).toMatch(/REAP\s/);
     expect(fs.existsSync(wt)).toBe(false);
     expect(status).toBe(0);

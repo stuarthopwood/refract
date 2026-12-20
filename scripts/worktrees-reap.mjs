@@ -57,10 +57,7 @@ function defaultRepo() {
   return path.dirname(common)
 }
 
-const repo = path.resolve(option('--repo') ?? defaultRepo())
-const root = path.resolve(option('--root') ?? `${repo}-worktrees`)
-const apply = flag('--apply')
-
+// git reports canonical worktree paths, so an 8.3 short or junctioned --repo/--root would otherwise match none of them.
 const realOrResolved = (p) => {
   try {
     return fs.realpathSync.native(p)
@@ -68,6 +65,9 @@ const realOrResolved = (p) => {
     return path.resolve(p)
   }
 }
+const repo = realOrResolved(path.resolve(option('--repo') ?? defaultRepo()))
+const root = realOrResolved(path.resolve(option('--root') ?? `${repo}-worktrees`))
+const apply = flag('--apply')
 const prFixturePath = option('--pr-fixture') ? path.resolve(option('--pr-fixture')) : null
 if (prFixturePath) {
   const tmp = realOrResolved(os.tmpdir())
