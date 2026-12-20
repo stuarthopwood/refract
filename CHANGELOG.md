@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.85.0 (2026-12-20)
+
+### Features
+
+- feat(voice): add click-to-toggle dictation and recording style setting (https://github.com/stuarthopwood/refract/pull/3067)
+
+### Fixes
+
+- fix(checklist): narrow-pane row layout and dependency label placement (https://github.com/stuarthopwood/refract/pull/3072)
+
+### Other
+
+- docs(plan): add rows for #3068, #3069, #3070 (https://github.com/stuarthopwood/refract/pull/3071)
+- docs(plan): mark #3023 done (https://github.com/stuarthopwood/refract/pull/3073)
+
 ## v0.84.1 (2026-12-20)
 
 ### Fixes
