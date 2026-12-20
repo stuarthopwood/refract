@@ -15,6 +15,12 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 4; i++) await Promise.resolve()
 }
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
 describe('createClickToggle (#3023)', () => {
   it('Given nothing is recording, When toggled, Then it starts', () => {
     const { toggle, start, stop } = setup()
@@ -35,7 +41,7 @@ describe('createClickToggle (#3023)', () => {
 
   it('Given the start is pending, When toggled again, Then the stop waits for the start and no second recording starts', async () => {
     const { toggle, start, stop } = setup()
-    const accepted = Promise.withResolvers<boolean>()
+    const accepted = deferred<boolean>()
     start.mockReturnValueOnce(accepted.promise)
     toggle()
     toggle()
@@ -50,7 +56,7 @@ describe('createClickToggle (#3023)', () => {
 
   it('Given the pending start is refused, When toggled again meanwhile, Then nothing is stopped and a later toggle can retry', async () => {
     const { toggle, start, stop } = setup()
-    const accepted = Promise.withResolvers<boolean>()
+    const accepted = deferred<boolean>()
     start.mockReturnValueOnce(accepted.promise)
     toggle()
     toggle()
@@ -70,7 +76,7 @@ describe('createClickToggle (#3023)', () => {
 
   it('Given a stop is already queued behind the start, When the phase turns listening and it is toggled, Then there is still one stop', async () => {
     const { toggle, start, stop, setPhase } = setup()
-    const accepted = Promise.withResolvers<boolean>()
+    const accepted = deferred<boolean>()
     start.mockReturnValueOnce(accepted.promise)
     toggle()
     toggle()

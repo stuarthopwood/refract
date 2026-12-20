@@ -1,13 +1,14 @@
 import * as React from 'react'
 import { isMotionReduced } from '@/lib/reducedMotion'
 import { useSessionsStore } from '@/state/sessions-store'
-import { useSettingsStore } from '@/state/settings-store'
+import { resolveRecordingStyle, useSettingsStore } from '@/state/settings-store'
 import { frontSessionIdOf, useSplitStore } from '@/state/split-store'
 import { useViewStore } from '@/state/view-store'
 import { selectDictationError, useVoiceStore } from '@/state/voice-store'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { failureDetailLine, geminiFailureText, type FailureDetail } from '../settings/gemini-voice-text'
-import type { Settings } from '../../../shared/model'
+import type { Settings, VoiceRecordingStyle } from '../../../shared/model'
+import { createClickToggle } from './clickToggle'
 import { chordDisplay } from './voiceChord'
 import { liveEndAnnouncement, liveViewOf, LiveControls, type LiveControlsProps } from './LiveControls'
 import { ListeningStatus, VoiceErrorAlert } from './ListeningStatus'
@@ -34,6 +35,8 @@ export function detailLineOf(error: FailureDetail | null | undefined): string | 
 export interface ComposerVoiceViewProps {
   enabled: boolean
   chord: string[]
+  /** Click: press to start and again to stop. Hold: record while the button is held. */
+  recordingStyle: VoiceRecordingStyle
   /** The phase of a recording that belongs to this Session's composer, else null. */
   phase: 'listening' | 'transcribing' | null
   elapsedMs: number
@@ -67,7 +70,14 @@ export function ComposerVoiceView(props: ComposerVoiceViewProps) {
     <>
       {props.enabled && (
         <>
-          <MicButton chord={props.chord} listening={props.phase === 'listening'} onStart={props.onStart} onStop={props.onStop} onCancel={props.onCancel} />
+          <MicButton
+            chord={props.chord}
+            listening={props.phase === 'listening'}
+            recordingStyle={props.recordingStyle}
+            onStart={props.onStart}
+            onStop={props.onStop}
+            onCancel={props.onCancel}
+          />
           {props.phase && <ListeningStatus phase={props.phase} elapsedMs={props.elapsedMs} motionReduced={props.motionReduced} />}
           {props.downloadPercent !== null && <span className="text-xs text-muted-foreground tabular-nums">Downloading voice model {props.downloadPercent}%</span>}
           {props.errorCode && (
@@ -148,6 +158,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const enabled = useSettingsStore((s) => s.settings.voiceInputEnabled === true)
   const repliesEnabled = useSettingsStore((s) => s.settings.voiceRepliesEnabled === true)
   const key = useSettingsStore((s) => s.settings.voicePushToTalkKey ?? '')
+  const recordingStyleSetting = useSettingsStore((s) => resolveRecordingStyle(s.settings))
   const available = useVoiceStore((s) => s.available)
   const recording = useVoiceStore((s) => s.status?.recording ?? null)
   const progress = useVoiceStore((s) => s.progress)
@@ -187,7 +198,26 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
   const onCancel = React.useCallback(() => {
     void pending.current.then((started) => { if (started) void useVoiceStore.getState().cancelRecording() })
   }, [])
-  // Keyboard toggle: the recording already exists, so there is no start to wait for.
+  // Click style: one toggle for button, Space/Enter and the retry, so a press during the pending start queues a single stop.
+  const phaseRef = React.useRef(phase)
+  phaseRef.current = phase
+  const clickToggle = React.useMemo(
+    () =>
+      createClickToggle({
+        start: () => {
+          onStart()
+          return pending.current
+        },
+        stop: () => void useVoiceStore.getState().stopRecording(),
+        phase: () => phaseRef.current
+      }),
+    [onStart]
+  )
+  // A style change applies from the next recording, so a running one keeps the style it began with.
+  const styleRef = React.useRef(recordingStyleSetting)
+  if (phase === null) styleRef.current = recordingStyleSetting
+  const recordingStyle = styleRef.current
+  // Keyboard toggle (hold style): the recording already exists, so there is no start to wait for.
   const onToggle = phase === 'listening' ? () => void useVoiceStore.getState().stopRecording() : onStart
 
   React.useEffect(() => {
@@ -294,6 +324,7 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
       <ComposerVoiceView
         enabled={showMic}
         chord={chordDisplay(key)}
+        recordingStyle={recordingStyle}
         phase={phase}
         elapsedMs={Math.max(0, now - startedAt)}
         motionReduced={isMotionReduced()}
@@ -301,8 +332,8 @@ export function ComposerVoice({ sessionId }: { sessionId: string }) {
         errorMessage={focused && lastError ? lastError.message : null}
         errorDetail={detailLineOf(focused ? lastError : null)}
         downloadPercent={downloadPercent}
-        onStart={onToggle}
-        onStop={phase === 'listening' ? onToggle : onStop}
+        onStart={recordingStyle === 'click' ? clickToggle : onToggle}
+        onStop={recordingStyle === 'click' ? clickToggle : phase === 'listening' ? onToggle : onStop}
         onCancel={onCancel}
         onErrorAction={onErrorAction}
         onUseGemini={keySet === true ? () => void chooseGeminiForDictation(document.activeElement, sessionId) : undefined}

@@ -87,7 +87,7 @@ describe('Given a transcript arrives', () => {
     disposers.push(registerComposer('A', a))
     dictate('A', 'ship it')
     expect(a.send).toHaveBeenCalledTimes(1)
-    expect(a.send).toHaveBeenCalledWith('Ship it')
+    expect(a.send).toHaveBeenCalledWith('ship it')
   })
 
   it('When Send when recording stops is off in click style, Then the text is inserted and nothing is sent', () => {

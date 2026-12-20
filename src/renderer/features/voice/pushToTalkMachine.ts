@@ -9,6 +9,8 @@ export type BackendPhase = 'idle' | 'listening' | 'transcribing' | 'error'
 
 export type PttEvent =
   | { type: 'chordDown' }
+  /** Click mode: one press starts, the next stops, and the key release means nothing. */
+  | { type: 'chordPress' }
   | { type: 'chordUp' }
   | { type: 'blur' }
   | { type: 'escape' }
@@ -31,6 +33,9 @@ export function pttReduce(state: PttState, event: PttEvent): PttStep {
     case 'chordDown':
       // Held keys repeat and a second recording is refused app-wide, so only a resting state starts one.
       return state.kind === 'idle' || state.kind === 'error' ? { state: { kind: 'listening', confirmed: false }, command: 'start' } : stay(state)
+    case 'chordPress':
+      // A second press while the start is unconfirmed still stops: the caller holds the stop until the backend accepts the start.
+      return pttReduce(state, { type: state.kind === 'listening' ? 'chordUp' : 'chordDown' })
     case 'chordUp':
       return state.kind === 'listening' ? { state: { kind: 'transcribing' }, command: 'stop' } : stay(state)
     case 'blur':

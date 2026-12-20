@@ -161,6 +161,7 @@ function renderComposerVoice(): string {
     enabled: voiceInputEnabled === true,
     chord: chordDisplay(voicePushToTalkKey ?? ''),
     phase: recording?.sessionId === 's1' ? recording.phase : null,
+    recordingStyle: useSettingsStore.getState().settings.voiceRecordingStyle ?? 'click',
     elapsedMs: 0,
     motionReduced: false,
     errorCode: null,
@@ -172,7 +173,8 @@ function renderComposerVoice(): string {
   })
   return renderToStaticMarkup(createElement(TooltipProvider, null, view))
 }
-const setVoiceEnabled = (voiceInputEnabled: boolean): void => useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceInputEnabled, voiceSendOnRelease: false } })
+const setVoiceEnabled = (voiceInputEnabled: boolean): void =>
+  useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS, voiceInputEnabled, voiceSendOnRelease: false, voiceRecordingStyle: 'hold' } })
 
 /** What MessageInput's Escape branch does with the draft; it stands down when the event was already handled. */
 const composerEscapeClear = (event: FakeKeyEvent): void => {

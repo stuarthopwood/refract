@@ -379,7 +379,8 @@ describe('startPushToTalk (#2500)', () => {
     })
 
     it('Given the start is still pending, When the chord is pressed again, Then one stop follows the start and there is no second start', async () => {
-      const start = Promise.withResolvers<{ ok: true; value: undefined }>()
+      let resolveStart: (value: { ok: true; value: undefined }) => void = () => undefined
+      const start = { promise: new Promise<{ ok: true; value: undefined }>((resolve) => (resolveStart = resolve)), resolve: (value: { ok: true; value: undefined }) => resolveStart(value) }
       voice.startRecording.mockReturnValueOnce(start.promise)
       keydown(SPACE)
       keydown(SPACE)
