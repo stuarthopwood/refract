@@ -1,5 +1,6 @@
-// Settings > Personal Agent > Spoken replies: the switch stays off until the reply voice model is verified. A reference
-// clip is optional because a default British voice downloads with the model; the picker follows so a user can swap it.
+// Settings > Personal Agent > Spoken replies: the switch follows the resolved provider. Gemini needs a saved key and no
+// local model; Local stays off until the reply voice model is verified. A reference clip is optional because a default
+// British voice downloads with the model; the picker follows so a user can swap it.
 import { useEffect } from 'react'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { Button } from '@/components/ui/button'
@@ -7,7 +8,7 @@ import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { useSettingsStore } from '@/state'
 import { useViewStore } from '@/state/view-store'
-import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
+import { effectiveProvider, useVoiceGeminiStore, voiceReadiness, type VoiceReadiness } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
 import type { TtsModelState } from '../../../shared/ipc-voice'
 import { ReplyClipPicker } from './ReplyClipPicker'
@@ -17,13 +18,16 @@ import { VoiceModelPanel } from './VoiceModelPanel'
 interface BlockerInput {
   available: boolean
   model: TtsModelState | null
+  readiness: VoiceReadiness
 }
 
 /** Why the switch cannot be turned on, or null when it can. */
-export function spokenRepliesBlocker({ available, model }: BlockerInput): string | null {
+export function spokenRepliesBlocker({ available, model, readiness }: BlockerInput): string | null {
   if (!available) return 'Spoken replies are not available in this build of Refract.'
+  if (readiness === 'ready') return null
+  if (readiness === 'gemini_missing_key') return 'Add a Gemini API key in Settings > Voice to turn this on.'
   if (model === 'downloading' || model === 'verifying') return 'The reply voice model is still downloading. Turn this on once it is ready.'
-  return model === 'ready' ? null : 'Download the reply voice model below to turn this on.'
+  return 'Download the reply voice model below to turn this on.'
 }
 
 export function SpokenRepliesGroup() {
@@ -34,12 +38,20 @@ export function SpokenRepliesGroup() {
   const keySet = useVoiceGeminiStore((state) => state.keySet)
   const keyStatusError = useVoiceGeminiStore((state) => state.keyStatusError)
   const refreshKeyStatus = useVoiceGeminiStore((state) => state.refreshKeyStatus)
-  const provider = useSettingsStore((state) => effectiveProvider(state.settings, keySet === true, 'replies'))
+  const settings = useSettingsStore((state) => state.settings)
+  const provider = effectiveProvider(settings, keySet === true, 'replies')
   // This page may open before the Voice page has read the key status, and the key decides an unset provider.
   useEffect(() => {
     if (keySet === null) void refreshKeyStatus()
   }, [keySet, refreshKeyStatus])
-  const blocker = spokenRepliesBlocker({ available, model })
+  const readiness = voiceReadiness(settings, keySet, 'replies', model === 'ready')
+  // A saved Gemini choice reads as missing a key until the first status read answers, so say so instead of asking for one.
+  const blocker =
+    keySet === null && readiness === 'gemini_missing_key' && available
+      ? keyStatusError
+        ? "Couldn't check the Gemini API key."
+        : 'Checking the Gemini API key...'
+      : spokenRepliesBlocker({ available, model, readiness })
 
   return (
     <>

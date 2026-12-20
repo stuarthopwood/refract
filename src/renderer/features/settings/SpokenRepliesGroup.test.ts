@@ -91,9 +91,59 @@ describe('Settings > Personal Agent > Spoken replies (#2502, FR-002)', () => {
   })
 
   it('waits_for_a_download_in_progress_and_for_a_status_that_has_not_arrived', () => {
-    expect(spokenRepliesBlocker({ available: true, model: 'downloading' })).toContain('still downloading')
-    expect(spokenRepliesBlocker({ available: true, model: null })).not.toBeNull()
-    expect(spokenRepliesBlocker({ available: false, model: 'ready' })).toContain('not available')
+    expect(spokenRepliesBlocker({ available: true, model: 'downloading', readiness: 'tts_model_missing' })).toContain('still downloading')
+    expect(spokenRepliesBlocker({ available: true, model: null, readiness: 'tts_model_missing' })).not.toBeNull()
+    expect(spokenRepliesBlocker({ available: false, model: 'ready', readiness: 'ready' })).toContain('not available')
+  })
+})
+
+describe('Spoken replies readiness follows the provider (#3019, FR-P2, US7/AC1)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.keyStatusError = null
+  })
+
+  function renderReadiness(keySet: boolean | null, settings: Record<string, unknown>, model: string): string {
+    mocks.keySet = keySet
+    mocks.voice = { available: true, status: { tts: { model, clip: null } } }
+    mocks.settings = { settings, setVoiceRepliesEnabled: vi.fn() }
+    mocks.rows.length = 0
+    return renderToStaticMarkup(createElement(SpokenRepliesGroup))
+  }
+
+  it('Gemini_chosen_with_a_saved_key_enables_the_switch_with_no_local_model_text_and_no_reply_model', () => {
+    const html = renderReadiness(true, { voiceRepliesProvider: 'gemini', voiceRepliesEnabled: true }, 'missing')
+    expect(mocks.rows[0]).toMatchObject({ disabled: false, checked: true, note: undefined })
+    expect(html).not.toContain('Download the reply voice model')
+  })
+
+  it('an_unset_provider_with_a_saved_key_follows_the_key_to_Gemini', () => {
+    renderReadiness(true, {}, 'missing')
+    expect(mocks.rows[0]).toMatchObject({ disabled: false, note: undefined })
+  })
+
+  it('Local_with_a_key_and_no_reply_model_stays_disabled_with_the_download_text', () => {
+    const html = renderReadiness(true, { voiceRepliesProvider: 'local', voiceRepliesEnabled: true }, 'missing')
+    expect(mocks.rows[0]).toMatchObject({ disabled: true, checked: false })
+    expect(html).toContain('Download the reply voice model below to turn this on.')
+  })
+
+  it('Gemini_chosen_without_a_key_is_blocked_by_the_key_not_by_a_download', () => {
+    const html = renderReadiness(false, { voiceRepliesProvider: 'gemini' }, 'ready')
+    expect(mocks.rows[0]).toMatchObject({ disabled: true, checked: false })
+    expect(html).toContain('Add a Gemini API key')
+    expect(html).not.toContain('Download the reply voice model')
+  })
+
+  it('Gemini_while_the_key_status_is_unknown_is_not_ready_and_does_not_ask_for_a_key', () => {
+    const html = renderReadiness(null, { voiceRepliesProvider: 'gemini' }, 'ready')
+    expect(mocks.rows[0]).toMatchObject({ disabled: true })
+    expect(html).not.toContain('Add a Gemini API key')
+  })
+
+  it('a_ready_Gemini_route_has_no_blocker_even_while_the_local_model_downloads', () => {
+    expect(spokenRepliesBlocker({ available: true, model: 'downloading', readiness: 'ready' })).toBeNull()
+    expect(spokenRepliesBlocker({ available: true, model: 'missing', readiness: 'gemini_missing_key' })).toContain('Add a Gemini API key')
   })
 })
 

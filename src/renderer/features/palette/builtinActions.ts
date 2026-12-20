@@ -10,6 +10,7 @@ import { focusedPaneRepository, focusedPaneSessionId, newSessionInFocusedPane } 
 import { useItemSessionDialogStore } from '@/features/sessions/ItemSessionDialogHost'
 import { focusSessionPane } from '@/lib/focus'
 import { useRightPaneStore, useSessionsStore, useSettingsStore, useSplitStore, useThemeStore, useViewStore } from '@/state'
+import { useVoiceGeminiStore, voiceReadiness } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
 import { registerActions, type PaletteAction } from './actionRegistry'
 import { usePaletteStore } from './paletteStore'
@@ -219,7 +220,11 @@ const BUILTIN_ACTIONS: readonly PaletteAction[] = [
     label: 'Dictate (start or stop)',
     group: 'Message box',
     keywords: ['voice', 'speech', 'microphone', 'push to talk'],
-    when: () => useSettingsStore.getState().settings.voiceInputEnabled === true && useVoiceStore.getState().status?.model === 'ready',
+    when: () => {
+      const settings = useSettingsStore.getState().settings
+      const localReady = useVoiceStore.getState().status?.model === 'ready'
+      return settings.voiceInputEnabled === true && voiceReadiness(settings, useVoiceGeminiStore.getState().keySet, 'dictation', localReady) === 'ready'
+    },
     run: () => {
       const voice = useVoiceStore.getState()
       if (voice.activeSessionId) return void voice.stopRecording()

@@ -32,6 +32,7 @@ vi.mock('@/features/sessions/ItemSessionDialogHost', () => ({ useItemSessionDial
 vi.mock('@/lib/focus', () => ({ focusSessionPane: vi.fn(), isFocusStranded: () => false }))
 vi.mock('./paletteStore', () => ({ usePaletteStore: { getState: () => ({ setOpen: vi.fn() }) } }))
 import { canToggleSessionList, toggleSessionList } from '@/features/sessions/toggle-session-list'
+import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { chordMatches, findAction, getActions, type Chord } from './actionRegistry'
 import { registerBuiltinActions } from './builtinActions'
 
@@ -59,9 +60,10 @@ describe('built-in palette actions', () => {
       unregister = registerBuiltinActions()
       return findAction('dictate')!
     }
-    const setup = (enabled: boolean, model: string) => {
-      mocks.settings = { voiceInputEnabled: enabled }
+    const setup = (enabled: boolean, model: string, extra: Record<string, unknown> = {}, keySet: boolean | null = null) => {
+      mocks.settings = { voiceInputEnabled: enabled, ...extra }
       mocks.voice = { status: { model }, activeSessionId: null, startRecording: vi.fn(), stopRecording: vi.fn() }
+      useVoiceGeminiStore.setState({ keySet })
     }
 
     it('is_unavailable_when_voice_is_off', () => {
@@ -77,6 +79,27 @@ describe('built-in palette actions', () => {
     it('is_available_when_enabled_and_the_model_is_ready', () => {
       setup(true, 'ready')
       expect(dictate().when()).toBe(true)
+    })
+
+    it.each([
+      ['Gemini is chosen', { voiceDictationProvider: 'gemini' }],
+      ['the provider is unset', {}]
+    ] as const)('is_available_with_no_speech_model_and_a_saved_key_when_%s (#3019)', (_name, provider) => {
+      setup(true, 'missing', provider, true)
+      expect(dictate().when()).toBe(true)
+    })
+
+    it('is_unavailable_for_Local_with_no_speech_model_even_with_a_key (#3019)', () => {
+      setup(true, 'missing', { voiceDictationProvider: 'local' }, true)
+      expect(dictate().when()).toBe(false)
+    })
+
+    it('is_unavailable_for_Gemini_without_a_key_and_when_voice_input_is_off (#3019)', () => {
+      const action = dictate()
+      setup(true, 'ready', { voiceDictationProvider: 'gemini' }, false)
+      expect(action.when()).toBe(false)
+      setup(false, 'missing', { voiceDictationProvider: 'gemini' }, true)
+      expect(action.when()).toBe(false)
     })
 
     it('starts_for_the_focused_session_then_stops_while_recording', () => {

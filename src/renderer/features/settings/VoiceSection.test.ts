@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as VoiceStoreModule from '@/state/voice-store'
+import type * as GeminiStoreModule from '@/state/voice-gemini-store'
 import { VOICE_CREDIT, VoiceSection } from './VoiceSection'
 
 const mocks = vi.hoisted(() => ({
@@ -12,8 +13,18 @@ const mocks = vi.hoisted(() => ({
   voice: {} as Record<string, unknown>,
   setVoiceInputEnabled: vi.fn(),
   setVoiceSendOnRelease: vi.fn(),
-  rows: [] as { id: string; label: string; checked: boolean; disabled?: boolean; onCheckedChange: (checked: boolean) => void }[]
+  keySet: null as boolean | null,
+  rows: [] as { id: string; label: string; checked: boolean; disabled?: boolean; note?: unknown; onCheckedChange: (checked: boolean) => void }[]
 }))
+
+// A server render reads zustand's initial state, so setState would never reach the component.
+vi.mock('@/state/voice-gemini-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof GeminiStoreModule>()
+  return {
+    ...actual,
+    useVoiceGeminiStore: (select: (state: object) => unknown) => select({ ...actual.useVoiceGeminiStore.getState(), keySet: mocks.keySet })
+  }
+})
 
 vi.mock('@/state', () => ({
   useSettingsStore: (select: (state: object) => unknown) =>
@@ -43,7 +54,10 @@ function render(settings: Record<string, unknown>, model: string | null): string
 const row = (id: string) => mocks.rows.find((r) => r.id === id)!
 
 describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.keySet = null
+  })
 
   it('renders_both_switches_off_by_default_in_the_order_input_key_send', () => {
     const html = render({}, 'missing')
@@ -65,6 +79,36 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
     expect(row('voice-input')).toMatchObject({ checked: true, disabled: false })
     row('voice-input').onCheckedChange(false)
     expect(mocks.setVoiceInputEnabled).toHaveBeenCalledWith(false)
+  })
+
+  describe('readiness follows the dictation provider (#3019, FR-P2, US7/AC1)', () => {
+    it.each([
+      ['Gemini is chosen', { voiceDictationProvider: 'gemini' }],
+      ['the provider is unset', {}]
+    ] as const)('turns_on_with_no_speech_model_and_a_saved_key_when_%s', (_name, provider) => {
+      mocks.keySet = true
+      render({ voiceInputEnabled: true, ...provider }, 'missing')
+      expect(row('voice-input')).toMatchObject({ checked: true, disabled: false, note: undefined })
+    })
+
+    it('stays_off_with_the_download_note_for_Local_and_no_speech_model_even_with_a_key', () => {
+      mocks.keySet = true
+      render({ voiceInputEnabled: true, voiceDictationProvider: 'local' }, 'missing')
+      expect(row('voice-input')).toMatchObject({ checked: false, disabled: true, note: 'Download the speech model below to turn this on.' })
+    })
+
+    it('stays_off_asking_for_a_key_when_Gemini_is_chosen_without_one', () => {
+      mocks.keySet = false
+      render({ voiceInputEnabled: true, voiceDictationProvider: 'gemini' }, 'ready')
+      expect(row('voice-input')).toMatchObject({ checked: false, disabled: true })
+      expect(String(row('voice-input').note)).toContain('Gemini API key')
+    })
+
+    it('Gemini_with_a_key_turns_on_while_the_speech_status_has_not_arrived', () => {
+      mocks.keySet = true
+      render({ voiceInputEnabled: true, voiceDictationProvider: 'gemini' }, null)
+      expect(row('voice-input')).toMatchObject({ checked: true, disabled: false })
+    })
   })
 
   it('writes_send_on_release_through_its_setter', () => {
