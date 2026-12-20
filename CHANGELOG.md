@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.84.1 (2026-12-20)
+
+### Fixes
+
+- fix(scripts): canonicalise --repo and --root in worktrees:reap (https://github.com/stuarthopwood/refract/pull/3063)
+
 ## v0.84.0 (2026-12-20)
 
 ### Features
