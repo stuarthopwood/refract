@@ -147,4 +147,14 @@ describe('ChecklistRow dependencies agree for one checklist', () => {
     // The label is text-xs leading-none (12px); pt-4 is 16px. Mutation: shrink the top padding below the label's height.
     for (const html of [render(free), render(chain)]) expect(html).toMatch(/<li[^>]*class="[^"]*\bpy-4\b/)
   })
+
+  it('places_the_dependency_label_inside_the_card_top_edge_with_all_four_corners_rounded', () => {
+    // Mutation: put the label back on top-0 with rounded-b-sm, which clips it against the card's rounded top corners.
+    hover('i4')
+    const label = render(chain).match(/<span data-dependency-label[^>]*>/)?.[0]
+    expect(label).toMatch(/class="[^"]*\btop-1\b/)
+    expect(label).toMatch(/class="[^"]*\brounded-sm\b/)
+    expect(label).not.toMatch(/class="[^"]*\btop-0\b/)
+    expect(label).not.toMatch(/class="[^"]*\brounded-b-sm\b/)
+  })
 })
