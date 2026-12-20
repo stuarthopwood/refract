@@ -40,12 +40,12 @@ const tagClasses = (tag: string | undefined): string[] => (/class="([^"]*)"/.exe
 
 // Line 1's grid, its owner/Next cell and the controls cell, found by their own classes so the lookups survive a reorder of unrelated rows.
 const line1 = (html: string) => {
-  const gridAt = html.search(/<div[^>]*class="[^"]*\bgrid-cols-\[18px/)
+  const gridAt = html.search(/<div(?=[^>]*\bclass="[^"]*\bgrid-cols-\[18px)/)
   expect(gridAt).toBeGreaterThanOrEqual(0)
   const inGrid = html.slice(gridAt)
   const grid = /<div[^>]*>/.exec(inGrid)?.[0]
-  const owner = /<span[^>]*class="[^"]*\bflex-wrap\b[^"]*\bitems-center\b[^"]*"[^>]*>/.exec(inGrid)?.[0]
-  const controls = /<div[^>]*class="[^"]*\bcol-start-2\b[^"]*"[^>]*>/.exec(inGrid.slice(1))?.[0]
+  const owner = /<span(?=[^>]*\bclass="[^"]*(?=[^"]*\bflex-wrap\b)(?=[^"]*\bitems-center\b))[^>]*>/.exec(inGrid)?.[0]
+  const controls = /<div(?=[^>]*\bclass="[^"]*\bcol-start-2\b)[^>]*>/.exec(inGrid.slice(1))?.[0]
   return { grid: tagClasses(grid), owner: tagClasses(owner), controls: tagClasses(controls) }
 }
 
@@ -111,7 +111,7 @@ describe('ChecklistRow narrow-container layout', () => {
   it('the_tab_order_stays_checkbox_then_title_then_owner_and_next_then_controls', () => {
     // Reflow is CSS only; moving the owner cell in the DOM would change Tab and screen-reader order.
     const html = render({ isNext: true })
-    const order = ['role="checkbox"', 'data-checklist-number', 'data-slot="next-badge"', 'aria-label="Run with agent'].map((needle) => html.indexOf(needle))
+    const order = ['role="checkbox"', 'data-checklist-number', '@xs:col-start-3', 'data-slot="next-badge"', 'aria-label="Run with agent'].map((needle) => html.indexOf(needle))
     expect(order.every((at) => at >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
