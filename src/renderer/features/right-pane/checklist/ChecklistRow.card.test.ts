@@ -104,7 +104,10 @@ describe('ChecklistRow narrow-container layout', () => {
   it('the_controls_cell_spans_two_columns_only_from_the_xs_width_so_narrow_never_gets_an_implicit_third_column', () => {
     // Mutation: restore an unconditional col-span-2 on the two-column narrow grid.
     const { controls } = line1(render())
-    expect(controls).toEqual(expect.arrayContaining(['col-start-2', '@xs:col-span-2']))
+    // A variant shorthand span resets the base start, so the variant needs its own start.
+    expect(controls).toEqual(
+      expect.arrayContaining(['col-start-2', '@xs:col-start-2', '@xs:col-span-2']),
+    )
     expect(controls).not.toContain('col-span-2')
   })
 
