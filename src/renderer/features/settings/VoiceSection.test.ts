@@ -1,8 +1,10 @@
-// No jsdom: the section is rendered to a string and each switch is read through the props the real switch row receives.
-import { createElement } from 'react'
+// No jsdom: the section is rendered to a string and each switch is read through the props the real switch row receives; the style control through the ToggleGroup it renders.
+import { createElement, isValidElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingSwitchRow as SettingSwitchRowComponent } from '@/components/SettingSwitchRow'
+import { ToggleGroup } from '@/components/ui/toggle-group'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as VoiceStoreModule from '@/state/voice-store'
 import type * as GeminiStoreModule from '@/state/voice-gemini-store'
@@ -13,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   voice: {} as Record<string, unknown>,
   setVoiceInputEnabled: vi.fn(),
   setVoiceSendOnRelease: vi.fn(),
+  setVoiceRecordingStyle: vi.fn(),
   keySet: null as boolean | null,
   keyStatusError: null as { code: string; message: string } | null,
   rows: [] as { id: string; label: string; checked: boolean; disabled?: boolean; note?: unknown; onCheckedChange: (checked: boolean) => void }[]
@@ -29,7 +32,7 @@ vi.mock('@/state/voice-gemini-store', async (importOriginal) => {
 
 vi.mock('@/state', () => ({
   useSettingsStore: (select: (state: object) => unknown) =>
-    select({ settings: mocks.settings, setVoiceInputEnabled: mocks.setVoiceInputEnabled, setVoiceSendOnRelease: mocks.setVoiceSendOnRelease, setVoicePushToTalkKey: vi.fn() })
+    select({ settings: mocks.settings, setVoiceInputEnabled: mocks.setVoiceInputEnabled, setVoiceSendOnRelease: mocks.setVoiceSendOnRelease, setVoiceRecordingStyle: mocks.setVoiceRecordingStyle, setVoicePushToTalkKey: vi.fn() })
 }))
 vi.mock('@/state/voice-store', async (importOriginal) => {
   const actual = await importOriginal<typeof VoiceStoreModule>()
@@ -54,6 +57,24 @@ function render(settings: Record<string, unknown>, model: string | null): string
 
 const row = (id: string) => mocks.rows.find((r) => r.id === id)!
 
+type GroupElement = ReactElement<{ onValueChange: (value: string) => void }>
+
+function findGroup(node: ReactNode): GroupElement | undefined {
+  if (!isValidElement(node)) return undefined
+  if (node.type === ToggleGroup) return node as GroupElement
+  const { props } = node
+  if (typeof props !== 'object' || props === null || !('children' in props)) return undefined
+  const children = props.children as ReactNode
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const found = findGroup(child)
+    if (found) return found
+  }
+  return undefined
+}
+
+const styleRadios = (html: string) => [...html.matchAll(/<button[^>]*role="radio"[^>]*id="voice-recording-style-([a-z]+)"[^>]*>([^<]*)<\/button>/g)]
+const checkedStyles = (html: string) => styleRadios(html).filter((m) => m[0].includes('aria-checked="true"')).map((m) => m[1])
+
 describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -61,14 +82,63 @@ describe('Settings > Voice (#2500, FR-001, FR-009)', () => {
     mocks.keyStatusError = null
   })
 
-  it('renders_both_switches_off_by_default_in_the_order_input_key_send', () => {
+  it('renders_the_switches_off_by_default_in_the_order_input_style_key_send', () => {
     const html = render({}, 'missing')
     expect(mocks.rows.map((r) => [r.label, r.checked])).toEqual([
       ['Voice input', false],
-      ['Send on release', false]
+      ['Send when recording stops', false]
     ])
-    expect(html.indexOf('Voice input')).toBeLessThan(html.indexOf('Push-to-talk key'))
-    expect(html.indexOf('Push-to-talk key')).toBeLessThan(html.indexOf('Send on release'))
+    expect(html.indexOf('Voice input')).toBeLessThan(html.indexOf('Recording style'))
+    expect(html.indexOf('Recording style')).toBeLessThan(html.indexOf('Push-to-talk key'))
+    expect(html.indexOf('Push-to-talk key')).toBeLessThan(html.indexOf('Send when recording stops'))
+  })
+
+  describe('recording style (#3023, FR-980)', () => {
+    it('offers_click_then_hold_with_the_two_labels', () => {
+      const html = render({}, 'ready')
+      expect(styleRadios(html).map((m) => [m[1], m[2]])).toEqual([
+        ['click', 'Click to start and stop'],
+        ['hold', 'Hold to talk']
+      ])
+    })
+
+    it.each([
+      ['never_written', {}],
+      ['unknown', { voiceRecordingStyle: 'tap' }]
+    ])('checks_only_click_when_the_style_is_%s', (_name, settings) => {
+      expect(checkedStyles(render(settings, 'ready'))).toEqual(['click'])
+    })
+
+    it('checks_only_hold_when_hold_is_saved', () => {
+      expect(checkedStyles(render({ voiceRecordingStyle: 'hold' }, 'ready'))).toEqual(['hold'])
+    })
+
+    it('writes_the_chosen_style_through_its_setter', () => {
+      render({}, 'ready')
+      findGroup(VoiceSection())!.props.onValueChange('hold')
+      expect(mocks.setVoiceRecordingStyle).toHaveBeenCalledExactlyOnceWith('hold')
+    })
+
+    it.each([[''], ['tap']])('writes_nothing_when_the_control_reports_%j', (value) => {
+      render({}, 'ready')
+      findGroup(VoiceSection())!.props.onValueChange(value)
+      expect(mocks.setVoiceRecordingStyle).not.toHaveBeenCalled()
+    })
+
+    it('describes_the_key_as_press_once_in_click_mode_and_hold_in_hold_mode', () => {
+      const click = render({}, 'ready')
+      expect(click).toContain('Press once to start and again to stop')
+      expect(click).not.toContain('Hold while you speak')
+      const hold = render({ voiceRecordingStyle: 'hold' }, 'ready')
+      expect(hold).toContain('Hold while you speak')
+      expect(hold).not.toContain('Press once to start and again to stop')
+    })
+
+    it('no_longer_says_the_key_is_always_held', () => {
+      const html = render({}, 'ready')
+      expect(html).not.toContain('by holding a key')
+      expect(html).not.toContain('Send on release')
+    })
   })
 
   it.each(['missing', 'downloading', 'corrupt'])('keeps_voice_input_off_and_disabled_while_the_model_is_%s_even_if_the_setting_is_on', (model) => {

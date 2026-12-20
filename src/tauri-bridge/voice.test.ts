@@ -17,6 +17,7 @@ describe('voiceBridge', () => {
   it.each([
     ['setInputEnabled', true, 'settings.setVoiceInputEnabled', { enabled: true }],
     ['setSendOnRelease', false, 'settings.setVoiceSendOnRelease', { enabled: false }],
+    ['setRecordingStyle', 'hold', 'settings.setVoiceRecordingStyle', { style: 'hold' }],
     ['setRepliesEnabled', true, 'settings.setVoiceRepliesEnabled', { enabled: true }],
     ['download', 'tts', 'voice.download', { model: 'tts' }],
     ['cancelDownload', 'tts', 'voice.cancelDownload', { model: 'tts' }],
