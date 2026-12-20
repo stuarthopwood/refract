@@ -196,3 +196,52 @@ async fn switching_replies_off_keeps_the_clip() {
     assert!(!saved.voice.replies_enabled);
     assert_eq!(saved.voice.reply_clip.as_deref(), Some("a.wav"));
 }
+
+#[tokio::test]
+async fn an_empty_file_reads_the_click_recording_style() {
+    let dir = scratch_dir().await;
+    let store = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(store.get().voice.recording_style, RecordingStyle::Click);
+}
+
+#[tokio::test]
+async fn both_recording_styles_round_trip_under_their_lowercase_names() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    for (style, name) in [
+        (RecordingStyle::Hold, "hold"),
+        (RecordingStyle::Click, "click"),
+    ] {
+        let saved = store.set_voice_recording_style(style).await.unwrap();
+        assert_eq!(saved.voice.recording_style, style);
+        let reopened = SettingsStore::open(&dir).await.unwrap();
+        assert_eq!(reopened.get().voice.recording_style, style);
+        let disk: Value =
+            serde_json::from_slice(&tokio::fs::read(dir.join("settings.json")).await.unwrap())
+                .unwrap();
+        assert_eq!(disk[RECORDING_STYLE_KEY], json!(name));
+        assert!(!reopened.get().extra.contains_key(RECORDING_STYLE_KEY));
+    }
+}
+
+#[tokio::test]
+async fn the_recording_style_leaves_send_on_release_alone() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store.set_voice_send_on_release(true).await.unwrap();
+    let saved = store
+        .set_voice_recording_style(RecordingStyle::Hold)
+        .await
+        .unwrap();
+    assert!(saved.voice.send_on_release);
+}
+
+#[test]
+fn an_unknown_or_wrong_typed_stored_recording_style_reads_as_click() {
+    for stored in [json!("toggle"), json!("Hold"), json!(""), json!(1), json!(null)] {
+        let read = parse(&object(json!({ RECORDING_STYLE_KEY: stored })));
+        assert_eq!(read.recording_style, RecordingStyle::Click, "{stored}");
+    }
+    let read = parse(&object(json!({ RECORDING_STYLE_KEY: "hold" })));
+    assert_eq!(read.recording_style, RecordingStyle::Hold);
+}
