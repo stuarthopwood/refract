@@ -12,9 +12,9 @@ use crate::store::character_packs::{
     check_frame_names, parse_manifest, MANIFEST_FILE, MAX_FRAME_BYTES, MAX_MANIFEST_BYTES,
 };
 
-const MAX_ARCHIVE_BYTES: u64 = 20 * 1024 * 1024;
+pub(crate) const MAX_ARCHIVE_BYTES: u64 = 20 * 1024 * 1024;
 /// The manifest, six frames and at most one folder entry.
-const MAX_ZIP_ENTRIES: usize = 8;
+pub(crate) const MAX_ZIP_ENTRIES: usize = 8;
 
 type Archive = ZipArchive<BufReader<File>>;
 
@@ -31,17 +31,22 @@ pub(super) fn read_zip(path: &Path) -> Result<PackBytes, ImportError> {
         return Err(unreadable(&"the chosen path is not a file"));
     }
     if meta.len() > MAX_ARCHIVE_BYTES {
-        return Err(ImportError::TooLarge(
-            "the zip is larger than 20 MiB".to_string(),
-        ));
+        return Err(ImportError::TooLarge(format!(
+            "the zip is larger than {}",
+            format_bytes(MAX_ARCHIVE_BYTES)
+        )));
     }
     let mut archive = ZipArchive::new(BufReader::new(file)).map_err(zip_failure)?;
-    archive.validate_header_consistency().map_err(zip_failure)?;
+    // Cheapest refusals first: validation below walks every entry.
     if archive.len() > MAX_ZIP_ENTRIES {
-        return Err(ImportError::Invalid(
-            "the zip holds more than 8 entries".to_string(),
-        ));
+        return Err(ImportError::Invalid(format!(
+            "the zip holds more than {MAX_ZIP_ENTRIES} entries"
+        )));
     }
+    if archive.has_duplicate_names() {
+        return Err(duplicate_name());
+    }
+    archive.validate_header_consistency().map_err(zip_failure)?;
     let entries = scan_entries(&mut archive)?;
     let files = top_level_files(&entries)?;
 
@@ -54,7 +59,10 @@ pub(super) fn read_zip(path: &Path) -> Result<PackBytes, ImportError> {
         &mut archive,
         manifest_index,
         MAX_MANIFEST_BYTES,
-        format!("{MANIFEST_FILE} is larger than 64 KiB"),
+        format!(
+            "{MANIFEST_FILE} is larger than {}",
+            format_bytes(MAX_MANIFEST_BYTES)
+        ),
     )?;
     let manifest = parse_manifest(&manifest_raw)
         .map_err(|reason| ImportError::NotAPack(format!("{MANIFEST_FILE} {reason}")))?;
@@ -73,7 +81,7 @@ pub(super) fn read_zip(path: &Path) -> Result<PackBytes, ImportError> {
             &mut archive,
             index,
             MAX_FRAME_BYTES,
-            "a frame is larger than 2 MiB".to_string(),
+            format!("a frame is larger than {}", format_bytes(MAX_FRAME_BYTES)),
         )?;
         read.insert(leaf, bytes);
     }
@@ -123,9 +131,7 @@ fn scan_entries(archive: &mut Archive) -> Result<Vec<Entry>, ImportError> {
             ));
         }
         if !seen.insert(name.clone()) {
-            return Err(ImportError::Invalid(
-                "the zip holds the same entry name twice".to_string(),
-            ));
+            return Err(duplicate_name());
         }
         entries.push(Entry {
             name,
@@ -201,6 +207,23 @@ fn read_capped(
         return Err(ImportError::TooLarge(too_large));
     }
     Ok(bytes)
+}
+
+fn duplicate_name() -> ImportError {
+    ImportError::Invalid("the zip holds the same entry name twice".to_string())
+}
+
+/// Whole MiB or KiB for the limits, which are all exact multiples.
+fn format_bytes(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = KIB * 1024;
+    if bytes.is_multiple_of(MIB) {
+        format!("{} MiB", bytes / MIB)
+    } else if bytes.is_multiple_of(KIB) {
+        format!("{} KiB", bytes / KIB)
+    } else {
+        format!("{bytes} bytes")
+    }
 }
 
 fn unsupported() -> ImportError {
