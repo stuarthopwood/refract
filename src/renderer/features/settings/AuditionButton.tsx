@@ -22,7 +22,7 @@ export function AuditionButton({ voiceId, voiceName, unavailableReasonId, errorI
   const auditionVoice = useVoiceGeminiStore((store) => store.auditionVoice)
   const auditionError = useVoiceGeminiStore((store) => store.auditionError)
   const speaking = useVoiceStore((store) => store.speaking !== null)
-  const stopSpeaking = useVoiceStore((store) => store.stopSpeaking)
+  const cancelAudition = useVoiceGeminiStore((store) => store.cancelAudition)
   const blocked = unavailableReasonId !== undefined && !state.playing
   const describedBy = [blocked ? unavailableReasonId : undefined, errorId].filter(Boolean).join(' ') || undefined
 
@@ -38,7 +38,7 @@ export function AuditionButton({ voiceId, voiceName, unavailableReasonId, errorI
 
   const press = async (): Promise<void> => {
     if (state.playing) {
-      await stopSpeaking()
+      cancelAudition()
       dispatch({ type: 'stopped' })
       return
     }

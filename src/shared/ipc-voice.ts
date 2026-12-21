@@ -249,7 +249,8 @@ export interface VoiceApi {
   /** Resolves once the backend accepted the start; a refusal is the request error, a Gemini connection failure a `voice:liveError`. */
   liveStart(sessionId: string, options?: { localOnce?: boolean }): Promise<Result<void>>
   liveStop(): Promise<Result<void>>
-  stopSpeaking(): Promise<Result<void>>
+  /** Stops all speech; with a `replyId` the host stops only that reply, if it is the one playing or pending, and otherwise does nothing. */
+  stopSpeaking(replyId?: string): Promise<Result<void>>
   /** `null` when the dialog was cancelled. */
   pickReplyClip(): Promise<Result<TtsStatus | null>>
   removeReplyClip(): Promise<Result<TtsStatus>>

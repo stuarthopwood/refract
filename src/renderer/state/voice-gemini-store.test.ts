@@ -21,7 +21,8 @@ const bridge = {
   geminiRemoveCustomVoice: vi.fn(),
   geminiCheckCustomVoices: vi.fn(),
   geminiAudition: vi.fn(),
-  setVoiceLiveFallbackVoice: vi.fn()
+  setVoiceLiveFallbackVoice: vi.fn(),
+  stopSpeaking: vi.fn()
 }
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
@@ -609,36 +610,45 @@ describe('Gemini voices (#2932, FR-V1 to FR-V6)', () => {
     expect(store().auditionError?.code).toBe('gemini_error')
   })
 
-  describe('a pending sample (#3046)', () => {
+  describe('cancelling a sample stops it by its own reply id (#3046)', () => {
     it('remembers_the_replyId_the_audition_call_returned', async () => {
       bridge.geminiAudition.mockResolvedValueOnce(ok({ replyId: 'audition-5' }))
       await store().auditionVoice('Kore')
       expect(store().auditionReplyId).toBe('audition-5')
-      expect(store().cancelledAuditionId).toBeNull()
+      expect(bridge.stopSpeaking).not.toHaveBeenCalled()
     })
 
-    it('cancelling_marks_that_sample_and_forgets_it_as_pending', async () => {
+    it('a_cancel_after_the_id_is_known_sends_the_scoped_stop_at_once_and_forgets_the_sample', async () => {
       bridge.geminiAudition.mockResolvedValueOnce(ok({ replyId: 'audition-5' }))
       await store().auditionVoice('Kore')
       store().cancelAudition()
-      expect(store().cancelledAuditionId).toBe('audition-5')
+      expect(bridge.stopSpeaking).toHaveBeenCalledExactlyOnceWith('audition-5')
       expect(store().auditionReplyId).toBeNull()
     })
 
-    it('a_cancel_while_the_call_is_in_flight_cancels_the_sample_that_comes_back', async () => {
+    it('a_cancel_while_the_call_is_in_flight_sends_the_scoped_stop_when_the_id_comes_back', async () => {
       let finish: (result: unknown) => void = () => undefined
       bridge.geminiAudition.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
       const pending = store().auditionVoice('Kore')
       store().cancelAudition()
+      expect(bridge.stopSpeaking).not.toHaveBeenCalled()
       finish(ok({ replyId: 'audition-6' }))
       await pending
-      expect(store().cancelledAuditionId).toBe('audition-6')
+      expect(bridge.stopSpeaking).toHaveBeenCalledExactlyOnceWith('audition-6')
       expect(store().auditionReplyId).toBeNull()
     })
 
-    it('cancelling_with_no_sample_marks_nothing', () => {
+    it('cancelling_with_no_sample_sends_no_stop_at_all_so_an_ordinary_reply_is_never_stopped', () => {
       store().cancelAudition()
-      expect(store().cancelledAuditionId).toBeNull()
+      expect(bridge.stopSpeaking).not.toHaveBeenCalled()
+    })
+
+    it('a_second_cancel_does_not_stop_the_same_sample_twice', async () => {
+      bridge.geminiAudition.mockResolvedValueOnce(ok({ replyId: 'audition-7' }))
+      await store().auditionVoice('Kore')
+      store().cancelAudition()
+      store().cancelAudition()
+      expect(bridge.stopSpeaking).toHaveBeenCalledOnce()
     })
   })
 })

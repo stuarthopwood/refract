@@ -54,7 +54,7 @@ export function voiceBridge(
     liveStop: () => request<void>(IPC_VOICE_REQUESTS.LIVE_STOP),
     speak: (sessionId, replyId, index, text, localOnce) =>
       request<void>(IPC_VOICE_REQUESTS.SPEAK, localOnce ? { sessionId, replyId, index, text, localOnce } : { sessionId, replyId, index, text }),
-    stopSpeaking: () => request<void>(IPC_VOICE_REQUESTS.STOP_SPEAKING),
+    stopSpeaking: (replyId) => request<void>(IPC_VOICE_REQUESTS.STOP_SPEAKING, ...(replyId === undefined ? [] : [{ replyId }])),
     pickReplyClip: () => request<TtsStatus | null>(IPC_VOICE_REQUESTS.PICK_REPLY_CLIP),
     removeReplyClip: () => request<TtsStatus>(IPC_VOICE_REQUESTS.REMOVE_REPLY_CLIP),
     onState: (handler) => on<VoiceStatus>(IPC_VOICE_EVENTS.STATE, handler),

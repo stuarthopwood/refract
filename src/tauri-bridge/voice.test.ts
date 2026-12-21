@@ -49,6 +49,13 @@ describe('voiceBridge', () => {
     ])
   })
 
+  it('stop_speaking_names_the_reply_only_when_one_is_given_so_a_plain_stop_stays_global', async () => {
+    const { request, bridge } = setup()
+    await bridge.stopSpeaking('r1')
+    await bridge.stopSpeaking()
+    expect(request.mock.calls).toEqual([['voice.stopSpeaking', { replyId: 'r1' }], ['voice.stopSpeaking']])
+  })
+
   it('start_recording_and_speak_send_local_once_only_when_it_is_true_so_older_payloads_are_unchanged', async () => {
     const { request, bridge } = setup()
     await bridge.startRecording('s1', true)

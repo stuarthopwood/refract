@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   effects: [] as (() => void)[],
   audition: vi.fn(),
-  stop: vi.fn(),
+  cancel: vi.fn(),
   speaking: null as unknown,
   auditionError: null as unknown
 }))
@@ -24,10 +24,10 @@ vi.mock('react', async (importOriginal) => ({
   }
 }))
 vi.mock('@/state/voice-gemini-store', () => ({
-  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ auditionVoice: mocks.audition, auditionError: mocks.auditionError })
+  useVoiceGeminiStore: (select: (state: object) => unknown) => select({ auditionVoice: mocks.audition, auditionError: mocks.auditionError, cancelAudition: mocks.cancel })
 }))
 vi.mock('@/state/voice-store', () => ({
-  useVoiceStore: Object.assign((select: (state: object) => unknown) => select({ speaking: mocks.speaking, stopSpeaking: mocks.stop }), { getState: () => ({ speaking: mocks.speaking }) })
+  useVoiceStore: Object.assign((select: (state: object) => unknown) => select({ speaking: mocks.speaking }), { getState: () => ({ speaking: mocks.speaking }) })
 }))
 
 import { AuditionButton } from './AuditionButton'
@@ -59,7 +59,7 @@ beforeEach(() => {
   mocks.auditionError = null
   mocks.dispatch.mockReset()
   mocks.audition.mockReset().mockResolvedValue(true)
-  mocks.stop.mockReset().mockResolvedValue(undefined)
+  mocks.cancel.mockReset()
 })
 
 describe('AuditionButton', () => {
@@ -115,10 +115,10 @@ describe('AuditionButton', () => {
     expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'speaking', speaking: true })
   })
 
-  it('Stop stops speech and announces Stopped', async () => {
+  it('Stop cancels the sample by its id through the store, never a global stop, and announces Stopped', async () => {
     mocks.state = { playing: true, sawSpeaking: true, announcement: '' }
     await click(view().button)
-    expect(mocks.stop).toHaveBeenCalledOnce()
+    expect(mocks.cancel).toHaveBeenCalledOnce()
     expect(mocks.dispatch).toHaveBeenCalledWith({ type: 'stopped' })
     expect(mocks.audition).not.toHaveBeenCalled()
   })
