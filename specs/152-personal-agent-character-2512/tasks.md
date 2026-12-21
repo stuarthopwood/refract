@@ -208,4 +208,4 @@ Spec FR-056 to FR-077, SC-022 to SC-024, clarification 17; contract [avatar-ipc.
 
 ### Gate (merge lane)
 
-- [ ] **T395** Full verification in the merge lane: `pnpm ci:local --full` (the Rust inputs changed), the live check at true 200% zoom through `zoom.json` with a scratch data dir holding one valid pack, one rejected pack, a vanished stored id and 51 folders (`skill://refract-tauri-live-check-isolation`), then the five-reviewer gate. Depends on: T387, T392, T393. SC-022 to SC-024.
+- [X] **T395** Full verification in the merge lane: `pnpm ci:local --full` (the Rust inputs changed), the live check at true 200% zoom through `zoom.json` with a scratch data dir holding one valid pack, one rejected pack, a vanished stored id and 51 folders (`skill://refract-tauri-live-check-isolation`), then the five-reviewer gate. Depends on: T387, T392, T393. SC-022 to SC-024.
