@@ -313,10 +313,24 @@ impl<S: Spawner> Inner<S> {
     /// Drops the queue and silences output, and returns once the sidecar said it did. Every reply
     /// in flight is ignored from here on.
     pub(super) async fn stop_speaking(self: &Arc<Self>) {
+        self.silence(None).await;
+    }
+
+    /// `only` stops that reply alone: the sidecar's stop drops its whole queue, so it is sent only
+    /// when no other reply has a sentence queued there.
+    pub(super) async fn silence(self: &Arc<Self>, only: Option<&str>) {
         let (client, acknowledged) = {
             let mut guard = self.lock();
             let state = &mut *guard;
-            state.speech.kill_all();
+            match only {
+                None => state.speech.kill_all(),
+                Some(reply_id) => {
+                    state.speech.kill(reply_id);
+                    if state.speech.sent.iter().any(|s| s.reply_id != reply_id) {
+                        return;
+                    }
+                }
+            }
             let Some(process) = state.process.as_ref() else {
                 return;
             };
@@ -497,6 +511,14 @@ impl<S: Spawner> SpeakManager<S> {
     /// Idempotent; resolves once output is silent.
     pub async fn stop_speaking(&self) {
         self.inner.stop_speaking().await;
+    }
+
+    /// Stops one reply: its later sentences are dropped and its queued audio is silenced, while
+    /// any other reply carries on. The gate keeps a sentence of another reply from being sent
+    /// between the check and the sidecar's stop.
+    pub async fn stop_reply(&self, reply_id: &str) {
+        let _turn = self.gate.lock().await;
+        self.inner.silence(Some(reply_id)).await;
     }
 
     /// Only a Personal Agent speaks, and only while spoken replies are on.

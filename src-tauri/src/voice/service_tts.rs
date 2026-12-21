@@ -388,6 +388,13 @@ impl VoiceService {
         self.tts.speak.stop_speaking().await;
     }
 
+    /// Stops one reply, cloud or local, and leaves every other reply speaking. It works for a
+    /// reply that has not sent a sentence yet, so its first sentence is refused when it comes.
+    pub async fn stop_reply(&self, reply_id: &str) {
+        self.tts.cloud.stop_reply(reply_id);
+        self.tts.speak.stop_reply(reply_id).await;
+    }
+
     /// The Gemini-voiced reply pipeline; it shares this service's player, so stops reach both.
     pub fn cloud_speaker(&self) -> &CloudSpeaker {
         &self.tts.cloud

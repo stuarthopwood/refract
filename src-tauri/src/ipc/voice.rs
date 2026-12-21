@@ -263,9 +263,25 @@ pub fn speak(state: AppState, args: Vec<Value>) -> HandlerFuture {
     })
 }
 
-pub fn stop_speaking(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+/// `{ replyId?: non-empty string }`; with an id only that reply stops, without one all speech does.
+fn reply_id_arg(args: &[Value]) -> Result<Option<String>, IpcError> {
+    match args.first().and_then(|payload| payload.get("replyId")) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => match value.as_str().filter(|id| !id.is_empty()) {
+            Some(id) => Ok(Some(id.to_owned())),
+            None => Err(invalid_argument(
+                "voice.stopSpeaking expects { replyId?: non-empty string }",
+            )),
+        },
+    }
+}
+
+pub fn stop_speaking(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        state.voice.stop_speaking().await;
+        match reply_id_arg(&args)? {
+            Some(reply_id) => state.voice.stop_reply(&reply_id).await,
+            None => state.voice.stop_speaking().await,
+        }
         Ok(Value::Null)
     })
 }

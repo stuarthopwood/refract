@@ -441,6 +441,107 @@ async fn stop_speaking_silences_the_reply() {
     assert!(events_named(&fakes, "voice:speakError").is_empty());
 }
 
+fn stop_reply_args(reply_id: &str) -> Vec<Value> {
+    vec![json!({ "replyId": reply_id })]
+}
+
+#[tokio::test]
+async fn a_stop_for_a_reply_that_has_not_started_means_it_is_never_spoken() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+
+    let stopped = stop_speaking(state.clone(), stop_reply_args("r1"))
+        .await
+        .expect("stopped");
+    let late = speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .expect("a stopped reply's sentence is dropped, not refused");
+    settle().await;
+
+    assert_eq!(stopped, Value::Null);
+    assert_eq!(late, Value::Null);
+    assert_eq!(fakes.spawns.load(Ordering::SeqCst), 0);
+    assert!(events_named(&fakes, "voice:speakState").is_empty());
+    assert!(events_named(&fakes, "voice:speakError").is_empty());
+}
+
+#[tokio::test]
+async fn a_stop_for_another_reply_leaves_the_speaking_reply_alone() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .unwrap();
+    settle().await;
+
+    stop_speaking(state.clone(), stop_reply_args("sample"))
+        .await
+        .expect("stopped");
+    settle().await;
+    speak(state.clone(), sentence("personal", "r1", 1, "Still here."))
+        .await
+        .unwrap();
+    settle().await;
+
+    let status = get_status(state.clone(), vec![]).await.unwrap();
+    assert_eq!(status["tts"]["speaking"]["replyId"], json!("r1"));
+    assert!(events_named(&fakes, "voice:speakError").is_empty());
+}
+
+#[tokio::test]
+async fn a_stop_for_the_speaking_reply_silences_it() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+    ready_to_speak(&state).await;
+    speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+        .await
+        .unwrap();
+    settle().await;
+
+    stop_speaking(state.clone(), stop_reply_args("r1"))
+        .await
+        .expect("stopped");
+    settle().await;
+
+    let status = get_status(state.clone(), vec![]).await.unwrap();
+    assert_eq!(status["tts"]["speaking"], Value::Null);
+    assert!(events_named(&fakes, "voice:speakError").is_empty());
+}
+
+#[tokio::test]
+async fn a_stop_without_a_reply_id_still_silences_everything() {
+    for args in [vec![json!({})], vec![json!({ "replyId": null })]] {
+        let fakes = Fakes::default();
+        let state = make_state(&fakes).await;
+        ready_to_speak(&state).await;
+        speak(state.clone(), sentence("personal", "r1", 0, "Hello there."))
+            .await
+            .unwrap();
+        settle().await;
+
+        stop_speaking(state.clone(), args).await.expect("stopped");
+        settle().await;
+
+        let status = get_status(state.clone(), vec![]).await.unwrap();
+        assert_eq!(status["tts"]["speaking"], Value::Null);
+    }
+}
+
+#[tokio::test]
+async fn a_stop_with_a_malformed_reply_id_is_rejected() {
+    let fakes = Fakes::default();
+    let state = make_state(&fakes).await;
+
+    for bad in [json!(""), json!(7), json!(["r1"])] {
+        let err = stop_speaking(state.clone(), vec![json!({ "replyId": bad })])
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "invalid-argument");
+    }
+}
+
 #[tokio::test]
 async fn the_next_state_row_after_speech_ends_reports_not_speaking() {
     let fakes = Fakes::default();

@@ -70,9 +70,10 @@ impl<S: Spawner> SpeakManager<S> {
                 return Err(self.give_up(&reply_id, voice_error(error)));
             }
         }
-        // A stop that landed between the check and the send found this sentence unsent.
+        // A stop that landed between the check and the send found this sentence unsent; silence
+        // only this reply so a stop aimed at it cannot cut another one off.
         if self.inner.lock().speech.is_dead(&reply_id) {
-            self.inner.stop_speaking().await;
+            self.inner.silence(Some(&reply_id)).await;
         }
         Ok(())
     }

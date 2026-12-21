@@ -558,6 +558,50 @@ async fn stopping_when_nothing_is_speaking_sends_nothing() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn stopping_one_reply_leaves_a_queued_reply_and_sends_no_stop() {
+    let h = harness();
+    h.say("r", 0).await.unwrap();
+    h.say("s", 0).await.unwrap();
+
+    h.speak.stop_reply("r").await;
+    h.say("r", 1).await.unwrap();
+    h.say("s", 1).await.unwrap();
+
+    assert_eq!(h.count("speakStop"), 0);
+    assert_eq!(h.count("speak:r:1"), 0);
+    assert_eq!(h.count("speak:s:1"), 1);
+    assert!(h.errors().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_the_only_queued_reply_silences_the_sidecar_and_drops_its_later_sentences() {
+    let h = harness();
+    h.say("r", 0).await.unwrap();
+
+    h.speak.stop_reply("r").await;
+    h.say("r", 1).await.unwrap();
+    h.say("s", 0).await.unwrap();
+
+    assert_eq!(h.count("speakStop"), 1);
+    assert_eq!(h.count("speak:r:1"), 0);
+    assert_eq!(h.count("speak:s:0"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_a_reply_that_already_finished_sends_nothing_and_spares_the_next_reply() {
+    let h = harness();
+    h.say("sample", 0).await.unwrap();
+    h.finish("sample", 0).await;
+    h.say("r", 0).await.unwrap();
+
+    h.speak.stop_reply("sample").await;
+    h.say("r", 1).await.unwrap();
+
+    assert_eq!(h.count("speakStop"), 0);
+    assert_eq!(h.count("speak:r:1"), 1);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_sidecar_is_shut_down_120_s_after_the_last_sentence_and_never_while_one_is_queued() {
     let h = harness();
     h.say("r", 0).await.unwrap();
