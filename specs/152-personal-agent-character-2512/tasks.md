@@ -216,9 +216,9 @@ Spec FR-084 to FR-101, SC-025 to SC-027, clarification 18; contract [avatar-ipc.
 
 ### Slice [Rust]: files under `src-tauri/` and `resources/character/manifest.json`
 
-- [ ] **T396** [Rust] Tests first in `src-tauri/src/avatar/manifest.rs` tests: `motion` valid, absent (float and blink), unknown idle value and unknown field rejected. Depends on: none. FR-086, SC-026 (missing).
-- [ ] **T397** [Rust] `src-tauri/src/avatar/manifest.rs`: add an optional `motion` block to `AvatarManifest` and `AvatarManifestView` with the defaults, validated in `validate()`; keep the file under its line cap. Depends on: T396. FR-086 (missing).
-- [ ] **T398** [Rust] `resources/character/manifest.json`: add `shortName` where missing and `motion: { idle: "breathe" }` for Juno; Halo omits the key. Depends on: T397. FR-086, FR-088 (missing).
+- [X] **T396** [Rust] Tests first in `src-tauri/src/avatar/manifest.rs` tests: `motion` valid, absent (float and blink), unknown idle value and unknown field rejected. Depends on: none. FR-086, SC-026 (missing).
+- [X] **T397** [Rust] `src-tauri/src/avatar/manifest.rs`: add an optional `motion` block to `AvatarManifest` and `AvatarManifestView` with the defaults, validated in `validate()`; keep the file under its line cap. Depends on: T396. FR-086 (missing).
+- [X] **T398** [Rust] `resources/character/manifest.json`: add `shortName` where missing and `motion: { idle: "breathe" }` for Juno; Halo omits the key. Depends on: T397. FR-086, FR-088 (missing).
 - [ ] **T399** [Rust] Tests first in `src-tauri/src/store/character_packs.rs` tests: the byte-based `read_manifest` and `check_png_header` keep every existing rejection reason. Depends on: none. FR-093 (partial).
 - [ ] **T400** [Rust] `src-tauri/src/store/character_packs.rs`: refactor `read_manifest` and `check_png_header` to take in-memory bytes; the scan reads then calls them; expose what import needs (`list_folders`, `MAX_PACKS`, caps). Depends on: T399. FR-093 (missing).
 - [ ] **T401** [Rust] `src-tauri/Cargo.toml`: add `zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }`; no other dependency, CSP or capability change. Depends on: none. FR-090 (missing).
@@ -226,8 +226,8 @@ Spec FR-084 to FR-101, SC-025 to SC-027, clarification 18; contract [avatar-ipc.
 - [ ] **T403** [Rust] New `src-tauri/src/store/character_import.rs`: folder and zip readers (`by_index`, `take(cap + 1)`, no header-sized buffers, `symlink_metadata` checks), staging under the import mutex, stale-staging sweep, reserved ids, 50-folder limit, `sync_all` and rename. Depends on: T402. FR-090 to FR-096 (missing).
 - [ ] **T404** [Rust] Tests first in `src-tauri/src/ipc/avatar.rs` tests: `avatar.importPack` rejects another `kind`, returns the summaries, maps each import error to its code. Depends on: none. FR-089, FR-096 (missing).
 - [ ] **T405** [Rust] `src-tauri/src/ipc/avatar.rs`: the `avatar.importPack` handler opens the dialog on `spawn_blocking`, returns `null` on cancel, calls `character_import`, logs OS detail with `log::warn!`. Depends on: T403, T404. FR-089 (missing).
-- [ ] **T406** [Rust] Tests first for `xlarge` in the placement stores' tests (`personal_agent_character_placements.rs`, `settings_personal_agent_character_placements.rs`): the corner accepts it, row and footer read it as `large` without a rewrite, other values still read medium. Depends on: none. FR-084, SC-026 (missing).
-- [ ] **T407** [Rust] `personal_agent_character_placements.rs` and `settings_personal_agent_character_placements.rs`: add `xlarge` for the corner and clamp it to `large` on read for list placements. Depends on: T406. FR-084 (missing).
+- [X] **T406** [Rust] Tests first for `xlarge` in the placement stores' tests (`personal_agent_character_placements.rs`, `settings_personal_agent_character_placements.rs`): the corner accepts it, row and footer read it as `large` without a rewrite, other values still read medium. Depends on: none. FR-084, SC-026 (missing).
+- [X] **T407** [Rust] `personal_agent_character_placements.rs` and `settings_personal_agent_character_placements.rs`: add `xlarge` for the corner and clamp it to `large` on read for list placements. Depends on: T406. FR-084 (missing).
 
 ### Slice [TS-core]: files `src/shared/`, `src/tauri-bridge/`, `src/renderer/features/character/`
 
