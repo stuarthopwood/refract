@@ -287,9 +287,15 @@ async fn ensure_characters_dir_creates_the_folder_and_is_idempotent() {
     let state = make_state().await;
     let expected = state.data_dir.join("characters");
     assert!(!expected.exists());
-    assert_eq!(ensure_characters_dir(&state.data_dir).await.unwrap(), expected);
+    assert_eq!(
+        ensure_characters_dir(&state.data_dir).await.unwrap(),
+        expected
+    );
     assert!(expected.is_dir());
-    assert_eq!(ensure_characters_dir(&state.data_dir).await.unwrap(), expected);
+    assert_eq!(
+        ensure_characters_dir(&state.data_dir).await.unwrap(),
+        expected
+    );
 }
 
 #[tokio::test]
@@ -354,11 +360,19 @@ async fn a_character_is_selectable_when_bundled_or_a_pack_that_scans_valid_now()
     let state = make_state().await;
     let dir = write_user_pack(&state.data_dir, "my-pack");
     for id in ["bot-1", "my-pack"] {
-        assert!(is_selectable_character(&state.data_dir, id).await.unwrap(), "{id}");
+        assert!(
+            is_selectable_character(&state.data_dir, id).await.unwrap(),
+            "{id}"
+        );
     }
     for id in ["nope-pack", "My Pack", "", "../my-pack"] {
-        assert!(!is_selectable_character(&state.data_dir, id).await.unwrap(), "{id}");
+        assert!(
+            !is_selectable_character(&state.data_dir, id).await.unwrap(),
+            "{id}"
+        );
     }
     rewrite_manifest(&dir, |doc| doc["accentHex"] = json!("red"));
-    assert!(!is_selectable_character(&state.data_dir, "my-pack").await.unwrap());
+    assert!(!is_selectable_character(&state.data_dir, "my-pack")
+        .await
+        .unwrap());
 }

@@ -240,7 +240,12 @@ mod tests {
 
         assert_eq!(result["personalAgentCharacterId"], json!("good-pack"));
         assert_eq!(
-            state.settings.lock().await.get().personal_agent_character_id,
+            state
+                .settings
+                .lock()
+                .await
+                .get()
+                .personal_agent_character_id,
             "good-pack"
         );
         assert_eq!(emitted.lock().unwrap().len(), 1);

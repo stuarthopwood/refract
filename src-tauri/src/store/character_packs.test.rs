@@ -562,8 +562,14 @@ fn load_validates_only_the_one_folder_asked_for() {
     let bad = write_pack(&data, "bad");
     fs::write(bad.join("idle.png"), png(8, 8)).unwrap();
     assert_eq!(load(&data, &[], "good").unwrap().id, "good");
-    assert!(matches!(load(&data, &[], "bad"), Err(FrameError::Invalid(_))));
-    assert!(matches!(load(&data, &[], "absent"), Err(FrameError::NotFound)));
+    assert!(matches!(
+        load(&data, &[], "bad"),
+        Err(FrameError::Invalid(_))
+    ));
+    assert!(matches!(
+        load(&data, &[], "absent"),
+        Err(FrameError::NotFound)
+    ));
 }
 
 #[test]
@@ -593,8 +599,14 @@ fn a_junctioned_characters_folder_is_refused_by_scan_load_and_get_frame() {
     let row = only_rejection(&scan);
     assert_eq!(row.folder, "");
     assert_eq!(row.file, None);
-    assert_eq!(row.reason, "the characters folder is a link and was not read");
-    assert!(matches!(load(&data, &[], "rivet"), Err(FrameError::Invalid(_))));
+    assert_eq!(
+        row.reason,
+        "the characters folder is a link and was not read"
+    );
+    assert!(matches!(
+        load(&data, &[], "rivet"),
+        Err(FrameError::Invalid(_))
+    ));
     assert!(matches!(
         read_frame_data_url(&data, &[], "rivet", AvatarFrameKey::Idle),
         Err(FrameError::Invalid(_))

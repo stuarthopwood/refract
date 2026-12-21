@@ -84,9 +84,7 @@ pub(crate) fn png_512() -> Vec<u8> {
     encoder.set_color(png::ColorType::Grayscale);
     encoder.set_depth(png::BitDepth::One);
     let mut writer = encoder.write_header().expect("png header");
-    writer
-        .write_image_data(&[0u8; 64 * 512])
-        .expect("png data");
+    writer.write_image_data(&[0u8; 64 * 512]).expect("png data");
     writer.finish().expect("png end");
     out
 }
