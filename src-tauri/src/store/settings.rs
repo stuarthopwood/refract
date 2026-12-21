@@ -242,6 +242,9 @@ use settings_setters::personal_agent_messageable;
 mod auto_handoff;
 #[path = "voice.rs"]
 pub mod voice;
+#[cfg(test)]
+#[path = "log_capture.test.rs"]
+pub(crate) mod log_capture;
 use right_pane::RightPaneState;
 
 pub struct SettingsStore {
@@ -260,7 +263,8 @@ impl SettingsStore {
         let raw =
             super::atomic_json::read_json_file::<Value, _>(&file, || Value::Object(Map::new()))
                 .await?;
-        let object = raw.as_object().cloned().unwrap_or_default();
+        let mut object = raw.as_object().cloned().unwrap_or_default();
+        voice::migrate(&mut object);
 
         let approval_mode = parse_approval_mode(&object);
 

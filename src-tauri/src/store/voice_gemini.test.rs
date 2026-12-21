@@ -159,6 +159,24 @@ fn the_model_validator_wants_a_bare_id() {
     }
 }
 
+/// A hand-written settings file, as an older build or the user would leave it.
+async fn open_with(file: Value) -> (std::path::PathBuf, SettingsStore) {
+    let dir = scratch_dir().await;
+    tokio::fs::write(dir.join("settings.json"), file.to_string())
+        .await
+        .unwrap();
+    let store = SettingsStore::open(&dir).await.unwrap();
+    (dir, store)
+}
+
+fn stored_custom(id: &str) -> CustomVoice {
+    CustomVoice {
+        id: id.to_owned(),
+        display_name: "Mine".to_owned(),
+        status: voices::CustomVoiceStatus::NotChecked,
+    }
+}
+
 #[tokio::test]
 async fn the_live_voice_defaults_to_orus_and_survives_a_reopen() {
     let dir = scratch_dir().await;
@@ -172,29 +190,129 @@ async fn the_live_voice_defaults_to_orus_and_survives_a_reopen() {
     assert!(!reopened.get().extra.contains_key(VOICE_KEY));
 }
 
+#[tokio::test]
+async fn the_fallback_voice_defaults_to_orus_and_survives_a_reopen() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(store.get().voice.gemini.live_fallback_voice, "Orus");
+
+    store
+        .set_voice_live_fallback_voice("Puck".into())
+        .await
+        .unwrap();
+    assert_eq!(disk(&dir).await[FALLBACK_KEY], json!("Puck"));
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(reopened.get().voice.gemini.live_fallback_voice, "Puck");
+    assert!(!reopened.get().extra.contains_key(FALLBACK_KEY));
+}
+
 #[test]
-fn a_stored_voice_that_is_not_a_stock_voice_reads_as_orus() {
-    for bad in [
-        json!("voice_1tonhl8ik79n"),
-        json!("Nobody"),
-        json!(4),
-        json!(""),
-    ] {
-        let read = parse(&object(json!({ VOICE_KEY: bad })));
-        assert_eq!(read.live_voice, "Orus", "{bad}");
+fn a_prebuilt_main_voice_is_used_as_is_and_a_custom_one_falls_back() {
+    let mut gemini = VoiceGeminiSettings {
+        live_voice: "Kore".to_owned(),
+        live_fallback_voice: "Puck".to_owned(),
+        ..VoiceGeminiSettings::default()
+    };
+    assert_eq!(gemini.effective_live_voice(), "Kore");
+
+    gemini.live_voice = "voice_abc".to_owned();
+    assert_eq!(gemini.effective_live_voice(), "Puck");
+}
+
+#[tokio::test]
+async fn the_main_voice_setter_takes_a_prebuilt_name_or_a_stored_custom_id_only() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store
+        .add_custom_voice(stored_custom("voice_abc"))
+        .await
+        .unwrap();
+
+    for bad in ["voice_unsaved", "voicekey_x", "has space", ""] {
+        let err = store.set_voice_live_voice(bad.into()).await.unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput, "{bad:?}");
+        assert_eq!(store.get().voice.gemini.live_voice, "Orus", "{bad:?}");
+    }
+    store
+        .set_voice_live_voice("voice_abc".into())
+        .await
+        .unwrap();
+    assert_eq!(store.get().voice.gemini.live_voice, "voice_abc");
+}
+
+#[tokio::test]
+async fn the_fallback_setter_refuses_custom_ids_and_voice_keys_with_the_rejected_code() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store
+        .add_custom_voice(stored_custom("voice_abc"))
+        .await
+        .unwrap();
+
+    for bad in ["voice_abc", "voice_x", "voicekey_x"] {
+        let err = store
+            .set_voice_live_fallback_voice(bad.into())
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput, "{bad}");
+        assert!(err.to_string().contains("gemini_voice_rejected"), "{bad}");
+    }
+    let malformed = store
+        .set_voice_live_fallback_voice("has space".into())
+        .await
+        .unwrap_err();
+    assert!(!malformed.to_string().contains("gemini_voice_rejected"));
+    assert_eq!(store.get().voice.gemini.live_fallback_voice, "Orus");
+}
+
+#[test]
+fn the_fallback_guard_is_shape_only_and_refuses_custom_ids_and_voice_keys() {
+    for name in ["Kore", "Orus", "orus", "Some_New-Voice2", &"x".repeat(64)] {
+        assert!(validate_live_voice(name).is_ok(), "{name}");
+    }
+    for custom in ["voice_x", "voice_1tonhl8ik79n", "voicekey_x"] {
+        let err = validate_live_voice(custom).unwrap_err();
+        assert!(err.contains("gemini_voice_rejected"), "{custom}");
+        assert!(!err.contains(custom), "{custom}");
+    }
+    for bad in ["", "has space", "a/b", &"x".repeat(65)] {
+        assert!(validate_live_voice(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[tokio::test]
+async fn with_no_voice_list_a_saved_custom_main_voice_and_fallback_read_back_as_saved() {
+    let (dir, mut store) = open_with(json!({
+        "voiceGeminiCustomVoices": [
+            { "id": "voice_abc", "displayName": "Mine", "status": "notChecked" }
+        ],
+        VOICE_KEY: "voice_abc",
+        FALLBACK_KEY: "Kore",
+    }))
+    .await;
+    assert_eq!(store.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(store.get().voice.gemini.live_fallback_voice, "Kore");
+
+    store.set_voice_persona("x".into()).await.unwrap();
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(reopened.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(reopened.get().voice.gemini.live_fallback_voice, "Kore");
+}
+
+#[test]
+fn startup_reads_return_stored_voices_unchanged_even_a_hand_edited_voice_key() {
+    for stored in ["Kore", "SomeFutureVoice", "voice_abc", "voice_not_saved", "voicekey_x"] {
+        let read = parse(&object(json!({ VOICE_KEY: stored, FALLBACK_KEY: "Puck" })));
+        assert_eq!(read.live_voice, stored);
+        assert_eq!(read.live_fallback_voice, "Puck");
     }
 }
 
 #[test]
-fn the_voice_validator_accepts_stock_voices_and_names_paid_tier_3_for_custom_ones() {
-    for stock in STOCK_LIVE_VOICES {
-        assert!(validate_live_voice(stock).is_ok(), "{stock}");
-    }
-    assert!(STOCK_LIVE_VOICES.contains(&DEFAULT_LIVE_VOICE));
-
-    let custom = validate_live_voice("voice_1tonhl8ik79n").unwrap_err();
-    assert!(custom.contains("gemini_voice_rejected") && custom.contains("Paid Tier 3"));
-    for bad in ["", "has space", "orus", "a/b", &"x".repeat(65)] {
-        assert!(validate_live_voice(bad).is_err(), "{bad:?}");
+fn a_malformed_stored_voice_reads_as_orus() {
+    for bad in [json!("Not a name"), json!(4), json!(""), json!("x".repeat(65))] {
+        let read = parse(&object(json!({ VOICE_KEY: bad, FALLBACK_KEY: bad })));
+        assert_eq!(read.live_voice, "Orus", "{bad}");
+        assert_eq!(read.live_fallback_voice, "Orus", "{bad}");
     }
 }

@@ -36,6 +36,11 @@ pub(super) fn owns(key: &str) -> bool {
         || voice_gemini::owns(key)
 }
 
+/// Moves an older settings file onto the single saved voice before anything reads it.
+pub(super) fn migrate(object: &mut Map<String, Value>) {
+    voice_gemini_voices::migrate_replies_voice(object);
+}
+
 /// The longest clip display name a file system allows.
 const MAX_CLIP_NAME: usize = 255;
 

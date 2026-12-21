@@ -1,4 +1,5 @@
 use super::*;
+use crate::store::settings::log_capture::capture;
 use crate::store::settings::voice::VoiceGeminiSettings;
 use serde_json::json;
 
@@ -33,12 +34,13 @@ fn sample_id() -> String {
 }
 
 #[tokio::test]
-async fn a_fresh_store_has_no_custom_voices_no_replies_voice_and_never_the_sample_id() {
+async fn a_fresh_store_has_no_custom_voices_one_orus_voice_and_never_the_sample_id() {
     let dir = scratch_dir().await;
     let store = SettingsStore::open(&dir).await.unwrap();
     let gemini = &store.get().voice.gemini;
     assert!(gemini.custom_voices.is_empty());
-    assert_eq!(gemini.replies_voice, None);
+    assert_eq!(gemini.live_voice, "Orus");
+    assert_eq!(gemini.live_fallback_voice, "Orus");
     let wire = serde_json::to_value(store.get()).unwrap();
     assert_eq!(wire[CUSTOM_VOICES_KEY], json!([]));
     assert!(wire.get(REPLIES_VOICE_KEY).is_none());
@@ -124,7 +126,7 @@ async fn the_twenty_first_voice_is_refused() {
 }
 
 #[tokio::test]
-async fn removing_the_selected_voice_returns_replies_to_the_default_but_other_removals_keep_it() {
+async fn removing_the_selected_voice_returns_it_to_orus_but_other_removals_keep_it() {
     let dir = scratch_dir().await;
     let mut store = SettingsStore::open(&dir).await.unwrap();
     for id in ["voice_a", "voice_b"] {
@@ -133,20 +135,19 @@ async fn removing_the_selected_voice_returns_replies_to_the_default_but_other_re
             .await
             .unwrap();
     }
+    store.set_voice_live_voice("voice_a".into()).await.unwrap();
     store
-        .set_voice_replies_gemini_voice(Some("voice_a".into()))
+        .set_voice_live_fallback_voice("Kore".into())
         .await
         .unwrap();
 
     store.remove_custom_voice("voice_b").await.unwrap();
-    assert_eq!(
-        store.get().voice.gemini.replies_voice.as_deref(),
-        Some("voice_a")
-    );
+    assert_eq!(store.get().voice.gemini.live_voice, "voice_a");
 
     store.remove_custom_voice("voice_a").await.unwrap();
-    assert_eq!(store.get().voice.gemini.replies_voice, None);
-    assert!(disk(&dir).await.get(REPLIES_VOICE_KEY).is_none());
+    assert_eq!(store.get().voice.gemini.live_voice, "Orus");
+    assert_eq!(store.get().voice.gemini.live_fallback_voice, "Kore");
+    assert_eq!(disk(&dir).await[VOICE_KEY], json!("Orus"));
     // Removing again is not an error.
     store.remove_custom_voice("voice_a").await.unwrap();
 }
@@ -186,42 +187,143 @@ async fn statuses_update_only_the_named_voices() {
     );
 }
 
-#[tokio::test]
-async fn the_replies_voice_must_be_a_prebuilt_name_or_a_stored_custom_id() {
+fn migrated(file: Value) -> Map<String, Value> {
+    let mut map = object(file);
+    migrate_replies_voice(&mut map);
+    map
+}
+
+fn voices_of(map: &Map<String, Value>) -> (Value, Value) {
+    (map[VOICE_KEY].clone(), map[FALLBACK_KEY].clone())
+}
+
+/// A hand-written settings file, as a pre-#3046 build left it.
+async fn open_with(file: Value) -> (std::path::PathBuf, SettingsStore) {
     let dir = scratch_dir().await;
-    let mut store = SettingsStore::open(&dir).await.unwrap();
-    store
-        .add_custom_voice(voice("voice_mine", CustomVoiceStatus::Checked))
+    tokio::fs::write(dir.join("settings.json"), file.to_string())
         .await
         .unwrap();
+    let store = SettingsStore::open(&dir).await.unwrap();
+    (dir, store)
+}
 
-    for good in ["Kore", "voice_mine"] {
-        store
-            .set_voice_replies_gemini_voice(Some(good.into()))
-            .await
-            .unwrap();
-        assert_eq!(
-            store.get().voice.gemini.replies_voice.as_deref(),
-            Some(good)
-        );
-    }
-    for bad in ["voice_other", "voicekey_abc", "not a name", ""] {
-        let err = store
-            .set_voice_replies_gemini_voice(Some(bad.into()))
-            .await
-            .unwrap_err();
-        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput, "{bad}");
-    }
-    assert_eq!(
-        store.get().voice.gemini.replies_voice.as_deref(),
-        Some("voice_mine")
-    );
-    store.set_voice_replies_gemini_voice(None).await.unwrap();
-    assert_eq!(store.get().voice.gemini.replies_voice, None);
+fn custom_voices_json(id: &str) -> Value {
+    json!([{ "id": id, "displayName": "Mine", "status": "notChecked" }])
 }
 
 #[test]
-fn reading_drops_unusable_entries_and_a_replies_voice_that_points_nowhere() {
+fn the_migration_makes_the_replies_voice_main_and_the_old_live_voice_the_fallback() {
+    let cases = [
+        (json!({ REPLIES_VOICE_KEY: "Puck", VOICE_KEY: "Kore" }), "Puck", "Kore"),
+        (json!({ REPLIES_VOICE_KEY: "Puck" }), "Puck", "Orus"),
+        (json!({ VOICE_KEY: "Kore" }), "Kore", "Kore"),
+        (json!({}), "Orus", "Orus"),
+    ];
+    for (file, main, fallback) in cases {
+        let map = migrated(file.clone());
+        assert_eq!(voices_of(&map), (json!(main), json!(fallback)), "{file}");
+        assert!(!map.contains_key(REPLIES_VOICE_KEY), "{file}");
+    }
+}
+
+#[test]
+fn an_old_live_voice_that_is_a_custom_id_or_a_voice_key_never_becomes_the_fallback() {
+    let saved = migrated(json!({
+        CUSTOM_VOICES_KEY: custom_voices_json("voice_abc"),
+        VOICE_KEY: "voice_abc",
+    }));
+    assert_eq!(voices_of(&saved), (json!("voice_abc"), json!("Orus")));
+
+    for bad in ["voice_abc", "voicekey_x"] {
+        let map = migrated(json!({ REPLIES_VOICE_KEY: "Puck", VOICE_KEY: bad }));
+        assert_eq!(voices_of(&map), (json!("Puck"), json!("Orus")), "{bad}");
+    }
+    let only = migrated(json!({ VOICE_KEY: "voicekey_x" }));
+    assert_eq!(voices_of(&only), (json!("Orus"), json!("Orus")));
+}
+
+#[test]
+fn running_the_migration_twice_changes_nothing_and_drops_a_stray_replies_key() {
+    let once = migrated(json!({ REPLIES_VOICE_KEY: "Puck", VOICE_KEY: "Kore" }));
+    let mut twice = once.clone();
+    migrate_replies_voice(&mut twice);
+    assert_eq!(once, twice);
+
+    let stray = migrated(json!({
+        REPLIES_VOICE_KEY: "Zephyr",
+        VOICE_KEY: "Kore",
+        FALLBACK_KEY: "Puck",
+    }));
+    assert_eq!(voices_of(&stray), (json!("Kore"), json!("Puck")));
+    assert!(!stray.contains_key(REPLIES_VOICE_KEY));
+}
+
+#[test]
+fn a_replies_voice_that_is_not_usable_is_skipped_and_the_log_holds_the_reason_not_the_value() {
+    let mut map = Map::new();
+    let lines = capture(|| {
+        map = migrated(json!({ REPLIES_VOICE_KEY: "voicekey_x", VOICE_KEY: "Kore" }));
+    });
+    assert_eq!(voices_of(&map), (json!("Kore"), json!("Kore")));
+    let reason = VoiceGeminiSettings::default()
+        .check_main_voice("voicekey_x")
+        .unwrap_err();
+    assert!(lines.iter().any(|line| line.contains(reason)), "{lines:?}");
+    assert!(lines.iter().all(|line| !line.contains("voicekey_x")), "{lines:?}");
+
+    let unsaved = migrated(json!({ REPLIES_VOICE_KEY: "voice_x", VOICE_KEY: "Kore" }));
+    assert_eq!(voices_of(&unsaved), (json!("Kore"), json!("Kore")));
+    let both = migrated(json!({ REPLIES_VOICE_KEY: "voice_x", VOICE_KEY: "voicekey_y" }));
+    assert_eq!(voices_of(&both), (json!("Orus"), json!("Orus")));
+}
+
+#[tokio::test]
+async fn loading_a_replies_voice_and_a_legacy_live_voice_migrates_them_for_good() {
+    let (dir, mut store) = open_with(json!({ REPLIES_VOICE_KEY: "Puck", VOICE_KEY: "Kore" })).await;
+    let gemini = &store.get().voice.gemini;
+    assert_eq!(gemini.live_voice, "Puck");
+    assert_eq!(gemini.live_fallback_voice, "Kore");
+    assert!(!store.get().extra.contains_key(REPLIES_VOICE_KEY));
+    assert!(serde_json::to_value(store.get())
+        .unwrap()
+        .get(REPLIES_VOICE_KEY)
+        .is_none());
+
+    store.set_voice_persona("x".into()).await.unwrap();
+    let on_disk = disk(&dir).await;
+    assert!(on_disk.get(REPLIES_VOICE_KEY).is_none());
+    assert_eq!(on_disk[VOICE_KEY], json!("Puck"));
+    assert_eq!(on_disk[FALLBACK_KEY], json!("Kore"));
+
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(reopened.get().voice.gemini.live_voice, "Puck");
+    assert_eq!(reopened.get().voice.gemini.live_fallback_voice, "Kore");
+    assert!(!reopened.get().extra.contains_key(REPLIES_VOICE_KEY));
+}
+
+#[tokio::test]
+async fn on_a_cold_start_with_no_voice_list_a_saved_custom_replies_voice_survives_a_restart() {
+    let (dir, store) = open_with(json!({
+        CUSTOM_VOICES_KEY: custom_voices_json("voice_abc"),
+        REPLIES_VOICE_KEY: "voice_abc",
+        VOICE_KEY: "Kore",
+    }))
+    .await;
+    assert_eq!(store.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(store.get().voice.gemini.live_fallback_voice, "Kore");
+
+    let mut restarted = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(restarted.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(restarted.get().voice.gemini.live_fallback_voice, "Kore");
+
+    restarted.set_voice_persona("x".into()).await.unwrap();
+    let after_write = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(after_write.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(after_write.get().voice.gemini.live_fallback_voice, "Kore");
+}
+
+#[test]
+fn reading_drops_unusable_entries() {
     let parsed = parse_custom_voices(&object(json!({
         CUSTOM_VOICES_KEY: [
             { "id": "voice_ok", "displayName": "  Fine  ", "status": "checked" },
@@ -235,15 +337,6 @@ fn reading_drops_unusable_entries_and_a_replies_voice_that_points_nowhere() {
     })));
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].display_name, "Fine");
-
-    let gone = object(json!({ REPLIES_VOICE_KEY: "voice_gone" }));
-    assert_eq!(parse_replies_voice(&gone, &parsed), None);
-    let kept = object(json!({ REPLIES_VOICE_KEY: "voice_ok" }));
-    assert_eq!(
-        parse_replies_voice(&kept, &parsed).as_deref(),
-        Some("voice_ok")
-    );
-    assert!(VoiceGeminiSettings::default().custom_voices.is_empty());
 }
 
 #[test]
