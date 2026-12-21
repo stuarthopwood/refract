@@ -12,8 +12,15 @@ fn the_catalog_request_asks_for_prebuilt_voices_and_keeps_the_key_in_a_sensitive
 
     let url = request.url().to_string();
     assert!(url.starts_with("https://generativelanguage.googleapis.com/v1beta/voices?"));
-    assert!(url.contains("filter=type%3Dprebuilt"));
-    assert!(url.contains("pageToken=next+page"));
+    let pairs: Vec<(String, String)> = request
+        .url()
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert!(pairs.contains(&("type".into(), "prebuilt".into())));
+    assert!(!pairs.iter().any(|(k, _)| k == "filter"));
+    assert!(pairs.contains(&("pageToken".into(), "next page".into())));
+    assert!(pairs.iter().any(|(k, _)| k == "pageSize"));
     assert!(!url.contains(SECRET));
     let header = request.headers().get("x-goog-api-key").unwrap();
     assert!(header.is_sensitive());
