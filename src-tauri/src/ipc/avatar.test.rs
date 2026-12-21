@@ -1,5 +1,7 @@
 use super::*;
-use crate::avatar::test_support::{make_state, personal_id, project_id};
+use crate::avatar::test_support::{make_state, personal_id, png_512, project_id, write_user_pack};
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
 use serde_json::json;
 
 #[tokio::test]
@@ -19,7 +21,10 @@ async fn get_characters_lists_the_six_bundled_characters_and_the_default() {
         ids,
         ["bot-1", "bot-2", "bot-3", "bot-4", "girl-1", "holo-1"]
     );
-    assert_eq!(view["characters"][0]["frames"]["idle"], "idle.png");
+    assert_eq!(view["characters"][0]["source"], "bundled");
+    assert_eq!(view["characters"][4]["shortName"], "Juno");
+    assert!(view["characters"][0].get("frames").is_none());
+    assert_eq!(view["rejected"], json!([]));
 }
 
 #[tokio::test]
@@ -115,4 +120,199 @@ async fn user_active_validates_arguments_and_refuses_a_project_session() {
         assert_eq!(err.code, "not-personal-agent");
     }
     assert!(state.session_manager.avatar().state(&project).is_none());
+}
+
+fn rewrite_manifest(dir: &std::path::Path, edit: impl FnOnce(&mut serde_json::Value)) {
+    let file = dir.join("manifest.json");
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    edit(&mut doc);
+    std::fs::write(&file, doc.to_string()).unwrap();
+}
+
+#[tokio::test]
+async fn get_characters_lists_user_packs_after_the_bundled_ones_and_rejects_bad_ones() {
+    // FR-056, FR-060, FR-061: bundled first, then packs by folder name; a bad pack is a row.
+    let state = make_state().await;
+    write_user_pack(&state.data_dir, "zeta-pack");
+    write_user_pack(&state.data_dir, "alpha-pack");
+    let broken = state.data_dir.join("characters").join("broken");
+    std::fs::create_dir_all(&broken).unwrap();
+    std::fs::write(broken.join("manifest.json"), "{ not json").unwrap();
+
+    let view = avatar_get_characters(state, vec![]).await.unwrap();
+
+    let rows: Vec<_> = view["characters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["id"].as_str().unwrap(), c["source"].as_str().unwrap()))
+        .collect();
+    assert_eq!(rows.len(), 8);
+    assert_eq!(rows[5], ("holo-1", "bundled"));
+    assert_eq!(rows[6], ("alpha-pack", "user"));
+    assert_eq!(rows[7], ("zeta-pack", "user"));
+    assert_eq!(view["characters"][6]["name"], "Pack alpha-pack");
+    assert_eq!(view["characters"][6]["shortName"], "Pk alpha-pack");
+    let rejected = view["rejected"].as_array().unwrap();
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0]["folder"], "broken");
+    assert_eq!(rejected[0]["file"], "manifest.json");
+    assert!(!rejected[0]["reason"].as_str().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn get_manifest_returns_a_stored_valid_pack_with_source_user() {
+    let state = make_state().await;
+    write_user_pack(&state.data_dir, "my-pack");
+    state
+        .settings
+        .lock()
+        .await
+        .set_personal_agent_character_id("my-pack")
+        .await
+        .unwrap();
+
+    let view = avatar_get_manifest(state, vec![]).await.unwrap();
+
+    assert_eq!(view["id"], "my-pack");
+    assert_eq!(view["source"], "user");
+    assert_eq!(view["shortName"], "Pk my-pack");
+    assert_eq!(view["frames"]["idle"], "idle.png");
+}
+
+#[tokio::test]
+async fn get_manifest_marks_a_bundled_character_as_bundled() {
+    let view = avatar_get_manifest(make_state().await, vec![])
+        .await
+        .unwrap();
+    assert_eq!(view["source"], "bundled");
+}
+
+#[tokio::test]
+async fn get_manifest_falls_back_for_a_vanished_or_invalid_pack_and_keeps_the_stored_id() {
+    // FR-065: resolve at read time; never rewrite the store.
+    let state = make_state().await;
+    let dir = write_user_pack(&state.data_dir, "fading-pack");
+    state
+        .settings
+        .lock()
+        .await
+        .set_personal_agent_character_id("fading-pack")
+        .await
+        .unwrap();
+
+    rewrite_manifest(&dir, |doc| doc["canvasResolution"] = json!(256));
+    let invalid = avatar_get_manifest(state.clone(), vec![]).await.unwrap();
+    assert_eq!(invalid["id"], "bot-1");
+    assert_eq!(invalid["source"], "bundled");
+
+    std::fs::remove_dir_all(&dir).unwrap();
+    let vanished = avatar_get_manifest(state.clone(), vec![]).await.unwrap();
+    assert_eq!(vanished["id"], "bot-1");
+
+    let settings = state.settings.lock().await;
+    assert_eq!(settings.personal_agent_character_id(), "fading-pack");
+    let on_disk = std::fs::read_to_string(state.data_dir.join("settings.json")).unwrap();
+    assert!(on_disk.contains("fading-pack"));
+}
+
+#[tokio::test]
+async fn get_frame_returns_a_png_data_url_for_a_valid_pack() {
+    let state = make_state().await;
+    write_user_pack(&state.data_dir, "my-pack");
+
+    let frame = avatar_get_frame(state, vec![json!("my-pack"), json!("working")])
+        .await
+        .unwrap();
+
+    let url = frame["dataUrl"].as_str().unwrap();
+    let encoded = url
+        .strip_prefix("data:image/png;base64,")
+        .expect("a PNG data URL");
+    // The frame is the pack's own file, byte for byte.
+    assert_eq!(BASE64.decode(encoded).unwrap(), png_512());
+}
+
+#[tokio::test]
+async fn get_frame_refuses_bad_arguments_a_bundled_id_and_a_frame_key_outside_the_six() {
+    let state = make_state().await;
+    write_user_pack(&state.data_dir, "my-pack");
+    for args in [
+        vec![],
+        vec![json!("my-pack")],
+        vec![json!(1), json!("idle")],
+        vec![json!("my-pack"), json!(1)],
+        vec![json!("my-pack"), json!("sparkle")],
+        vec![json!("my-pack"), json!("sleepy")],
+        vec![json!("My Pack"), json!("idle")],
+        vec![json!("../escape"), json!("idle")],
+        vec![json!("-leading-dash"), json!("idle")],
+        vec![json!("a".repeat(41)), json!("idle")],
+        vec![json!(""), json!("idle")],
+        vec![json!("bot-1"), json!("idle")],
+    ] {
+        let err = avatar_get_frame(state.clone(), args.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, "invalid-argument", "{args:?}");
+    }
+}
+
+#[tokio::test]
+async fn get_frame_maps_an_unknown_pack_to_character_not_found() {
+    let state = make_state().await;
+    let err = avatar_get_frame(state, vec![json!("no-such-pack"), json!("idle")])
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "character-not-found");
+}
+
+#[tokio::test]
+async fn get_frame_maps_a_pack_that_no_longer_validates_to_character_invalid_with_the_reason() {
+    let state = make_state().await;
+    let dir = write_user_pack(&state.data_dir, "my-pack");
+    std::fs::write(dir.join("idle.png"), b"not a png").unwrap();
+
+    let err = avatar_get_frame(state, vec![json!("my-pack"), json!("idle")])
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, "character-invalid");
+    assert!(!err.message.is_empty());
+}
+
+#[tokio::test]
+async fn ensure_characters_dir_creates_the_folder_and_is_idempotent() {
+    let state = make_state().await;
+    let expected = state.data_dir.join("characters");
+    assert!(!expected.exists());
+    assert_eq!(ensure_characters_dir(&state.data_dir).await.unwrap(), expected);
+    assert!(expected.is_dir());
+    assert_eq!(ensure_characters_dir(&state.data_dir).await.unwrap(), expected);
+}
+
+#[tokio::test]
+async fn show_characters_folder_reports_unsupported_when_the_folder_cannot_be_created() {
+    // A file where the folder belongs makes creation fail before anything is opened.
+    let state = make_state().await;
+    std::fs::write(state.data_dir.join("characters"), b"in the way").unwrap();
+    let err = avatar_show_characters_folder(state, vec![])
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "unsupported");
+}
+
+#[tokio::test]
+async fn a_character_is_selectable_when_bundled_or_a_pack_that_scans_valid_now() {
+    let state = make_state().await;
+    let dir = write_user_pack(&state.data_dir, "my-pack");
+    for id in ["bot-1", "my-pack"] {
+        assert!(is_selectable_character(&state.data_dir, id).await.unwrap(), "{id}");
+    }
+    for id in ["nope-pack", "My Pack", "", "../my-pack"] {
+        assert!(!is_selectable_character(&state.data_dir, id).await.unwrap(), "{id}");
+    }
+    rewrite_manifest(&dir, |doc| doc["accentHex"] = json!("red"));
+    assert!(!is_selectable_character(&state.data_dir, "my-pack").await.unwrap());
 }

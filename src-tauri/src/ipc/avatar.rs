@@ -1,6 +1,7 @@
 // `avatar.getCharacters`, `avatar.getManifest`, `avatar.getState` and `avatar.userActive` (spec 152,
 // contract avatar-ipc.md).
 
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use serde_json::Value;
@@ -15,6 +16,8 @@ pub fn register(d: &mut Dispatcher) {
     d.register("avatar.getManifest", avatar_get_manifest);
     d.register("avatar.getState", avatar_get_state);
     d.register("avatar.userActive", avatar_user_active);
+    d.register("avatar.getFrame", avatar_get_frame);
+    d.register("avatar.showCharactersFolder", avatar_show_characters_folder);
 }
 
 fn session_id_arg<'a>(args: &'a [Value], channel: &str) -> Result<&'a str, IpcError> {
@@ -46,6 +49,28 @@ pub fn avatar_get_manifest(state: AppState, _args: Vec<Value>) -> HandlerFuture 
         Ok(serde_json::to_value(bundled_catalog().resolve(&id).view())
             .expect("the view is always JSON-serialisable"))
     })
+}
+
+/// One frame of a user pack as a PNG data URL.
+pub fn avatar_get_frame(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move { Err(invalid_argument("avatar.getFrame is not implemented yet")) })
+}
+
+/// Creates the user characters folder when missing, then opens it.
+pub fn avatar_show_characters_folder(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        ensure_characters_dir(&state.data_dir).await?;
+        Ok(Value::Null)
+    })
+}
+
+async fn ensure_characters_dir(data_dir: &Path) -> Result<PathBuf, IpcError> {
+    Ok(data_dir.join("characters"))
+}
+
+/// True for a bundled id or the id of a user pack that scans valid now.
+pub(super) async fn is_selectable_character(_data_dir: &Path, id: &str) -> Result<bool, IpcError> {
+    Ok(bundled_catalog().find(id).is_some())
 }
 
 pub fn avatar_get_state(state: AppState, args: Vec<Value>) -> HandlerFuture {

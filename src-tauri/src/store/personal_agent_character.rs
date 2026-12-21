@@ -128,11 +128,14 @@ mod tests {
     }
 
     #[test]
-    fn parse_id_defaults_to_bolt_and_maps_unknown_or_malformed_values_to_it() {
+    fn parse_id_defaults_to_bolt_and_maps_malformed_values_to_it() {
         assert_eq!(parse_id(&Map::new()), "bot-1");
         for bad in [
-            json!("skippy"),
-            json!("default"),
+            json!("Skippy"),
+            json!("has space"),
+            json!("../escape"),
+            json!("-leading-dash"),
+            json!("a".repeat(41)),
             json!(""),
             json!(3),
             json!(null),
@@ -142,6 +145,16 @@ mod tests {
         }
         let object = json!({ ID_KEY: "girl-1" });
         assert_eq!(parse_id(object.as_object().unwrap()), "girl-1");
+    }
+
+    #[test]
+    fn parse_id_keeps_a_well_formed_user_pack_id_so_a_returning_pack_is_not_lost() {
+        // FR-065: the store cannot see the packs, so it keeps anything that passes the id rule.
+        let longest = "a".repeat(40);
+        for kept in ["my-pack", "9-lives", longest.as_str()] {
+            let object = json!({ ID_KEY: kept });
+            assert_eq!(parse_id(object.as_object().unwrap()), kept);
+        }
     }
 
     #[tokio::test]
@@ -172,29 +185,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_stored_unknown_id_reads_as_bolt() {
+    async fn a_stored_malformed_id_reads_as_bolt() {
         let dir = scratch_dir().await;
         tokio::fs::write(
             dir.join("settings.json"),
-            json!({ ID_KEY: "skippy" }).to_string(),
+            json!({ ID_KEY: "Not An Id" }).to_string(),
         )
         .await
         .unwrap();
         let store = SettingsStore::open(&dir).await.unwrap();
         assert_eq!(store.get().personal_agent_character_id, "bot-1");
-        assert_eq!(store.personal_agent_character_id(), "bot-1");
+        assert!(store.get().personal_agent_character);
     }
 
     #[tokio::test]
-    async fn opening_with_an_unknown_id_does_not_rewrite_the_file() {
+    async fn a_stored_user_pack_id_survives_open_and_is_not_rewritten() {
         let dir = scratch_dir().await;
         let file = dir.join("settings.json");
-        let stored = json!({ ID_KEY: "skippy" }).to_string();
+        let stored = json!({ ID_KEY: "my-pack" }).to_string();
         tokio::fs::write(&file, &stored).await.unwrap();
 
         let store = SettingsStore::open(&dir).await.unwrap();
 
-        assert_eq!(store.personal_agent_character_id(), "bot-1");
+        assert_eq!(store.get().personal_agent_character_id, "my-pack");
         assert_eq!(tokio::fs::read_to_string(&file).await.unwrap(), stored);
     }
 }
