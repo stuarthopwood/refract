@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   setLiveFallbackVoice: vi.fn(),
   removeCustomVoice: vi.fn(),
   stopSpeaking: vi.fn(),
+  cancelAudition: vi.fn(),
   clearLiveError: vi.fn()
 }))
 
@@ -101,10 +102,11 @@ interface Scene {
   auditionError?: IpcError | null
   /** 'sample' is the audition's own speech; 'reply' is an ordinary spoken reply. */
   speaking?: 'sample' | 'reply'
+  cancelledAuditionId?: string | null
   liveGemini?: boolean
 }
 
-function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('Kore')], loadState = 'ready', voicesError = null, settingsErrors = {}, auditionError = null, speaking, liveGemini = true }: Scene = {}): string {
+function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('Kore')], loadState = 'ready', voicesError = null, settingsErrors = {}, auditionError = null, cancelledAuditionId = null, speaking, liveGemini = true }: Scene = {}): string {
   mocks.settings = settings
   mocks.gemini = {
     keySet,
@@ -113,6 +115,8 @@ function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('
     voicesError,
     settingsErrors,
     auditionError,
+    cancelledAuditionId,
+    cancelAudition: mocks.cancelAudition,
     loadVoices: mocks.loadVoices,
     reloadVoices: mocks.reloadVoices,
     setLiveVoice: mocks.setLiveVoice,
@@ -340,6 +344,20 @@ describe('A hand-edited voicekey_ main voice (#3046)', () => {
     expect(html).toContain('Live uses Invalid voice')
     expect(JSON.stringify(fallbackSelect()?.options.map((id) => fallbackSelect()?.optionLabel?.(id)))).not.toContain(secret)
   })
+
+  it('blocks_the_sample_with_the_invalid_note_and_never_hands_the_value_to_the_audition', () => {
+    const html = render(scene)
+    const audition = mocks.auditions[0]
+    expect(audition?.unavailableReasonId).toBe('gemini-voice-invalid-note')
+    expect(html).toContain('id="gemini-voice-invalid-note"')
+    expect(JSON.stringify(audition)).not.toContain(secret)
+  })
+
+  it('does_not_block_the_sample_for_a_voice_that_is_merely_missing_from_the_list', () => {
+    render({ settings: { voiceLiveVoice: 'Zephyr' } })
+    expect(mocks.auditions[0]?.unavailableReasonId).toBeUndefined()
+    expect(mocks.auditions[0]?.voiceId).toBe('Zephyr')
+  })
 })
 
 describe('Sample playback (#3046, FR-011.6)', () => {
@@ -380,6 +398,32 @@ describe('Sample playback (#3046, FR-011.6)', () => {
   it('plays_the_selected_voice_by_name', () => {
     render({ settings: { voiceLiveVoice: 'Kore' } })
     expect(mocks.auditions[0]).toMatchObject({ voiceId: 'Kore', voiceName: 'Kore' })
+  })
+
+  it('changing_the_voice_before_the_sample_starts_speaking_cancels_that_sample_and_does_not_stop_other_speech', () => {
+    render({})
+    pickerSelect()?.onChange('Kore')
+    expect(mocks.cancelAudition).toHaveBeenCalledOnce()
+    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
+    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Kore')
+  })
+
+  it('stops_a_cancelled_sample_on_its_first_speaking_event', () => {
+    render({ speaking: 'sample', cancelledAuditionId: `${AUDITION_REPLY_PREFIX}1` })
+    for (const effect of mocks.effects) effect()
+    expect(mocks.stopSpeaking).toHaveBeenCalledOnce()
+  })
+
+  it('leaves_an_ordinary_reply_that_starts_while_a_sample_is_cancelled_playing', () => {
+    render({ speaking: 'reply', cancelledAuditionId: `${AUDITION_REPLY_PREFIX}1` })
+    for (const effect of mocks.effects) effect()
+    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
+  })
+
+  it('stops_nothing_when_no_sample_is_cancelled', () => {
+    render({ speaking: 'sample' })
+    for (const effect of mocks.effects) effect()
+    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
   })
 })
 

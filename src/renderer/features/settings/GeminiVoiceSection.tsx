@@ -22,6 +22,7 @@ const LOCAL_NOTE_ID = 'gemini-voice-local-note'
 const FALLBACK_NOTE_ID = 'gemini-live-fallback-note'
 const FALLBACK_CUSTOM_NOTE_ID = 'gemini-live-fallback-custom-note'
 const INVALID_VOICE_NOTE = 'The saved voice is invalid. Choose a voice.'
+const INVALID_VOICE_NOTE_ID = 'gemini-voice-invalid-note'
 const LOCAL_NOTE = 'Custom voices and the sample are available when Spoken replies uses Gemini.'
 const TIER_NOTE =
   'Replicated voices need a paid Gemini API tier (Tier 1 or higher for Spoken replies) and a recorded consent statement from the voice\u2019s owner. Live conversation cannot use them and speaks the fallback voice instead.'
@@ -91,6 +92,15 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
   const stopSpeaking = useVoiceStore((state) => state.stopSpeaking)
   const handoff = useRef<HTMLDivElement>(null)
   const current = options.find((option) => option.id === selected)
+  const invalid = current?.invalid === true
+  const cancelAudition = useVoiceGeminiStore((state) => state.cancelAudition)
+  const cancelledSampleId = useVoiceGeminiStore((state) => state.cancelledAuditionId)
+  const speakingId = useVoiceStore((state) => state.speaking?.replyId ?? null)
+
+  // Only the cancelled sample is stopped: an ordinary reply that starts in the same window has another reply id.
+  useEffect(() => {
+    if (cancelledSampleId !== null && speakingId === cancelledSampleId) void stopSpeaking()
+  }, [cancelledSampleId, speakingId, stopSpeaking])
   const rejection = liveError?.code === 'gemini_voice_rejected' ? liveError.message : undefined
   const errors = [
     { source: 'save', text: saveError ? setterErrorText(saveError) : rejection },
@@ -108,8 +118,8 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
         <div ref={handoff} tabIndex={-1} className="flex flex-col items-start gap-1 outline-none">
           <VoiceListNote handoffTo={handoff} />
           {current?.available === false && (
-            <InlineStatus tone="notice" density="compact" className="px-0">
-              {current.invalid ? INVALID_VOICE_NOTE : `${current.name} is not available. It stays selected until you pick another voice.`}
+            <InlineStatus id={invalid ? INVALID_VOICE_NOTE_ID : undefined} tone="notice" density="compact" className="px-0">
+              {invalid ? INVALID_VOICE_NOTE : `${current.name} is not available. It stays selected until you pick another voice.`}
             </InlineStatus>
           )}
           {errors.map(({ source, text }) => (
@@ -134,11 +144,18 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
             // A new choice answers a "voice rejected" refusal and the last removal announcement.
             clearLiveError()
             onChosen()
+            // A sample still being synthesised has no speech to stop yet: cancel it by id, so its first speech is stopped when it arrives.
             if (sampling) void stopSpeaking()
+            else cancelAudition()
             void setLiveVoice(next)
           }}
         />
-        <AuditionButton voiceId={selected} voiceName={voiceName(options, selected)} unavailableReasonId={auditionReason} errorId={auditionError === null ? undefined : AUDITION_ERROR_ID} />
+        <AuditionButton
+          voiceId={invalid ? null : selected}
+          voiceName={voiceName(options, selected)}
+          unavailableReasonId={invalid ? INVALID_VOICE_NOTE_ID : auditionReason}
+          errorId={auditionError === null ? undefined : AUDITION_ERROR_ID}
+        />
       </div>
     </SettingRow>
   )
