@@ -195,7 +195,10 @@ fn a_root_holding_the_entry_cap_is_refused_and_left_untouched() {
     let data = data_dir();
     let root = characters_with_files(&data, MAX_ENTRIES);
     let before = listing(&root);
-    assert!(matches!(import(&data, "rivet"), Err(ImportError::FolderFull(_))));
+    assert!(matches!(
+        import(&data, "rivet"),
+        Err(ImportError::FolderFull(_))
+    ));
     assert_eq!(listing(&root), before);
     assert!(staging_dirs(&data).is_empty());
 }

@@ -33,7 +33,7 @@ function motionProblem(value: unknown): string | null {
 }
 
 // Hidden controls and bidi/zero-width characters can reorder or disguise a name in the picker; the Rust validator refuses the same set.
-const HIDDEN_CHARS = /[\p{Cc}\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u
+const HIDDEN_CHARS = /[\p{Cc}\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u
 
 /** The first reason the wire manifest is unusable, or `null` when the character may render. */
 export function manifestProblem(value: unknown): string | null {

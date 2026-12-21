@@ -53,6 +53,8 @@ describe('manifestProblem for display names', () => {
     ['a zero-width space', 'Riv\u200bet'],
     ['a right-to-left mark', 'Rivet\u200f'],
     ['a bidi override', '\u202eteviR'],
+    ['a line separator', 'Riv\u2028et'],
+    ['a paragraph separator', 'Riv\u2029et'],
     ['a word joiner', 'Riv\u2060et'],
     ['a bidi isolate', 'Rivet\u2066'],
     ['a byte order mark', '\ufeffRivet']

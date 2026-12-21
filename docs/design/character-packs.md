@@ -162,6 +162,10 @@ Refract doesn't change your stored choice. If you restore the folder, the pack i
 
 *(Added with #3009.)* A manifest may add an optional `motion` block: `"motion": { "idle": "float", "blink": true }`. `idle` is one of `none`, `breathe`, `float` or `sway`, and `blink` is `true` or `false`. Without it, the character floats and blinks. With reduced motion on, nothing moves.
 
+## Sizes
+
+*(Added with #3009.)* The character corner offers four sizes: Small, Medium, Large and Extra large (384 px). Every pack uses its 512 pixel frames for all of them, so a pack needs no extra art for Extra large. List placements still stop at Large.
+
 ## Add a pack from Settings
 
 Select **Add avatar** in the character picker, then **Import folder…** or **Import zip…**. Refract opens its own file dialog, so you never type a path. A zip holds `manifest.json` and the six frames, either at the top or inside one folder, and is at most 20 MiB. Refract adds the pack, selects it and says "Added <name>". If you cancel the dialog, nothing happens.

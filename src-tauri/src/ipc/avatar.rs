@@ -198,7 +198,12 @@ fn import_error(err: ImportError) -> IpcError {
 }
 
 fn imported_summary(pack: &ImportedPack) -> Value {
-    summary_of(&pack.id, &pack.name, &pack.short_name, CharacterSource::User)
+    summary_of(
+        &pack.id,
+        &pack.name,
+        &pack.short_name,
+        CharacterSource::User,
+    )
 }
 
 /// Asks which zip or folder to import, validates it and installs it; null when the user cancels.
@@ -225,9 +230,9 @@ pub fn avatar_import_pack(state: AppState, args: Vec<Value>) -> HandlerFuture {
         let Some(picked) = picked else {
             return Ok(Value::Null);
         };
-        let path = picked.into_path().map_err(|_| {
-            IpcError::new("unsupported", "the chosen location is not a file path")
-        })?;
+        let path = picked
+            .into_path()
+            .map_err(|_| IpcError::new("unsupported", "the chosen location is not a file path"))?;
         let source = match kind {
             ImportKind::Folder => ImportSource::Folder(path),
             ImportKind::Zip => ImportSource::Zip(path),
