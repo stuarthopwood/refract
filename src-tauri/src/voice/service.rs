@@ -212,6 +212,13 @@ impl Parts {
     }
 }
 
+/// The held Gemini voice list and the key generation it belongs to.
+#[derive(Default)]
+struct GeminiCatalog {
+    generation: u64,
+    names: Option<Vec<String>>,
+}
+
 pub struct VoiceService {
     data_dir: PathBuf,
     model_dir: PathBuf,
@@ -224,7 +231,7 @@ pub struct VoiceService {
     /// Set while the model folder is being deleted, so nothing starts that would reopen the files.
     removing: AtomicBool,
     /// Voice names from the latest successful Gemini list, held in memory only (#3046).
-    gemini_catalog: Mutex<Option<Vec<String>>>,
+    gemini_catalog: Mutex<GeminiCatalog>,
     pub(super) tts: Tts,
 }
 
@@ -266,7 +273,7 @@ impl VoiceService {
             model,
             download: Mutex::new(None),
             removing: AtomicBool::new(false),
-            gemini_catalog: Mutex::new(None),
+            gemini_catalog: Mutex::new(GeminiCatalog::default()),
             tts,
         })
     }
@@ -278,12 +285,31 @@ impl VoiceService {
 
     /// The voice names the last successful Gemini list returned; `None` until one has loaded.
     pub fn gemini_catalog(&self) -> Option<Vec<String>> {
-        lock(&self.gemini_catalog).clone()
+        lock(&self.gemini_catalog).names.clone()
     }
 
-    /// Replaces the held list; a failed fetch never calls this, so the earlier list stays.
-    pub fn set_gemini_catalog(&self, names: Vec<String>) {
-        *lock(&self.gemini_catalog) = Some(names);
+    /// The generation a list fetch captures before it starts; see `set_gemini_catalog_if`.
+    pub fn catalog_generation(&self) -> u64 {
+        lock(&self.gemini_catalog).generation
+    }
+
+    /// Replaces the held list only if the key has not changed since `generation` was captured: a
+    /// slow fetch under a replaced key must not overwrite the new key's list. Returns whether it
+    /// was stored; a failed fetch never calls this, so the earlier list stays.
+    pub fn set_gemini_catalog_if(&self, generation: u64, names: Vec<String>) -> bool {
+        let mut held = lock(&self.gemini_catalog);
+        if held.generation != generation {
+            return false;
+        }
+        held.names = Some(names);
+        true
+    }
+
+    /// Drops the held list and invalidates every fetch in flight; called when the key changes.
+    pub fn reset_gemini_catalog(&self) {
+        let mut held = lock(&self.gemini_catalog);
+        held.generation += 1;
+        held.names = None;
     }
 
     /// Reads the disk and manager state only; it never starts the sidecar.

@@ -103,6 +103,8 @@ fn set_key(state: AppState, mut args: Vec<Value>) -> HandlerFuture {
         on_store(&state.key_store, move |store| store.set(&key))
             .await
             .map_err(gemini_error)?;
+        // After the write, so a fetch that read the old key can never store its list afterwards.
+        state.voice.reset_gemini_catalog();
         Ok(json!({ "set": true }))
     })
 }
@@ -112,6 +114,7 @@ fn clear_key(state: AppState, _args: Vec<Value>) -> HandlerFuture {
         on_store(&state.key_store, |store| store.clear())
             .await
             .map_err(gemini_error)?;
+        state.voice.reset_gemini_catalog();
         Ok(json!({ "set": false }))
     })
 }

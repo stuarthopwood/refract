@@ -62,21 +62,25 @@ pub(super) async fn finish_store(
 }
 
 /// The prebuilt catalog in API order, every entry `stock: true`; a successful fetch replaces the
-/// held list, a failed one leaves the earlier list. `make_transport` runs only once a key is
-/// stored, so no client or network object exists for a key-less request.
+/// held list unless the key changed meanwhile, a failed one leaves the earlier list.
+/// `make_transport` runs only once a key is stored, so no client or network object exists for a
+/// key-less request.
 pub async fn list_voices_with<T: VoicesTransport>(
     state: &AppState,
     make_transport: impl FnOnce() -> Result<T, GeminiError>,
 ) -> Result<Value, GeminiError> {
+    // Captured before the key is read, so a key saved after this point invalidates the fetch.
+    let generation = state.voice.catalog_generation();
     let key = stored_key(&state.key_store)
         .await?
         .ok_or(GeminiError::MissingKey)?;
     let voices = GeminiVoices::new(key, make_transport()?)
         .list_prebuilt()
         .await?;
-    state
-        .voice
-        .set_gemini_catalog(voices.iter().map(|voice| voice.id.clone()).collect());
+    state.voice.set_gemini_catalog_if(
+        generation,
+        voices.iter().map(|voice| voice.id.clone()).collect(),
+    );
     let voices: Vec<Value> = voices
         .into_iter()
         .map(|voice| {

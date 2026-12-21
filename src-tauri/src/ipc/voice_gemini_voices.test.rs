@@ -9,9 +9,10 @@ use crate::voice::gemini::voices::{RawVoice, RawVoicePage};
 use crate::voice::gemini::ApiKey;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 const SECRET: &str = "AIzaSy-test-secret-key-0123456789";
+const REPLACEMENT_KEY: &str = "AIzaSy-second-test-key-9876543210";
 
 async fn make_state() -> AppState {
     let dir = crate::test_scratch::path(format!(
@@ -47,6 +48,13 @@ struct Fake {
     failure: Option<TransportFailure>,
     catalog: Vec<RawVoice>,
     calls: Arc<AtomicUsize>,
+    gate: Option<Gate>,
+}
+
+/// Holds one fetch open at the transport: it signals `reached`, then waits for `release`.
+struct Gate {
+    reached: Arc<Notify>,
+    release: Arc<Notify>,
 }
 
 impl Fake {
@@ -56,6 +64,7 @@ impl Fake {
             failure: None,
             catalog: Vec::new(),
             calls: calls.clone(),
+            gate: None,
         }
     }
 
@@ -77,6 +86,10 @@ impl VoicesTransport for Fake {
         _page_token: Option<&str>,
     ) -> Result<RawVoicePage, TransportFailure> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        if let Some(gate) = &self.gate {
+            gate.reached.notify_one();
+            gate.release.notified().await;
+        }
         match &self.failure {
             Some(failure) => Err(failure.clone()),
             None => Ok(RawVoicePage {
@@ -513,6 +526,101 @@ async fn a_failed_fetch_keeps_the_earlier_catalog_and_a_new_success_replaces_it(
         .await
         .unwrap();
     assert_eq!(state.voice.gemini_catalog(), Some(vec!["Puck".to_owned()]));
+}
+
+fn catalog_of(ids: &[&str]) -> Vec<RawVoice> {
+    ids.iter()
+        .map(|id| RawVoice {
+            id: Some((*id).to_owned()),
+            ..RawVoice::default()
+        })
+        .collect()
+}
+
+async fn dispatch_key(state: &AppState, channel: &str, args: Vec<Value>) {
+    let mut d = Dispatcher::new();
+    crate::ipc::voice_gemini::register(&mut d);
+    let envelope = d.dispatch(channel, state.clone(), args).await;
+    assert_eq!(envelope["ok"], json!(true), "{channel}");
+}
+
+#[tokio::test]
+async fn a_slow_fetch_under_a_replaced_key_does_not_overwrite_the_new_keys_list() {
+    let state = make_state().await;
+    store_secret(&state);
+    let gate = Gate {
+        reached: Arc::new(Notify::new()),
+        release: Arc::new(Notify::new()),
+    };
+    let (reached, release) = (gate.reached.clone(), gate.release.clone());
+    let mut slow = Fake::knowing(&[], &counter());
+    slow.catalog = catalog_of(&["Aoede"]);
+    slow.gate = Some(gate);
+    let mut fresh = Fake::knowing(&[], &counter());
+    fresh.catalog = catalog_of(&["Kore", "Zephyr"]);
+    let built = counter();
+
+    let fetch_under_old_key = list_voices_with(&state, factory(slow, &built));
+    let replace_key_then_fetch = async {
+        reached.notified().await;
+        dispatch_key(
+            &state,
+            "voice.gemini.setKey",
+            vec![json!({ "key": REPLACEMENT_KEY })],
+        )
+        .await;
+        list_voices_with(&state, factory(fresh, &built))
+            .await
+            .unwrap();
+        release.notify_one();
+    };
+    let (slow_result, ()) = tokio::join!(fetch_under_old_key, replace_key_then_fetch);
+
+    slow_result.unwrap();
+    assert_eq!(
+        state.voice.gemini_catalog(),
+        Some(vec!["Kore".to_owned(), "Zephyr".to_owned()])
+    );
+    let accepted = crate::ipc::settings_voice_gemini::set_voice_live_fallback_voice(
+        state.clone(),
+        vec![json!({ "voice": "Zephyr" })],
+    )
+    .await
+    .unwrap();
+    assert_eq!(accepted["voiceLiveFallbackVoice"], json!("Zephyr"));
+    let stale = crate::ipc::settings_voice_gemini::set_voice_live_fallback_voice(
+        state,
+        vec![json!({ "voice": "Aoede" })],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(stale.code, "invalid-argument");
+}
+
+#[tokio::test]
+async fn saving_or_clearing_the_key_clears_the_held_list() {
+    let state = make_state().await;
+    store_secret(&state);
+    let fetch = |names: &[&str]| {
+        let mut fake = Fake::knowing(&[], &counter());
+        fake.catalog = catalog_of(names);
+        factory(fake, &counter())
+    };
+
+    list_voices_with(&state, fetch(&["Kore"])).await.unwrap();
+    assert_eq!(state.voice.gemini_catalog(), Some(vec!["Kore".to_owned()]));
+    dispatch_key(
+        &state,
+        "voice.gemini.setKey",
+        vec![json!({ "key": REPLACEMENT_KEY })],
+    )
+    .await;
+    assert_eq!(state.voice.gemini_catalog(), None);
+
+    list_voices_with(&state, fetch(&["Puck"])).await.unwrap();
+    assert_eq!(state.voice.gemini_catalog(), Some(vec!["Puck".to_owned()]));
+    dispatch_key(&state, "voice.gemini.clearKey", vec![json!({})]).await;
+    assert_eq!(state.voice.gemini_catalog(), None);
 }
 
 #[tokio::test]

@@ -36,6 +36,12 @@ async fn make_state() -> AppState {
     make_state_with(crate::voice::test_support::memory_keys()).await
 }
 
+fn set_catalog(state: &AppState, names: Vec<String>) {
+    state
+        .voice
+        .set_gemini_catalog_if(state.voice.catalog_generation(), names);
+}
+
 fn store_secret(keys: &Arc<dyn KeyStore>) {
     keys.set(&ApiKey::new(SECRET).unwrap()).unwrap();
 }
@@ -450,9 +456,7 @@ fn a_refused_main_voice_stays_unchanged_and_the_log_names_the_reason_not_the_val
 #[tokio::test]
 async fn the_fallback_setter_accepts_only_a_stock_name_in_the_fetched_list() {
     let state = make_state().await;
-    state
-        .voice
-        .set_gemini_catalog(vec!["Kore".to_owned(), "Puck".to_owned()]);
+    set_catalog(&state, vec!["Kore".to_owned(), "Puck".to_owned()]);
 
     let ok = set_fallback(&state, "Puck").await.unwrap();
     assert_eq!(ok["voiceLiveFallbackVoice"], json!("Puck"));
@@ -484,9 +488,7 @@ async fn with_no_list_loaded_the_fallback_setter_accepts_orus_and_refuses_kore()
 async fn a_mixed_catalog_lets_a_custom_voice_be_the_main_voice_but_never_the_live_fallback() {
     let state = make_state().await;
     store_custom(&state, "voice_mine").await;
-    state
-        .voice
-        .set_gemini_catalog(vec!["Kore".to_owned(), "voice_mine".to_owned()]);
+    set_catalog(&state, vec!["Kore".to_owned(), "voice_mine".to_owned()]);
 
     let main = set_main(&state, "voice_mine").await.unwrap();
     assert_eq!(main["voiceLiveVoice"], json!("voice_mine"));

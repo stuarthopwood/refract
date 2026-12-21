@@ -632,9 +632,10 @@ async fn a_voice_missing_from_the_held_list_is_spoken_as_orus() {
         .set_voice_live_voice("Charon".to_owned())
         .await
         .unwrap();
-    state
-        .voice
-        .set_gemini_catalog(vec!["Puck".to_owned(), "Orus".to_owned()]);
+    state.voice.set_gemini_catalog_if(
+        state.voice.catalog_generation(),
+        vec!["Puck".to_owned(), "Orus".to_owned()],
+    );
 
     assert_eq!(spoken_voice(&state).await, "Orus");
     assert_eq!(saved_voice(&state).await, "Charon");
