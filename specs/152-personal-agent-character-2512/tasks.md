@@ -231,10 +231,10 @@ Spec FR-084 to FR-101, SC-025 to SC-027, clarification 18; contract [avatar-ipc.
 
 ### Slice [TS-core]: files `src/shared/`, `src/tauri-bridge/`, `src/renderer/features/character/`
 
-- [ ] **T408** [TS-core] Tests first in `src/tauri-bridge/avatar.test.ts` and `scripts` parity: `avatar.importPack` is bridged with the string-literal channel, `kind` only; `xlarge` passes through `setPersonalAgentCharacterSize`. Depends on: none. FR-089 (missing).
-- [ ] **T409** [TS-core] `src/shared/ipc-avatar.ts`, `src/tauri-bridge/avatar.ts`: add `avatar.importPack(kind)`, the import error codes and the `motion` field on `AvatarManifestView`. Depends on: T408. FR-086, FR-089 (missing).
-- [ ] **T410** [TS-core] Tests first in `validateManifest` tests: `motion` valid, absent, unknown value, and no bundled-id allow-list. Depends on: none. FR-086 (missing).
-- [ ] **T411** [TS-core] `src/renderer/features/character/validateManifest.ts`: validate `motion` with the same rules as Rust and drop the bundled-id allow-list. Depends on: T410. FR-086 (missing).
+- [X] **T408** [TS-core] Tests first in `src/tauri-bridge/avatar.test.ts` and `scripts` parity: `avatar.importPack` is bridged with the string-literal channel, `kind` only; `xlarge` passes through `setPersonalAgentCharacterSize`. Depends on: none. FR-089 (missing).
+- [X] **T409** [TS-core] `src/shared/ipc-avatar.ts`, `src/tauri-bridge/avatar.ts`: add `avatar.importPack(kind)`, the import error codes and the `motion` field on `AvatarManifestView`. Depends on: T408. FR-086, FR-089 (missing).
+- [X] **T410** [TS-core] Tests first in `validateManifest` tests: `motion` valid, absent, unknown value, and no bundled-id allow-list. Depends on: none. FR-086 (missing).
+- [X] **T411** [TS-core] `src/renderer/features/character/validateManifest.ts`: validate `motion` with the same rules as Rust and drop the bundled-id allow-list. Depends on: T410. FR-086 (missing).
 - [X] **T412** [TS-core] Tests first in `presets.test.ts` and `drawCharacter.test.ts`: `none`, `breathe`, `float`, `sway` offsets, `blink: false`, amplitude proportional to the canvas (float about 2% of the side, sway at most 2 degrees), reduced motion zero. Depends on: none. FR-086, SC-026 (missing).
 - [X] **T413** [TS-core] `src/renderer/features/character/presets.ts` and `drawCharacter.ts`: idle motion from the manifest with scaled amplitude and optional blink. Depends on: T412, T411. FR-086 (missing).
 - [X] **T414** [TS-core] Tests first in `characterSize.test.ts`, `characterRenderer.test.ts`, `characterPlacements.test.ts`: `xlarge` is 384 px, smoothing on only at 384, `characterSizeOf` accepts `xlarge`, a list placement clamps it to `large`. Depends on: none. FR-084 (missing).
@@ -250,8 +250,8 @@ Spec FR-084 to FR-101, SC-025 to SC-027, clarification 18; contract [avatar-ipc.
 - [X] **T421** [Picker-UI] New `src/renderer/features/settings/importErrorCopy.ts` mapping each `character-import-*` code and collision to the copy. Depends on: T420. FR-099, FR-100 (missing).
 - [ ] **T422** [Picker-UI] Tests first in `CharacterPicker.test.tsx`: the Add tile is the last grid cell outside the radiogroup, absent when loading failed, seven placeholders, menu items, success selects and announces "Added <shortName>", focus stays on the tile, cancel shows nothing, busy state, error row with `aria-describedby`, `importError` cleared on next import, tile selection and Show folder, focus rescans skipped during import, `shortName` in label, title and `aria-label`. Depends on: T419, T421. FR-088, FR-097 to FR-100, SC-027 (missing).
 - [ ] **T423** [Picker-UI] `CharacterPicker.tsx` and `CharacterPickerFooter.tsx`: wrapper grid, `RadioGroup` with `contents` (verify a11y in WebView2, else a second grid div), Add tile with `DropdownMenu`, import flow, status span, scroll and focus, `InlineStatus` row; `shortName` labels. Depends on: T422. FR-088, FR-097 to FR-100 (missing).
-- [ ] **T424** [Picker-UI] Tests first in `CharacterPlacementRows` tests: the corner offers four sizes with the label "Extra large" and `aria-label` "Extra large, 384 pixels", the row and footer offer three, and the corner `SIZE_DESCRIPTION` mentions it. Depends on: none. FR-084, FR-085 (missing).
-- [ ] **T425** [Picker-UI] `CharacterPlacementRows.tsx`: a per-placement option list and the corner description. Depends on: T424. FR-084, FR-085 (missing).
+- [X] **T424** [Picker-UI] Tests first in `CharacterPlacementRows` tests: the corner offers four sizes with the label "Extra large" and `aria-label` "Extra large, 384 pixels", the row and footer offer three, and the corner `SIZE_DESCRIPTION` mentions it. Depends on: none. FR-084, FR-085 (missing).
+- [X] **T425** [Picker-UI] `CharacterPlacementRows.tsx`: a per-placement option list and the corner description. Depends on: T424. FR-084, FR-085 (missing).
 
 ### Docs and gate (merge lane)
 

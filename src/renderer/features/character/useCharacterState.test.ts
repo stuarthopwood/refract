@@ -30,6 +30,7 @@ class FakeBridge {
     getCharacters: () => Promise.resolve(ok({ defaultCharacterId: 'bot-1', characters: [{ id: 'bot-1', name: 'Bolt', shortName: 'Bolt', source: 'bundled' as const }], rejected: [] })),
     getFrame: () => Promise.resolve(ok({ dataUrl: 'data:image/png;base64,AAAA' })),
     showCharactersFolder: () => Promise.resolve(ok(null)),
+    importPack: () => Promise.resolve(ok(null)),
     getManifest: () => {
       this.calls.push('getManifest')
       return this.manifest

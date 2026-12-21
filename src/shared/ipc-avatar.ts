@@ -136,7 +136,7 @@ export interface AvatarApi {
    * Opens the OS folder or zip picker in Rust (the renderer names no path) and installs the chosen pack.
    * Resolves `null` when the dialog is cancelled; a refusal carries a `CharacterImportErrorCode`.
    */
-  importPack(kind: CharacterImportKind): Promise<Result<AvatarCharacterSummary[] | null>>
+  importPack(kind: CharacterImportKind): Promise<Result<AvatarCharacterSummary | null>>
   /** Creates the user characters folder when missing, then opens it; `unsupported` when it cannot. */
   showCharactersFolder(): Promise<Result<null>>
   /** The last snapshot, or `null` for a Project Session or an unknown id. */

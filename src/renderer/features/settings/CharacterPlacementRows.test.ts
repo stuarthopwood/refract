@@ -9,7 +9,8 @@ vi.mock('@/state', () => ({
 }))
 
 const markup = renderToStaticMarkup(createElement(CharacterPlacementRows))
-const sizeIds = (placement: string) => [...markup.matchAll(new RegExp(`id="character-size-${placement}-([a-z]+)"`, 'g'))].map((m) => m[1])
+// SettingRow also emits `-label` and `-description` ids under the same prefix, so match only the four size names.
+const sizeIds = (placement: string) => [...markup.matchAll(new RegExp(`id="character-size-${placement}-(small|medium|large|xlarge)"`, 'g'))].map((m) => m[1])
 const ariaLabelOf = (placement: string, size: string) => markup.match(new RegExp(`id="character-size-${placement}-${size}"[^>]*aria-label="([^"]*)"`))?.[1]
 const descriptionOf = (placement: string) => markup.match(new RegExp(`id="character-size-${placement}-description"[^>]*>([^<]*)<`))?.[1]
 

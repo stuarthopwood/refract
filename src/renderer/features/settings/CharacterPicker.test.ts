@@ -26,6 +26,7 @@ function props(overrides: Partial<CharacterPickerRowProps> = {}): CharacterPicke
     frameUrls: Object.fromEntries(CHARACTERS.map((c) => [c.id, `/frames/${c.id}/idle.png`])),
     disabled: false,
     onShowFolder: vi.fn(),
+    onImport: vi.fn(),
     onSelect: vi.fn(),
     ...overrides
   }

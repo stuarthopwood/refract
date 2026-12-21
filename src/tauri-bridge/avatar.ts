@@ -13,7 +13,7 @@ export function avatarBridge(
     getState: (sessionId) => request<AvatarStateEvent | null>(IPC_AVATAR_REQUESTS.AVATAR_GET_STATE, sessionId),
     getFrame: (characterId, frameKey) => request<{ dataUrl: string }>(IPC_AVATAR_REQUESTS.AVATAR_GET_FRAME, characterId, frameKey),
     showCharactersFolder: () => request<null>(IPC_AVATAR_REQUESTS.AVATAR_SHOW_CHARACTERS_FOLDER),
-    importPack: (kind) => request<AvatarCharacterSummary[] | null>(IPC_AVATAR_REQUESTS.AVATAR_IMPORT_PACK, kind),
+    importPack: (kind) => request<AvatarCharacterSummary | null>(IPC_AVATAR_REQUESTS.AVATAR_IMPORT_PACK, kind),
     userActive: (sessionId, active) => request<null>(IPC_AVATAR_REQUESTS.AVATAR_USER_ACTIVE, sessionId, active),
     onState: (handler) => on<AvatarStateEvent>(IPC_AVATAR_EVENTS.AVATAR_STATE, handler)
   }

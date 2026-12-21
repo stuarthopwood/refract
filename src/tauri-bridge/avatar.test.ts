@@ -54,7 +54,7 @@ describe('avatarBridge', () => {
   })
 
   it('returns_a_cancelled_import_as_null_and_passes_a_refusal_code_through', async () => {
-    const refused = { ok: false, error: { code: 'character-import-exists', message: 'rivet-9 is already installed.' } }
+    const refused = { ok: false, error: { code: 'character-import-exists-installed', message: 'rivet-9' } }
     const { request, bridge } = setup()
     request.mockResolvedValueOnce({ ok: true, value: null })
     request.mockResolvedValueOnce(refused)
