@@ -25,8 +25,8 @@ function findButton(node: ReactNode): ReactElement<ComponentProps<typeof Button>
 
 describe('rejectedPackText', () => {
   it('Given a file-level reason, When formatted, Then it is folder, file and reason', () => {
-    expect(rejectedPackText({ folder: 'rivet-9', file: 'idle.png', reason: 'is larger than 2 MiB' })).toBe('rivet-9: idle.png: is larger than 2 MiB')
-    expect(rejectedPackText({ folder: 'rivet-9', file: 'concerned.png', reason: 'is missing' })).toBe('rivet-9: concerned.png: is missing')
+    expect(rejectedPackText({ folder: 'rivet-9', file: 'idle.png', reason: 'larger than 2 MiB' })).toBe('rivet-9: idle.png: larger than 2 MiB')
+    expect(rejectedPackText({ folder: 'rivet-9', file: 'concerned.png', reason: 'missing' })).toBe('rivet-9: concerned.png: missing')
   })
 
   it('Given a reason for the whole pack with no file, When formatted, Then it is the folder and the reason', () => {
@@ -38,19 +38,19 @@ describe('rejectedPackText', () => {
   })
 })
 
-const pack = (n: number): CharacterPickerFooterProps['rejected'][number] => ({ folder: `pack-${n}`, file: 'idle.png', reason: 'is missing' })
+const pack = (n: number): CharacterPickerFooterProps['rejected'][number] => ({ folder: `pack-${n}`, file: 'idle.png', reason: 'missing' })
 const listItems = (markup: string) => [...markup.matchAll(/<li(?:\s[^>]*)?>(.*?)<\/li>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ''))
 
 describe('CharacterPickerFooter', () => {
   it('Given two rejected packs, When rendered, Then one alert gives the count and a plain list gives each row in order', () => {
     const markup = html({
       rejected: [
-        { folder: 'a-pack', file: 'idle.png', reason: 'is not a PNG image' },
+        { folder: 'a-pack', file: 'idle.png', reason: 'not a PNG image' },
         { folder: 'b-pack', file: null, reason: 'the id must equal the folder name' }
       ]
     })
     expect(alerts(markup)).toEqual(['Error: 2 character packs could not load'])
-    expect(listItems(markup)).toEqual(['a-pack: idle.png: is not a PNG image', 'b-pack: the id must equal the folder name'])
+    expect(listItems(markup)).toEqual(['a-pack: idle.png: not a PNG image', 'b-pack: the id must equal the folder name'])
   })
 
   it('Given one rejected pack, When rendered, Then the summary is singular', () => {
@@ -60,7 +60,7 @@ describe('CharacterPickerFooter', () => {
   it('Given fifty rejected packs, When rendered, Then there is one alert, five rows and "and 45 more"', () => {
     const markup = html({ rejected: Array.from({ length: 50 }, (_, i) => pack(i)) })
     expect(alerts(markup)).toEqual(['Error: 50 character packs could not load'])
-    expect(listItems(markup)).toEqual([...Array.from({ length: 5 }, (_, i) => `pack-${i}: idle.png: is missing`), 'and 45 more'])
+    expect(listItems(markup)).toEqual([...Array.from({ length: 5 }, (_, i) => `pack-${i}: idle.png: missing`), 'and 45 more'])
   })
 
   it('Given exactly five rejected packs, When rendered, Then all are listed with no "and more" line', () => {

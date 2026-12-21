@@ -268,7 +268,7 @@ describe('CharacterPickerRow', () => {
   })
 
   it('Given rejected packs and a folder error, When rendered, Then the footer receives them and the folder handler', () => {
-    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'is missing' }]
+    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'missing' }]
     const onShowFolder = vi.fn()
     const footer = findFooter(CharacterPickerRow(props({ rejected, folderError: 'nope', showingFolder: true, onShowFolder })))!
     expect(footer.props).toMatchObject({ rejected, folderError: 'nope', showingFolder: true, onShowFolder, loading: false })
@@ -352,7 +352,7 @@ describe('loadPickerCatalogue', () => {
   const urlFor = async (id: string) => `/frames/${id}/idle.png`
 
   it('Given a rejected pack, When the catalogue reads, Then the rejected rows travel with it', async () => {
-    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'idle.png is not a PNG' }]
+    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'not a PNG image' }]
     const loaded = await loadPickerCatalogue(apiWith(async () => ({ ok: true, value: { ...view, characters: [...view.characters, USER_PACK], rejected } })), urlFor)
     expect(loaded?.catalogue.rejected).toEqual(rejected)
     expect(loaded?.frameUrls['mine-1']).toBe('/frames/mine-1/idle.png')

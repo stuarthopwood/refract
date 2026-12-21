@@ -99,38 +99,44 @@ An id can't match a bundled character, such as `bot-1` or `holo-1`. A pack never
 
 Refract reads packs in folder-name order and ignores any folders after the first 50. The list of problems then ends with a row such as "3 more character folders were not read; the limit is 50".
 
+Two limits apply to the `characters` folder itself, and no packs load in either case:
+
+- "the characters folder is a link and was not read": the folder is a symlink or junction.
+- "the characters folder has too many entries (the limit is 1000)".
+
 ## Why a pack is rejected
 
 A pack is all or nothing. One bad frame or a bad manifest rejects the whole pack, and the pack doesn't appear in the picker. A rejected pack can't be selected.
 
 Refract rejects a pack when:
 
-- A frame or the manifest is missing ("is missing").
-- A frame is larger than 2 MiB or the manifest is larger than 64 KiB ("is larger than 2 MiB", "is larger than 64 KiB").
-- A frame isn't a PNG or isn't 512 by 512 pixels ("is not a PNG image", "is not 512 by 512 pixels").
+- A frame or the manifest is missing ("missing").
+- A frame is larger than 2 MiB or the manifest is larger than 64 KiB ("larger than 2 MiB", "larger than 64 KiB").
+- A frame isn't a PNG or isn't 512 by 512 pixels ("not a PNG image", "not 512 by 512 pixels").
 - The manifest has an unknown field or an invalid value, or isn't valid JSON.
 - The folder name isn't a valid id ("the folder name must be 1 to 40 lowercase letters, digits or dashes, starting with a letter or digit").
 - The folder name is already used by a bundled character ("the id is already used by a bundled character").
 - The manifest `id` doesn't match the folder name ("the id must equal the folder name").
 - A frame in `frames` has the wrong file name ("frame `idle` must be named idle.png").
 - The pack folder, `manifest.json`, or a frame is a symlink or a Windows junction ("is a link, which Refract never follows"). Refract never follows these.
+- The pack folder isn't a folder ("not a folder"), or a frame isn't a regular file ("is not a regular file").
 
 Refract never reads a rejected pack's contents beyond what it needs to check these rules.
 
 ## Read the errors in Settings
 
-When any pack is rejected, Settings shows one error below the picker: "<N> character packs could not load". Under it is a plain list of up to five rows, then "and <M> more" when there are more than five. The status rows sit under the **Show characters folder** button and the guide link.
+When any pack is rejected, Settings shows one error below the picker: "<N> character packs could not load". Under it is a plain list of up to five rejected packs in folder-name order, then "and <M> more" when there are more than five. To see the rest, fix or remove the packs shown; the next ones then appear. Refract reads only the first 50 folders in name order. The status rows sit under the **Show characters folder** button and the guide link.
 
 Each row names the folder, then the file when the rule is about one file, then the reason:
 
 ```text
-rivet: excited.png: is larger than 2 MiB
-rivet: concerned.png: is missing
+rivet: excited.png: larger than 2 MiB
+rivet: concerned.png: missing
 rivet: manifest.json: has an unknown field or an invalid value (line 3, column 9)
 rivet: the id must equal the folder name
 ```
 
-Rows appear in folder-name order. The row for folders beyond the 50-pack limit has no folder name and shows only its reason. There's no dismiss button. Fix the folder, then return to the Refract window to clear the list.
+Rows appear in folder-name order. A row about the `characters` folder itself, or about folders beyond the 50-pack limit ("<N> more character folders were not read; the limit is 50"), has no folder name and shows only its reason. There's no dismiss button. Fix the folder, then return to the Refract window to clear the list.
 
 ## Pick up changes
 
