@@ -2,8 +2,9 @@
 import type * as React from 'react'
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button'
+import type * as StoreModule from '@/state/voice-gemini-store'
 import { IDLE_AUDITION, type AuditionState } from './auditionState'
 
 const mocks = vi.hoisted(() => ({
@@ -141,5 +142,55 @@ describe('AuditionButton', () => {
     view()
     mocks.effects[1]!()
     expect(mocks.dispatch).not.toHaveBeenCalled()
+  })
+})
+
+// The button runs against the real store here, since the bug was the pair disagreeing: the store stopped the sample, the button still said Stop.
+describe('a sample cancelled before its call returns (#3046)', () => {
+  const bridge = { geminiAudition: vi.fn(), stopSpeaking: vi.fn() }
+  let real: typeof StoreModule.useVoiceGeminiStore
+  const settle = async (): Promise<void> => {
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve()
+  }
+
+  beforeEach(async () => {
+    bridge.geminiAudition.mockReset()
+    bridge.stopSpeaking.mockReset()
+    vi.stubGlobal('window', { refract: { voice: bridge } })
+    real = (await vi.importActual<typeof StoreModule>('@/state/voice-gemini-store')).useVoiceGeminiStore
+    real.setState(real.getInitialState(), true)
+    mocks.audition.mockImplementation((voiceId: string | null) => real.getState().auditionVoice(voiceId))
+    mocks.cancel.mockImplementation(() => real.getState().cancelAudition())
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function pressThenChangeVoice(): Promise<void> {
+    const pressed = click(view().button)
+    await pressed
+    mocks.cancel()
+  }
+
+  it('stops the late sample by its id, keeps "Play sample", announces nothing and shows no error', async () => {
+    let finish: (result: unknown) => void = () => undefined
+    bridge.geminiAudition.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    await pressThenChangeVoice()
+    finish({ ok: true, value: { replyId: 'audition-9' } })
+    await settle()
+    expect(bridge.stopSpeaking).toHaveBeenCalledExactlyOnceWith('audition-9')
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+    expect(view().markup()).toContain('Play sample')
+    expect(real.getState().auditionError).toBeNull()
+  })
+
+  it('sends no stop when the call fails, since there is no id, and still announces and shows nothing', async () => {
+    let rejectCall: (reason: unknown) => void = () => undefined
+    bridge.geminiAudition.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectCall = reject)))
+    await pressThenChangeVoice()
+    rejectCall(new Error('ipc closed'))
+    await settle()
+    expect(bridge.stopSpeaking).not.toHaveBeenCalled()
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+    expect(view().markup()).toContain('Play sample')
+    expect(real.getState().auditionError).toBeNull()
   })
 })

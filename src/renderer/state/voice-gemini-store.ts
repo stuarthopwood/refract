@@ -214,15 +214,25 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   auditionVoice: async (voiceId) => {
     set({ auditionError: null, auditionReplyId: null })
     const epoch = get().auditionEpoch
-    const result = await voiceApi()?.geminiAudition(voiceId)
+    let result
+    try {
+      result = await voiceApi()?.geminiAudition(voiceId)
+    } catch (error) {
+      if (get().auditionEpoch !== epoch) return false
+      throw error
+    }
+    // A voice change during the call already asked to cancel: the user left this sample, so its late reply is stopped by id,
+    // reports not started (the button must not show Stop for it) and surfaces no failure.
+    if (get().auditionEpoch !== epoch) {
+      if (result?.ok) void voiceApi()?.stopSpeaking(result.value.replyId)
+      return false
+    }
     if (!result) return false
     if (!result.ok) {
       set({ auditionError: result.error })
       return false
     }
-    // A voice change during the call already asked to cancel; the sample it returns is stopped by its id right away.
-    if (get().auditionEpoch === epoch) set({ auditionReplyId: result.value.replyId })
-    else void voiceApi()?.stopSpeaking(result.value.replyId)
+    set({ auditionReplyId: result.value.replyId })
     return true
   },
 

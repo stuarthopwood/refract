@@ -638,6 +638,40 @@ describe('Gemini voices (#2932, FR-V1 to FR-V6)', () => {
       expect(store().auditionReplyId).toBeNull()
     })
 
+    it('a_sample_returned_after_a_cancel_reports_not_started_so_no_button_shows_Stop_for_it', async () => {
+      let finish: (result: unknown) => void = () => undefined
+      bridge.geminiAudition.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      const pending = store().auditionVoice('Kore')
+      store().cancelAudition()
+      finish(ok({ replyId: 'audition-8' }))
+      expect(await pending).toBe(false)
+      expect(bridge.stopSpeaking).toHaveBeenCalledExactlyOnceWith('audition-8')
+      expect(store().auditionReplyId).toBeNull()
+      expect(store().auditionError).toBeNull()
+    })
+
+    it('a_call_that_fails_after_a_cancel_reports_not_started_with_no_stop_and_no_error', async () => {
+      let rejectCall: (reason: unknown) => void = () => undefined
+      bridge.geminiAudition.mockReturnValueOnce(new Promise((_resolve, reject) => (rejectCall = reject)))
+      const pending = store().auditionVoice('Kore')
+      store().cancelAudition()
+      rejectCall(new Error('ipc closed'))
+      expect(await pending).toBe(false)
+      expect(bridge.stopSpeaking).not.toHaveBeenCalled()
+      expect(store().auditionError).toBeNull()
+      expect(store().auditionReplyId).toBeNull()
+    })
+
+    it('a_typed_failure_returned_after_a_cancel_shows_no_error_for_the_sample_the_user_already_left', async () => {
+      let finish: (result: unknown) => void = () => undefined
+      bridge.geminiAudition.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      const pending = store().auditionVoice('Kore')
+      store().cancelAudition()
+      finish({ ok: false, error: { code: 'gemini_offline', message: 'offline' } })
+      expect(await pending).toBe(false)
+      expect(store().auditionError).toBeNull()
+    })
+
     it('cancelling_with_no_sample_sends_no_stop_at_all_so_an_ordinary_reply_is_never_stopped', () => {
       store().cancelAudition()
       expect(bridge.stopSpeaking).not.toHaveBeenCalled()
