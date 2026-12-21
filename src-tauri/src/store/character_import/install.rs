@@ -130,7 +130,7 @@ fn check_entry_count(root: &Path) -> Result<(), ImportError> {
 }
 
 fn entries_limit() -> ImportError {
-    ImportError::Limit(format!(
+    ImportError::FolderFull(format!(
         "the characters folder already holds {MAX_ENTRIES} entries"
     ))
 }

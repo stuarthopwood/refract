@@ -26,6 +26,7 @@ pub(crate) enum ImportError {
     ExistsInstalled(String),
     ExistsRejected(String),
     Limit(String),
+    FolderFull(String),
     TooLarge(String),
     Unsupported(String),
     NotAPack(String),

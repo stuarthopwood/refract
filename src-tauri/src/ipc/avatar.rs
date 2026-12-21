@@ -188,6 +188,7 @@ fn import_error(err: ImportError) -> IpcError {
         ImportError::ExistsInstalled(m) => ("character-import-exists-installed", m),
         ImportError::ExistsRejected(m) => ("character-import-exists-rejected", m),
         ImportError::Limit(m) => ("character-import-limit", m),
+        ImportError::FolderFull(m) => ("character-import-folder-full", m),
         ImportError::TooLarge(m) => ("character-import-too-large", m),
         ImportError::Unsupported(m) => ("character-import-unsupported", m),
         ImportError::NotAPack(m) => ("character-import-not-a-pack", m),

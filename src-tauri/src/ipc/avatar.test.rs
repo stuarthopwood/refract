@@ -399,6 +399,7 @@ fn every_import_refusal_maps_to_its_ruled_code_carrying_the_payload() {
         (ImportError::ExistsInstalled("p".into()), "character-import-exists-installed"),
         (ImportError::ExistsRejected("p".into()), "character-import-exists-rejected"),
         (ImportError::Limit("p".into()), "character-import-limit"),
+        (ImportError::FolderFull("p".into()), "character-import-folder-full"),
         (ImportError::TooLarge("p".into()), "character-import-too-large"),
         (ImportError::Unsupported("p".into()), "character-import-unsupported"),
         (ImportError::NotAPack("p".into()), "character-import-not-a-pack"),
