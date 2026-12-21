@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import type { CustomVoice } from '../../../shared/gemini-voice'
-import { nextFocusAfterRemove, voiceStatusText } from './repliesVoiceOptions'
+import { nextFocusAfterRemove, voiceStatusText } from './voiceOptions'
 
 const LABEL_ID = 'voice-custom-list-label'
 
