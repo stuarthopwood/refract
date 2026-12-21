@@ -31,6 +31,7 @@ function props(overrides: Partial<CharacterPickerRowProps> = {}): CharacterPicke
     storedId: undefined,
     frameUrls: Object.fromEntries(CHARACTERS.map((c) => [c.id, `/frames/${c.id}/idle.png`])),
     disabled: false,
+    onShowFolder: vi.fn(),
     onSelect: vi.fn(),
     ...overrides
   }
@@ -80,7 +81,7 @@ const valueOf = (tag: string) => tag.match(/value="([^"]*)"/)?.[1]
 const checkedValues = (markup: string) => radios(markup).filter((t) => t.includes('aria-checked="true"')).map(valueOf)
 const isDisabled = (tag: string) => /\sdisabled(=|\s|>)/.test(tag)
 
-describe('CharacterPickerRow (#2512, FR-021)', () => {
+describe('CharacterPickerRow', () => {
   it('renders_one_radio_per_character_named_by_aria_label_in_catalog_order', () => {
     const tags = radios(html())
     expect(tags).toHaveLength(6)
@@ -267,10 +268,10 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
   })
 
   it('Given rejected packs and a folder error, When rendered, Then the footer receives them and the folder handler', () => {
-    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'idle.png is not a PNG' }]
+    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'is missing' }]
     const onShowFolder = vi.fn()
     const footer = findFooter(CharacterPickerRow(props({ rejected, folderError: 'nope', showingFolder: true, onShowFolder })))!
-    expect(footer.props).toMatchObject({ rejected, folderError: 'nope', showingFolder: true, onShowFolder })
+    expect(footer.props).toMatchObject({ rejected, folderError: 'nope', showingFolder: true, onShowFolder, loading: false })
   })
 
   it('Given a stored id that is not in the list, When rendered, Then the footer is told which pack is missing', () => {
@@ -279,8 +280,21 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     expect(findFooter(CharacterPickerRow(props()))!.props.missingId).toBeUndefined()
   })
 
-  it('Given the catalogue is loading or failed, When rendered, Then there is no footer', () => {
-    expect(findFooter(CharacterPickerRow(props({ loading: true, characters: [] })))).toBeUndefined()
+  it('Given a missing pack note, When rendered, Then the tile group is described by the note too', () => {
+    const describedBy = (overrides: Partial<CharacterPickerRowProps>) => findGroup(CharacterPickerRow(props(overrides)))!.props['aria-describedby']
+    expect(describedBy({ storedId: 'gone-1' })).toBe('personal-agent-character-description personal-agent-character-missing')
+    expect(describedBy({ storedId: 'gone-1', disabled: true })).toBe('personal-agent-character-description personal-agent-character-note personal-agent-character-missing')
+    expect(describedBy({ storedId: 'bot-2' })).toBe('personal-agent-character-description')
+    expect(findFooter(CharacterPickerRow(props({ storedId: 'gone-1' })))!.props.missingNoteId).toBe('personal-agent-character-missing')
+  })
+
+  it('Given the catalogue is loading, When rendered, Then the footer is there with its button disabled so nothing shifts', () => {
+    const footer = findFooter(CharacterPickerRow(props({ loading: true, characters: [] })))!
+    expect(footer.props.loading).toBe(true)
+    expect(html({ loading: true, characters: [] })).toContain('How to make a character pack')
+  })
+
+  it('Given the catalogue failed to load, When rendered, Then there is no footer', () => {
     expect(findFooter(CharacterPickerRow(props({ loadFailed: true, characters: [] })))).toBeUndefined()
   })
 
@@ -291,7 +305,7 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
   })
 })
 
-describe('tileAccessibleName (#2847)', () => {
+describe('tileAccessibleName', () => {
   it('returns_the_name_when_it_already_contains_the_short_name_ignoring_case', () => {
     expect(tileAccessibleName('Bolt the Bot', 'Bolt')).toBe('Bolt the Bot')
     expect(tileAccessibleName('Bolt the Bot', 'bot')).toBe('Bolt the Bot')
@@ -321,7 +335,7 @@ describe('resolveSelectedCharacterId', () => {
   })
 })
 
-describe('storedCharacterMissingId (FR-071)', () => {
+describe('storedCharacterMissingId', () => {
   it.each([
     [undefined, undefined],
     ['bot-2', undefined],
@@ -381,5 +395,17 @@ describe('loadPickerCatalogue', () => {
       return urlFor(id)
     }, controller.signal)
     expect(await loaded).toBeNull()
+  })
+
+  it('Given some ids are already held, When loading, Then only the others are fetched and the held URLs are kept', async () => {
+    const loadUrl = vi.fn(urlFor)
+    const loaded = await loadPickerCatalogue(apiWith(async () => ({ ok: true, value: { ...view, characters: [...view.characters, USER_PACK] } })), loadUrl, undefined, { 'bot-1': '/held/bot-1.png', 'bot-2': '/held/bot-2.png', 'bot-3': '/held/bot-3.png' })
+    expect(loadUrl.mock.calls.map(([id]) => id)).toEqual(['mine-1'])
+    expect(loaded?.frameUrls).toEqual({ 'bot-1': '/held/bot-1.png', 'bot-2': '/held/bot-2.png', 'bot-3': '/held/bot-3.png', 'mine-1': '/frames/mine-1/idle.png' })
+  })
+
+  it('Given a held URL belongs to a pack that has gone, When loading, Then it is not carried over', async () => {
+    const loaded = await loadPickerCatalogue(apiWith(async () => ({ ok: true, value: view })), urlFor, undefined, { 'gone-1': '/held/gone-1.png' })
+    expect(Object.keys(loaded!.frameUrls)).not.toContain('gone-1')
   })
 })

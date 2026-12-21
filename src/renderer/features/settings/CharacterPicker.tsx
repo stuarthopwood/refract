@@ -1,4 +1,4 @@
-// Settings > Personal Agent > Character (#2512, FR-021): the picker for which bundled figure shows in the chat corner.
+// Settings > Personal Agent > Character: the picker for which figure shows in the chat corner.
 import { useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { SettingRow } from '@/components/settings/SettingRow'
@@ -12,7 +12,7 @@ import { forgetUserCharacterImages } from '../character/frameImages'
 import { anyCharacterPlacementOn } from '../../../shared/characterPlacements'
 import { CharacterPickerFooter } from './CharacterPickerFooter'
 
-const noop = () => undefined
+const MISSING_NOTE_ID = 'personal-agent-character-missing'
 const ROW_ID = 'personal-agent-character'
 const NOTE_ID = `${ROW_ID}-note`
 const STATUS_ID = `${ROW_ID}-status`
@@ -53,7 +53,7 @@ export interface CharacterPickerRowProps {
   /** Why the characters folder could not be opened. */
   folderError?: string
   showingFolder?: boolean
-  onShowFolder?(): void
+  onShowFolder(): void
   onSelect(id: string): void
 }
 
@@ -96,6 +96,8 @@ function statusText(loadFailed: boolean, retrying: boolean, failedAgain: boolean
 /** The Settings row: tiles, a same-size placeholder while loading, or a failure note with Retry. */
 export function CharacterPickerRow({ characters, defaultCharacterId, storedId, frameUrls, disabled, loadFailed = false, loading = false, retrying = false, failedAgain = false, groupRef, rejected = [], folderError, showingFolder = false, onRetry, onShowFolder, onSelect }: CharacterPickerRowProps) {
   const showDisabledNote = disabled && !loadFailed
+  const missingId = storedCharacterMissingId(characters, storedId)
+  const describedBy = [`${ROW_ID}-description`, showDisabledNote ? NOTE_ID : undefined, missingId !== undefined ? MISSING_NOTE_ID : undefined].filter(Boolean).join(' ')
   const noteText = 'text-xs text-muted-foreground'
   const status = statusText(loadFailed, retrying, failedAgain)
   // One live region stays mounted so each text change is announced; empty, it leaves the layout and the visual flow.
@@ -148,7 +150,7 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
               onValueChange={onSelect}
               disabled={disabled}
               aria-labelledby={`${ROW_ID}-label`}
-              aria-describedby={showDisabledNote ? `${ROW_ID}-description ${NOTE_ID}` : `${ROW_ID}-description`}
+              aria-describedby={describedBy}
             >
               {characters.map((character) => (
                 <RadioGroupItem
@@ -170,24 +172,25 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
               ))}
             </RadioGroup>
           )}
-          {!loading && <CharacterPickerFooter rejected={rejected} missingId={storedCharacterMissingId(characters, storedId)} folderError={folderError} showingFolder={showingFolder} onShowFolder={onShowFolder ?? noop} />}
+          <CharacterPickerFooter rejected={rejected} missingId={missingId} missingNoteId={MISSING_NOTE_ID} folderError={folderError} showingFolder={showingFolder} loading={loading} onShowFolder={onShowFolder} />
         </div>
       )}
     </SettingRow>
   )
 }
 
-/** The catalogue and its idle frames, or `null` when the catalogue cannot be read or the view closed (`signal`). One bad frame costs only its own tile. */
+/** The catalogue and its idle frames, or `null` when the catalogue cannot be read or the view closed (`signal`). One bad frame costs only its own tile; ids in `held` keep their URL and are not fetched again. */
 export async function loadPickerCatalogue(
   api: Pick<AvatarApi, 'getCharacters'>,
   loadUrl: (characterId: string, frame: 'idle') => Promise<string>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  held: Readonly<Record<string, string>> = {}
 ): Promise<LoadedPicker | null> {
   try {
     const result = await api.getCharacters()
     if (signal?.aborted || !result.ok) return null
     const { characters } = result.value
-    const settled = await Promise.allSettled(characters.map((character) => loadUrl(character.id, 'idle')))
+    const settled = await Promise.allSettled(characters.map((character) => (character.id in held ? Promise.resolve(held[character.id]!) : loadUrl(character.id, 'idle'))))
     if (signal?.aborted) return null
     const frameUrls: Record<string, string> = {}
     settled.forEach((entry, index) => {
@@ -235,14 +238,20 @@ export function CharacterPicker() {
   useEffect(() => {
     let rescan: AbortController | undefined
     const onFocus = () => {
-      if (!shownRef.current) return
+      const previous = shownRef.current
+      if (!previous) return
       rescan?.abort()
       const controller = (rescan = new AbortController())
-      void loadPickerCatalogue(window.refract.avatar, loadCharacterFrameUrl, controller.signal).then((result) => {
+      void loadPickerCatalogue(window.refract.avatar, loadCharacterFrameUrl, controller.signal, previous.frameUrls).then((result) => {
         if (!result || controller.signal.aborted) return
-        const previous = shownRef.current
-        forgetUserCharacterImages([...userPackIds(previous?.catalogue.characters ?? []), ...userPackIds(result.catalogue.characters)])
+        const kept = new Set(userPackIds(result.catalogue.characters))
+        const gone = userPackIds(previous.catalogue.characters).filter((id) => !kept.has(id))
+        if (gone.length > 0) forgetUserCharacterImages(gone)
+        // The focused tile unmounts when its pack vanishes, which would drop focus to the page.
+        const focusedId = groupRef.current?.querySelector<HTMLElement>('[role="radio"]:focus')?.getAttribute('value')
+        if (focusedId && !result.catalogue.characters.some((character) => character.id === focusedId)) focusAfterLoad.current = true
         shownRef.current = result
+        setFolderError(undefined)
         setLoaded(result)
       })
     }
@@ -260,15 +269,6 @@ export function CharacterPicker() {
     focusCheckedTile(groupRef.current)
   }, [loaded])
 
-  if (!loaded) return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled={!shown} loading groupRef={groupRef} onSelect={() => undefined} />
-  if (loaded === 'failed') {
-    const retry = () => {
-      focusAfterLoad.current = true
-      setRetrying(true)
-      setAttempt((count) => count + 1)
-    }
-    return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled loadFailed retrying={retrying} failedAgain={attempt > 0} groupRef={groupRef} onRetry={retry} onSelect={() => undefined} />
-  }
   const showFolder = () => {
     setShowingFolder(true)
     setFolderError(undefined)
@@ -276,6 +276,15 @@ export function CharacterPicker() {
       setShowingFolder(false)
       if (!result.ok) setFolderError(result.error.message)
     })
+  }
+  if (!loaded) return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled={!shown} loading groupRef={groupRef} onShowFolder={showFolder} onSelect={() => undefined} />
+  if (loaded === 'failed') {
+    const retry = () => {
+      focusAfterLoad.current = true
+      setRetrying(true)
+      setAttempt((count) => count + 1)
+    }
+    return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled loadFailed retrying={retrying} failedAgain={attempt > 0} groupRef={groupRef} onRetry={retry} onShowFolder={showFolder} onSelect={() => undefined} />
   }
   return (
     <CharacterPickerRow
@@ -289,7 +298,10 @@ export function CharacterPicker() {
       folderError={folderError}
       showingFolder={showingFolder}
       onShowFolder={showFolder}
-      onSelect={(id) => void setPersonalAgentCharacterId(id)}
+      onSelect={(id) => {
+        setFolderError(undefined)
+        void setPersonalAgentCharacterId(id)
+      }}
     />
   )
 }

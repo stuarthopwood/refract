@@ -1,6 +1,6 @@
 # Character packs
 
-A character pack is a folder that adds your own character to the Refract personal agent. A pack holds one manifest file and six PNG frames. Refract lists each valid pack in Settings, after the bundled characters, with the label "Yours".
+A character pack is a folder that adds your own character to the Refract personal agent. A pack holds one manifest file and six PNG frames. Refract lists each valid pack in Settings, after the bundled characters. The tile has no visible label; screen readers announce it as "Yours".
 
 ## Find the folder
 
@@ -97,7 +97,7 @@ An id can't match a bundled character, such as `bot-1` or `holo-1`. A pack never
 | Frame size | 512 by 512 pixels, PNG |
 | Packs | 50 |
 
-Refract reads packs in folder-name order and ignores any folders after the first 50. One row in Settings tells you when that happens.
+Refract reads packs in folder-name order and ignores any folders after the first 50. The list of problems then ends with a row such as "3 more character folders were not read; the limit is 50".
 
 ## Why a pack is rejected
 
@@ -105,30 +105,36 @@ A pack is all or nothing. One bad frame or a bad manifest rejects the whole pack
 
 Refract rejects a pack when:
 
-- A frame or the manifest is missing.
-- A frame is larger than 2 MiB or the manifest is larger than 64 KiB.
-- A frame isn't a PNG or isn't 512 by 512 pixels.
-- The manifest has an unknown field or an invalid value.
-- The manifest `id` doesn't match the folder name, or matches a bundled id.
-- The pack folder, `manifest.json`, or a frame is a symlink or a Windows junction. Refract never follows these.
+- A frame or the manifest is missing ("is missing").
+- A frame is larger than 2 MiB or the manifest is larger than 64 KiB ("is larger than 2 MiB", "is larger than 64 KiB").
+- A frame isn't a PNG or isn't 512 by 512 pixels ("is not a PNG image", "is not 512 by 512 pixels").
+- The manifest has an unknown field or an invalid value, or isn't valid JSON.
+- The folder name isn't a valid id ("the folder name must be 1 to 40 lowercase letters, digits or dashes, starting with a letter or digit").
+- The folder name is already used by a bundled character ("the id is already used by a bundled character").
+- The manifest `id` doesn't match the folder name ("the id must equal the folder name").
+- A frame in `frames` has the wrong file name ("frame `idle` must be named idle.png").
+- The pack folder, `manifest.json`, or a frame is a symlink or a Windows junction ("is a link, which Refract never follows"). Refract never follows these.
 
 Refract never reads a rejected pack's contents beyond what it needs to check these rules.
 
 ## Read the errors in Settings
 
-Each rejected pack shows one error row below the picker. The row names the folder and the file that failed:
+When any pack is rejected, Settings shows one error below the picker: "<N> character packs could not load". Under it is a plain list of up to five rows, then "and <M> more" when there are more than five. The status rows sit under the **Show characters folder** button and the guide link.
+
+Each row names the folder, then the file when the rule is about one file, then the reason:
 
 ```text
-rivet: excited.png: larger than 2 MiB
-rivet: concerned.png: missing
-rivet: manifest.json: unknown field "mood"
+rivet: excited.png: is larger than 2 MiB
+rivet: concerned.png: is missing
+rivet: manifest.json: has an unknown field or an invalid value (line 3, column 9)
+rivet: the id must equal the folder name
 ```
 
-Rows appear in folder-name order. There's no dismiss button. Fix the folder, then return to the Refract window to clear the row.
+Rows appear in folder-name order. The row for folders beyond the 50-pack limit has no folder name and shows only its reason. There's no dismiss button. Fix the folder, then return to the Refract window to clear the list.
 
 ## Pick up changes
 
-Refract scans the folder each time the Refract window regains focus. You don't need to restart. Add, edit, or delete a pack, then switch back to Refract to see the result.
+Refract scans the folder each time the Refract window regains focus. You don't need to restart. Add or delete a pack, or fix a rejected one, then switch back to Refract to see the result. If you change the art of a pack that is already in the picker, close and reopen Settings to see the new picture on its tile.
 
 ## When a selected pack disappears
 
