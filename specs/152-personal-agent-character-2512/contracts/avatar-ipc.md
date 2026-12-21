@@ -82,7 +82,7 @@ interface RejectedCharacterPack { folder: string; file: string | null; reason: s
 interface AvatarCharactersView {
   defaultCharacterId: string
   characters: AvatarCharacterSummary[]      // bundled in catalogue order, then user packs by folder name
-  rejected: RejectedCharacterPack[]         // folder order; at most one extra row for the folders after the 50th (folder "", file null, reason "<N> more character folders were not read; the limit is 50")
+  rejected: RejectedCharacterPack[]         // folder order; at most one extra row for the folders after the 50th (folder "", file null, reason "<N> more character folders were not read; the limit is 50"); it names no folder
 }
 // AvatarManifestView gains: source: CharacterSource
 ```
@@ -97,6 +97,6 @@ interface AvatarCharactersView {
 
 Errors keep the existing wire shape `{ code: string, message: string }`. The stored id read keeps any string that passes the id rule (1 to 40 of `a-z`, `0-9`, `-`, starting with a letter or digit); only `avatar.getManifest` resolves it.
 
-Pack rules (limits measured on 2026-12-21, see clarification 17): manifest at most 64 KiB, frame at most 2 MiB and a PNG header of 512 by 512; `manifest.id` equals the folder name and is not a bundled id; the manifest has the bundled schema and `frames` names the bundled six files; no symlink or junction at the characters folder, the pack folder, the manifest or a frame (a linked characters folder gives no packs and one row with folder "" and the reason "the characters folder is a link and was not read"); at most 50 packs read and at most 1000 directory entries enumerated (past that, one row with folder "" says there are too many entries); one bad file rejects the whole pack and the `rejected` row names that file.
+Pack rules (limits measured on 2026-12-21, see clarification 17): manifest at most 64 KiB, frame at most 2 MiB and a PNG header of 512 by 512; `manifest.id` equals the folder name and is not a bundled id; the manifest has the bundled schema and `frames` names the bundled six files; no symlink or junction at the characters folder, the pack folder, the manifest or a frame (a linked characters folder gives no packs and one row with folder "" and the reason "the characters folder is a link and was not read"); at most 50 packs read; more than 1000 directory entries gives no packs and one row with folder "" and the reason "the characters folder has too many entries (the limit is 1000)", never a partial catalogue, because directory order is not fixed (`load` and `avatar.getFrame` refuse it with `character-invalid`); one bad file rejects the whole pack and the `rejected` row names that file.
 
 A row's text is `folder: file: reason` when `file` is set and `folder: reason` otherwise; a row with an empty `folder` is its reason alone. Rust reasons never contain the file name. Internally `load(data_dir, bundled_ids, id)` validates only that one folder and answers not-found for an id outside the first 50 sorted folder names; `avatar.getManifest`, `settings.setPersonalAgentCharacterId` and `avatar.getFrame` use it, so a 51st pack is not selectable or servable. `AvatarManifestView.source` is the two-value enum `"bundled" | "user"`.

@@ -20,6 +20,7 @@ pub const MAX_PACKS: usize = 50;
 const MAX_ID_CHARS: usize = 40;
 const MAX_ENTRIES: usize = 1000;
 const LINKED_ROOT: &str = "the characters folder is a link and was not read";
+const TOO_MANY_ENTRIES: &str = "the characters folder has too many entries (the limit is 1000)";
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_FRAME_BYTES: u64 = 2 * 1024 * 1024;
 const MANIFEST_FILE: &str = "manifest.json";
@@ -206,9 +207,9 @@ fn validate_pack(
 }
 
 /// The folders under the characters folder, links included so each earns a rejected row.
-struct Listing {
-    folders: Vec<String>,
-    truncated: bool,
+enum Listing {
+    Folders(Vec<String>),
+    TooManyEntries,
 }
 
 enum Root {
@@ -225,19 +226,16 @@ fn classify_root(root: &Path) -> Root {
     }
 }
 
-/// Sorted folder names; enumeration stops after `MAX_ENTRIES` entries of any kind.
+/// Sorted folder names. `read_dir` order is not fixed, so a partial listing would change which
+/// packs are served; more than `MAX_ENTRIES` entries of any kind is refused whole.
 fn list_folders(root: &Path) -> Listing {
-    let mut listing = Listing {
-        folders: Vec::new(),
-        truncated: false,
-    };
     let Ok(entries) = fs::read_dir(root) else {
-        return listing;
+        return Listing::Folders(Vec::new());
     };
+    let mut folders = Vec::new();
     for (seen, entry) in entries.enumerate() {
         if seen >= MAX_ENTRIES {
-            listing.truncated = true;
-            break;
+            return Listing::TooManyEntries;
         }
         let Ok(entry) = entry else {
             continue;
@@ -246,13 +244,11 @@ fn list_folders(root: &Path) -> Listing {
             .metadata()
             .is_ok_and(|meta| meta.is_dir() || is_reparse_point(&meta))
         {
-            listing
-                .folders
-                .push(entry.file_name().to_string_lossy().into_owned());
+            folders.push(entry.file_name().to_string_lossy().into_owned());
         }
     }
-    listing.folders.sort();
-    listing
+    folders.sort();
+    Listing::Folders(folders)
 }
 
 /// Scans the characters folder on every call; a missing folder is an empty scan.
@@ -267,28 +263,25 @@ pub fn scan(data_dir: &Path, bundled_ids: &[&str]) -> PackScan {
         }
         Root::Folder => {}
     }
-    let listing = list_folders(&root);
-    for folder in listing.folders.iter().take(MAX_PACKS) {
+    let folders = match list_folders(&root) {
+        Listing::Folders(folders) => folders,
+        Listing::TooManyEntries => {
+            out.rejected.push(rejected("", None, TOO_MANY_ENTRIES));
+            return out;
+        }
+    };
+    for folder in folders.iter().take(MAX_PACKS) {
         match validate_pack(&root, folder, bundled_ids) {
             Ok(pack) => out.packs.push(pack),
             Err(row) => out.rejected.push(row),
         }
     }
-    let unread = listing.folders.len().saturating_sub(MAX_PACKS);
+    let unread = folders.len().saturating_sub(MAX_PACKS);
     if unread > 0 {
         out.rejected.push(rejected(
             "",
             None,
             format!("{unread} more character folders were not read; the limit is {MAX_PACKS}"),
-        ));
-    }
-    if listing.truncated {
-        out.rejected.push(rejected(
-            "",
-            None,
-            format!(
-                "the characters folder has more than {MAX_ENTRIES} entries; the rest were not read"
-            ),
         ));
     }
     out
@@ -306,8 +299,11 @@ pub fn load(data_dir: &Path, bundled_ids: &[&str], id: &str) -> Result<UserPack,
         Root::Linked => return Err(FrameError::Invalid(LINKED_ROOT.to_string())),
         Root::Folder => {}
     }
-    let listing = list_folders(&root);
-    if !listing.folders.iter().take(MAX_PACKS).any(|folder| folder == id) {
+    let folders = match list_folders(&root) {
+        Listing::Folders(folders) => folders,
+        Listing::TooManyEntries => return Err(FrameError::Invalid(TOO_MANY_ENTRIES.to_string())),
+    };
+    if !folders.iter().take(MAX_PACKS).any(|folder| folder == id) {
         return Err(FrameError::NotFound);
     }
     validate_pack(&root, id, bundled_ids).map_err(|row| {

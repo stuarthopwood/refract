@@ -375,21 +375,47 @@ fn entries_that_are_not_folders_are_ignored() {
 }
 
 #[test]
-fn enumeration_stops_after_1000_entries_with_one_row() {
+fn more_than_1000_entries_give_one_row_and_no_partial_catalogue() {
     let data = data_dir();
+    write_pack(&data, "rivet");
     let root = characters_dir(&data);
-    fs::create_dir_all(&root).unwrap();
-    for n in 0..MAX_ENTRIES {
+    // The pack is entry 1; 999 files reach exactly the limit.
+    for n in 0..MAX_ENTRIES - 1 {
         fs::write(root.join(format!("f{n:04}")), "").unwrap();
     }
-    assert!(scan(&data, &[]).rejected.is_empty(), "1000 entries are read");
+    let at_limit = scan(&data, &[]);
+    assert!(at_limit.rejected.is_empty(), "{:?}", at_limit.rejected);
+    assert_eq!(at_limit.packs.len(), 1, "1000 entries are read");
+    assert!(load(&data, &[], "rivet").is_ok());
 
     fs::write(root.join("one-too-many"), "").unwrap();
     let scan = scan(&data, &[]);
     let row = only_rejection(&scan);
     assert_eq!(row.folder, "");
     assert_eq!(row.file, None);
-    assert!(row.reason.contains("1000 entries"), "{}", row.reason);
+    assert_eq!(
+        row.reason,
+        "the characters folder has too many entries (the limit is 1000)"
+    );
+}
+
+#[test]
+fn load_and_get_frame_refuse_a_characters_folder_with_more_than_1000_entries() {
+    let data = data_dir();
+    write_pack(&data, "rivet");
+    let root = characters_dir(&data);
+    for n in 0..MAX_ENTRIES {
+        fs::write(root.join(format!("f{n:04}")), "").unwrap();
+    }
+    let reason = "the characters folder has too many entries (the limit is 1000)";
+    assert_eq!(
+        load(&data, &[], "rivet").unwrap_err(),
+        FrameError::Invalid(reason.to_string())
+    );
+    assert_eq!(
+        read_frame_data_url(&data, &[], "rivet", AvatarFrameKey::Idle),
+        Err(FrameError::Invalid(reason.to_string()))
+    );
 }
 
 #[cfg(windows)]
