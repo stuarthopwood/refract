@@ -255,6 +255,39 @@ async fn gemini_with_a_key_plans_a_start_from_the_saved_settings() {
 }
 
 #[tokio::test]
+async fn a_custom_main_voice_sends_the_fallback_voice_to_live() {
+    use crate::store::settings::voice::{CustomVoice, CustomVoiceStatus};
+    let state = make_state(&Fakes::default()).await;
+    let id = personal_id(&state).await;
+    store_key(&state);
+    choose(&state, Some(VoiceProvider::Gemini)).await;
+    {
+        let mut settings = state.settings.lock().await;
+        let custom = CustomVoice {
+            id: "voice_mine".to_owned(),
+            display_name: "Mine".to_owned(),
+            status: CustomVoiceStatus::NotChecked,
+        };
+        settings.add_custom_voice(custom).await.expect("custom");
+        settings
+            .set_voice_live_voice("voice_mine".to_owned())
+            .await
+            .expect("voice");
+        settings
+            .set_voice_live_fallback_voice("Orus".to_owned())
+            .await
+            .expect("fallback");
+    }
+
+    let plan = check_start(&state, &LiveRegistry::default(), &args(&id, false))
+        .await
+        .map_err(|err| err.code)
+        .expect("accepted");
+
+    assert_eq!(plan.params.voice, "Orus");
+}
+
+#[tokio::test]
 async fn stopping_an_idle_session_is_a_successful_no_op() {
     let state = make_state(&Fakes::default()).await;
 

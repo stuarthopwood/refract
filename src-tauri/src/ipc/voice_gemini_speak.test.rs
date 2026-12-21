@@ -2,6 +2,7 @@ use super::*;
 use crate::events::EventSink;
 use crate::session::SessionManager;
 use crate::store::registry::RegistryStore;
+use crate::store::settings::voice::{CustomVoice, CustomVoiceStatus};
 use crate::store::settings::SettingsStore;
 use crate::voice::cloud_speak::AUDITION_SAMPLE;
 use crate::voice::error::VoiceError;
@@ -16,9 +17,16 @@ use tokio::sync::Mutex as AsyncMutex;
 const SECRET: &str = "AIzaSy-test-secret-key-0123456789";
 
 async fn make_state_with(keys: Arc<dyn KeyStore>) -> AppState {
+    make_state_in(keys, None).await
+}
+
+async fn make_state_in(keys: Arc<dyn KeyStore>, settings_file: Option<&str>) -> AppState {
     let dir =
         crate::test_scratch::path(format!("refract-voice-speak-ipc-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).expect("create temp dir");
+    if let Some(raw) = settings_file {
+        std::fs::write(dir.join("settings.json"), raw).expect("write settings.json");
+    }
     let registry = Arc::new(AsyncMutex::new(
         RegistryStore::open(&dir).await.expect("open registry"),
     ));
@@ -179,7 +187,7 @@ async fn replies_take_the_gemini_route_with_the_chosen_model_and_voice_when_it_r
             .await
             .unwrap();
         settings
-            .set_voice_replies_gemini_voice(Some("Kore".to_owned()))
+            .set_voice_live_voice("Kore".to_owned())
             .await
             .unwrap();
     }
@@ -202,7 +210,8 @@ async fn the_default_model_and_voice_apply_when_none_is_chosen() {
         panic!("a stored key with no saved choice resolves to Gemini");
     };
 
-    assert_eq!(target, self::target());
+    assert_eq!(target.model, DEFAULT_REPLIES_MODEL);
+    assert_eq!(target.voice.as_deref(), Some("Orus"));
 }
 
 #[tokio::test]
@@ -506,4 +515,127 @@ async fn a_failure_that_spent_tokens_still_reports_only_its_error() {
     assert_eq!(events[0]["replyId"], "r");
     assert!(!events[0].to_string().contains("promptTokenCount"));
     assert!(player.played.lock().unwrap().is_empty());
+}
+
+async fn spoken_voice(state: &AppState) -> String {
+    let synth = FakeSynth::default();
+    let (_events, emit) = collector();
+    run_sentence(
+        &CloudSpeaker::new(),
+        &synth,
+        &FakePlayer::default(),
+        &replies_target(state).await,
+        &sentence("r", 0, "Hi."),
+        emit,
+    )
+    .await;
+    let started = synth.started.lock().unwrap();
+    started[0].1.clone()
+}
+
+async fn saved_voice(state: &AppState) -> String {
+    state.settings.lock().await.get().voice.gemini.live_voice.clone()
+}
+
+#[tokio::test]
+async fn a_stored_voice_key_is_spoken_as_orus_and_the_saved_voice_is_untouched() {
+    let raw = r#"{"voiceLiveVoice":"voicekey_x"}"#;
+    let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
+    assert_eq!(saved_voice(&state).await, "voicekey_x");
+
+    assert_eq!(spoken_voice(&state).await, "Orus");
+
+    assert_eq!(saved_voice(&state).await, "voicekey_x");
+}
+
+#[tokio::test]
+async fn an_unsaved_custom_id_is_spoken_as_orus_and_a_saved_one_as_saved() {
+    let raw = r#"{"voiceLiveVoice":"voice_gone"}"#;
+    let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
+    assert_eq!(spoken_voice(&state).await, "Orus");
+    assert_eq!(saved_voice(&state).await, "voice_gone");
+
+    {
+        let mut settings = state.settings.lock().await;
+        let mine = CustomVoice {
+            id: "voice_mine".to_owned(),
+            display_name: "Mine".to_owned(),
+            status: CustomVoiceStatus::NotChecked,
+        };
+        settings.add_custom_voice(mine).await.unwrap();
+        settings
+            .set_voice_live_voice("voice_mine".to_owned())
+            .await
+            .unwrap();
+    }
+    assert_eq!(spoken_voice(&state).await, "voice_mine");
+}
+
+#[tokio::test]
+async fn a_well_formed_name_is_spoken_as_saved_when_no_voice_list_is_held() {
+    let state = make_state().await;
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_live_voice("Charon".to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(spoken_voice(&state).await, "Charon");
+}
+
+#[tokio::test]
+async fn the_audition_sample_target_uses_the_one_main_voice() {
+    let state = make_state().await;
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_live_voice("Puck".to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(replies_target(&state).await.voice.as_deref(), Some("Puck"));
+}
+
+#[test]
+fn a_stored_voicekey_main_voice_speaks_orus_and_the_log_never_holds_it() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut spoken = String::new();
+    let lines = crate::store::settings::log_capture::capture(|| {
+        spoken = runtime.block_on(async {
+            let raw = r#"{"voiceLiveVoice":"voicekey_x"}"#;
+            let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
+            spoken_voice(&state).await
+        });
+    });
+
+    assert_eq!(spoken, "Orus");
+    assert!(
+        lines.iter().any(|line| line.contains("not usable")),
+        "{lines:?}"
+    );
+    assert!(lines.iter().all(|line| !line.contains("voicekey_x")), "{lines:?}");
+}
+
+#[tokio::test]
+async fn a_voice_missing_from_the_held_list_is_spoken_as_orus() {
+    let state = make_state().await;
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_live_voice("Charon".to_owned())
+        .await
+        .unwrap();
+    state
+        .voice
+        .set_gemini_catalog(vec!["Puck".to_owned(), "Orus".to_owned()]);
+
+    assert_eq!(spoken_voice(&state).await, "Orus");
+    assert_eq!(saved_voice(&state).await, "Charon");
 }

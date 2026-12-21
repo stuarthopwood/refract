@@ -234,7 +234,7 @@ pub(super) async fn check_start(
                 .live_model
                 .clone()
                 .unwrap_or_else(|| LIVE_FLAGSHIP.to_owned()),
-            voice: gemini.live_voice.clone(),
+            voice: gemini.effective_live_voice().to_owned(),
             thinking_level: thinking_wire(gemini.live_thinking_level).to_owned(),
             persona: (!persona.is_empty()).then(|| persona.to_owned()),
         },

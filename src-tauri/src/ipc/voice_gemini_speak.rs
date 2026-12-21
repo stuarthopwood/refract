@@ -4,8 +4,8 @@ use serde_json::{json, Value};
 
 use crate::events::{emit, VOICE_GEMINI_ERROR};
 use crate::voice::cloud_speak::{
-    gemini_error_payload, ClipPlayer, CloudSpeakError, CloudSpeaker, SentenceRequest, SpeechTarget,
-    Synthesizer,
+    fallback_log_line, gemini_error_payload, resolve_speak_voice, ClipPlayer, CloudSpeakError,
+    CloudSpeaker, SentenceRequest, SpeechTarget, Synthesizer,
 };
 use crate::voice::gemini::client::GeminiClient;
 use crate::voice::gemini::models::DEFAULT_REPLIES_MODEL;
@@ -30,15 +30,23 @@ pub(super) fn local_once_arg(args: &[Value]) -> Result<bool, IpcError> {
     local_once_flag(args, "voice.speak")
 }
 
+/// The model and the one main voice, resolved for this call: an unusable saved voice is spoken as
+/// Orus here and the saved setting stays as it is.
 async fn replies_target(state: &AppState) -> SpeechTarget {
+    let catalog = state.voice.gemini_catalog();
     let guard = state.settings.lock().await;
     let gemini = &guard.get().voice.gemini;
+    let saved: Vec<&str> = gemini.custom_voices.iter().map(|v| v.id.as_str()).collect();
+    let (voice, fallback) = resolve_speak_voice(&gemini.live_voice, &saved, catalog.as_deref());
+    if let Some(why) = fallback {
+        log::warn!("{}", fallback_log_line(why));
+    }
     SpeechTarget {
         model: gemini
             .replies_model
             .clone()
             .unwrap_or_else(|| DEFAULT_REPLIES_MODEL.to_owned()),
-        voice: gemini.replies_voice.clone(),
+        voice: Some(voice.to_owned()),
     }
 }
 

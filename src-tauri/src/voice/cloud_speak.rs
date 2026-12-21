@@ -25,8 +25,12 @@ use super::spawn::Spawner;
 use super::speak::SpeakManager;
 use crate::usage::voice_recorder::{EndReason, VoiceMode as UsageMode};
 
-/// The prebuilt voice a Replies request uses when the user has chosen none.
-pub const DEFAULT_REPLIES_VOICE: &str = "Kore";
+#[path = "cloud_speak_voice.rs"]
+mod cloud_speak_voice;
+pub use cloud_speak_voice::{
+    fallback_log_line, resolve_speak_voice, VoiceFallback, DEFAULT_REPLIES_VOICE,
+};
+
 /// The one sentence the audition button speaks.
 pub const AUDITION_SAMPLE: &str = "This is how your replies will sound.";
 /// Evicted stopped reply IDs remembered, so a late sentence is not spoken as a new reply.
