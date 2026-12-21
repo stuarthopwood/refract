@@ -25,8 +25,17 @@ describe('manifestProblem', () => {
     ['an emotion with no mapping', withChange((m) => delete (m.emotionToFrame as Record<string, string>).sleepy)],
     ['a UV outside [0, 1]', withChange((m) => ((m.landmarks as Record<string, unknown>).mouthUV = [0.5, 1.5]))],
     ['a UV that is not a pair', withChange((m) => ((m.landmarks as Record<string, unknown>).leftEyeUV = [0.5]))],
-    ['a non-numeric crop', withChange((m) => (m.chatCrop = { scale: '1.3', focusY: 0.5 }))]
+    ['a non-numeric crop', withChange((m) => (m.chatCrop = { scale: '1.3', focusY: 0.5 }))],
+    ['a source that is neither bundled nor user', withChange((m) => (m.source = 'remote'))],
+    ['no source', withChange((m) => delete m.source)],
+    ['a user pack frame name outside the bundled six', validManifest({ source: 'user', frames: { ...validManifest().frames, idle: 'mine.png' } })]
   ])('Given %s, When validated, Then the character is refused', (_name, manifest) => {
     expect(manifestProblem(manifest)).not.toBeNull()
+  })
+})
+
+describe('manifestProblem for a user pack', () => {
+  it('Given a user pack view with its own id and the bundled six frame names, When validated, Then it has no problem', () => {
+    expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: 'Rivet the Robot', shortName: 'Rivet' }))).toBeNull()
   })
 })

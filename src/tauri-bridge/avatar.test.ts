@@ -25,6 +25,27 @@ describe('avatarBridge', () => {
     expect(request.mock.calls).toEqual([['avatar.getCharacters']])
   })
 
+  it('asks_avatar_getFrame_for_one_frame_of_one_character_and_returns_the_data_url_untouched', async () => {
+    const frame = { dataUrl: 'data:image/png;base64,AAAA' }
+    const { request, bridge } = setup()
+    request.mockResolvedValueOnce({ ok: true, value: frame })
+    await expect(bridge.getFrame('rivet-9', 'idle')).resolves.toEqual({ ok: true, value: frame })
+    expect(request.mock.calls).toEqual([['avatar.getFrame', 'rivet-9', 'idle']])
+  })
+
+  it('passes_a_getFrame_rejection_code_through_so_the_caller_can_tell_a_missing_pack_from_a_bad_one', async () => {
+    const failed = { ok: false, error: { code: 'character-invalid', message: 'idle.png is larger than 2 MiB' } }
+    const { request, bridge } = setup()
+    request.mockResolvedValueOnce(failed)
+    await expect(bridge.getFrame('rivet-9', 'working')).resolves.toEqual(failed)
+  })
+
+  it('asks_avatar_showCharactersFolder_with_no_arguments', async () => {
+    const { request, bridge } = setup()
+    await expect(bridge.showCharactersFolder()).resolves.toEqual({ ok: true, value: null })
+    expect(request.mock.calls).toEqual([['avatar.showCharactersFolder']])
+  })
+
   it('hands_the_camelCase_payload_of_avatar_state_to_the_handler_and_returns_the_unsubscribe', () => {
     const { on, off, bridge } = setup()
     const handler = vi.fn()

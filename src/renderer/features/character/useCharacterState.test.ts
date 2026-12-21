@@ -27,7 +27,9 @@ class FakeBridge {
   calls: string[] = []
 
   api: AvatarApi = {
-    getCharacters: () => Promise.resolve(ok({ defaultCharacterId: 'bot-1', characters: [validManifest()] })),
+    getCharacters: () => Promise.resolve(ok({ defaultCharacterId: 'bot-1', characters: [{ id: 'bot-1', name: 'Bolt', shortName: 'Bolt', source: 'bundled' as const }], rejected: [] })),
+    getFrame: () => Promise.resolve(ok({ dataUrl: 'data:image/png;base64,AAAA' })),
+    showCharactersFolder: () => Promise.resolve(ok(null)),
     getManifest: () => {
       this.calls.push('getManifest')
       return this.manifest
@@ -185,6 +187,23 @@ describe('createCharacterStateSource', () => {
     pending.resolve(ok(validManifest()))
     await settle()
     expect(states.at(-1)).toMatchObject({ emotion: 'working', manifest: { id: 'bot-1' } })
+  })
+
+  it('Given a stored pack that has vanished, When the manifest is read, Then the default character the backend resolved to is the one shown', async () => {
+    const bridge = new FakeBridge()
+    bridge.manifest = Promise.resolve(ok(validManifest({ id: 'bot-1', source: 'bundled' })))
+    const { states } = start(bridge, 'rivet-9')
+    await settle()
+    expect(states.at(-1)?.manifest).toMatchObject({ id: 'bot-1', source: 'bundled' })
+    expect(manifestReads(bridge)).toBe(1)
+  })
+
+  it('Given a picked user pack, When the manifest is read, Then its own manifest is shown', async () => {
+    const bridge = new FakeBridge()
+    bridge.manifest = Promise.resolve(ok(validManifest({ id: 'rivet-9', name: 'Rivet the Robot', shortName: 'Rivet', source: 'user' })))
+    const { states } = start(bridge, 'rivet-9')
+    await settle()
+    expect(states.at(-1)?.manifest).toMatchObject({ id: 'rivet-9', source: 'user' })
   })
 
   it('Given a running source, When it stops, Then it unsubscribes and later results publish nothing', async () => {

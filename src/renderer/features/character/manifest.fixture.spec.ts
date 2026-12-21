@@ -15,6 +15,7 @@ export const BOT_1_LANDMARKS: AvatarLandmarks = {
 export function validManifest(over: Partial<AvatarManifestView> = {}): AvatarManifestView {
   return {
     schemaVersion: '1.0.0',
+    source: 'bundled',
     id: 'bot-1',
     name: 'Bolt',
     shortName: 'Bolt',
