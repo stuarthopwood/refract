@@ -63,7 +63,7 @@ fn each_valid_size_is_read_for_its_own_placement() {
 }
 
 #[test]
-fn from_wire_accepts_only_the_three_placements_and_three_sizes() {
+fn from_wire_accepts_only_the_three_placements_and_four_sizes() {
     assert_eq!(Placement::from_wire("corner"), Some(Placement::Corner));
     assert_eq!(Placement::from_wire("row"), Some(Placement::Row));
     assert_eq!(Placement::from_wire("footer"), Some(Placement::Footer));
@@ -78,7 +78,11 @@ fn from_wire_accepts_only_the_three_placements_and_three_sizes() {
         CharacterSize::from_wire("large"),
         Some(CharacterSize::Large)
     );
-    for bad in ["Large", "xl", "", "128"] {
+    assert_eq!(
+        CharacterSize::from_wire("xlarge"),
+        Some(CharacterSize::Xlarge)
+    );
+    for bad in ["Large", "xl", "XLarge", "", "128"] {
         assert_eq!(CharacterSize::from_wire(bad), None, "{bad}");
     }
 }
@@ -194,4 +198,51 @@ async fn a_stored_invalid_size_reads_medium_without_rewriting_the_file() {
     assert_eq!(placements.row_size, CharacterSize::Medium);
     assert!(placements.row);
     assert_eq!(tokio::fs::read_to_string(&file).await.unwrap(), stored);
+}
+
+#[test]
+fn the_corner_reads_xlarge_and_row_and_footer_read_it_as_large() {
+    let parsed = parse(&object(json!({
+        CORNER_SIZE_KEY: "xlarge",
+        ROW_SIZE_KEY: "xlarge",
+        FOOTER_SIZE_KEY: "xlarge",
+    })));
+    assert_eq!(parsed.corner_size, CharacterSize::Xlarge);
+    assert_eq!(parsed.row_size, CharacterSize::Large);
+    assert_eq!(parsed.footer_size, CharacterSize::Large);
+}
+
+#[tokio::test]
+async fn a_stored_xlarge_on_a_list_placement_reads_large_without_rewriting_the_file() {
+    let dir = scratch_dir().await;
+    let file = dir.join("settings.json");
+    let stored = json!({ ROW_SIZE_KEY: "xlarge", CORNER_SIZE_KEY: "xlarge" }).to_string();
+    tokio::fs::write(&file, &stored).await.unwrap();
+
+    let store = SettingsStore::open(&dir).await.unwrap();
+
+    let placements = store.get().character_placements;
+    assert_eq!(placements.row_size, CharacterSize::Large);
+    assert_eq!(placements.corner_size, CharacterSize::Xlarge);
+    assert_eq!(tokio::fs::read_to_string(&file).await.unwrap(), stored);
+}
+
+#[tokio::test]
+async fn an_xlarge_corner_size_round_trips() {
+    let dir = scratch_dir().await;
+    let mut store = SettingsStore::open(&dir).await.unwrap();
+    store
+        .set_personal_agent_character_size(Placement::Corner, CharacterSize::Xlarge)
+        .await
+        .unwrap();
+
+    let reopened = SettingsStore::open(&dir).await.unwrap();
+    assert_eq!(
+        reopened.get().character_placements.corner_size,
+        CharacterSize::Xlarge
+    );
+    assert_eq!(
+        reopened.serialize_for_disk()[CORNER_SIZE_KEY],
+        json!("xlarge")
+    );
 }

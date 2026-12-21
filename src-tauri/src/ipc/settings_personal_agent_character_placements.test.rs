@@ -83,6 +83,18 @@ fn size_accepts_each_placement_with_each_size() {
 }
 
 #[test]
+fn xlarge_is_accepted_for_the_corner_only() {
+    assert_eq!(
+        parse_size_args(&[json!("corner"), json!("xlarge")]).unwrap(),
+        (Placement::Corner, CharacterSize::Xlarge)
+    );
+    for placement in ["row", "footer"] {
+        let err = parse_size_args(&[json!(placement), json!("xlarge")]).expect_err("refused");
+        assert_eq!(err.code, "invalid-argument", "{placement}");
+    }
+}
+
+#[test]
 fn size_rejects_unknown_placement_unknown_size_and_missing_arguments() {
     for args in [
         vec![json!("sidebar"), json!("small")],

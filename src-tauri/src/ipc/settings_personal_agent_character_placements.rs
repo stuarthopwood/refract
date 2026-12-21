@@ -43,9 +43,14 @@ fn parse_size_args(args: &[Value]) -> Result<(Placement, CharacterSize), IpcErro
     };
     let Some(size) = arg_str(args, 1).and_then(CharacterSize::from_wire) else {
         return Err(invalid_argument(format!(
-            "{SIZE_CHANNEL} expects size 'small' | 'medium' | 'large'"
+            "{SIZE_CHANNEL} expects size 'small' | 'medium' | 'large' | 'xlarge'"
         )));
     };
+    if size == CharacterSize::Xlarge && placement != Placement::Corner {
+        return Err(invalid_argument(format!(
+            "{SIZE_CHANNEL} accepts size 'xlarge' for placement 'corner' only"
+        )));
+    }
     Ok((placement, size))
 }
 

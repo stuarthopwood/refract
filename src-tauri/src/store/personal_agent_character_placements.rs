@@ -11,7 +11,7 @@ pub(super) const CORNER_SIZE_KEY: &str = "personalAgentCharacterCornerSize";
 pub(super) const ROW_SIZE_KEY: &str = "personalAgentCharacterRowSize";
 pub(super) const FOOTER_SIZE_KEY: &str = "personalAgentCharacterFooterSize";
 
-/// Drawn size of the character in CSS pixels: 64, 128 or 256.
+/// Drawn size of the character in CSS pixels: 64, 128, 256, or 384 (corner only).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CharacterSize {
@@ -19,6 +19,7 @@ pub enum CharacterSize {
     #[default]
     Medium,
     Large,
+    Xlarge,
 }
 
 impl CharacterSize {
@@ -27,7 +28,18 @@ impl CharacterSize {
             "small" => Some(Self::Small),
             "medium" => Some(Self::Medium),
             "large" => Some(Self::Large),
+            "xlarge" => Some(Self::Xlarge),
             _ => None,
+        }
+    }
+}
+
+impl CharacterSize {
+    /// The Session list slot is capped at 256, so a list placement never reads `xlarge`.
+    fn for_list(self) -> Self {
+        match self {
+            Self::Xlarge => Self::Large,
+            other => other,
         }
     }
 }
@@ -87,15 +99,16 @@ fn parse_size(object: &Map<String, Value>, key: &str) -> CharacterSize {
         .unwrap_or_default()
 }
 
-/// A missing or non-boolean switch reads off; a missing, mistyped or unknown size reads medium.
+/// A missing or non-boolean switch reads off; a missing, mistyped or unknown size reads medium;
+/// a stored `xlarge` on row or footer reads large.
 pub(in crate::store) fn parse(object: &Map<String, Value>) -> CharacterPlacements {
     let switch = |key: &str| object.get(key).and_then(Value::as_bool).unwrap_or(false);
     CharacterPlacements {
         row: switch(ROW_KEY),
         footer: switch(FOOTER_KEY),
         corner_size: parse_size(object, CORNER_SIZE_KEY),
-        row_size: parse_size(object, ROW_SIZE_KEY),
-        footer_size: parse_size(object, FOOTER_SIZE_KEY),
+        row_size: parse_size(object, ROW_SIZE_KEY).for_list(),
+        footer_size: parse_size(object, FOOTER_SIZE_KEY).for_list(),
     }
 }
 
