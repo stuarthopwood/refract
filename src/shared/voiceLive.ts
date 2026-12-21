@@ -17,7 +17,9 @@ export function voiceTurnKindOf(itemId: string): VoiceTurnKind | null {
 
 declare module './model' {
   interface Settings {
-    /** The Gemini Live voice name; absent reads as Orus. */
+    /** The one Gemini voice for Live, Spoken replies and Play sample: a prebuilt name or a stored custom voice id; absent reads as Orus. */
     voiceLiveVoice?: string
+    /** The prebuilt voice Live uses while the main voice is custom; absent reads as Orus. */
+    voiceLiveFallbackVoice?: string
   }
 }

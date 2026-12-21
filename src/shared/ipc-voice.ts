@@ -35,10 +35,10 @@ export const IPC_VOICE_REQUESTS = {
   GEMINI_REMOVE_CUSTOM_VOICE: 'voice.gemini.removeCustomVoice',
   GEMINI_CHECK_CUSTOM_VOICES: 'voice.gemini.checkCustomVoices',
   GEMINI_AUDITION: 'voice.gemini.audition',
-  SET_REPLIES_GEMINI_VOICE: 'settings.setVoiceRepliesGeminiVoice',
   LIVE_START: 'voice.liveStart',
   LIVE_STOP: 'voice.liveStop',
-  SET_LIVE_VOICE: 'settings.setVoiceLiveVoice'
+  SET_LIVE_VOICE: 'settings.setVoiceLiveVoice',
+  SET_LIVE_FALLBACK_VOICE: 'settings.setVoiceLiveFallbackVoice'
 } as const
 
 export const IPC_VOICE_EVENTS = {
@@ -240,11 +240,12 @@ export interface VoiceApi {
   geminiCheckCustomVoices(): Promise<Result<Settings>>
   /** Plays the fixed sample through the Replies path; `null` is the default voice. */
   geminiAudition(voiceId: string | null): Promise<Result<{ replyId: string }>>
-  /** `null` clears the choice; the value is a prebuilt voice name or the id of a saved custom voice. */
-  setRepliesGeminiVoice(voiceId: string | null): Promise<Result<Settings>>
+  /** A prebuilt voice name or the id of a saved custom voice, shared by Live, Spoken replies and Play sample. */
+  setVoiceLiveVoice(voice: string): Promise<Result<Settings>>
+  /** The prebuilt voice Live uses while the main voice is custom; refused as `gemini_voice_rejected` for a custom id and `gemini_voice_list_not_loaded` before the list is fetched. */
+  setVoiceLiveFallbackVoice(voice: string): Promise<Result<Settings>>
   /** `localOnce` resolves Replies to Local for this reply only; the saved provider never changes. */
   speak(sessionId: string, replyId: string, index: number, text: string, localOnce?: boolean): Promise<Result<void>>
-  setVoiceLiveVoice(voice: string): Promise<Result<Settings>>
   /** Resolves once the backend accepted the start; a refusal is the request error, a Gemini connection failure a `voice:liveError`. */
   liveStart(sessionId: string, options?: { localOnce?: boolean }): Promise<Result<void>>
   liveStop(): Promise<Result<void>>

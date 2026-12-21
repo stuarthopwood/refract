@@ -48,8 +48,8 @@ export function voiceBridge(
     geminiRemoveCustomVoice: (id) => request(IPC_VOICE_REQUESTS.GEMINI_REMOVE_CUSTOM_VOICE, { id }),
     geminiCheckCustomVoices: () => request(IPC_VOICE_REQUESTS.GEMINI_CHECK_CUSTOM_VOICES, {}),
     geminiAudition: (voiceId) => request(IPC_VOICE_REQUESTS.GEMINI_AUDITION, { voiceId }),
-    setRepliesGeminiVoice: (voiceId) => request(IPC_VOICE_REQUESTS.SET_REPLIES_GEMINI_VOICE, { voiceId }),
     setVoiceLiveVoice: (voice) => request(IPC_VOICE_REQUESTS.SET_LIVE_VOICE, { voice }),
+    setVoiceLiveFallbackVoice: (voice) => request(IPC_VOICE_REQUESTS.SET_LIVE_FALLBACK_VOICE, { voice }),
     liveStart: (sessionId, options) => request<void>(IPC_VOICE_REQUESTS.LIVE_START, { sessionId, localOnce: options?.localOnce === true }),
     liveStop: () => request<void>(IPC_VOICE_REQUESTS.LIVE_STOP),
     speak: (sessionId, replyId, index, text, localOnce) =>

@@ -71,8 +71,8 @@ describe('voiceBridge', () => {
     await bridge.geminiCheckCustomVoices()
     await bridge.geminiAudition('Kore')
     await bridge.geminiAudition(null)
-    await bridge.setRepliesGeminiVoice('voice_abc')
-    await bridge.setRepliesGeminiVoice(null)
+    await bridge.setVoiceLiveVoice('voice_abc')
+    await bridge.setVoiceLiveFallbackVoice('Kore')
     expect(request.mock.calls).toEqual([
       ['voice.gemini.listVoices', {}],
       ['voice.gemini.addCustomVoice', { id: 'voice_abc', displayName: 'Mine' }],
@@ -80,9 +80,14 @@ describe('voiceBridge', () => {
       ['voice.gemini.checkCustomVoices', {}],
       ['voice.gemini.audition', { voiceId: 'Kore' }],
       ['voice.gemini.audition', { voiceId: null }],
-      ['settings.setVoiceRepliesGeminiVoice', { voiceId: 'voice_abc' }],
-      ['settings.setVoiceRepliesGeminiVoice', { voiceId: null }]
+      ['settings.setVoiceLiveVoice', { voice: 'voice_abc' }],
+      ['settings.setVoiceLiveFallbackVoice', { voice: 'Kore' }]
     ])
+  })
+
+  it('has_no_separate_replies_voice_channel_because_one_voice_serves_every_mode', () => {
+    const { bridge } = setup()
+    expect(bridge).not.toHaveProperty('setRepliesGeminiVoice')
   })
 
   it('on_gemini_error_subscribes_to_the_voice_gemini_error_event', () => {

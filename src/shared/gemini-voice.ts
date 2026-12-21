@@ -8,8 +8,8 @@ export type GeminiVoiceErrorCode = 'gemini_custom_voice_unavailable' | 'gemini_s
 /** Every Gemini error code, including the voice ones; use this where a code may come from a voice call. */
 export type AnyGeminiErrorCode = GeminiErrorCode | GeminiVoiceErrorCode
 
-/** A prebuilt Gemini voice from `voice.gemini.listVoices`, in API order; `descriptor` is null when Google gives none. */
-export interface GeminiVoice { id: string; displayName: string; descriptor: string | null }
+/** A prebuilt Gemini voice from `voice.gemini.listVoices`, in API order; `descriptor` is null when Google gives none; `stock` is true for every voice Google lists. */
+export interface GeminiVoice { id: string; displayName: string; descriptor: string | null; stock: boolean }
 
 /** `notChecked`: added with no key; `unavailable`: a later check found no such voice (kept, shown as no longer available). */
 export type CustomVoiceStatus = 'checked' | 'notChecked' | 'unavailable'
@@ -40,6 +40,6 @@ export interface GeminiVoiceErrorEvent extends GeminiFailureFields {
 }
 
 declare module './model' {
-  /** The custom voices and spoken-replies voice; absent reads as no custom voices and the default voice. */
-  interface Settings { voiceGeminiCustomVoices?: CustomVoice[]; voiceRepliesGeminiVoice?: string }
+  /** The custom voices; absent reads as none. */
+  interface Settings { voiceGeminiCustomVoices?: CustomVoice[] }
 }
