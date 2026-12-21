@@ -300,6 +300,48 @@ describe('A saved voice the list lacks (#3046, FR-011.3)', () => {
   })
 })
 
+describe('A hand-edited voicekey_ main voice (#3046)', () => {
+  const secret = 'voicekey_secret123'
+  const scene = { settings: { voiceLiveVoice: secret, voiceGeminiCustomVoices: [mine] } }
+  const textOf = (html: string, id: string) => new RegExp(`id="${id}"[^>]*>([^<]*)<`).exec(html)?.[1] ?? ''
+
+  it('never_shows_the_value_in_the_text_the_labels_the_descriptions_or_the_status_region', () => {
+    const html = render(scene)
+    const picker = pickerSelect()
+    const described = (picker?.describedBy ?? '').split(' ').map((id) => textOf(html, id))
+    const labels = [picker?.label, ...(picker?.options ?? []).map((id) => picker?.optionLabel?.(id)), mocks.auditions[0]?.voiceName]
+    expect(html).not.toContain(secret)
+    expect(JSON.stringify([labels, described])).not.toContain(secret)
+    expect(/<div role="status" class="sr-only">([^<]*)<\/div>/.exec(html)?.[1]).toBe('')
+    expect(picker?.optionLabel?.(secret)).toBe('Invalid voice')
+  })
+
+  it('renders_no_fallback_row_and_points_the_picker_only_at_its_own_description', () => {
+    const html = render(scene)
+    expect(fallbackSelect()).toBeUndefined()
+    expect(html).not.toContain('gemini-live-fallback')
+    expect(pickerSelect()?.describedBy).toBe('gemini-voice-description')
+    expect(pickerSelect()?.groups).toEqual([{ label: 'Your custom voices', options: ['voice_abc'] }])
+  })
+
+  it('says_in_a_generic_notice_that_the_saved_voice_is_invalid_and_leaves_the_stored_value_alone', () => {
+    for (const state of [{}, { voices: null, loadState: 'loading' as const }]) {
+      const html = render({ ...scene, ...state })
+      expect(html).toMatch(/<p[^>]*data-tone="notice"[^>]*>The saved voice is invalid\. Choose a voice\.<\/p>/)
+      expect(html).not.toContain('is not available')
+    }
+    expect(pickerSelect()?.value).toBe(secret)
+    expect(mocks.setLiveVoice).not.toHaveBeenCalled()
+  })
+
+  it('names_a_voicekey_fallback_generically_beside_a_custom_main_voice', () => {
+    const html = render({ ...customScene, settings: { ...customScene.settings, voiceLiveFallbackVoice: secret } })
+    expect(html).not.toContain(secret)
+    expect(html).toContain('Live uses Invalid voice')
+    expect(JSON.stringify(fallbackSelect()?.options.map((id) => fallbackSelect()?.optionLabel?.(id)))).not.toContain(secret)
+  })
+})
+
 describe('Sample playback (#3046, FR-011.6)', () => {
   it('keeps_the_picker_enabled_while_a_sample_plays', () => {
     render({ speaking: 'sample' })

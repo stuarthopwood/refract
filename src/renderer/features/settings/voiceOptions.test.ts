@@ -66,6 +66,26 @@ describe('mainVoiceOptions', () => {
     expect(options.map((o) => o.id)).toEqual(['Kore', 'Orus', 'Puck', 'voice_aaa', 'voice_bbb', 'voice_ccc'])
     expect(options.find((o) => o.id === 'voice_bbb')).toMatchObject({ label: 'Dad (no longer available)', available: false })
   })
+
+  it('never carries a saved voicekey_ credential into a name or label, and marks it invalid and unusable', () => {
+    for (const listLoaded of [list, null]) {
+      const options = mainVoiceOptions(listLoaded, custom, 'voicekey_secret123')
+      expect(options[0]).toMatchObject({ name: 'Invalid voice', label: 'Invalid voice', stock: true, available: false, invalid: true })
+      expect(JSON.stringify(options.map((o) => [o.name, o.label, o.description]))).not.toContain('secret123')
+    }
+  })
+
+  it('keeps a voicekey_ stored value as the option id so the stored setting is never rewritten', () => {
+    expect(mainVoiceOptions(list, [], 'voicekey_secret123')[0]?.id).toBe('voicekey_secret123')
+  })
+
+  it('shows a saved voicekey_ fallback with the generic label too', () => {
+    for (const listLoaded of [list, null]) {
+      const options = fallbackOptions(listLoaded, 'voicekey_secret123')
+      expect(options[0]).toMatchObject({ name: 'Invalid voice', label: 'Invalid voice', invalid: true })
+      expect(JSON.stringify(options.map((o) => [o.name, o.label]))).not.toContain('secret123')
+    }
+  })
 })
 
 describe('fallbackOptions', () => {
@@ -98,6 +118,11 @@ describe('voiceName', () => {
   it('falls back to the id for a voice no option holds, and to Orus when none is saved', () => {
     expect(voiceName([], 'Kore')).toBe('Kore')
     expect(voiceName([], undefined)).toBe('Orus')
+  })
+
+  it('names a voicekey_ value as the generic label, with or without an option for it', () => {
+    expect(voiceName(mainVoiceOptions(list, [], 'voicekey_secret123'), 'voicekey_secret123')).toBe('Invalid voice')
+    expect(voiceName([], 'voicekey_secret123')).toBe('Invalid voice')
   })
 })
 

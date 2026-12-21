@@ -21,6 +21,7 @@ const NO_KEY_NOTE_ID = 'gemini-voice-no-key-note'
 const LOCAL_NOTE_ID = 'gemini-voice-local-note'
 const FALLBACK_NOTE_ID = 'gemini-live-fallback-note'
 const FALLBACK_CUSTOM_NOTE_ID = 'gemini-live-fallback-custom-note'
+const INVALID_VOICE_NOTE = 'The saved voice is invalid. Choose a voice.'
 const LOCAL_NOTE = 'Custom voices and the sample are available when Spoken replies uses Gemini.'
 const TIER_NOTE =
   'Replicated voices need a paid Gemini API tier (Tier 1 or higher for Spoken replies) and a recorded consent statement from the voice\u2019s owner. Live conversation cannot use them and speaks the fallback voice instead.'
@@ -108,7 +109,7 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
           <VoiceListNote handoffTo={handoff} />
           {current?.available === false && (
             <InlineStatus tone="notice" density="compact" className="px-0">
-              {current.name} is not available. It stays selected until you pick another voice.
+              {current.invalid ? INVALID_VOICE_NOTE : `${current.name} is not available. It stays selected until you pick another voice.`}
             </InlineStatus>
           )}
           {errors.map(({ source, text }) => (

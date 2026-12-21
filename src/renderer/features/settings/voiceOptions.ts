@@ -2,6 +2,10 @@ import type { CustomVoice, CustomVoiceStatus, GeminiVoice } from '../../../share
 
 const NO_LONGER_AVAILABLE = ' (no longer available)'
 const NOT_AVAILABLE = ' (not available)'
+const VOICE_KEY_PREFIX = 'voicekey_'
+
+/** What a stored `voicekey_` value reads as: it is a credential, so it is never shown, named or announced. */
+export const INVALID_VOICE_LABEL = 'Invalid voice'
 
 /** The voice used until one is chosen; it mirrors the Rust default, and is the one name the fallback setter accepts with no list loaded. */
 export const DEFAULT_VOICE = 'Orus'
@@ -18,6 +22,8 @@ export interface VoiceOption {
   stock: boolean
   /** False for a saved voice the loaded list lacks, or a custom voice a later check could not find. */
   available: boolean
+  /** True for a saved `voicekey_` value: unusable, shown only by the generic label, never classed as a custom voice. */
+  invalid?: boolean
 }
 
 function fromListed(voice: GeminiVoice): VoiceOption {
@@ -32,7 +38,8 @@ function fromCustom(voice: CustomVoice): VoiceOption {
 
 /** A saved choice no option holds; it only reads "(not available)" once a list has loaded, since before that it cannot be judged. */
 function unlisted(id: string, listLoaded: boolean): VoiceOption {
-  const stock = !id.startsWith('voice_') && !id.startsWith('voicekey_')
+  if (id.startsWith(VOICE_KEY_PREFIX)) return { id, name: INVALID_VOICE_LABEL, label: INVALID_VOICE_LABEL, stock: true, available: false, invalid: true }
+  const stock = !id.startsWith('voice_')
   return { id, name: id, label: listLoaded ? `${id}${NOT_AVAILABLE}` : id, stock, available: !listLoaded }
 }
 
@@ -55,6 +62,7 @@ export function fallbackOptions(list: GeminiVoice[] | null, saved: string | unde
 /** The voice's plain name for announcements (an unset voice reads as Orus); unlike `label` it never carries a suffix. */
 export function voiceName(options: VoiceOption[], id: string | undefined): string {
   const selected = id ?? DEFAULT_VOICE
+  if (selected.startsWith(VOICE_KEY_PREFIX)) return INVALID_VOICE_LABEL
   return options.find((option) => option.id === selected)?.name ?? selected
 }
 
