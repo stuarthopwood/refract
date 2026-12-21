@@ -36,4 +36,4 @@ No recorder on `origin/main`. Decided (Director, 2026-12-16): #2933 owns the rec
 
 ## D8 Where the settings live
 
-New child module `store/voice_gemini_voices.rs` (`voiceGeminiCustomVoices`, `voiceRepliesGeminiVoice`), registered with one line in `voice.rs` `owns()` and one in `Settings`, so the shared files change additively beside the Live and Usage lanes.
+New child module `store/voice_gemini_voices.rs` (`voiceGeminiCustomVoices`; it also hosts the one-shot `voiceRepliesGeminiVoice` migration into `voiceLiveVoice` since 2026-12-21, #3046), registered with one line in `voice.rs` `owns()` and one in `Settings`, so the shared files change additively beside the Live and Usage lanes.

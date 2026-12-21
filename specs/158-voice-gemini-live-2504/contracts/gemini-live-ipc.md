@@ -8,7 +8,9 @@ Extends [spec 150's voice-ipc-v3.md](../../150-voice-live-conversation-2504/cont
 | --- | --- |
 | `voice.liveStart` | `{ sessionId: string; localOnce?: boolean }`. Routes through `resolve_provider(Live, localOnce)`: `gemini` opens a Gemini Live session; `local` (no key) or `localOnce` returns `live_local_unavailable` ("Local Live isn't available yet.") until spec 150's engine is on main. **Decided (Skippy, delegated by Stuart 2026-12-16).** Checks run in spec 150's order first; then `gemini_missing_key` (saved provider Gemini, no key, `localOnce` false). Gemini connection errors arrive as events, not as the request result. |
 | `voice.liveStop` | unchanged; ends either path |
-| `settings.setVoiceLiveVoice` | `{ voice: string }` -> full `Settings`; `^[A-Za-z0-9_-]{1,64}$` else `invalid-argument`; default `Orus`; custom `voice_...` IDs are refused with `invalid-argument` (out of scope) |
+| `settings.setVoiceLiveVoice` | `{ voice: string }` -> full `Settings`; the one voice for every Gemini mode (amended 2026-12-21, #3046). Accepts a prebuilt name `^[A-Za-z0-9_-]{1,64}$` or the id of a stored custom voice (spec 156 FR-V2), else `invalid-argument`; custom ids are accepted here, and Live never receives one (see `settings.setVoiceLiveFallbackVoice`); default `Orus` |
+| `settings.setVoiceLiveFallbackVoice` | `{ voice: string }` -> full `Settings` (new 2026-12-21, #3046). Stock voices only, validated by `validate_live_voice`: a malformed name is `invalid-argument`, any `voice_...` id is refused with `gemini_voice_rejected`; default `Orus`. Live uses it only when the main voice is not a stock voice |
+| `settings.setVoiceRepliesGeminiVoice` | removed (2026-12-21, #3046). No alias; its stored key `voiceRepliesGeminiVoice` is migrated into `voiceLiveVoice` once on load and dropped (FR-011 point 9) |
 
 ## Events
 

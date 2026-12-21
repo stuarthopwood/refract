@@ -15,7 +15,7 @@ Failures that happen after the call returns (upload, synthesis) arrive as the `v
 
 | Command | Request | Response |
 | --- | --- | --- |
-| `voice.gemini.listVoices` | `{}` | `{ "voices": [{ "id", "displayName", "descriptor": string \| null }] }` (prebuilt, API order) |
+| `voice.gemini.listVoices` | `{}` | `{ "voices": [{ "id", "displayName", "descriptor": string \| null, "stock": boolean }] }` (prebuilt, API order; `stock` is true when the host's Live allow-list holds the id, spec 158 FR-011; the renderer keeps no list of its own) |
 | `voice.gemini.addCustomVoice` | `{ "id": string, "displayName": string }` | full `Settings` |
 | `voice.gemini.removeCustomVoice` | `{ "id": string }` | full `Settings` (idempotent) |
 | `voice.gemini.checkCustomVoices` | `{}` | full `Settings`; with a key, verifies each `notChecked` custom voice with `voices.get` (found: `checked`, not found: `unavailable`, kept); a typed failure leaves every status unchanged and returns that error; `gemini_missing_key` with no key |
@@ -40,7 +40,7 @@ The #2931 codes keep their texts. `gemini_error` for an oversized or undecodable
 
 ## Renderer bridge
 
-`window.refract` gains `voiceGeminiListVoices()`, `voiceGeminiAddCustomVoice(id, displayName)`, `voiceGeminiRemoveCustomVoice(id)`, `voiceGeminiAudition(voiceId)`, `settingsSetVoiceRepliesGeminiVoice(voiceId)`, `onVoiceGeminiError(handler)`; `voiceStartRecording` and `voiceSpeak` take the optional `localOnce`.
+`window.refract` gains `voiceGeminiListVoices()`, `voiceGeminiAddCustomVoice(id, displayName)`, `voiceGeminiRemoveCustomVoice(id)`, `voiceGeminiAudition(voiceId)`, `onVoiceGeminiError(handler)`; `voiceStartRecording` and `voiceSpeak` take the optional `localOnce`. `settingsSetVoiceRepliesGeminiVoice` is removed (2026-12-21, #3046): the one voice is set with `settingsSetVoiceLiveVoice`, and an audition plays the saved voice (`voiceGeminiAudition(null)`) or the voice named.
 
 ## Security invariants (tested, in addition to #2931's)
 
