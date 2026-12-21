@@ -7,66 +7,15 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde_json::json;
 
+use crate::store::character_fixtures::{self, manifest_json, png};
 use crate::test_scratch;
 
-const FRAMES: [&str; 6] = [
-    "idle",
-    "working",
-    "thinking",
-    "excited",
-    "surprised",
-    "concerned",
-];
 const SECRET: &str = "SECRET-TOKEN-123";
 /// The wording shared by the folder, frame and manifest link rejections.
 const LINK_REASON: &str = "link, which Refract never follows";
 
-fn png(width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.extend_from_slice(&13u32.to_be_bytes());
-    bytes.extend_from_slice(b"IHDR");
-    bytes.extend_from_slice(&width.to_be_bytes());
-    bytes.extend_from_slice(&height.to_be_bytes());
-    bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
-    bytes
-}
-
 fn manifest(id: &str) -> serde_json::Value {
-    json!({
-        "schemaVersion": "1.0.0",
-        "id": id,
-        "name": "Rivet character",
-        "shortName": "Rivet",
-        "isTransparent": true,
-        "canvasResolution": 512,
-        "accentHex": "#59cfc0",
-        "chatCrop": { "scale": 1.32, "focusY": 0.49 },
-        "landmarks": {
-            "origin": "bottom-left-uv",
-            "leftEyeUV": [0.434, 0.582],
-            "rightEyeUV": [0.654, 0.584],
-            "eyeRadiusUV": [0.046, 0.024],
-            "mouthUV": [0.549, 0.525],
-            "mouthRadiusUV": [0.034, 0.012],
-            "lidColorLinear": [0.22, 0.24, 0.28]
-        },
-        "frames": {
-            "idle": "idle.png",
-            "working": "working.png",
-            "thinking": "thinking.png",
-            "excited": "excited.png",
-            "surprised": "surprised.png",
-            "concerned": "concerned.png"
-        },
-        "emotionToFrame": {
-            "idle": "idle", "happy": "idle", "listening": "idle", "sleepy": "idle",
-            "working": "working",
-            "thinking": "thinking", "waiting": "thinking", "smug": "thinking",
-            "excited": "excited", "amused": "excited",
-            "surprised": "surprised", "confused": "surprised",
-            "concerned": "concerned", "sad": "concerned"
-        }
-    })
+    serde_json::from_str(&manifest_json(id)).unwrap()
 }
 
 fn data_dir() -> PathBuf {
@@ -78,11 +27,7 @@ fn data_dir() -> PathBuf {
 /// Writes a valid pack named `id` under `<data>/characters` and returns its folder.
 fn write_pack(data: &Path, id: &str) -> PathBuf {
     let dir = characters_dir(data).join(id);
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("manifest.json"), manifest(id).to_string()).unwrap();
-    for frame in FRAMES {
-        fs::write(dir.join(format!("{frame}.png")), png(512, 512)).unwrap();
-    }
+    character_fixtures::write_pack(&dir, id);
     dir
 }
 

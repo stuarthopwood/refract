@@ -2,6 +2,8 @@
 
 pub mod approval_mode;
 pub mod atomic_json;
+#[cfg(test)]
+pub(crate) mod character_fixtures;
 pub(crate) mod character_import;
 pub mod character_packs;
 pub mod chat_width;
