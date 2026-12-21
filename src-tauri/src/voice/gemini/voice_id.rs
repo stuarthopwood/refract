@@ -62,6 +62,13 @@ pub fn is_voice_name_shape(name: &str) -> bool {
     !name.is_empty() && name.len() <= 64 && name.chars().all(is_id_char)
 }
 
+/// Whether a saved main voice is kept as stored on load: a name shape, or any `voice_` or
+/// `voicekey_` text of safe characters at any length, so a custom id past 64 characters is never
+/// reset and the speak-time rule decides whether it is usable.
+pub fn is_stored_voice_shape(voice: &str) -> bool {
+    is_voice_name_shape(voice) || (is_custom_id(voice) && voice.chars().all(is_id_char))
+}
+
 /// A prebuilt voice name such as `Kore`: the name shape, and never a custom voice id or voice key,
 /// so the catalog, the setters and the migration share one rule.
 pub fn is_prebuilt_name(name: &str) -> bool {

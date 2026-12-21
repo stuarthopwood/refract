@@ -23,6 +23,24 @@ fn a_listed_prebuilt_name_and_a_saved_custom_id_are_spoken_as_saved() {
 }
 
 #[test]
+fn a_saved_custom_id_of_the_longest_valid_length_is_spoken_as_saved() {
+    let longest = format!("voice_{}", "a".repeat(64));
+    assert_eq!(
+        resolve_speak_voice(&longest, &[longest.as_str()], Some(&catalog())),
+        (longest.as_str(), None)
+    );
+}
+
+#[test]
+fn a_custom_id_one_character_too_long_is_spoken_as_orus_as_malformed() {
+    let too_long = format!("voice_{}", "a".repeat(65));
+    assert_eq!(
+        resolve_speak_voice(&too_long, &[too_long.as_str()], None),
+        ("Orus", Some(VoiceFallback::Malformed))
+    );
+}
+
+#[test]
 fn with_no_list_held_a_well_formed_name_is_used_as_is() {
     assert_eq!(resolve_speak_voice("Zephyr", &[], None), ("Zephyr", None));
 }

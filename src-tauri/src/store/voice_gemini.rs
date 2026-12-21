@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::voice::gemini::models::is_valid_model_id;
-use crate::voice::gemini::voice_id::{is_custom_id, is_prebuilt_name, is_voice_name_shape};
+use crate::voice::gemini::voice_id::{is_custom_id, is_prebuilt_name, is_stored_voice_shape};
 use crate::voice::gemini::{ThinkingLevel, VoiceMode, VoiceProvider};
 
 use super::super::{Settings, SettingsStore};
@@ -226,7 +226,7 @@ pub(super) fn parse(object: &Map<String, Value>) -> VoiceGeminiSettings {
             .and_then(|text| validate_persona(text).ok())
             .unwrap_or_default(),
         custom_voices,
-        live_voice: read_voice(object, VOICE_KEY, is_voice_name_shape),
+        live_voice: read_voice(object, VOICE_KEY, is_stored_voice_shape),
         live_fallback_voice: read_voice(object, FALLBACK_KEY, is_fallback_name),
     }
 }

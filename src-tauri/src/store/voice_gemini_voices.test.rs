@@ -303,23 +303,33 @@ async fn loading_a_replies_voice_and_a_legacy_live_voice_migrates_them_for_good(
 
 #[tokio::test]
 async fn on_a_cold_start_with_no_voice_list_a_saved_custom_replies_voice_survives_a_restart() {
+    let longest = format!("voice_{}", "a".repeat(64));
     let (dir, store) = open_with(json!({
-        CUSTOM_VOICES_KEY: custom_voices_json("voice_abc"),
-        REPLIES_VOICE_KEY: "voice_abc",
+        CUSTOM_VOICES_KEY: custom_voices_json(&longest),
+        REPLIES_VOICE_KEY: longest,
         VOICE_KEY: "Kore",
     }))
     .await;
-    assert_eq!(store.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(store.get().voice.gemini.live_voice, longest);
     assert_eq!(store.get().voice.gemini.live_fallback_voice, "Kore");
 
     let mut restarted = SettingsStore::open(&dir).await.unwrap();
-    assert_eq!(restarted.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(restarted.get().voice.gemini.live_voice, longest);
     assert_eq!(restarted.get().voice.gemini.live_fallback_voice, "Kore");
 
     restarted.set_voice_persona("x".into()).await.unwrap();
     let after_write = SettingsStore::open(&dir).await.unwrap();
-    assert_eq!(after_write.get().voice.gemini.live_voice, "voice_abc");
+    assert_eq!(after_write.get().voice.gemini.live_voice, longest);
     assert_eq!(after_write.get().voice.gemini.live_fallback_voice, "Kore");
+}
+
+#[tokio::test]
+async fn a_main_voice_that_is_not_a_valid_custom_id_is_kept_as_stored_on_load() {
+    let too_long = format!("voice_{}", "a".repeat(65));
+    for stored in [too_long.as_str(), "voicekey_x"] {
+        let (_dir, store) = open_with(json!({ FALLBACK_KEY: "Kore", VOICE_KEY: stored })).await;
+        assert_eq!(store.get().voice.gemini.live_voice, stored);
+    }
 }
 
 #[test]
