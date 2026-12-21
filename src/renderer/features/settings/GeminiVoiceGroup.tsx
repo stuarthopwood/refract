@@ -1,17 +1,15 @@
-// Settings > Voice > Gemini cloud voice: privacy notice, key, a Local | Gemini choice per mode, the Live thinking level and the Live voice.
+// Settings > Voice > Gemini cloud voice: privacy notice, key, a Local | Gemini choice per mode, the Live thinking level and the one voice (GeminiVoiceSection).
 import { Fragment, useEffect } from 'react'
 import { ExternalLink } from '@/components/ExternalLink'
 import { InlineStatus } from '@/components/InlineStatus'
-import { OptionSelect } from '@/components/OptionSelect'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useSettingsStore } from '@/state'
 import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
-import { useVoiceStore } from '@/state/voice-store'
 import { GeminiKeyRow } from './GeminiKeyRow'
 import { GeminiModeRow } from './GeminiModeRow'
-import { DEFAULT_LIVE_VOICE, liveVoiceOptions } from './geminiLiveVoices'
+import { GeminiVoiceSection } from './GeminiVoiceSection'
 import { GEMINI_DATA_LINK_LABEL, GEMINI_TERMS_URL, geminiErrorText, geminiModesInUse, geminiNoticeText, THINKING_LEVELS, VOICE_MODES } from './gemini-voice-text'
 
 function GeminiThinkingRow({ enabled }: { enabled: boolean }) {
@@ -63,55 +61,6 @@ function GeminiThinkingRow({ enabled }: { enabled: boolean }) {
   )
 }
 
-function GeminiLiveVoiceRow({ enabled }: { enabled: boolean }) {
-  const saved = useSettingsStore((state) => state.settings.voiceLiveVoice)
-  const saveError = useVoiceGeminiStore((state) => state.settingsErrors.liveVoice)
-  const setLiveVoice = useVoiceGeminiStore((state) => state.setLiveVoice)
-  const liveError = useVoiceStore((state) => state.liveError)
-  const clearLiveError = useVoiceStore((state) => state.clearLiveError)
-  const rejection = liveError?.code === 'gemini_voice_rejected' ? liveError.message : undefined
-  const errorText = saveError ? geminiErrorText(saveError) : rejection
-  const voice = saved ?? DEFAULT_LIVE_VOICE
-  return (
-    <SettingRow
-      id="gemini-live-voice"
-      label="Live voice"
-      labelAsText
-      layout="stacked"
-      disabled={!enabled}
-      description="The Gemini voice the Personal Agent speaks with in Live conversation."
-      note={
-        <>
-          {!enabled && (
-            <InlineStatus id="gemini-live-voice-note" tone="info" density="compact" className="px-0">
-              Available when Live conversation uses Gemini
-            </InlineStatus>
-          )}
-          {errorText && (
-            <InlineStatus tone="error" density="compact" className="px-0">
-              {errorText}
-            </InlineStatus>
-          )}
-        </>
-      }
-    >
-      <OptionSelect
-        label="Live voice"
-        anyLabel={`${DEFAULT_LIVE_VOICE} (default)`}
-        value={voice === DEFAULT_LIVE_VOICE ? null : voice}
-        options={liveVoiceOptions(saved)}
-        onChange={(next) => {
-          // A new choice answers a "voice rejected" refusal, so the stale message goes.
-          clearLiveError()
-          void setLiveVoice(next ?? DEFAULT_LIVE_VOICE)
-        }}
-        disabled={!enabled}
-        describedBy={enabled ? 'gemini-live-voice-description' : 'gemini-live-voice-description gemini-live-voice-note'}
-      />
-    </SettingRow>
-  )
-}
-
 export function GeminiVoiceGroup() {
   const keySet = useVoiceGeminiStore((state) => state.keySet)
   const keyEpoch = useVoiceGeminiStore((state) => state.keyEpoch)
@@ -146,7 +95,7 @@ export function GeminiVoiceGroup() {
           {descriptor.mode === 'live' && (
             <>
               <GeminiThinkingRow enabled={liveGemini} />
-              <GeminiLiveVoiceRow enabled={liveGemini} />
+              <GeminiVoiceSection liveGemini={liveGemini} />
             </>
           )}
         </Fragment>

@@ -8,7 +8,7 @@ import type { OptionSelect as OptionSelectComponent } from '@/components/OptionS
 import type { Button as ButtonComponent } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ToggleGroup as ToggleGroupComponent } from '@/components/ui/toggle-group'
-import type { IpcError, IpcErrorCode } from '../../../shared/ipc'
+import type { IpcError } from '../../../shared/ipc'
 import type { GeminiModelList } from '../../../shared/model'
 import { GeminiVoiceGroup } from './GeminiVoiceGroup'
 import { GEMINI_TERMS_URL } from './gemini-voice-text'
@@ -28,10 +28,8 @@ const mocks = vi.hoisted(() => ({
   refreshKeyStatus: vi.fn(),
   loadModels: vi.fn(),
   setThinkingLevel: vi.fn(),
-  setLiveVoice: vi.fn(),
-  liveError: null as { code: string; message: string } | null,
   useLocalThisTime: vi.fn(),
-  clearLiveError: vi.fn(),
+  sections: [] as { liveGemini: boolean }[],
   download: vi.fn(),
   models: { stt: 'ready', tts: 'ready' } as { stt: string; tts: string }
 }))
@@ -44,8 +42,7 @@ vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
   useVoiceGeminiStore: (select: (state: object) => unknown) => select(mocks.gemini)
 }))
 vi.mock('@/state/voice-store', () => ({
-  useVoiceStore: (select: (state: object) => unknown) =>
-    select({ liveError: mocks.liveError, clearLiveError: mocks.clearLiveError, download: mocks.download, status: { model: mocks.models.stt, tts: { model: mocks.models.tts } } })
+  useVoiceStore: (select: (state: object) => unknown) => select({ download: mocks.download, status: { model: mocks.models.stt, tts: { model: mocks.models.tts } } })
 }))
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -80,6 +77,12 @@ vi.mock('@/components/ui/button', async (importOriginal) => {
     }
   }
 })
+vi.mock('./GeminiVoiceSection', () => ({
+  GeminiVoiceSection: (props: { liveGemini: boolean }) => {
+    mocks.sections.push(props)
+    return createElement('div', { id: 'gemini-voice-section' })
+  }
+}))
 
 interface Scene {
   settings?: Record<string, unknown>
@@ -91,16 +94,15 @@ interface Scene {
   errors?: Record<string, IpcError>
   settingsErrors?: Record<string, IpcError>
   localOnce?: Record<string, true>
-  liveError?: { code: string; message: string } | null
   speechModel?: string
   ttsModel?: string
 }
 
-function render({ settings = {}, keySet = true, keyStatusError = null, keyError = null, keyEpoch = 0, models = {}, errors = {}, settingsErrors = {}, localOnce = {}, liveError = null, speechModel = 'ready', ttsModel = 'ready' }: Scene = {}): string {
+function render({ settings = {}, keySet = true, keyStatusError = null, keyError = null, keyEpoch = 0, models = {}, errors = {}, settingsErrors = {}, localOnce = {}, speechModel = 'ready', ttsModel = 'ready' }: Scene = {}): string {
   mocks.settings = settings
-  mocks.liveError = liveError
   mocks.models = { stt: speechModel, tts: ttsModel }
-  mocks.gemini = { keySet, keyStatusError, keyError, keyEpoch, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel, setLiveVoice: mocks.setLiveVoice, useLocalThisTime: mocks.useLocalThisTime }
+  mocks.gemini = { keySet, keyStatusError, keyError, keyEpoch, models, errors, settingsErrors, localOnce, refreshKeyStatus: mocks.refreshKeyStatus, loadModels: mocks.loadModels, setThinkingLevel: mocks.setThinkingLevel, useLocalThisTime: mocks.useLocalThisTime }
+  mocks.sections.length = 0
   mocks.selects.length = 0
   mocks.groups.length = 0
   mocks.buttons.length = 0
@@ -380,7 +382,7 @@ describe('Model picker (#2931, FR-007, FR-008, SC-004, US3)', () => {
 
   it('shows_a_picker_only_for_modes_on_Gemini', () => {
     render({ settings: { voiceLiveProvider: 'local', voiceDictationProvider: 'local' } })
-    expect(mocks.selects.map((select) => select.label)).toEqual(['Live voice', 'Spoken replies Gemini model'])
+    expect(mocks.selects.map((select) => select.label)).toEqual(['Spoken replies Gemini model'])
   })
 })
 
@@ -434,69 +436,27 @@ describe('Live thinking level (#2931, FR-010, US4/AC1)', () => {
   })
 })
 
-describe('Live voice row (#2504, FR-U01, T330)', () => {
-  const voicePicker = () => mocks.selects.find((select) => select.label === 'Live voice')!
-
-  it('sits_directly_after_the_thinking_row', () => {
+describe('Voice rows mount (#3046, FR-011, FR-U01)', () => {
+  it('mounts_the_one_voice_section_directly_after_the_thinking_row_and_before_the_dictation_row', () => {
     const html = render()
-    const voice = html.indexOf('id="gemini-live-voice-label"')
-    expect(voice).toBeGreaterThan(html.indexOf('id="gemini-thinking-high"'))
-    expect(voice).toBeLessThan(html.indexOf('id="gemini-provider-dictation-local"'))
-  })
-
-  it('is_enabled_and_unexplained_when_Live_uses_Gemini', () => {
-    const html = render()
-    expect(voicePicker().disabled).toBe(false)
-    expect(voicePicker().describedBy).toBe('gemini-live-voice-description')
-    expect(openingTag(html, 'gemini-live-voice-note')).toBe('')
+    expect(mocks.sections).toHaveLength(1)
+    const section = html.indexOf('id="gemini-voice-section"')
+    expect(section).toBeGreaterThan(html.indexOf('id="gemini-thinking-high"'))
+    expect(section).toBeLessThan(html.indexOf('id="gemini-provider-dictation-local"'))
   })
 
   it.each([
-    ['Live is Local', { voiceLiveProvider: 'local' }, true],
-    ['there is no key', {}, false]
-  ])('is_disabled_with_the_reason_when_%s', (_name, settings, keySet) => {
-    const html = render({ settings, keySet })
-    expect(voicePicker().disabled).toBe(true)
-    expect(voicePicker().describedBy).toBe('gemini-live-voice-description gemini-live-voice-note')
-    expect(html).toContain('Available when Live conversation uses Gemini')
+    ['Live uses Gemini', {}, true, true],
+    ['Live is Local', { voiceLiveProvider: 'local' }, true, false],
+    ['there is no key', {}, false, false]
+  ])('tells_the_section_whether_Live_is_on_Gemini_when_%s', (_name, settings, keySet, liveGemini) => {
+    render({ settings, keySet })
+    expect(mocks.sections).toEqual([{ liveGemini }])
   })
 
-  it('shows_Orus_as_the_default_and_a_saved_voice_as_the_value', () => {
+  it('has_no_separate_Live_voice_picker_any_more', () => {
     render()
-    expect(voicePicker().value).toBeNull()
-    expect(voicePicker().options).not.toContain('Orus')
-    render({ settings: { voiceLiveVoice: 'Kore' } })
-    expect(voicePicker().value).toBe('Kore')
-  })
-
-  it('keeps_a_saved_voice_that_is_not_a_stock_one_selectable', () => {
-    render({ settings: { voiceLiveVoice: 'Custom_One' } })
-    expect(voicePicker().options[0]).toBe('Custom_One')
-  })
-
-  it('saves_a_choice_and_saves_Orus_when_the_default_is_picked', () => {
-    render()
-    voicePicker().onChange('Puck')
-    voicePicker().onChange(null)
-    expect(mocks.setLiveVoice.mock.calls).toEqual([['Puck'], ['Orus']])
-  })
-
-  it('clears_a_stale_Live_refusal_when_the_voice_changes', () => {
-    render({ liveError: { code: 'gemini_voice_rejected', message: 'Gemini does not accept that voice.' } })
-    expect(mocks.clearLiveError).not.toHaveBeenCalled()
-    voicePicker().onChange('Puck')
-    expect(mocks.clearLiveError).toHaveBeenCalledOnce()
-    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Puck')
-  })
-
-  it('shows_a_refused_voice_save_inline_on_its_row', () => {
-    const html = render({ settingsErrors: { liveVoice: { code: 'invalid-argument' as IpcErrorCode, message: 'Voice not accepted.' } } })
-    expect(alerts(html)).toEqual([expect.stringContaining('Voice not accepted.')])
-  })
-
-  it('shows_a_gemini_voice_rejected_live_refusal_inline_and_ignores_other_live_errors', () => {
-    expect(alerts(render({ liveError: { code: 'gemini_voice_rejected', message: 'Gemini does not accept that voice.' } }))).toEqual([expect.stringContaining('Gemini does not accept that voice.')])
-    expect(alerts(render({ liveError: { code: 'gemini_offline', message: 'offline' } }))).toEqual([])
+    expect(mocks.selects.map((select) => select.label)).not.toContain('Live voice')
   })
 })
 

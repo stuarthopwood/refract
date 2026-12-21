@@ -131,7 +131,8 @@ export type IpcErrorCode =
   | 'model_missing' | 'model_corrupt' | 'mic_unavailable' | 'mic_disconnected' | 'mic_silent' | 'busy' | 'internal' // spec 148 voice.*
   | 'voice-disabled' | 'insufficient-space' | 'network' | 'recording-active'
   | 'tts_model_missing' | 'tts_model_corrupt' | 'clip_missing' | 'clip_invalid' | 'audio_output_unavailable' // spec 149 voice.speak
-  | 'not-personal-agent' | 'replies-disabled' | AnyGeminiErrorCode; // voice.gemini.* and the Gemini setters carry the Gemini codes
+  | 'not-personal-agent' | 'replies-disabled' | AnyGeminiErrorCode // voice.gemini.* and the Gemini setters carry the Gemini codes
+  | 'gemini_voice_rejected' | 'gemini_voice_list_not_loaded'; // settings.setVoiceLiveVoice and setVoiceLiveFallbackVoice refusals (#3046)
 
 export interface IpcError extends GeminiFailureFields {
   code: IpcErrorCode;
