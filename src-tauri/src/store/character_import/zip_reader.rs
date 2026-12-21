@@ -9,7 +9,8 @@ use zip::{CompressionMethod, ZipArchive};
 
 use super::{ImportError, PackBytes};
 use crate::store::character_packs::{
-    check_frame_names, parse_manifest, MANIFEST_FILE, MAX_FRAME_BYTES, MAX_MANIFEST_BYTES,
+    check_frame_names, format_bytes, parse_manifest, MANIFEST_FILE, MAX_FRAME_BYTES,
+    MAX_MANIFEST_BYTES,
 };
 
 pub(crate) const MAX_ARCHIVE_BYTES: u64 = 20 * 1024 * 1024;
@@ -103,6 +104,7 @@ pub(super) fn read_zip(path: &Path) -> Result<PackBytes, ImportError> {
 /// Entry metadata only (`by_index_raw` neither decrypts nor inflates), so an encrypted or
 /// oddly compressed entry is refused here instead of failing mid-read.
 fn scan_entries(archive: &mut Archive) -> Result<Vec<Entry>, ImportError> {
+    // `has_duplicate_names` compares raw bytes; this catches names that only collide once decoded.
     let mut seen = HashSet::new();
     let mut entries = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
@@ -211,19 +213,6 @@ fn read_capped(
 
 fn duplicate_name() -> ImportError {
     ImportError::Invalid("the zip holds the same entry name twice".to_string())
-}
-
-/// Whole MiB or KiB for the limits, which are all exact multiples.
-fn format_bytes(bytes: u64) -> String {
-    const KIB: u64 = 1024;
-    const MIB: u64 = KIB * 1024;
-    if bytes.is_multiple_of(MIB) {
-        format!("{} MiB", bytes / MIB)
-    } else if bytes.is_multiple_of(KIB) {
-        format!("{} KiB", bytes / KIB)
-    } else {
-        format!("{bytes} bytes")
-    }
 }
 
 fn unsupported() -> ImportError {

@@ -5,7 +5,8 @@ use std::path::Path;
 use super::{ImportError, PackBytes};
 use crate::scratch::is_reparse_point;
 use crate::store::character_packs::{
-    check_frame_names, parse_manifest, MANIFEST_FILE, MAX_FRAME_BYTES, MAX_MANIFEST_BYTES,
+    check_frame_names, format_bytes, parse_manifest, MANIFEST_FILE, MAX_FRAME_BYTES,
+    MAX_MANIFEST_BYTES,
 };
 
 enum Fault {
@@ -27,7 +28,8 @@ pub(super) fn read_folder(path: &Path) -> Result<PackBytes, ImportError> {
         }
         Err(Fault::TooLarge) => {
             return Err(ImportError::TooLarge(format!(
-                "{MANIFEST_FILE} is larger than 64 KiB"
+                "{MANIFEST_FILE} is larger than {}",
+                format_bytes(MAX_MANIFEST_BYTES)
             )))
         }
         Err(Fault::Io) => {
@@ -48,9 +50,10 @@ pub(super) fn read_folder(path: &Path) -> Result<PackBytes, ImportError> {
                 Fault::NotRegular => {
                     ImportError::Invalid(format!("frame {file} is not a regular file"))
                 }
-                Fault::TooLarge => {
-                    ImportError::TooLarge(format!("frame {file} is larger than 2 MiB"))
-                }
+                Fault::TooLarge => ImportError::TooLarge(format!(
+                    "frame {file} is larger than {}",
+                    format_bytes(MAX_FRAME_BYTES)
+                )),
                 Fault::Io => ImportError::Unreadable(format!("frame {file} cannot be read")),
             })?;
         frames.push((file.to_string(), bytes));

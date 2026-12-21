@@ -17,7 +17,7 @@ use crate::store::settings::personal_agent_character::is_valid_id;
 /// Folders after this many are not read.
 pub const MAX_PACKS: usize = 50;
 
-const MAX_ID_CHARS: usize = 40;
+pub(crate) const MAX_ID_CHARS: usize = 40;
 /// More entries than this in the characters folder and the whole catalogue is refused.
 pub(crate) const MAX_ENTRIES: usize = 1000;
 const LINKED_ROOT: &str = "the characters folder is a link and was not read";
@@ -82,8 +82,21 @@ fn read_prefix(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     Ok(out)
 }
 
+/// Whole MiB or KiB for the limits, which are all exact multiples.
+pub(crate) fn format_bytes(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = KIB * 1024;
+    if bytes.is_multiple_of(MIB) {
+        format!("{} MiB", bytes / MIB)
+    } else if bytes.is_multiple_of(KIB) {
+        format!("{} KiB", bytes / KIB)
+    } else {
+        format!("{bytes} bytes")
+    }
+}
+
 /// The size is judged from `symlink_metadata` so an oversized file is never opened.
-fn check_file(path: &Path, limit: u64, label: &str) -> Result<(), String> {
+fn check_file(path: &Path, limit: u64) -> Result<(), String> {
     let meta = fs::symlink_metadata(path).map_err(|err| {
         if err.kind() == io::ErrorKind::NotFound {
             "missing".to_string()
@@ -98,7 +111,7 @@ fn check_file(path: &Path, limit: u64, label: &str) -> Result<(), String> {
         return Err("is not a regular file".to_string());
     }
     if meta.len() > limit {
-        return Err(format!("larger than {label}"));
+        return Err(format!("larger than {}", format_bytes(limit)));
     }
     Ok(())
 }
@@ -131,7 +144,7 @@ fn describe_json_error(err: &serde_json::Error) -> String {
 
 fn read_manifest(dir: &Path) -> Result<AvatarManifest, String> {
     let path = dir.join(MANIFEST_FILE);
-    check_file(&path, MAX_MANIFEST_BYTES, "64 KiB")?;
+    check_file(&path, MAX_MANIFEST_BYTES)?;
     let bytes = read_prefix(&path, MAX_MANIFEST_BYTES + 1).map_err(|_| "cannot be read")?;
     parse_manifest(&bytes)
 }
@@ -139,7 +152,7 @@ fn read_manifest(dir: &Path) -> Result<AvatarManifest, String> {
 /// The manifest rules on bytes already read (at most `MAX_MANIFEST_BYTES + 1` of them).
 pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<AvatarManifest, String> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
-        return Err("larger than 64 KiB".to_string());
+        return Err(format!("larger than {}", format_bytes(MAX_MANIFEST_BYTES)));
     }
     let text = std::str::from_utf8(bytes).map_err(|_| "is not UTF-8 text")?;
     let manifest = AvatarManifest::from_json_str(text).map_err(|err| describe_json_error(&err))?;
@@ -203,7 +216,7 @@ pub(crate) fn validate_pack(
     check_frame_names(&manifest).map_err(|r| rejected(folder, Some(MANIFEST_FILE), r))?;
     for file in manifest.frames.values() {
         let path = dir.join(file);
-        check_file(&path, MAX_FRAME_BYTES, "2 MiB").map_err(|r| rejected(folder, Some(file), r))?;
+        check_file(&path, MAX_FRAME_BYTES).map_err(|r| rejected(folder, Some(file), r))?;
         let header = read_prefix(&path, PNG_HEADER_LEN as u64)
             .map_err(|_| rejected(folder, Some(file), "cannot be read"))?;
         check_png_header(&header).map_err(|r| rejected(folder, Some(file), r))?;
@@ -352,7 +365,10 @@ pub fn read_frame_data_url(
     let bytes = read_prefix(&pack.dir.join(file), MAX_FRAME_BYTES + 1)
         .map_err(|_| invalid("cannot be read"))?;
     if bytes.len() as u64 > MAX_FRAME_BYTES {
-        return Err(invalid("larger than 2 MiB"));
+        return Err(invalid(&format!(
+            "larger than {}",
+            format_bytes(MAX_FRAME_BYTES)
+        )));
     }
     check_png_header(&bytes).map_err(|reason| invalid(&reason))?;
     Ok(format!("data:image/png;base64,{}", BASE64.encode(bytes)))

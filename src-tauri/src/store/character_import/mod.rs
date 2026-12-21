@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::avatar::manifest::AvatarManifest;
-use crate::store::character_packs::check_png_header;
+use crate::store::character_packs::{check_png_header, MAX_ID_CHARS};
 use crate::store::settings::personal_agent_character::is_valid_id;
 
 mod folder_reader;
@@ -47,8 +47,9 @@ pub(crate) struct ImportedPack {
     pub short_name: String,
 }
 
-const ID_RULE: &str =
-    "the id must be 1 to 40 lowercase letters, digits or dashes, starting with a letter or digit";
+fn id_rule() -> String {
+    format!("the id must be 1 to {MAX_ID_CHARS} lowercase letters, digits or dashes, starting with a letter or digit")
+}
 
 /// Reads, validates and installs one pack as `characters/<id>`; a refusal leaves `characters/` unchanged.
 pub(crate) fn import_pack(
@@ -73,7 +74,7 @@ pub(crate) fn import_pack(
 fn check_pack(pack: &PackBytes, bundled_ids: &[&str]) -> Result<(), ImportError> {
     let id = pack.manifest.id.as_str();
     if !is_valid_id(id) {
-        return Err(ImportError::Invalid(ID_RULE.to_string()));
+        return Err(ImportError::Invalid(id_rule()));
     }
     if is_reserved_name(id) {
         return Err(ImportError::Invalid(format!(

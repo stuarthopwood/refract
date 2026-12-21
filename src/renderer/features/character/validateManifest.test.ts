@@ -57,7 +57,13 @@ describe('manifestProblem for display names', () => {
     ['a paragraph separator', 'Riv\u2029et'],
     ['a word joiner', 'Riv\u2060et'],
     ['a bidi isolate', 'Rivet\u2066'],
-    ['a byte order mark', '\ufeffRivet']
+    ['a byte order mark', '\ufeffRivet'],
+    ['a soft hyphen', 'Riv\u00adet'],
+    ['an arabic letter mark', 'Riv\u061cet'],
+    ['the first deprecated format character', 'Riv\u206aet'],
+    ['the last deprecated format character', 'Riv\u206fet'],
+    ['the first tag character', 'Riv\u{e0000}et'],
+    ['the last tag character', 'Riv\u{e007f}et']
   ])('Given a name or short name with %s, When validated, Then the character is refused', (_label, bad) => {
     expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: bad, shortName: 'Rivet' }))).not.toBeNull()
     expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: 'Rivet', shortName: bad }))).not.toBeNull()
@@ -65,6 +71,17 @@ describe('manifestProblem for display names', () => {
 
   it('Given names with spaces, accents and emoji, When validated, Then they are accepted', () => {
     expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: 'Zoë the Robot 🤖', shortName: 'Zoë' }))).toBeNull()
+  })
+
+  it.each([
+    ['just before the soft hyphen', '\u00ac'],
+    ['just after the soft hyphen', '\u00ae'],
+    ['just before the arabic letter mark', '\u061b'],
+    ['just after the arabic letter mark', '\u061d'],
+    ['just after the deprecated format characters', '\u2070'],
+    ['just after the tag characters', '\u{e0080}']
+  ])('Given a name with a visible character %s, When validated, Then it is accepted', (_label, ok) => {
+    expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: `Riv${ok}et`, shortName: 'Rivet' }))).toBeNull()
   })
 })
 

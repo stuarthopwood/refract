@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use crate::store::character_fixtures::{manifest_json, png};
-use crate::store::character_packs::{characters_dir, scan, MANIFEST_FILE, MAX_ENTRIES, MAX_PACKS};
+use crate::store::character_packs::{
+    characters_dir, scan, MANIFEST_FILE, MAX_ENTRIES, MAX_ID_CHARS, MAX_PACKS,
+};
 use crate::test_scratch;
 
 const FRAMES: [&str; 6] = [
@@ -231,13 +233,15 @@ fn an_empty_id_is_refused_and_leaves_the_data_dir_untouched() {
     let data = data_dir();
     let refused = import(&data, "");
     assert!(
-        matches!(
-            refused,
-            Err(ImportError::NotAPack(_) | ImportError::Invalid(_))
-        ),
+        matches!(refused, Err(ImportError::NotAPack(_))),
         "{refused:?}"
     );
     assert!(listing(&data).is_empty(), "{:?}", listing(&data));
+}
+
+#[test]
+fn the_id_rule_text_states_the_id_length_limit() {
+    assert!(id_rule().contains(&format!("1 to {MAX_ID_CHARS} ")));
 }
 
 #[test]
