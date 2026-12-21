@@ -8,12 +8,12 @@ import { SettingRow } from '@/components/settings/SettingRow'
 import { useSettingsStore } from '@/state'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
-import { AUDITION_REPLY_PREFIX, type CustomVoice } from '../../../shared/gemini-voice'
+import type { CustomVoice } from '../../../shared/gemini-voice'
 import type { IpcError } from '../../../shared/ipc'
 import { AuditionButton } from './AuditionButton'
 import { CustomVoiceForm } from './CustomVoiceForm'
 import { CustomVoiceList } from './CustomVoiceList'
-import { DEFAULT_VOICE, fallbackOptions, mainVoiceOptions, voiceName, type VoiceOption } from './voiceOptions'
+import { DEFAULT_VOICE, fallbackOptions, INVALID_VOICE_OPTION_ID, mainVoiceOptions, pickerId, pickerValue, voiceName, type VoiceOption } from './voiceOptions'
 import { GEMINI_QUOTA_TIERS_URL, GEMINI_VOICE_GUIDE_URL, failureDetailLine, geminiErrorText, geminiFailureText } from './gemini-voice-text'
 
 const AUDITION_ERROR_ID = 'gemini-voice-audition-error'
@@ -37,7 +37,11 @@ function liveFallbackText(name: string): string {
 }
 
 function optionIds(options: VoiceOption[]): string[] {
-  return options.map((option) => option.id)
+  return options.map(pickerId)
+}
+
+function optionByPickerId(options: VoiceOption[], id: string): VoiceOption | undefined {
+  return options.find((option) => pickerId(option) === id)
 }
 
 function VoiceListNote({ handoffTo }: { handoffTo: RefObject<HTMLElement | null> }) {
@@ -87,20 +91,10 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
   const setLiveVoice = useVoiceGeminiStore((state) => state.setLiveVoice)
   const liveError = useVoiceStore((state) => state.liveError)
   const clearLiveError = useVoiceStore((state) => state.clearLiveError)
-  // A spoken reply already playing is not this picker's to stop; only the sample it started is in the old voice.
-  const sampling = useVoiceStore((state) => state.speaking?.replyId.startsWith(AUDITION_REPLY_PREFIX) === true)
-  const stopSpeaking = useVoiceStore((state) => state.stopSpeaking)
   const handoff = useRef<HTMLDivElement>(null)
   const current = options.find((option) => option.id === selected)
   const invalid = current?.invalid === true
   const cancelAudition = useVoiceGeminiStore((state) => state.cancelAudition)
-  const cancelledSampleId = useVoiceGeminiStore((state) => state.cancelledAuditionId)
-  const speakingId = useVoiceStore((state) => state.speaking?.replyId ?? null)
-
-  // Only the cancelled sample is stopped: an ordinary reply that starts in the same window has another reply id.
-  useEffect(() => {
-    if (cancelledSampleId !== null && speakingId === cancelledSampleId) void stopSpeaking()
-  }, [cancelledSampleId, speakingId, stopSpeaking])
   const rejection = liveError?.code === 'gemini_voice_rejected' ? liveError.message : undefined
   const errors = [
     { source: 'save', text: saveError ? setterErrorText(saveError) : rejection },
@@ -133,20 +127,20 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
       <div className="flex flex-wrap items-center gap-2">
         <OptionSelect
           label="Gemini voice"
-          value={selected}
+          value={pickerValue(options, selected)}
           options={optionIds(options.filter((option) => option.stock))}
           groups={[{ label: 'Your custom voices', options: optionIds(options.filter((option) => !option.stock)) }]}
-          optionLabel={(id) => options.find((option) => option.id === id)?.label ?? id}
-          optionDescription={(id) => options.find((option) => option.id === id)?.description}
+          optionLabel={(id) => optionByPickerId(options, id)?.label ?? id}
+          optionDescription={(id) => optionByPickerId(options, id)?.description}
           describedBy={describedBy}
           onChange={(next) => {
-            if (next === null) return
+            // The placeholder is the invalid saved voice itself: choosing it again changes nothing.
+            if (next === null || next === INVALID_VOICE_OPTION_ID) return
             // A new choice answers a "voice rejected" refusal and the last removal announcement.
             clearLiveError()
             onChosen()
-            // A sample still being synthesised has no speech to stop yet: cancel it by id, so its first speech is stopped when it arrives.
-            if (sampling) void stopSpeaking()
-            else cancelAudition()
+            // The sample is stopped by its own reply id, so an ordinary reply starting in the same window is never stopped.
+            cancelAudition()
             void setLiveVoice(next)
           }}
         />
@@ -200,14 +194,14 @@ function LiveFallbackRow({ enabled, options, saved, customName }: FallbackProps)
     >
       <OptionSelect
         label="Live fallback voice"
-        value={saved ?? DEFAULT_VOICE}
+        value={pickerValue(options, saved ?? DEFAULT_VOICE)}
         options={optionIds(options)}
-        optionLabel={(id) => options.find((option) => option.id === id)?.label ?? id}
-        optionDescription={(id) => options.find((option) => option.id === id)?.description}
+        optionLabel={(id) => optionByPickerId(options, id)?.label ?? id}
+        optionDescription={(id) => optionByPickerId(options, id)?.description}
         disabled={!enabled}
         describedBy={`gemini-live-fallback-description ${FALLBACK_CUSTOM_NOTE_ID}${enabled ? '' : ` ${FALLBACK_NOTE_ID}`}`}
         onChange={(next) => {
-          if (next !== null) void setLiveFallbackVoice(next)
+          if (next !== null && next !== INVALID_VOICE_OPTION_ID) void setLiveFallbackVoice(next)
         }}
       />
     </SettingRow>

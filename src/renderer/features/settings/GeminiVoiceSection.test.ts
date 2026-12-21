@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OptionSelect as OptionSelectComponent } from '@/components/OptionSelect'
 import type { RetryButton as RetryButtonComponent } from '@/components/RetryButton'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { AUDITION_REPLY_PREFIX, type CustomVoice, type GeminiVoice } from '../../../shared/gemini-voice'
+import type { CustomVoice, GeminiVoice } from '../../../shared/gemini-voice'
 import type { IpcError } from '../../../shared/ipc'
 import type { AuditionButton as AuditionButtonComponent } from './AuditionButton'
 import type { CustomVoiceList as CustomVoiceListComponent } from './CustomVoiceList'
@@ -34,7 +34,6 @@ const mocks = vi.hoisted(() => ({
   setLiveVoice: vi.fn(),
   setLiveFallbackVoice: vi.fn(),
   removeCustomVoice: vi.fn(),
-  stopSpeaking: vi.fn(),
   cancelAudition: vi.fn(),
   clearLiveError: vi.fn()
 }))
@@ -100,13 +99,10 @@ interface Scene {
   voicesError?: IpcError | null
   settingsErrors?: Record<string, IpcError>
   auditionError?: IpcError | null
-  /** 'sample' is the audition's own speech; 'reply' is an ordinary spoken reply. */
-  speaking?: 'sample' | 'reply'
-  cancelledAuditionId?: string | null
   liveGemini?: boolean
 }
 
-function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('Kore')], loadState = 'ready', voicesError = null, settingsErrors = {}, auditionError = null, cancelledAuditionId = null, speaking, liveGemini = true }: Scene = {}): string {
+function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('Kore')], loadState = 'ready', voicesError = null, settingsErrors = {}, auditionError = null, liveGemini = true }: Scene = {}): string {
   mocks.settings = settings
   mocks.gemini = {
     keySet,
@@ -115,7 +111,6 @@ function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('
     voicesError,
     settingsErrors,
     auditionError,
-    cancelledAuditionId,
     cancelAudition: mocks.cancelAudition,
     loadVoices: mocks.loadVoices,
     reloadVoices: mocks.reloadVoices,
@@ -123,8 +118,7 @@ function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('
     setLiveFallbackVoice: mocks.setLiveFallbackVoice,
     removeCustomVoice: mocks.removeCustomVoice
   }
-  const playing = speaking ? { sessionId: 's1', replyId: speaking === 'sample' ? `${AUDITION_REPLY_PREFIX}1` : 'reply-1' } : null
-  mocks.voice = { speaking: playing, liveError: null, clearLiveError: mocks.clearLiveError, stopSpeaking: mocks.stopSpeaking }
+  mocks.voice = { liveError: null, clearLiveError: mocks.clearLiveError }
   for (const recorded of [mocks.selects, mocks.retries, mocks.auditions, mocks.lists, mocks.forms, mocks.effects, mocks.announcements]) recorded.length = 0
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(GeminiVoiceSection, { liveGemini }) as ReactElement))
 }
@@ -227,7 +221,7 @@ describe('A custom main voice is announced and described (#3046, FR-011.4)', () 
     pickerSelect()?.onChange('voice_abc')
     expect(mocks.announcements).toEqual([''])
     expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('voice_abc')
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
+    expect(mocks.cancelAudition).toHaveBeenCalledOnce()
   })
 
   it('keeps_the_main_picker_ahead_of_the_fallback_row_so_showing_or_hiding_it_never_remounts_the_focused_picker', () => {
@@ -317,7 +311,27 @@ describe('A hand-edited voicekey_ main voice (#3046)', () => {
     expect(html).not.toContain(secret)
     expect(JSON.stringify([labels, described])).not.toContain(secret)
     expect(/<div role="status" class="sr-only">([^<]*)<\/div>/.exec(html)?.[1]).toBe('')
-    expect(picker?.optionLabel?.(secret)).toBe('Invalid voice')
+    expect(picker?.optionLabel?.('__invalid_voice__')).toBe('Invalid voice')
+  })
+
+  it('hands_the_pickers_only_the_placeholder_id_so_a_form_control_never_mirrors_the_value_into_the_page', () => {
+    render(scene)
+    const picker = pickerSelect()
+    expect(JSON.stringify([picker?.value, picker?.options, picker?.groups])).not.toContain(secret)
+    expect(picker?.options).toContain('__invalid_voice__')
+    pickerSelect()?.onChange('__invalid_voice__')
+    expect(mocks.setLiveVoice).not.toHaveBeenCalled()
+    expect(mocks.cancelAudition).not.toHaveBeenCalled()
+  })
+
+  it('hands_the_fallback_picker_the_placeholder_for_a_voicekey_fallback', () => {
+    render({ ...customScene, settings: { ...customScene.settings, voiceLiveFallbackVoice: secret } })
+    const fallback = fallbackSelect()
+    expect(JSON.stringify([fallback?.value, fallback?.options])).not.toContain(secret)
+    expect(fallback?.value).toBe('__invalid_voice__')
+    expect(fallback?.optionLabel?.('__invalid_voice__')).toBe('Invalid voice')
+    fallback?.onChange('__invalid_voice__')
+    expect(mocks.setLiveFallbackVoice).not.toHaveBeenCalled()
   })
 
   it('renders_no_fallback_row_and_points_the_picker_only_at_its_own_description', () => {
@@ -334,7 +348,7 @@ describe('A hand-edited voicekey_ main voice (#3046)', () => {
       expect(html).toMatch(/<p[^>]*data-tone="notice"[^>]*>The saved voice is invalid\. Choose a voice\.<\/p>/)
       expect(html).not.toContain('is not available')
     }
-    expect(pickerSelect()?.value).toBe(secret)
+    expect(pickerSelect()?.value).toBe('__invalid_voice__')
     expect(mocks.setLiveVoice).not.toHaveBeenCalled()
   })
 
@@ -362,68 +376,28 @@ describe('A hand-edited voicekey_ main voice (#3046)', () => {
 
 describe('Sample playback (#3046, FR-011.6)', () => {
   it('keeps_the_picker_enabled_while_a_sample_plays', () => {
-    render({ speaking: 'sample' })
+    render({})
     expect(pickerSelect()?.disabled).toBeFalsy()
   })
 
-  it('changing_the_voice_while_a_sample_plays_stops_it_and_saves_the_new_voice', () => {
-    render({ speaking: 'sample' })
+  it('changing_the_voice_cancels_the_sample_by_id_through_the_store_and_saves_the_new_voice', () => {
+    render({})
     pickerSelect()?.onChange('Kore')
-    expect(mocks.stopSpeaking).toHaveBeenCalledOnce()
+    expect(mocks.cancelAudition).toHaveBeenCalledExactlyOnceWith()
     expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Kore')
     expect(mocks.clearLiveError).toHaveBeenCalledOnce()
   })
 
-  it('changing_the_voice_while_an_ordinary_reply_plays_leaves_the_reply_playing', () => {
-    render({ speaking: 'reply' })
-    pickerSelect()?.onChange('Kore')
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
-    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Kore')
-  })
-
-  it('changing_the_voice_with_nothing_playing_does_not_stop_speech', () => {
-    render({})
-    pickerSelect()?.onChange('Kore')
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
-    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Kore')
-  })
-
   it('ignores_a_cleared_choice', () => {
-    render({ speaking: 'sample' })
+    render({})
     pickerSelect()?.onChange(null)
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
+    expect(mocks.cancelAudition).not.toHaveBeenCalled()
     expect(mocks.setLiveVoice).not.toHaveBeenCalled()
   })
 
   it('plays_the_selected_voice_by_name', () => {
     render({ settings: { voiceLiveVoice: 'Kore' } })
     expect(mocks.auditions[0]).toMatchObject({ voiceId: 'Kore', voiceName: 'Kore' })
-  })
-
-  it('changing_the_voice_before_the_sample_starts_speaking_cancels_that_sample_and_does_not_stop_other_speech', () => {
-    render({})
-    pickerSelect()?.onChange('Kore')
-    expect(mocks.cancelAudition).toHaveBeenCalledOnce()
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
-    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Kore')
-  })
-
-  it('stops_a_cancelled_sample_on_its_first_speaking_event', () => {
-    render({ speaking: 'sample', cancelledAuditionId: `${AUDITION_REPLY_PREFIX}1` })
-    for (const effect of mocks.effects) effect()
-    expect(mocks.stopSpeaking).toHaveBeenCalledOnce()
-  })
-
-  it('leaves_an_ordinary_reply_that_starts_while_a_sample_is_cancelled_playing', () => {
-    render({ speaking: 'reply', cancelledAuditionId: `${AUDITION_REPLY_PREFIX}1` })
-    for (const effect of mocks.effects) effect()
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
-  })
-
-  it('stops_nothing_when_no_sample_is_cancelled', () => {
-    render({ speaking: 'sample' })
-    for (const effect of mocks.effects) effect()
-    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
   })
 })
 

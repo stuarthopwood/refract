@@ -10,3 +10,13 @@ it('does_not_write_a_stored_value_the_label_hides_into_the_markup', () => {
   )
   expect(html).not.toContain(secret)
 })
+
+it('does_not_write_the_hidden_form_control_a_stored_value_the_picker_replaced_with_a_placeholder', () => {
+  const secret = 'voicekey_secret123'
+  const placeholder = '__invalid_voice__'
+  const html = renderToStaticMarkup(
+    createElement('form', null, createElement(OptionSelect, { label: 'Voice', value: placeholder, options: [placeholder, 'Kore'], optionLabel: (id: string) => (id === placeholder ? 'Invalid voice' : id), onChange: () => {} }))
+  )
+  expect(html).toContain('<select')
+  expect(html).not.toContain(secret)
+})

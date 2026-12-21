@@ -7,6 +7,20 @@ const VOICE_KEY_PREFIX = 'voicekey_'
 /** What a stored `voicekey_` value reads as: it is a credential, so it is never shown, named or announced. */
 export const INVALID_VOICE_LABEL = 'Invalid voice'
 
+/** What the pickers hold in place of a saved `voicekey_` value: a native form control mirrors a select's values into the page, so the credential must never reach one. */
+export const INVALID_VOICE_OPTION_ID = '__invalid_voice__'
+
+/** The id a picker item carries: the option's own, except a `voicekey_` value, which reads as the placeholder. */
+export function pickerId(option: VoiceOption): string {
+  return option.invalid === true ? INVALID_VOICE_OPTION_ID : option.id
+}
+
+/** The picker's value for a stored voice id, given the options that hold it. */
+export function pickerValue(options: VoiceOption[], id: string): string {
+  const option = options.find((entry) => entry.id === id)
+  return option === undefined ? id : pickerId(option)
+}
+
 /** The voice used until one is chosen; it mirrors the Rust default, and is the one name the fallback setter accepts with no list loaded. */
 export const DEFAULT_VOICE = 'Orus'
 
