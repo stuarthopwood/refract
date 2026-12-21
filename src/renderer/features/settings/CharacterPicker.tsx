@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button'
 import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSettingsStore } from '@/state'
-import type { AvatarApi, AvatarCharacterSummary, RejectedCharacterPack } from '../../../shared/ipc-avatar'
+import type { AvatarApi, AvatarCharacterSummary, CharacterImportKind, RejectedCharacterPack } from '../../../shared/ipc-avatar'
 import { loadCharacterFrameUrl } from '../character/characterAssets'
 import { forgetUserCharacterImages } from '../character/frameImages'
 import { anyCharacterPlacementOn } from '../../../shared/characterPlacements'
-import { CharacterPickerFooter } from './CharacterPickerFooter'
+import { CHARACTER_IMPORT_ERROR_ID, CharacterPickerFooter } from './CharacterPickerFooter'
+import { CharacterAddTile } from './CharacterAddTile'
+import { useCharacterImport } from './useCharacterImport'
 
 const MISSING_NOTE_ID = 'personal-agent-character-missing'
 const ROW_ID = 'personal-agent-character'
@@ -53,6 +55,15 @@ export interface CharacterPickerRowProps {
   /** Why the characters folder could not be opened. */
   folderError?: string
   showingFolder?: boolean
+  /** The grid that holds the tiles and the Add avatar tile, so the container can hand focus back to the latter. */
+  gridRef?: Ref<HTMLDivElement>
+  /** The last avatar import was refused: the footer says why and the Add avatar tile points at it. */
+  importError?: string
+  /** An avatar import is running: the Add avatar tile reads "Adding…". */
+  importing?: boolean
+  /** "Added {name}" after a successful import, announced through the row's status region. */
+  announcement?: string
+  onImport(kind: CharacterImportKind): void
   onShowFolder(): void
   onSelect(id: string): void
 }
@@ -67,24 +78,29 @@ export function storedCharacterMissingId(characters: readonly PickerCharacter[],
   return storedId && !characters.some((character) => character.id === storedId) ? storedId : undefined
 }
 
-/** The tile's accessible name: the full name, led by the visible short name when the name lacks it (WCAG 2.5.3). */
-export function tileAccessibleName(name: string, shortName: string): string {
-  const short = shortName.trim().replace(/\s+/g, ' ')
-  return name.toLowerCase().includes(short.toLowerCase()) ? name : `${short}, ${name}`
+/** The tile's accessible name: the visible short name with its whitespace tidied (WCAG 2.5.3); the full name is the description's. */
+export function tileAccessibleName(shortName: string): string {
+  return shortName.trim().replace(/\s+/g, ' ')
 }
 
 const GRID_CLASS = 'grid grid-cols-3 gap-2 @xl:grid-cols-6'
 // 24 px of top padding keeps the 16 px ring (4 px inset) clear of the well's corner at six columns.
 const TILE_PADDING_CLASS = 'p-2 pt-6'
 const WELL_CLASS = 'aspect-square h-auto w-14 max-w-full'
-// The bundled catalogue holds six characters.
-const PLACEHOLDER_KEYS = ['a', 'b', 'c', 'd', 'e', 'f'] as const
+// The bundled catalogue holds six characters, and the Add avatar tile is the seventh cell.
+const PLACEHOLDER_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const
 
 /** Moves focus to the checked tile, or the first when none is checked (the Retry button that held it has gone). */
 export function focusCheckedTile(group: ParentNode | null): void {
   const tiles = [...(group?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])]
   const target = tiles.find((tile) => tile.getAttribute('aria-checked') === 'true') ?? tiles[0]
   target?.focus()
+}
+
+/** After an import: the chosen new tile scrolls into view without a jump, and focus returns to the Add avatar tile that opened the dialog. */
+export function revealAddedTile(grid: ParentNode | null, group: ParentNode | null): void {
+  group?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.scrollIntoView({ block: 'nearest' })
+  grid?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
 }
 
 function statusText(loadFailed: boolean, retrying: boolean, failedAgain: boolean): string {
@@ -94,7 +110,7 @@ function statusText(loadFailed: boolean, retrying: boolean, failedAgain: boolean
 }
 
 /** The Settings row: tiles, a same-size placeholder while loading, or a failure note with Retry. */
-export function CharacterPickerRow({ characters, defaultCharacterId, storedId, frameUrls, disabled, loadFailed = false, loading = false, retrying = false, failedAgain = false, groupRef, rejected = [], folderError, showingFolder = false, onRetry, onShowFolder, onSelect }: CharacterPickerRowProps) {
+export function CharacterPickerRow({ characters, defaultCharacterId, storedId, frameUrls, disabled, loadFailed = false, loading = false, retrying = false, failedAgain = false, importing = false, groupRef, gridRef, rejected = [], folderError, importError, announcement = '', showingFolder = false, onRetry, onShowFolder, onImport, onSelect }: CharacterPickerRowProps) {
   const showDisabledNote = disabled && !loadFailed
   const missingId = storedCharacterMissingId(characters, storedId)
   const describedBy = [`${ROW_ID}-description`, showDisabledNote ? NOTE_ID : undefined, missingId !== undefined ? MISSING_NOTE_ID : undefined].filter(Boolean).join(' ')
@@ -105,7 +121,7 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
     <>
       <div className={loadFailed ? 'flex min-h-8 flex-wrap items-center gap-2' : 'contents'}>
         <span id={STATUS_ID} role="status" className={status ? noteText : 'sr-only'}>
-          {status}
+          {status || announcement}
         </span>
         {loadFailed && (
           <Button type="button" variant="ghost" size="sm" loading={retrying} onClick={onRetry}>
@@ -143,36 +159,41 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
             </div>
           )}
           {!loading && (
-            <RadioGroup
-              ref={groupRef}
-              className={GRID_CLASS}
-              value={resolveSelectedCharacterId(characters, defaultCharacterId, storedId)}
-              onValueChange={onSelect}
-              disabled={disabled}
-              aria-labelledby={`${ROW_ID}-label`}
-              aria-describedby={describedBy}
-            >
-              {characters.map((character) => (
-                <RadioGroupItem
-                  key={character.id}
-                  value={character.id}
-                  variant="tile"
-                  className={TILE_PADDING_CLASS}
-                  aria-label={character.source === 'user' ? `${tileAccessibleName(character.name, character.shortName)}, Yours` : tileAccessibleName(character.name, character.shortName)}
-                  title={character.name}
-                >
-                  <span className={`${RADIO_RING_CLASS} absolute top-1 left-1 bg-background group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background`} aria-hidden>
-                    <RadioGroupIndicator />
-                  </span>
-                  <span className={`flex items-center justify-center rounded-md bg-muted ${WELL_CLASS}`}>
-                    {frameUrls[character.id] && <img src={frameUrls[character.id]} alt="" aria-hidden draggable={false} className="size-full object-contain" />}
-                  </span>
-                  <span className="line-clamp-2 min-h-8 w-full [overflow-wrap:anywhere]">{character.shortName}</span>
-                </RadioGroupItem>
-              ))}
-            </RadioGroup>
+            // The radios are `contents`, so they and the Add tile are cells of one grid; the Add tile is outside the group because it is an action.
+            <div ref={gridRef} className={GRID_CLASS}>
+              <RadioGroup
+                ref={groupRef}
+                className="contents"
+                value={resolveSelectedCharacterId(characters, defaultCharacterId, storedId)}
+                onValueChange={onSelect}
+                disabled={disabled}
+                aria-labelledby={`${ROW_ID}-label`}
+                aria-describedby={describedBy}
+              >
+                {characters.map((character) => (
+                  <RadioGroupItem
+                    key={character.id}
+                    value={character.id}
+                    variant="tile"
+                    className={TILE_PADDING_CLASS}
+                    aria-label={character.source === 'user' ? `${tileAccessibleName(character.shortName)}, Yours` : tileAccessibleName(character.shortName)}
+                    title={tileAccessibleName(character.shortName)}
+                  >
+                    <span className={`${RADIO_RING_CLASS} absolute top-1 left-1 bg-background group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background`} aria-hidden>
+                      <RadioGroupIndicator />
+                    </span>
+                    <span className={`flex items-center justify-center rounded-md bg-muted ${WELL_CLASS}`}>
+                      {frameUrls[character.id] && <img src={frameUrls[character.id]} alt="" aria-hidden draggable={false} className="size-full object-contain" />}
+                    </span>
+                    <span className="line-clamp-2 min-h-8 w-full [overflow-wrap:anywhere]">{character.shortName}</span>
+                  </RadioGroupItem>
+                ))}
+              </RadioGroup>
+              {/* Importing needs no placement, so the tile stays enabled while the radios are off. */}
+              <CharacterAddTile loading={importing} disabled={false} describedBy={importError !== undefined ? CHARACTER_IMPORT_ERROR_ID : undefined} onImport={onImport} />
+            </div>
           )}
-          <CharacterPickerFooter rejected={rejected} missingId={missingId} missingNoteId={MISSING_NOTE_ID} folderError={folderError} showingFolder={showingFolder} loading={loading} onShowFolder={onShowFolder} />
+          <CharacterPickerFooter rejected={rejected} missingId={missingId} missingNoteId={MISSING_NOTE_ID} folderError={folderError} importError={importError} showingFolder={showingFolder} loading={loading} onShowFolder={onShowFolder} />
         </div>
       )}
     </SettingRow>
@@ -217,10 +238,39 @@ export function CharacterPicker() {
   const [retrying, setRetrying] = useState(false)
   const [showingFolder, setShowingFolder] = useState(false)
   const [folderError, setFolderError] = useState<string>()
+  const gridRef = useRef<HTMLDivElement>(null)
   const groupRef = useRef<HTMLDivElement>(null)
   const focusAfterLoad = useRef(false)
   // What the tiles show now, so a rescan can tell which user packs it replaces.
   const shownRef = useRef<LoadedPicker | undefined>(undefined)
+  const rescanRef = useRef<AbortController | undefined>(undefined)
+
+  // Puts a rescanned catalogue on screen, forgetting the frames of packs that have gone.
+  const adopt = (result: LoadedPicker) => {
+    const previous = shownRef.current
+    if (previous) {
+      const kept = new Set(userPackIds(result.catalogue.characters))
+      const gone = userPackIds(previous.catalogue.characters).filter((id) => !kept.has(id))
+      if (gone.length > 0) forgetUserCharacterImages(gone)
+    }
+    // The focused tile unmounts when its pack vanishes, which would drop focus to the page.
+    const focusedId = groupRef.current?.querySelector<HTMLElement>('[role="radio"]:focus')?.getAttribute('value')
+    if (focusedId && !result.catalogue.characters.some((character) => character.id === focusedId)) focusAfterLoad.current = true
+    shownRef.current = result
+    setFolderError(undefined)
+    setLoaded(result)
+  }
+  const importer = useCharacterImport({
+    rescan: rescanRef,
+    refresh: async () => {
+      const result = await loadPickerCatalogue(window.refract.avatar, loadCharacterFrameUrl, undefined, shownRef.current?.frameUrls)
+      if (!result) return false
+      adopt(result)
+      return true
+    },
+    select: setPersonalAgentCharacterId
+  })
+  const importRunning = importer.running
 
   useEffect(() => {
     const controller = new AbortController()
@@ -235,30 +285,22 @@ export function CharacterPicker() {
   }, [attempt])
 
   // A pack is added or fixed outside the app, so the window regaining focus rescans; a failed rescan keeps the tiles on screen.
+  // An import's own dialog returns focus too, and the import refreshes the catalogue itself.
   useEffect(() => {
-    let rescan: AbortController | undefined
     const onFocus = () => {
       const previous = shownRef.current
-      if (!previous) return
-      rescan?.abort()
-      const controller = (rescan = new AbortController())
+      if (!previous || importRunning.current) return
+      rescanRef.current?.abort()
+      const controller = (rescanRef.current = new AbortController())
       void loadPickerCatalogue(window.refract.avatar, loadCharacterFrameUrl, controller.signal, previous.frameUrls).then((result) => {
         if (!result || controller.signal.aborted) return
-        const kept = new Set(userPackIds(result.catalogue.characters))
-        const gone = userPackIds(previous.catalogue.characters).filter((id) => !kept.has(id))
-        if (gone.length > 0) forgetUserCharacterImages(gone)
-        // The focused tile unmounts when its pack vanishes, which would drop focus to the page.
-        const focusedId = groupRef.current?.querySelector<HTMLElement>('[role="radio"]:focus')?.getAttribute('value')
-        if (focusedId && !result.catalogue.characters.some((character) => character.id === focusedId)) focusAfterLoad.current = true
-        shownRef.current = result
-        setFolderError(undefined)
-        setLoaded(result)
+        adopt(result)
       })
     }
     window.addEventListener('focus', onFocus)
     return () => {
       window.removeEventListener('focus', onFocus)
-      rescan?.abort()
+      rescanRef.current?.abort()
     }
   }, [])
 
@@ -269,22 +311,28 @@ export function CharacterPicker() {
     focusCheckedTile(groupRef.current)
   }, [loaded])
 
+  // The announcement lands only once the new tile is chosen, so it is also the cue to reveal it.
+  useEffect(() => {
+    if (importer.announcement) revealAddedTile(gridRef.current, groupRef.current)
+  }, [importer.announcement])
+
   const showFolder = () => {
     setShowingFolder(true)
     setFolderError(undefined)
+    importer.clearImportError()
     void window.refract.avatar.showCharactersFolder().then((result) => {
       setShowingFolder(false)
       if (!result.ok) setFolderError(result.error.message)
     })
   }
-  if (!loaded) return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled={!shown} loading groupRef={groupRef} onShowFolder={showFolder} onSelect={() => undefined} />
+  if (!loaded) return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled={!shown} loading groupRef={groupRef} onShowFolder={showFolder} onImport={importer.startImport} onSelect={() => undefined} />
   if (loaded === 'failed') {
     const retry = () => {
       focusAfterLoad.current = true
       setRetrying(true)
       setAttempt((count) => count + 1)
     }
-    return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled loadFailed retrying={retrying} failedAgain={attempt > 0} groupRef={groupRef} onRetry={retry} onShowFolder={showFolder} onSelect={() => undefined} />
+    return <CharacterPickerRow characters={[]} defaultCharacterId="" storedId={undefined} frameUrls={{}} disabled loadFailed retrying={retrying} failedAgain={attempt > 0} groupRef={groupRef} onRetry={retry} onShowFolder={showFolder} onImport={importer.startImport} onSelect={() => undefined} />
   }
   return (
     <CharacterPickerRow
@@ -294,12 +342,18 @@ export function CharacterPicker() {
       frameUrls={loaded.frameUrls}
       disabled={!shown}
       groupRef={groupRef}
+      gridRef={gridRef}
       rejected={loaded.catalogue.rejected}
       folderError={folderError}
+      importError={importer.importError}
+      importing={importer.importing}
+      announcement={importer.announcement}
       showingFolder={showingFolder}
       onShowFolder={showFolder}
+      onImport={importer.startImport}
       onSelect={(id) => {
         setFolderError(undefined)
+        importer.clearImportError()
         void setPersonalAgentCharacterId(id)
       }}
     />

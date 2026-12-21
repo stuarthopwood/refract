@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button'
 import { RadioGroup } from '@/components/ui/radio-group'
+import manifest from '../../../../src-tauri/resources/character/manifest.json'
 import { CharacterPickerRow, loadPickerCatalogue, resolveSelectedCharacterId, storedCharacterMissingId, tileAccessibleName } from './CharacterPicker'
 import { CharacterPickerFooter } from './CharacterPickerFooter'
 import type { CharacterPickerRowProps } from './CharacterPicker'
@@ -14,14 +15,7 @@ vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl: vi.fn(as
 // The renderer state barrel touches `window` on import; the row under test never reads the store.
 vi.mock('@/state', () => ({ useSettingsStore: vi.fn() }))
 
-const CHARACTERS = [
-  { id: 'bot-1', name: 'Bolt the Bot', shortName: 'Bolt', source: 'bundled' as const },
-  { id: 'bot-2', name: 'Cog the Bot', shortName: 'Cog', source: 'bundled' as const },
-  { id: 'bot-3', name: 'Pixel the Bot', shortName: 'Pixel', source: 'bundled' as const },
-  { id: 'bot-4', name: 'Rivet the Bot', shortName: 'Rivet', source: 'bundled' as const },
-  { id: 'girl-1', name: 'Juno Starling', shortName: 'Juno', source: 'bundled' as const },
-  { id: 'holo-1', name: 'Halo Hologram', shortName: 'Halo', source: 'bundled' as const }
-]
+const CHARACTERS = manifest.characters.map(({ id, name, shortName }) => ({ id, name, shortName, source: 'bundled' as const }))
 const USER_PACK = { id: 'mine-1', name: 'Mine the Magnificent', shortName: 'Mine', source: 'user' as const }
 
 function props(overrides: Partial<CharacterPickerRowProps> = {}): CharacterPickerRowProps {
@@ -85,7 +79,7 @@ describe('CharacterPickerRow', () => {
   it('renders_one_radio_per_character_named_by_aria_label_in_catalog_order', () => {
     const tags = radios(html())
     expect(tags).toHaveLength(6)
-    expect(tags.map((t) => t.match(/aria-label="([^"]*)"/)?.[1])).toEqual(['Bolt the Bot', 'Cog the Bot', 'Pixel the Bot', 'Rivet the Bot', 'Juno Starling', 'Halo Hologram'])
+    expect(tags.map((t) => t.match(/aria-label="([^"]*)"/)?.[1])).toEqual(['Bolt', 'Cog', 'Pixel', 'Rivet', 'Juno', 'Halo'])
   })
 
   it('checks_the_stored_character', () => {
@@ -113,7 +107,8 @@ describe('CharacterPickerRow', () => {
   it('keeps_the_tile_well_and_omits_the_image_until_its_frame_has_loaded', () => {
     const markup = html({ frameUrls: { 'bot-2': '/frames/bot-2/idle.png' } })
     expect(markup.match(/<img[^>]*>/g)).toHaveLength(1)
-    expect(markup.match(/w-14/g)).toHaveLength(6)
+    // Six character wells plus the Add avatar tile, which shares the footprint.
+    expect(markup.match(/w-14/g)).toHaveLength(7)
   })
 
   it('selecting_a_tile_calls_onSelect_with_that_characters_id', () => {
@@ -197,17 +192,17 @@ describe('CharacterPickerRow', () => {
     expect(markup).not.toMatch(/<span class="[^"]*\btruncate\b/)
   })
 
-  it('names_a_tile_whose_short_name_is_not_in_its_name_by_both_so_the_visible_label_is_in_the_accessible_name', () => {
+  it('names_a_tile_by_its_visible_short_name_so_the_label_in_the_accessible_name_matches', () => {
     const characters = [{ id: 'bot-9', name: 'The Great Automaton', shortName: 'Gizmo' }]
     const markup = html({ characters, storedId: 'bot-9', defaultCharacterId: 'bot-9' })
     const label = radios(markup)[0]!.match(/aria-label="([^"]*)"/)?.[1]
-    expect(label).toBe('Gizmo, The Great Automaton')
+    expect(label).toBe('Gizmo')
     expect(markup).toContain('>Gizmo</span>')
   })
 
-  it('puts_the_full_name_in_the_tile_title_and_not_on_the_label_span', () => {
+  it('puts_the_short_name_in_the_tile_title_and_not_the_full_name', () => {
     const markup = html()
-    expect(radios(markup).map((t) => t.match(/\stitle="([^"]*)"/)?.[1])).toEqual(CHARACTERS.map((c) => c.name))
+    expect(radios(markup).map((t) => t.match(/\stitle="([^"]*)"/)?.[1])).toEqual(CHARACTERS.map((c) => c.shortName))
     expect(markup.match(/\stitle=/g)).toHaveLength(CHARACTERS.length)
   })
 
@@ -219,7 +214,8 @@ describe('CharacterPickerRow', () => {
 
   it('keeps_the_image_well_square_and_clears_the_ring_corner_with_top_padding', () => {
     const markup = html()
-    expect(markup.match(/<span class="[^"]*aspect-square h-auto[^"]*"/g)).toHaveLength(6)
+    // The Add avatar tile is the seventh cell and shares the well.
+    expect(markup.match(/<span class="[^"]*aspect-square h-auto[^"]*"/g)).toHaveLength(7)
     for (const tag of radios(markup)) expect(tag).toContain('pt-6')
   })
 
@@ -227,7 +223,7 @@ describe('CharacterPickerRow', () => {
     const GRID = 'grid grid-cols-3 gap-2 @xl:grid-cols-6'
     const loading = html({ loading: true, characters: [] })
     expect(radios(loading)).toHaveLength(0)
-    expect(loading.match(/data-testid="character-picker-placeholder"/g)).toHaveLength(6)
+    expect(loading.match(/data-testid="character-picker-placeholder"/g)).toHaveLength(7)
     expect(loading).toContain(GRID)
     expect(html()).toContain(GRID)
     expect(loading).toContain('Applies at once.')
@@ -249,15 +245,15 @@ describe('CharacterPickerRow', () => {
     const markup = html({ characters: [...CHARACTERS, USER_PACK], frameUrls: { 'mine-1': 'data:image/png;base64,AAAA' } })
     const tiles = radios(markup)
     expect(tiles).toHaveLength(7)
-    expect(tiles.map((t) => t.match(/aria-label="([^"]*)"/)?.[1]).slice(5)).toEqual(['Halo Hologram', 'Mine the Magnificent, Yours'])
+    expect(tiles.map((t) => t.match(/aria-label="([^"]*)"/)?.[1]).slice(5)).toEqual(['Halo', 'Mine, Yours'])
     expect(markup).not.toContain('>Yours<')
     expect(markup).toContain('src="data:image/png;base64,AAAA"')
     expect(markup).toContain('>Mine</span>')
   })
 
-  it('Given a user pack whose short name is not in its name, When rendered, Then the accessible name leads with the short name and ends with "Yours"', () => {
+  it('Given a user pack, When rendered, Then the accessible name is the short name and "Yours"', () => {
     const pack = { id: 'rv-1', name: 'Rivet the Rascal', shortName: 'Scamp', source: 'user' as const }
-    expect(radios(html({ characters: [pack], storedId: 'rv-1' }))[0]).toContain('aria-label="Scamp, Rivet the Rascal, Yours"')
+    expect(radios(html({ characters: [pack], storedId: 'rv-1' }))[0]).toContain('aria-label="Scamp, Yours"')
   })
 
   it('Given many user packs, When rendered, Then every tile is in the one wrapping grid with no virtualisation', () => {
@@ -306,24 +302,12 @@ describe('CharacterPickerRow', () => {
 })
 
 describe('tileAccessibleName', () => {
-  it('returns_the_name_when_it_already_contains_the_short_name_ignoring_case', () => {
-    expect(tileAccessibleName('Bolt the Bot', 'Bolt')).toBe('Bolt the Bot')
-    expect(tileAccessibleName('Bolt the Bot', 'bot')).toBe('Bolt the Bot')
-    expect(tileAccessibleName('Juno Starling', 'STAR')).toBe('Juno Starling')
-  })
-
-  it('prefixes_the_short_name_when_the_name_does_not_contain_it', () => {
-    expect(tileAccessibleName('The Great Automaton', 'Gizmo')).toBe('Gizmo, The Great Automaton')
-  })
-
   it.each([
-    ['Halo', '', 'Halo'],
-    ['Halo', '   ', 'Halo'],
-    ['Halo', 'Halo ', 'Halo'],
-    ['Halo', 'Halo', 'Halo'],
-    ['The Great Automaton', '  Gizmo ', 'Gizmo, The Great Automaton'],
-  ])('ignores_padding_in_the_short_name_%#', (name, shortName, expected) => {
-    expect(tileAccessibleName(name, shortName)).toBe(expected)
+    ['Halo', 'Halo'],
+    ['  Gizmo ', 'Gizmo'],
+    ['Two   Words', 'Two Words']
+  ])('tidies_the_short_name_%#', (shortName, expected) => {
+    expect(tileAccessibleName(shortName)).toBe(expected)
   })
 })
 

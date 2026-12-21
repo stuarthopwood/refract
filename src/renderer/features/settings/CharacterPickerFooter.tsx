@@ -8,6 +8,9 @@ export const CHARACTER_PACKS_DOCS_URL = 'https://github.com/stuarthopwood/refrac
 
 const MAX_LISTED_PACKS = 5
 
+/** The id of the import-error note, so the Add avatar tile can describe itself with it while it shows. */
+export const CHARACTER_IMPORT_ERROR_ID = 'personal-agent-character-import-error'
+
 export interface CharacterPickerFooterProps {
   rejected: readonly RejectedCharacterPack[]
   /** The stored character is a pack that is no longer in the list, so the default is shown. */
@@ -17,6 +20,8 @@ export interface CharacterPickerFooterProps {
   /** The backend's reason the characters folder could not be opened. */
   folderError?: string
   showingFolder?: boolean
+  /** Why the last avatar import was refused; separate from the folder error, which the focus rescan clears and this does not. */
+  importError?: string
   /** The catalogue is still loading: the folder button is disabled and the status rows wait for the scan. */
   loading?: boolean
   onShowFolder(): void
@@ -61,7 +66,7 @@ function RejectedPacks({ rejected }: { rejected: readonly RejectedCharacterPack[
 }
 
 /** The folder button and guide link under the tiles, then the rejected packs, a missing-pack note and a folder error. */
-export function CharacterPickerFooter({ rejected, missingId, missingNoteId, folderError, showingFolder = false, loading = false, onShowFolder }: CharacterPickerFooterProps) {
+export function CharacterPickerFooter({ rejected, missingId, missingNoteId, folderError, importError, showingFolder = false, loading = false, onShowFolder }: CharacterPickerFooterProps) {
   return (
     <div className="mt-2 flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -74,6 +79,11 @@ export function CharacterPickerFooter({ rejected, missingId, missingNoteId, fold
       </div>
       {!loading && (
         <>
+          {importError !== undefined && (
+            <InlineStatus id={CHARACTER_IMPORT_ERROR_ID} tone="error" density="compact" className={ROW_CLASS}>
+              {importError}
+            </InlineStatus>
+          )}
           <RejectedPacks rejected={rejected} />
           {missingId !== undefined && (
             <InlineStatus id={missingNoteId} tone="notice" density="compact" className={ROW_CLASS}>
