@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button'
 import { RadioGroup } from '@/components/ui/radio-group'
-import { CharacterPickerRow, loadPickerCatalogue, resolveSelectedCharacterId } from './CharacterPicker'
+import { CharacterPickerRow, loadPickerCatalogue, resolveSelectedCharacterId, tileAccessibleName } from './CharacterPicker'
 import type { CharacterPickerRowProps } from './CharacterPicker'
 
 vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl: vi.fn(async () => '') }))
@@ -175,11 +175,24 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     expect(findButton(CharacterPickerRow(props({ loadFailed: true, onRetry: vi.fn() })))!.props.loading).toBeFalsy()
   })
 
-  it('wraps_the_visible_short_name_over_two_lines_and_keeps_the_full_name_only_on_the_aria_label', () => {
+  it('renders_the_short_name_clamped_to_two_lines_without_truncating', () => {
     const markup = html()
     expect(markup).toMatch(/<span class="[^"]*line-clamp-2[^"]*">Bolt<\/span>/)
     expect(markup).not.toMatch(/<span class="[^"]*\btruncate\b/)
-    expect(markup).not.toContain('title=')
+  })
+
+  it('names_a_tile_whose_short_name_is_not_in_its_name_by_both_so_the_visible_label_is_in_the_accessible_name', () => {
+    const characters = [{ id: 'bot-9', name: 'The Great Automaton', shortName: 'Gizmo' }]
+    const markup = html({ characters, storedId: 'bot-9', defaultCharacterId: 'bot-9' })
+    const label = radios(markup)[0]!.match(/aria-label="([^"]*)"/)?.[1]
+    expect(label).toBe('Gizmo, The Great Automaton')
+    expect(markup).toContain('>Gizmo</span>')
+  })
+
+  it('puts_the_full_name_in_the_tile_title_and_not_on_the_label_span', () => {
+    const markup = html()
+    expect(radios(markup).map((t) => t.match(/\stitle="([^"]*)"/)?.[1])).toEqual(CHARACTERS.map((c) => c.name))
+    expect(markup.match(/\stitle=/g)).toHaveLength(CHARACTERS.length)
   })
 
   it('backs_the_ring_with_the_hover_and_disabled_tile_surface', () => {
@@ -214,6 +227,28 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     expect(group.props['aria-labelledby']).toBe('personal-agent-character-label')
     expect(group.props['aria-describedby']).toBe('personal-agent-character-description')
     expect(html()).toContain('The figure every placement shows. Applies at once.')
+  })
+})
+
+describe('tileAccessibleName (#2847)', () => {
+  it('returns_the_name_when_it_already_contains_the_short_name_ignoring_case', () => {
+    expect(tileAccessibleName('Bolt the Bot', 'Bolt')).toBe('Bolt the Bot')
+    expect(tileAccessibleName('Bolt the Bot', 'bot')).toBe('Bolt the Bot')
+    expect(tileAccessibleName('Juno Starling', 'STAR')).toBe('Juno Starling')
+  })
+
+  it('prefixes_the_short_name_when_the_name_does_not_contain_it', () => {
+    expect(tileAccessibleName('The Great Automaton', 'Gizmo')).toBe('Gizmo, The Great Automaton')
+  })
+
+  it.each([
+    ['Halo', '', 'Halo'],
+    ['Halo', '   ', 'Halo'],
+    ['Halo', 'Halo ', 'Halo'],
+    ['Halo', 'Halo', 'Halo'],
+    ['The Great Automaton', '  Gizmo ', 'Gizmo, The Great Automaton'],
+  ])('ignores_padding_in_the_short_name_%#', (name, shortName, expected) => {
+    expect(tileAccessibleName(name, shortName)).toBe(expected)
   })
 })
 

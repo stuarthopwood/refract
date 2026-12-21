@@ -47,6 +47,12 @@ export function resolveSelectedCharacterId(characters: readonly PickerCharacter[
   return storedId !== undefined && characters.some((character) => character.id === storedId) ? storedId : defaultCharacterId
 }
 
+/** The tile's accessible name: the full name, led by the visible short name when the name lacks it (WCAG 2.5.3). */
+export function tileAccessibleName(name: string, shortName: string): string {
+  const short = shortName.trim().replace(/\s+/g, ' ')
+  return name.toLowerCase().includes(short.toLowerCase()) ? name : `${short}, ${name}`
+}
+
 const GRID_CLASS = 'grid grid-cols-3 gap-2 @xl:grid-cols-6'
 // 24 px of top padding keeps the 16 px ring (4 px inset) clear of the well's corner at six columns.
 const TILE_PADDING_CLASS = 'p-2 pt-6'
@@ -125,7 +131,7 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
               aria-describedby={showDisabledNote ? `${ROW_ID}-description ${NOTE_ID}` : `${ROW_ID}-description`}
             >
               {characters.map((character) => (
-                <RadioGroupItem key={character.id} value={character.id} variant="tile" className={TILE_PADDING_CLASS} aria-label={character.name}>
+                <RadioGroupItem key={character.id} value={character.id} variant="tile" className={TILE_PADDING_CLASS} aria-label={tileAccessibleName(character.name, character.shortName)} title={character.name}>
                   <span className={`${RADIO_RING_CLASS} absolute top-1 left-1 bg-background group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background`} aria-hidden>
                     <RadioGroupIndicator />
                   </span>
