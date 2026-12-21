@@ -19,7 +19,9 @@ const mocks = vi.hoisted(() => ({
   groups: [] as { 'aria-labelledby': string; onValueChange: (value: string) => void }[],
   persona: [] as { id: string; value: string; hint?: (draft: string) => string; onCommit: (value: string) => Promise<boolean> }[],
   setPersona: vi.fn(),
-  settingsErrors: {} as Record<string, { code: string; message: string }>
+  settingsErrors: {} as Record<string, { code: string; message: string }>,
+  buttons: [] as { children?: unknown; onClick?: (event: never) => void }[],
+  openSettings: vi.fn()
 }))
 
 vi.mock('@/state/voice-gemini-store', async (importOriginal) => ({
@@ -48,6 +50,18 @@ vi.mock('@/state', () => ({
       setPersonalAgentMessageable: vi.fn()
     })
 }))
+vi.mock('@/state/view-store', () => ({ useViewStore: { getState: () => ({ openSettings: mocks.openSettings }) } }))
+vi.mock('./RepliesGeminiVoiceGroup', () => ({ RepliesGeminiVoiceGroup: () => null }))
+vi.mock('@/components/ui/button', async (importOriginal) => {
+  const actual = await importOriginal<{ Button: (props: never) => unknown }>()
+  return {
+    ...actual,
+    Button: (props: { children?: unknown; onClick?: (event: never) => void }) => {
+      mocks.buttons.push(props)
+      return actual.Button(props as never)
+    }
+  }
+})
 vi.mock('./CharacterPicker', () => ({ CharacterPicker: () => createElement('div', { 'data-testid': 'character-picker' }) }))
 vi.mock('@/components/SettingSwitchRow', async (importOriginal) => {
   const actual = await importOriginal<{ SettingSwitchRow: typeof SettingSwitchRowComponent }>()
@@ -256,5 +270,16 @@ describe('Voice persona (#2931, FR-011, US5/AC1-2)', () => {
     const result = validatePersonaDraft(draft)
     expect(result.ok).toBe(false)
     expect(result.ok === false && result.message).toContain(fragment)
+  })
+})
+
+describe('Voice settings link (#3046, FR-011.8)', () => {
+  it('has_no_voice_picker_of_its_own_and_a_Voice_settings_link_opens_the_Voice_page', () => {
+    const html = render({})
+    expect(html).not.toContain('Gemini voice')
+    const button = mocks.buttons.find((props) => props.children === 'Voice settings')
+    expect(html).toContain('Voice settings')
+    button?.onClick?.({} as never)
+    expect(mocks.openSettings).toHaveBeenCalledExactlyOnceWith('voice')
   })
 })

@@ -2,9 +2,12 @@
 // then one switch per place the state orb shows. Each writes only its own field and applies at once.
 import { SettingsGroup } from '@/components/settings/SettingsGroup'
 import { SettingsPage } from '@/components/settings/SettingsPage'
+import { SettingRow } from '@/components/settings/SettingRow'
+import { Button } from '@/components/ui/button'
 import { SettingSwitchRow } from '@/components/SettingSwitchRow'
 import { ORB_SETTING_KEY, orbPlacementEnabled } from '@/features/personal-agent/useAgentOrb'
 import { useSettingsStore } from '@/state'
+import { useViewStore } from '@/state/view-store'
 import type { PersonalAgentOrbPlacement } from '../../../shared/model'
 import { CharacterPicker } from './CharacterPicker'
 import { CharacterPlacementRows } from './CharacterPlacementRows'
@@ -47,6 +50,13 @@ export function PersonalAgentSection() {
         ))}
       </SettingsGroup>
       <SpokenRepliesGroup />
+      <SettingsGroup title="Voice">
+        <SettingRow id="voice-settings-link" label="Voice" labelAsText description="Pick the reply voice, add a custom voice and set the Live fallback in Settings > Voice.">
+          <Button type="button" variant="link" size="xs" onClick={() => useViewStore.getState().openSettings('voice')}>
+            Voice settings
+          </Button>
+        </SettingRow>
+      </SettingsGroup>
       <VoicePersonaGroup />
       <ReplyVoiceCredit />
     </SettingsPage>
