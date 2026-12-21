@@ -125,3 +125,35 @@ async fn gemini_audio_for_a_project_session_is_refused() {
     assert!(matches!(refused, Err(VoiceError::NotPersonalAgent(_))));
     assert_eq!(h.spawns(), 0);
 }
+
+/// A reply that fails while its sentence is still being written dies alone; the late-stop cleanup
+/// that follows must not drop another reply's queued audio. A full chunk overfills the fake pipe,
+/// so the send stays pending long enough for the refusal to land first.
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_fails_mid_send_is_silenced_without_cutting_off_another() {
+    let h = harness();
+    h.say_audio("s", 0, &clip(10)).await.unwrap();
+
+    let failing = h.speak.speak_audio(
+        "personal".to_owned(),
+        "r".to_owned(),
+        0,
+        &clip(CHUNK_SAMPLES),
+        true,
+    );
+    let refusal = async {
+        tokio::task::yield_now().await;
+        h.send_to_latest(Inject::Event(Event::Error {
+            id: Some(9_999),
+            code: ErrorCode::Internal,
+            message: "refused".to_owned(),
+        }));
+    };
+    let (sent, ()) = tokio::join!(failing, refusal);
+    sent.unwrap();
+    settle().await;
+    h.say_audio("s", 1, &clip(10)).await.unwrap();
+
+    assert_eq!(h.count("speakStop"), 0);
+    assert_eq!(h.count("play:s:1:0"), 1);
+}
