@@ -46,6 +46,12 @@ interface VoiceGeminiState {
   loadState: VoiceListLoadState
   /** The last failed audition; kept apart from the saved voice, which an audition never changes. */
   auditionError: IpcError | null
+  /** The reply id of the last sample the host accepted, until it is cancelled. */
+  auditionReplyId: string | null
+  /** A sample whose speech must be stopped the moment it starts. */
+  cancelledAuditionId: string | null
+  /** Bumped by every cancel, so a Play sample call still in flight can tell it was cancelled. */
+  auditionEpoch: number
   /** The "Use local this time" flag; the next request for that mode consumes it. */
   localOnce: Partial<Record<VoiceMode, true>>
   refreshKeyStatus(): Promise<void>
@@ -70,6 +76,8 @@ interface VoiceGeminiState {
   auditionVoice(voiceId: string | null): Promise<boolean>
   /** Records a sample whose synthesis failed after the audition started; the call's own result cannot carry it. */
   recordAuditionFailure(error: IpcError): void
+  /** Marks the sample the last Play sample started, or the one still being requested, as cancelled; its first speech is stopped. */
+  cancelAudition(): void
   /** Not a hook: the name follows the contract; call it from an event handler. */
   useLocalThisTime(mode: VoiceMode): void
   /** True once after `useLocalThisTime(mode)`, then false. */
@@ -124,6 +132,9 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   voicesError: null,
   loadState: 'loading',
   auditionError: null,
+  auditionReplyId: null,
+  cancelledAuditionId: null,
+  auditionEpoch: 0,
   localOnce: {},
 
   refreshKeyStatus: async () => {
@@ -204,11 +215,22 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
 
   // The previous failure is cleared on press, not on the result, so a failure event that lands while the call is pending is not wiped.
   auditionVoice: async (voiceId) => {
-    set({ auditionError: null })
+    set({ auditionError: null, auditionReplyId: null })
+    const epoch = get().auditionEpoch
     const result = await voiceApi()?.geminiAudition(voiceId)
     if (!result) return false
-    if (!result.ok) set({ auditionError: result.error })
-    return result.ok
+    if (!result.ok) {
+      set({ auditionError: result.error })
+      return false
+    }
+    // A voice change during the call already asked to cancel; the sample it returns is born cancelled.
+    set(get().auditionEpoch === epoch ? { auditionReplyId: result.value.replyId } : { cancelledAuditionId: result.value.replyId })
+    return true
+  },
+
+  cancelAudition: () => {
+    const pending = get().auditionReplyId
+    set(pending === null ? { auditionEpoch: get().auditionEpoch + 1 } : { auditionEpoch: get().auditionEpoch + 1, auditionReplyId: null, cancelledAuditionId: pending })
   },
 
   recordAuditionFailure: (error) => set({ auditionError: error }),
