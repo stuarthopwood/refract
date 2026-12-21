@@ -23,6 +23,7 @@ export function validManifest(over: Partial<AvatarManifestView> = {}): AvatarMan
     accentHex: '#59cfc0',
     chatCrop: { scale: 1.32, focusY: 0.49 },
     landmarks: BOT_1_LANDMARKS,
+    motion: { idle: 'float', blink: true },
     frames: { idle: 'idle.png', working: 'working.png', thinking: 'thinking.png', excited: 'excited.png', surprised: 'surprised.png', concerned: 'concerned.png' },
     emotionToFrame: EMOTION_TO_FRAME_KEY,
     ...over

@@ -18,6 +18,20 @@ function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 }
 
+const IDLE_MOTIONS: readonly unknown[] = ['none', 'breathe', 'float', 'sway']
+const MOTION_KEYS: readonly string[] = ['idle', 'blink']
+
+// An absent block or field means float and blink; a present one must be exactly what Rust accepts.
+function motionProblem(value: unknown): string | null {
+  if (value === undefined) return null
+  const motion = record(value)
+  if (!motion) return 'motion is not an object'
+  if (Object.keys(motion).some((key) => !MOTION_KEYS.includes(key))) return 'motion has an unknown key'
+  if (motion.idle !== undefined && !IDLE_MOTIONS.includes(motion.idle)) return 'motion.idle is not none, breathe, float or sway'
+  if (motion.blink !== undefined && typeof motion.blink !== 'boolean') return 'motion.blink is not a boolean'
+  return null
+}
+
 /** The first reason the wire manifest is unusable, or `null` when the character may render. */
 export function manifestProblem(value: unknown): string | null {
   const manifest = record(value)
@@ -48,5 +62,5 @@ export function manifestProblem(value: unknown): string | null {
   for (const emotion of ALL_AVATAR_EMOTIONS) {
     if (!isAvatarFrameKey(emotionToFrame[emotion])) return `emotionToFrame.${emotion} is not a frame key`
   }
-  return null
+  return motionProblem(manifest.motion)
 }

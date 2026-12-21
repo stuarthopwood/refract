@@ -28,6 +28,10 @@ describe('manifestProblem', () => {
     ['a non-numeric crop', withChange((m) => (m.chatCrop = { scale: '1.3', focusY: 0.5 }))],
     ['a source that is neither bundled nor user', withChange((m) => (m.source = 'remote'))],
     ['no source', withChange((m) => delete m.source)],
+    ['a motion block that is not an object', withChange((m) => (m.motion = 'float'))],
+    ['an unknown idle motion', withChange((m) => (m.motion = { idle: 'spin', blink: true }))],
+    ['a blink that is not a boolean', withChange((m) => (m.motion = { idle: 'float', blink: 'yes' }))],
+    ['an unknown key in the motion block', withChange((m) => (m.motion = { idle: 'float', blink: true, speed: 2 }))],
     ['a user pack frame name outside the bundled six', validManifest({ source: 'user', frames: { ...validManifest().frames, idle: 'mine.png' } })]
   ])('Given %s, When validated, Then the character is refused', (_name, manifest) => {
     expect(manifestProblem(manifest)).not.toBeNull()
@@ -37,5 +41,24 @@ describe('manifestProblem', () => {
 describe('manifestProblem for a user pack', () => {
   it('Given a user pack view with its own id and the bundled six frame names, When validated, Then it has no problem', () => {
     expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: 'Rivet the Robot', shortName: 'Rivet' }))).toBeNull()
+  })
+})
+
+describe('manifestProblem for the motion block', () => {
+  it.each(['none', 'breathe', 'float', 'sway'])('Given an idle motion of %s, When validated, Then it has no problem', (idle) => {
+    expect(manifestProblem(withChange((m) => (m.motion = { idle, blink: false })))).toBeNull()
+  })
+
+  it.each([
+    ['no motion block', withChange((m) => delete m.motion)],
+    ['an empty motion block', withChange((m) => (m.motion = {}))],
+    ['only idle', withChange((m) => (m.motion = { idle: 'sway' }))],
+    ['only blink', withChange((m) => (m.motion = { blink: false }))]
+  ])('Given %s, When validated, Then the defaults apply and it has no problem', (_name, manifest) => {
+    expect(manifestProblem(manifest)).toBeNull()
+  })
+
+  it('Given a user pack whose id is not in the bundled catalogue, When validated, Then no allow-list refuses it', () => {
+    expect(manifestProblem(validManifest({ source: 'user', id: 'not-in-any-catalogue' }))).toBeNull()
   })
 })

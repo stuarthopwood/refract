@@ -46,6 +46,22 @@ describe('avatarBridge', () => {
     expect(request.mock.calls).toEqual([['avatar.showCharactersFolder']])
   })
 
+  it('asks_avatar_importPack_with_the_kind_only_so_the_renderer_never_names_a_path', async () => {
+    const { request, bridge } = setup()
+    await bridge.importPack('zip')
+    await bridge.importPack('folder')
+    expect(request.mock.calls).toEqual([['avatar.importPack', 'zip'], ['avatar.importPack', 'folder']])
+  })
+
+  it('returns_a_cancelled_import_as_null_and_passes_a_refusal_code_through', async () => {
+    const refused = { ok: false, error: { code: 'character-import-exists', message: 'rivet-9 is already installed.' } }
+    const { request, bridge } = setup()
+    request.mockResolvedValueOnce({ ok: true, value: null })
+    request.mockResolvedValueOnce(refused)
+    await expect(bridge.importPack('folder')).resolves.toEqual({ ok: true, value: null })
+    await expect(bridge.importPack('zip')).resolves.toEqual(refused)
+  })
+
   it('hands_the_camelCase_payload_of_avatar_state_to_the_handler_and_returns_the_unsubscribe', () => {
     const { on, off, bridge } = setup()
     const handler = vi.fn()
@@ -73,5 +89,12 @@ describe('avatarSettingsBridge', () => {
       ['settings.setPersonalAgentCharacterPlacement', 'footer', true],
       ['settings.setPersonalAgentCharacterSize', 'row', 'large']
     ])
+  })
+
+  it('passes_the_extra_large_corner_size_through_unchanged', async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true, value: {} })
+    const bridge = avatarSettingsBridge(request as never)
+    await bridge.setPersonalAgentCharacterSize('corner', 'xlarge')
+    expect(request.mock.calls).toEqual([['settings.setPersonalAgentCharacterSize', 'corner', 'xlarge']])
   })
 })

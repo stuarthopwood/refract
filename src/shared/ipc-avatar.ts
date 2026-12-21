@@ -9,6 +9,7 @@ export const IPC_AVATAR_REQUESTS = {
   AVATAR_GET_FRAME: 'avatar.getFrame',
   AVATAR_GET_MANIFEST: 'avatar.getManifest',
   AVATAR_GET_STATE: 'avatar.getState',
+  AVATAR_IMPORT_PACK: 'avatar.importPack',
   AVATAR_SHOW_CHARACTERS_FOLDER: 'avatar.showCharactersFolder',
   AVATAR_USER_ACTIVE: 'avatar.userActive',
   SETTINGS_SET_PERSONAL_AGENT_CHARACTER: 'settings.setPersonalAgentCharacter',
@@ -49,6 +50,15 @@ export interface AvatarStateEvent {
 
 export type CharacterSource = 'bundled' | 'user'
 
+/** How an idle character moves; `none` holds still. */
+export type AvatarIdleMotion = 'none' | 'breathe' | 'float' | 'sway'
+
+/** A pack's motion block as Rust resolves it: an absent block or field reads as float and blinking. */
+export interface AvatarMotion {
+  idle: AvatarIdleMotion
+  blink: boolean
+}
+
 /** The validated manifest Rust hands the renderer. `frames` holds bare file names. */
 export interface AvatarManifestView {
   schemaVersion: '1.0.0'
@@ -60,6 +70,7 @@ export interface AvatarManifestView {
   accentHex: string
   chatCrop: { scale: number; focusY: number }
   landmarks: AvatarLandmarks
+  motion: AvatarMotion
   frames: Record<AvatarFrameKey, string>
   emotionToFrame: Record<AvatarEmotion, AvatarFrameKey>
 }
@@ -71,6 +82,20 @@ export interface AvatarCharacterSummary {
   shortName: string
   source: CharacterSource
 }
+
+/** `IpcError` codes of a refused `avatar.importPack`; the message names the rule, the pack id and Refract's fixed file names only. */
+export const CHARACTER_IMPORT_ERROR_CODES = [
+  'character-import-invalid',
+  'character-import-exists',
+  'character-import-limit',
+  'character-import-too-large',
+  'character-import-unsupported',
+  'character-import-not-a-pack',
+  'character-import-unreadable'
+] as const
+export type CharacterImportErrorCode = (typeof CHARACTER_IMPORT_ERROR_CODES)[number]
+
+export type CharacterImportKind = 'folder' | 'zip'
 
 /** A pack Rust refused; `reason` names a rule, never file contents. `file` is null when the folder itself is at fault. */
 export interface RejectedCharacterPack {
@@ -95,7 +120,7 @@ export interface AvatarSettingsApi {
   setPersonalAgentCharacterId(id: string): Promise<Result<Settings>>
   /** `row` or `footer` only; the corner has its own switch. Anything else is `invalid-argument`. */
   setPersonalAgentCharacterPlacement(placement: CharacterPlacement, enabled: boolean): Promise<Result<Settings>>
-  /** Rejects an unknown placement or size with `invalid-argument`. */
+  /** Rejects an unknown placement or size with `invalid-argument`; `xlarge` is accepted for the corner only. */
   setPersonalAgentCharacterSize(placement: CharacterSizePlacement, size: CharacterSize): Promise<Result<Settings>>
 }
 
@@ -105,6 +130,11 @@ export interface AvatarApi {
   getCharacters(): Promise<Result<AvatarCharactersView>>
   /** One frame of a user pack as a PNG data URL. Rejects with `character-not-found` or `character-invalid`. */
   getFrame(characterId: string, frameKey: AvatarFrameKey): Promise<Result<{ dataUrl: string }>>
+  /**
+   * Opens the OS folder or zip picker in Rust (the renderer names no path) and installs the chosen pack.
+   * Resolves `null` when the dialog is cancelled; a refusal carries a `CharacterImportErrorCode`.
+   */
+  importPack(kind: CharacterImportKind): Promise<Result<AvatarCharacterSummary[] | null>>
   /** Creates the user characters folder when missing, then opens it; `unsupported` when it cannot. */
   showCharactersFolder(): Promise<Result<null>>
   /** The last snapshot, or `null` for a Project Session or an unknown id. */
