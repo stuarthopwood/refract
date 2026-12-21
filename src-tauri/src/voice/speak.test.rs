@@ -828,5 +828,47 @@ async fn the_sidecar_ending_mid_speech_reports_one_internal_error_and_the_next_r
     assert_eq!(h.errors().len(), 1);
 }
 
+/// A reply that fails while its sentence is still being written dies alone; the late-stop cleanup
+/// that follows must not drop another reply's queued sentence. The write is held so the refusal
+/// lands while it is in flight.
+#[tokio::test(start_paused = true)]
+async fn a_text_reply_that_fails_mid_send_is_silenced_without_cutting_off_another() {
+    let h = harness();
+    h.say("s", 0).await.unwrap();
+    h.logged("speak:s:0").await;
+    h.hold_next_write();
+
+    let failing = h
+        .speak
+        .speak(
+            "personal".to_owned(),
+            "r".to_owned(),
+            0,
+            SENTENCE.to_owned(),
+            true,
+        );
+    let refusal = async {
+        h.write_held().await;
+        h.send_to_latest(Inject::Event(Event::Error {
+            id: Some(9_999),
+            code: ErrorCode::Internal,
+            message: "refused".to_owned(),
+        }));
+        h.error_reported().await;
+        h.release_write();
+    };
+    let bound = Duration::from_secs(5);
+    let joined = tokio::time::timeout(bound, async { tokio::join!(failing, refusal) });
+    let (sent, ()) = joined
+        .await
+        .expect("r's send never finished after the refusal");
+    sent.unwrap();
+    assert_eq!(h.count("speakStop"), 0);
+
+    h.say("s", 1).await.unwrap();
+
+    assert_eq!(h.count("speak:s:1"), 1);
+}
+
 #[path = "speak_audio.test.rs"]
 mod cloud_audio;

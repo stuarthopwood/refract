@@ -317,7 +317,8 @@ impl<S: Spawner> Inner<S> {
     }
 
     /// `only` stops that reply alone: the sidecar's stop drops its whole queue, so it is sent only
-    /// when no other reply has a sentence queued there.
+    /// when no other reply has a sentence queued there. Otherwise a sentence of `only` already
+    /// sent may still play; its later sentences are dropped.
     pub(super) async fn silence(self: &Arc<Self>, only: Option<&str>) {
         let (client, acknowledged) = {
             let mut guard = self.lock();
@@ -349,6 +350,14 @@ impl<S: Spawner> Inner<S> {
             return;
         }
         let _ = tokio::time::timeout(STOP_GRACE, acknowledged).await;
+    }
+
+    /// A stop that landed while a sentence was being sent found it unsent; silence only its reply
+    /// so a stop aimed at it cannot cut another one off.
+    pub(super) async fn silence_if_stopped(self: &Arc<Self>, reply_id: &str) {
+        if self.lock().speech.is_dead(reply_id) {
+            self.silence(Some(reply_id)).await;
+        }
     }
 }
 
@@ -501,10 +510,7 @@ impl<S: Spawner> SpeakManager<S> {
                 return Err(self.give_up(&reply_id, error));
             }
         }
-        // A stop that landed between the check and the send found this sentence unsent.
-        if self.inner.lock().speech.is_dead(&reply_id) {
-            self.inner.stop_speaking().await;
-        }
+        self.inner.silence_if_stopped(&reply_id).await;
         Ok(())
     }
 
@@ -513,8 +519,9 @@ impl<S: Spawner> SpeakManager<S> {
         self.inner.stop_speaking().await;
     }
 
-    /// Stops one reply: its later sentences are dropped and its queued audio is silenced, while
-    /// any other reply carries on. The gate keeps a sentence of another reply from being sent
+    /// Stops one reply: its later sentences are dropped and any other reply carries on. Its queued
+    /// audio is silenced only when no other reply has a sentence queued; otherwise a sentence of
+    /// it already sent may still play. The gate keeps a sentence of another reply from being sent
     /// between the check and the sidecar's stop.
     pub async fn stop_reply(&self, reply_id: &str) {
         let _turn = self.gate.lock().await;
