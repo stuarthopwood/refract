@@ -184,7 +184,10 @@ fn windows_reserved_names_are_invalid() {
     let data = data_dir();
     for id in ["con", "prn", "aux", "nul", "com0", "com9", "lpt1", "lpt9"] {
         let refused = import(&data, id);
-        assert!(matches!(refused, Err(ImportError::Invalid(_))), "{id}: {refused:?}");
+        assert!(
+            matches!(refused, Err(ImportError::Invalid(_))),
+            "{id}: {refused:?}"
+        );
     }
     assert!(!characters_dir(&data).exists());
 }

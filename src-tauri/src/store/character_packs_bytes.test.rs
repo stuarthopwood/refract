@@ -134,7 +134,10 @@ fn png_header_refuses_a_wrong_signature_or_short_bytes() {
 #[test]
 fn bounded_entries_counts_up_to_the_cap_and_gives_up_past_it() {
     let full = root_with_files(MAX_ENTRIES);
-    assert_eq!(bounded_entries(&full).unwrap().map(|e| e.len()), Some(MAX_ENTRIES));
+    assert_eq!(
+        bounded_entries(&full).unwrap().map(|e| e.len()),
+        Some(MAX_ENTRIES)
+    );
     let over = root_with_files(MAX_ENTRIES + 1);
     assert!(bounded_entries(&over).unwrap().is_none());
 }

@@ -361,3 +361,7 @@ pub fn read_frame_data_url(
 #[cfg(test)]
 #[path = "character_packs.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "character_packs_bytes.test.rs"]
+mod bytes_tests;
