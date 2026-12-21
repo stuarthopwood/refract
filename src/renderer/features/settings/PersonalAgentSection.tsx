@@ -51,9 +51,9 @@ export function PersonalAgentSection() {
       </SettingsGroup>
       <SpokenRepliesGroup />
       <SettingsGroup title="Voice">
-        <SettingRow id="voice-settings-link" label="Voice" labelAsText description="Pick the reply voice, add a custom voice and set the Live fallback in Settings > Voice.">
+        <SettingRow id="voice-settings-link" label="Voice" labelAsText description="The voice is shared. Add a custom voice and set the Live fallback in Settings > Voice.">
           <Button type="button" variant="link" size="xs" onClick={() => useViewStore.getState().openSettings('voice')}>
-            Voice settings
+            Open Voice settings
           </Button>
         </SettingRow>
       </SettingsGroup>

@@ -437,12 +437,12 @@ describe('Live thinking level (#2931, FR-010, US4/AC1)', () => {
 })
 
 describe('Voice rows mount (#3046, FR-011, FR-U01)', () => {
-  it('mounts_the_one_voice_section_directly_after_the_thinking_row_and_before_the_dictation_row', () => {
+  it('mounts_the_one_voice_section_once_after_every_mode_row_so_it_does_not_read_as_Live_only', () => {
     const html = render()
     expect(mocks.sections).toHaveLength(1)
     const section = html.indexOf('id="gemini-voice-section"')
     expect(section).toBeGreaterThan(html.indexOf('id="gemini-thinking-high"'))
-    expect(section).toBeLessThan(html.indexOf('id="gemini-provider-dictation-local"'))
+    expect(section).toBeGreaterThan(html.indexOf('id="gemini-provider-replies-local"'))
   })
 
   it.each([

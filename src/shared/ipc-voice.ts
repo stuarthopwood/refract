@@ -238,7 +238,7 @@ export interface VoiceApi {
   geminiAddCustomVoice(id: string, displayName: string): Promise<Result<Settings>>
   geminiRemoveCustomVoice(id: string): Promise<Result<Settings>>
   geminiCheckCustomVoices(): Promise<Result<Settings>>
-  /** Plays the fixed sample through the Replies path; `null` is the default voice. */
+  /** Plays the fixed sample through the Replies path; the backend always plays the saved main voice, so `voiceId` does not choose the voice. */
   geminiAudition(voiceId: string | null): Promise<Result<{ replyId: string }>>
   /** A prebuilt voice name or the id of a saved custom voice, shared by Live, Spoken replies and Play sample. */
   setVoiceLiveVoice(voice: string): Promise<Result<Settings>>

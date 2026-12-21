@@ -1,6 +1,5 @@
-// The shared "any or one of" select (ADR 0003): a compact select whose first item clears the
-// filter. Radix Select forbids an empty-string item value, so "any" gets a sentinel. The Usage
-// view's Project, model, reasoning and agent filters use it.
+// The shared "any or one of" select (ADR 0003): a compact select whose optional first item (`anyLabel`) clears the filter. Radix Select
+// forbids an empty-string item value, so "any" gets a sentinel. Usage filters and the Gemini voice pickers use it.
 import type { ReactNode } from 'react'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 

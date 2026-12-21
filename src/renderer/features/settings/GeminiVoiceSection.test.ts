@@ -159,14 +159,17 @@ describe('Live fallback menu (#3046, FR-011.4)', () => {
 
   it('is_enabled_and_unexplained_when_Live_uses_Gemini', () => {
     const html = render(customScene)
-    expect(fallbackSelect()?.disabled).toBe(false)
+    expect(fallbackSelect()?.ariaDisabled).toBe(false)
     expect(html).not.toContain('Available when Live conversation uses Gemini')
     expect(fallbackSelect()?.describedBy).toBe('gemini-live-fallback-description gemini-live-fallback-custom-note')
   })
 
   it('is_disabled_and_tied_to_its_hint_when_Live_is_not_on_Gemini', () => {
     const html = render({ ...customScene, liveGemini: false })
-    expect(fallbackSelect()?.disabled).toBe(true)
+    expect(fallbackSelect()?.ariaDisabled).toBe(true)
+    expect(fallbackSelect()?.disabled).toBeUndefined()
+    fallbackSelect()?.onChange('Kore')
+    expect(mocks.setLiveFallbackVoice).not.toHaveBeenCalled()
     expect(html).toContain('Available when Live conversation uses Gemini')
     expect(fallbackSelect()?.describedBy).toBe('gemini-live-fallback-description gemini-live-fallback-custom-note gemini-live-fallback-note')
     expect(html).toContain('id="gemini-live-fallback-note"')
@@ -367,8 +370,14 @@ describe('A hand-edited voicekey_ main voice (#3046)', () => {
     expect(JSON.stringify(audition)).not.toContain(secret)
   })
 
-  it('does_not_block_the_sample_for_a_voice_that_is_merely_missing_from_the_list', () => {
-    render({ settings: { voiceLiveVoice: 'Zephyr' } })
+  it('blocks_the_sample_for_a_saved_voice_the_loaded_list_lacks_since_the_host_would_play_Orus', () => {
+    const html = render({ settings: { voiceLiveVoice: 'Zephyr' } })
+    expect(mocks.auditions[0]?.unavailableReasonId).toBe('gemini-voice-unavailable-note')
+    expect(html).toContain('id="gemini-voice-unavailable-note"')
+  })
+
+  it('does_not_judge_a_saved_voice_before_the_list_loads_so_the_sample_stays_playable', () => {
+    render({ settings: { voiceLiveVoice: 'Zephyr' }, voices: null, loadState: 'loading' })
     expect(mocks.auditions[0]?.unavailableReasonId).toBeUndefined()
     expect(mocks.auditions[0]?.voiceId).toBe('Zephyr')
   })
@@ -412,6 +421,20 @@ describe('Spoken replies on Local (#3046)', () => {
 
   it('with_no_key_the_sample_points_at_the_add_a_key_note_instead', () => {
     render({ keySet: false, voices: null, loadState: 'no-key', settings: { voiceRepliesProvider: 'gemini' } })
+    expect(mocks.auditions[0]?.unavailableReasonId).toBe('gemini-voice-no-key-note')
+  })
+
+  it('shows_no_local_note_while_the_key_status_is_unknown_even_when_Replies_is_saved_as_Local', () => {
+    const html = render({ keySet: null, voices: null, loadState: 'loading', settings: { voiceRepliesProvider: 'local' } })
+    expect(html).not.toContain('Custom voices and the sample are available when Spoken replies uses Gemini.')
+    expect(mocks.auditions[0]?.unavailableReasonId).toBeUndefined()
+    expect(mocks.lists[0]?.disabled).toBe(false)
+  })
+
+  it('shows_no_local_note_on_a_fresh_install_with_no_key_and_points_the_sample_at_the_add_a_key_note', () => {
+    const html = render({ keySet: false, voices: null, loadState: 'no-key', settings: {} })
+    expect(html).not.toContain('Custom voices and the sample are available when Spoken replies uses Gemini.')
+    expect(html).toContain('Add a Gemini key to list voices')
     expect(mocks.auditions[0]?.unavailableReasonId).toBe('gemini-voice-no-key-note')
   })
 })

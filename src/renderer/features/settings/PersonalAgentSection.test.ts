@@ -276,8 +276,9 @@ describe('Voice settings link (#3046, FR-011.8)', () => {
   it('has_no_voice_picker_of_its_own_and_a_Voice_settings_link_opens_the_Voice_page', () => {
     const html = render({})
     expect(html).not.toContain('Gemini voice')
-    const button = mocks.buttons.find((props) => props.children === 'Voice settings')
-    expect(html).toContain('Voice settings')
+    const button = mocks.buttons.find((props) => props.children === 'Open Voice settings')
+    expect(html).toContain('Open Voice settings')
+    expect(html).not.toContain('Pick the reply voice')
     button?.onClick?.({} as never)
     expect(mocks.openSettings).toHaveBeenCalledExactlyOnceWith('voice')
   })

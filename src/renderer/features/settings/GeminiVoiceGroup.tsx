@@ -1,4 +1,4 @@
-// Settings > Voice > Gemini cloud voice: privacy notice, key, a Local | Gemini choice per mode, the Live thinking level and the one voice (GeminiVoiceSection).
+// Settings > Voice > Gemini cloud voice: privacy notice, key, a Local | Gemini choice per mode, the Live thinking level, then the one voice (GeminiVoiceSection) that every mode shares.
 import { Fragment, useEffect } from 'react'
 import { ExternalLink } from '@/components/ExternalLink'
 import { InlineStatus } from '@/components/InlineStatus'
@@ -92,14 +92,10 @@ export function GeminiVoiceGroup() {
       {VOICE_MODES.map((descriptor) => (
         <Fragment key={descriptor.mode}>
           <GeminiModeRow descriptor={descriptor} />
-          {descriptor.mode === 'live' && (
-            <>
-              <GeminiThinkingRow enabled={liveGemini} />
-              <GeminiVoiceSection liveGemini={liveGemini} />
-            </>
-          )}
+          {descriptor.mode === 'live' && <GeminiThinkingRow enabled={liveGemini} />}
         </Fragment>
       ))}
+      <GeminiVoiceSection liveGemini={liveGemini} />
     </SettingsGroup>
   )
 }

@@ -6,7 +6,7 @@ import { OptionSelect } from '@/components/OptionSelect'
 import { RetryButton } from '@/components/RetryButton'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { useSettingsStore } from '@/state'
-import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
+import { useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
 import type { CustomVoice } from '../../../shared/gemini-voice'
 import type { IpcError } from '../../../shared/ipc'
@@ -23,6 +23,7 @@ const FALLBACK_NOTE_ID = 'gemini-live-fallback-note'
 const FALLBACK_CUSTOM_NOTE_ID = 'gemini-live-fallback-custom-note'
 const INVALID_VOICE_NOTE = 'The saved voice is invalid. Choose a voice.'
 const INVALID_VOICE_NOTE_ID = 'gemini-voice-invalid-note'
+const UNAVAILABLE_VOICE_NOTE_ID = 'gemini-voice-unavailable-note'
 const LOCAL_NOTE = 'Custom voices and the sample are available when Spoken replies uses Gemini.'
 const TIER_NOTE =
   'Replicated voices need a paid Gemini API tier (Tier 1 or higher for Spoken replies) and a recorded consent statement from the voice\u2019s owner. Live conversation cannot use them and speaks the fallback voice instead.'
@@ -94,6 +95,8 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
   const handoff = useRef<HTMLDivElement>(null)
   const current = options.find((option) => option.id === selected)
   const invalid = current?.invalid === true
+  // The host plays another voice for one it cannot find, so a sample of it would name the wrong voice.
+  const unavailable = current?.available === false && !invalid
   const cancelAudition = useVoiceGeminiStore((state) => state.cancelAudition)
   const rejection = liveError?.code === 'gemini_voice_rejected' ? liveError.message : undefined
   const errors = [
@@ -107,12 +110,12 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
       id="gemini-voice"
       label="Voice"
       labelAsText
-      description="Applies to the next conversation."
+      description="Used by Live conversation, Spoken replies and Play sample. Applies to the next conversation."
       note={
         <div ref={handoff} tabIndex={-1} className="flex flex-col items-start gap-1 outline-none">
           <VoiceListNote handoffTo={handoff} />
           {current?.available === false && (
-            <InlineStatus id={invalid ? INVALID_VOICE_NOTE_ID : undefined} tone="notice" density="compact" className="px-0">
+            <InlineStatus id={invalid ? INVALID_VOICE_NOTE_ID : UNAVAILABLE_VOICE_NOTE_ID} tone="notice" density="compact" className="px-0">
               {invalid ? INVALID_VOICE_NOTE : `${current.name} is not available. It stays selected until you pick another voice.`}
             </InlineStatus>
           )}
@@ -147,7 +150,7 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
         <AuditionButton
           voiceId={invalid ? null : selected}
           voiceName={voiceName(options, selected)}
-          unavailableReasonId={invalid ? INVALID_VOICE_NOTE_ID : auditionReason}
+          unavailableReasonId={invalid ? INVALID_VOICE_NOTE_ID : unavailable ? UNAVAILABLE_VOICE_NOTE_ID : auditionReason}
           errorId={auditionError === null ? undefined : AUDITION_ERROR_ID}
         />
       </div>
@@ -198,10 +201,10 @@ function LiveFallbackRow({ enabled, options, saved, customName }: FallbackProps)
         options={optionIds(options)}
         optionLabel={(id) => optionByPickerId(options, id)?.label ?? id}
         optionDescription={(id) => optionByPickerId(options, id)?.description}
-        disabled={!enabled}
+        ariaDisabled={!enabled}
         describedBy={`gemini-live-fallback-description ${FALLBACK_CUSTOM_NOTE_ID}${enabled ? '' : ` ${FALLBACK_NOTE_ID}`}`}
         onChange={(next) => {
-          if (next !== null && next !== INVALID_VOICE_OPTION_ID) void setLiveFallbackVoice(next)
+          if (enabled && next !== null && next !== INVALID_VOICE_OPTION_ID) void setLiveFallbackVoice(next)
         }}
       />
     </SettingRow>
@@ -262,7 +265,8 @@ export function GeminiVoiceSection({ liveGemini }: { liveGemini: boolean }) {
   const selected = settings.voiceLiveVoice ?? DEFAULT_VOICE
   const options = useMemo(() => mainVoiceOptions(voices, custom, settings.voiceLiveVoice), [voices, custom, settings.voiceLiveVoice])
   const customSelected = options.find((option) => option.id === selected)?.stock === false
-  const repliesLocal = effectiveProvider(settings, keySet === true, 'replies') === 'local'
+  // Fresh installs and an unread key status read as no key, never as a chosen Local, so the note needs a known key and a saved choice.
+  const repliesLocal = keySet !== null && settings.voiceRepliesProvider === 'local'
   const localReason = repliesLocal ? LOCAL_NOTE_ID : undefined
   const fallbackSaved = settings.voiceLiveFallbackVoice
   const fallback = useMemo(() => fallbackOptions(voices, fallbackSaved), [voices, fallbackSaved])
