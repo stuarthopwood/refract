@@ -90,6 +90,7 @@ export const CHARACTER_IMPORT_ERROR_CODES = [
   'character-import-exists-installed',
   'character-import-exists-rejected',
   'character-import-limit',
+  'character-import-folder-full',
   'character-import-too-large',
   'character-import-unsupported',
   'character-import-not-a-pack',

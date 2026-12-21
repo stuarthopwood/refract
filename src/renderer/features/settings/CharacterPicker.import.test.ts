@@ -215,7 +215,7 @@ beforeEach(() => {
   for (const mock of [getCharacters, importPack, showCharactersFolder, addEventListener, removeEventListener, setPersonalAgentCharacterId]) mock.mockClear()
   getCharacters.mockReset()
   importPack.mockReset()
-  vi.stubGlobal('window', { refract: { avatar: { getCharacters, importPack, showCharactersFolder } }, addEventListener, removeEventListener })
+  vi.stubGlobal('window', { refract: { avatar: { getCharacters, importPack, showCharactersFolder } }, addEventListener, removeEventListener, setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args) })
 })
 
 afterEach(() => {
@@ -240,6 +240,64 @@ describe('CharacterPicker import flow', () => {
     expect(after.importError).toBeUndefined()
   })
 
+  it('Given a successful import, When it runs, Then the order is import, reload, choose, and the announcement waits for the choice', async () => {
+    const view = await loadedPicker()
+    const order: string[] = []
+    importPack.mockImplementation(async () => (order.push('importPack'), { ok: true, value: PIXEL_PACK }))
+    getCharacters.mockImplementationOnce(async () => (order.push('getCharacters'), catalogue([...BUNDLED, PIXEL_PACK])))
+    setPersonalAgentCharacterId.mockImplementationOnce(async () => {
+      order.push(`select (announcement "${render().announcement}")`)
+    })
+    view.onImport('folder')
+    await settle()
+    expect(order).toEqual(['importPack', 'getCharacters', 'select (announcement "")'])
+    expect(render().announcement).toBe('Added Mine')
+  })
+
+  it('Given the reload fails, When the import succeeds, Then nothing is chosen or announced and the error shows', async () => {
+    const view = await loadedPicker()
+    importPack.mockResolvedValue({ ok: true, value: PIXEL_PACK })
+    getCharacters.mockResolvedValueOnce({ ok: false, error: { code: 'internal', message: 'down' } })
+    view.onImport('folder')
+    await settle()
+    const after = render()
+    expect(setPersonalAgentCharacterId).not.toHaveBeenCalled()
+    expect(after).toMatchObject({ importing: false, announcement: '' })
+    expect(after.importError).toBe("Couldn't add that character pack: something went wrong.")
+  })
+
+  it('Given choosing the new pack fails, When the import succeeds, Then nothing is announced and the error shows', async () => {
+    const view = await loadedPicker()
+    importPack.mockResolvedValue({ ok: true, value: PIXEL_PACK })
+    getCharacters.mockResolvedValueOnce(catalogue([...BUNDLED, PIXEL_PACK]))
+    setPersonalAgentCharacterId.mockRejectedValueOnce(new Error('store down'))
+    view.onImport('folder')
+    await settle()
+    expect(render()).toMatchObject({ importing: false, announcement: '', importError: "Couldn't add that character pack: something went wrong." })
+  })
+
+  it('Given the import call rejects, When it settles, Then the error shows, importing ends and no rejection escapes', async () => {
+    const view = await loadedPicker()
+    // Vitest fails the run on an unhandled rejection, so settling cleanly proves none escapes.
+    importPack.mockRejectedValue(new Error('ipc closed'))
+    view.onImport('zip')
+    await settle()
+    expect(render()).toMatchObject({ importing: false, importError: "Couldn't add that character pack: something went wrong." })
+  })
+
+  it('Given an announcement, When 5 seconds pass, Then it is cleared', async () => {
+    const view = await loadedPicker()
+    importPack.mockResolvedValue({ ok: true, value: PIXEL_PACK })
+    getCharacters.mockResolvedValueOnce(catalogue([...BUNDLED, PIXEL_PACK]))
+    view.onImport('folder')
+    await settle()
+    expect(render().announcement).toBe('Added Mine')
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(render().announcement).toBe('Added Mine')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(render().announcement).toBe('')
+  })
+
   it('Given the dialog is cancelled, When the import resolves with null, Then nothing changes', async () => {
     const view = await loadedPicker()
     importPack.mockResolvedValue({ ok: true, value: null })
@@ -258,7 +316,7 @@ describe('CharacterPicker import flow', () => {
     view.onImport('zip')
     await settle()
     const after = render()
-    expect(after.importError).toBe("Couldn't add bot-1: bot-1 is a built-in character. Rename your pack.")
+    expect(after.importError).toBe('bot-1 is a built-in character. Rename your pack.')
     expect(after.importing).toBe(false)
     expect(setPersonalAgentCharacterId).not.toHaveBeenCalled()
   })

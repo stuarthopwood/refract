@@ -32,6 +32,9 @@ function motionProblem(value: unknown): string | null {
   return null
 }
 
+// Hidden controls and bidi/zero-width characters can reorder or disguise a name in the picker; the Rust validator refuses the same set.
+const HIDDEN_CHARS = /[\p{Cc}\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u
+
 /** The first reason the wire manifest is unusable, or `null` when the character may render. */
 export function manifestProblem(value: unknown): string | null {
   const manifest = record(value)
@@ -61,6 +64,10 @@ export function manifestProblem(value: unknown): string | null {
   if (!emotionToFrame) return 'emotionToFrame missing'
   for (const emotion of ALL_AVATAR_EMOTIONS) {
     if (!isAvatarFrameKey(emotionToFrame[emotion])) return `emotionToFrame.${emotion} is not a frame key`
+  }
+  for (const field of ['name', 'shortName']) {
+    const text = manifest[field]
+    if (typeof text === 'string' && HIDDEN_CHARS.test(text)) return `${field} has a control or hidden character`
   }
   return motionProblem(manifest.motion)
 }

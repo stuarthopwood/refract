@@ -23,38 +23,55 @@ export interface CharacterImport {
   startImport(kind: CharacterImportKind): void
 }
 
+/** How long "Added {name}" stays in the status region before it is cleared. */
+const ANNOUNCEMENT_MS = 5000
+// A failed call carries no rule of its own, so the generic "something went wrong" copy applies.
+const GENERIC_FAILURE = { code: 'internal', message: '' }
+
 export function useCharacterImport({ rescan, refresh, select }: CharacterImportOptions): CharacterImport {
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState<string>()
   const [announcement, setAnnouncement] = useState('')
   const running = useRef(false)
   const alive = useRef(true)
+  const announcementTimer = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     alive.current = true
     return () => {
       alive.current = false
+      clearTimeout(announcementTimer.current)
     }
   }, [])
 
+  const fail = () => setImportError(importErrorCopy(GENERIC_FAILURE))
+
   const run = async (kind: CharacterImportKind) => {
-    const result = await window.refract.avatar.importPack(kind)
-    if (!alive.current) return
-    if (!result.ok) {
-      setImportError(importErrorCopy({ code: result.error.code, message: result.error.message }))
-      return
+    try {
+      const result = await window.refract.avatar.importPack(kind)
+      if (!alive.current) return
+      if (!result.ok) {
+        setImportError(importErrorCopy({ code: result.error.code, message: result.error.message }))
+        return
+      }
+      const added = result.value
+      // A cancelled dialog is not an error and changes nothing.
+      if (added === null) return
+      if (!(await refresh())) return alive.current ? fail() : undefined
+      await select(added.id)
+      if (!alive.current) return
+      setAnnouncement(`Added ${added.shortName}`)
+      announcementTimer.current = window.setTimeout(() => setAnnouncement(''), ANNOUNCEMENT_MS)
+    } catch {
+      if (alive.current) fail()
     }
-    const added = result.value
-    // A cancelled dialog is not an error and changes nothing.
-    if (added === null) return
-    if (await refresh()) await select(added.id)
-    if (alive.current) setAnnouncement(`Added ${added.shortName}`)
   }
 
   const startImport = (kind: CharacterImportKind) => {
     if (running.current) return
     running.current = true
     rescan.current?.abort()
+    clearTimeout(announcementTimer.current)
     setImporting(true)
     setImportError(undefined)
     setAnnouncement('')

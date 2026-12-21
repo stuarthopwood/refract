@@ -236,6 +236,14 @@ describe('drawCharacter idle motion (FR-086)', () => {
     expect([state.bobY, state.tilt, state.topBendX]).toEqual([0, 0, 0])
   })
 
+  it.each<AvatarMotion['idle']>(['none', 'float', 'sway'])('Given an idle motion of %s, When drawn mid-cycle, Then the body does not bulge', (idle) => {
+    expect(settle({ idle, blink: true }, 0.71).breathBulge).toBe(0)
+  })
+
+  it('Given breathe, When drawn mid-cycle, Then the body bulges', () => {
+    expect(settle({ idle: 'breathe', blink: true }, 0.71).breathBulge).toBeGreaterThan(0.9)
+  })
+
   it('Given float and reduced motion, When drawn, Then every ambient offset is zero', () => {
     const state = settle({ idle: 'float', blink: true }, 0.71, true)
     expect([state.bobY, state.tilt, state.topBendX]).toEqual([0, 0, 0])

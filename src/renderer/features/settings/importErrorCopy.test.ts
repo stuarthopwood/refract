@@ -6,20 +6,24 @@ import { importErrorCopy } from './importErrorCopy'
 const fail = (code: string, message = '', name?: string) => importErrorCopy({ code, message }, name)
 
 describe('importErrorCopy', () => {
-  it('Given a collision with a built-in character, When formatted, Then it names the id and says to rename the pack', () => {
-    expect(fail('character-import-exists-builtin', 'juno')).toBe("Couldn't add juno: juno is a built-in character. Rename your pack.")
+  it('Given a collision with a built-in character, When formatted, Then one sentence names the id and says to rename the pack', () => {
+    expect(fail('character-import-exists-builtin', 'juno')).toBe('juno is a built-in character. Rename your pack.')
   })
 
   it('Given a collision with an installed pack, When formatted, Then it points at Show characters folder', () => {
-    expect(fail('character-import-exists-installed', 'rivet-9')).toBe("Couldn't add rivet-9: rivet-9 is already installed. Rename your pack, or use Show characters folder to remove the old one.")
+    expect(fail('character-import-exists-installed', 'rivet-9')).toBe('rivet-9 is already installed. Rename your pack, or use Show characters folder to remove the old one.')
   })
 
   it('Given a collision with a folder that failed to load, When formatted, Then it says the folder could not load', () => {
-    expect(fail('character-import-exists-rejected', 'rivet-9')).toBe("Couldn't add rivet-9: A folder named rivet-9 is already in the characters folder and couldn't load.")
+    expect(fail('character-import-exists-rejected', 'rivet-9')).toBe("A folder named rivet-9 is already in the characters folder and couldn't load.")
   })
 
   it('Given a collision, When a different name is passed, Then the id in the message wins', () => {
-    expect(fail('character-import-exists-installed', 'rivet-9', 'My Pack')).toMatch(/^Couldn't add rivet-9: rivet-9 is already/)
+    expect(fail('character-import-exists-installed', 'rivet-9', 'My Pack')).toMatch(/^rivet-9 is already/)
+  })
+
+  it('Given a full characters folder, When formatted, Then it says the folder has too many items, not that there are too many packs', () => {
+    expect(fail('character-import-folder-full', '', 'Mine')).toBe("Couldn't add Mine: the characters folder has too many items. Use Show characters folder to tidy it.")
   })
 
   it('Given no name for the pack, When formatted, Then the copy says "that character pack"', () => {
@@ -37,10 +41,10 @@ describe('importErrorCopy', () => {
     expect(fail('character-import-invalid', 'bad', 'y'.repeat(40))).toBe(`Couldn't add ${'y'.repeat(40)}: bad`)
   })
 
-  it('Given a long id inside a collision tag, When formatted, Then both the name and the sentence use the capped id', () => {
+  it('Given a long id inside a collision tag, When formatted, Then the sentence uses the capped id', () => {
     const id = 'z'.repeat(60)
     const cut = `${'z'.repeat(40)}…`
-    expect(fail('character-import-exists-installed', id)).toBe(`Couldn't add ${cut}: ${cut} is already installed. Rename your pack, or use Show characters folder to remove the old one.`)
+    expect(fail('character-import-exists-installed', id)).toBe(`${cut} is already installed. Rename your pack, or use Show characters folder to remove the old one.`)
   })
 
   it('Given the pack limit, When formatted, Then the number comes from the shared limits and the copy says "character packs"', () => {
@@ -72,11 +76,16 @@ describe('importErrorCopy', () => {
     expect(fail('internal')).toBe("Couldn't add that character pack: something went wrong.")
   })
 
-  it('Given every import code, When formatted, Then each reads "Couldn\'t add" and none is empty after the colon', () => {
+  it('Given every import code, When formatted without a message, Then each has its own copy except the invalid code that passes the rule through', () => {
     for (const code of CHARACTER_IMPORT_ERROR_CODES) {
-      const copy = fail(code, 'a', 'a')
-      expect(copy.startsWith("Couldn't add a")).toBe(true)
-      expect(copy.split(': ')[1]?.trim().length).toBeGreaterThan(0)
+      const copy = fail(code, '', 'a')
+      expect(copy.trim().length).toBeGreaterThan(0)
+      if (code !== 'character-import-invalid') expect(copy).not.toContain('something went wrong')
     }
+  })
+
+  it('Given a code that is a lookalike of an import code, When formatted, Then it is not treated as one and the raw message follows', () => {
+    expect(fail('toString', 'raw message')).toBe("Couldn't add that character pack: raw message")
+    expect(fail('character-import-exists-builtin ', 'x')).toBe("Couldn't add that character pack: x")
   })
 })

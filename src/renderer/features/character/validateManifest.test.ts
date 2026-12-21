@@ -44,6 +44,28 @@ describe('manifestProblem for a user pack', () => {
   })
 })
 
+describe('manifestProblem for display names', () => {
+  it.each([
+    ['a newline', 'Rivet\nthe Robot'],
+    ['a NUL', 'Rivet\u0000'],
+    ['a DEL', 'Rivet\u007f'],
+    ['a C1 control', 'Rivet\u0085'],
+    ['a zero-width space', 'Riv\u200bet'],
+    ['a right-to-left mark', 'Rivet\u200f'],
+    ['a bidi override', '\u202eteviR'],
+    ['a word joiner', 'Riv\u2060et'],
+    ['a bidi isolate', 'Rivet\u2066'],
+    ['a byte order mark', '\ufeffRivet']
+  ])('Given a name or short name with %s, When validated, Then the character is refused', (_label, bad) => {
+    expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: bad, shortName: 'Rivet' }))).not.toBeNull()
+    expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: 'Rivet', shortName: bad }))).not.toBeNull()
+  })
+
+  it('Given names with spaces, accents and emoji, When validated, Then they are accepted', () => {
+    expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: 'Zoë the Robot 🤖', shortName: 'Zoë' }))).toBeNull()
+  })
+})
+
 describe('manifestProblem for the motion block', () => {
   it.each(['none', 'breathe', 'float', 'sway'])('Given an idle motion of %s, When validated, Then it has no problem', (idle) => {
     expect(manifestProblem(withChange((m) => (m.motion = { idle, blink: false })))).toBeNull()

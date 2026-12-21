@@ -299,7 +299,7 @@ function advance(state: AnimationState, input: DrawInput, dt: number): Animation
   next.squashY = clamp(damp(next.squashY, springSquashY, 14, dt), 0.8, 1.25)
   next.topBendX = damp(next.topBendX, targets.topBendX, 10, dt)
   next.tilt = damp(next.tilt, targets.tilt, 10, dt)
-  next.breathBulge = Math.sin(input.elapsed * 2.2)
+  next.breathBulge = input.motion?.idle === 'breathe' ? Math.sin(input.elapsed * 2.2) : 0
   next.jitterX = targets.jitterX
   next.blinkL = damp(next.blinkL, targets.blinkL, 22, dt)
   next.blinkR = damp(next.blinkR, targets.blinkR, 22, dt)

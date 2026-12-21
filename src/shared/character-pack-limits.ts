@@ -5,6 +5,7 @@ export const CHARACTER_PACK_LIMITS = {
   manifestMaxBytes: 64 * 1024,
   idMaxChars: 40,
   maxPacks: 50,
+  maxFolderEntries: 1000,
   archiveMaxBytes: 20 * 1024 * 1024,
   archiveMaxEntries: 8
 } as const
