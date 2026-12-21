@@ -86,7 +86,9 @@ export interface AvatarCharacterSummary {
 /** `IpcError` codes of a refused `avatar.importPack`; the message names the rule, the pack id and Refract's fixed file names only. */
 export const CHARACTER_IMPORT_ERROR_CODES = [
   'character-import-invalid',
-  'character-import-exists',
+  'character-import-exists-builtin',
+  'character-import-exists-installed',
+  'character-import-exists-rejected',
   'character-import-limit',
   'character-import-too-large',
   'character-import-unsupported',

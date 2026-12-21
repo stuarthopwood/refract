@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { CHARACTER_PACK_LIMITS } from '../../../shared/character-pack-limits'
+import { CHARACTER_IMPORT_ERROR_CODES } from '../../../shared/ipc-avatar'
+import { importErrorCopy } from './importErrorCopy'
+
+const fail = (code: string, message = '', name?: string) => importErrorCopy({ code, message }, name)
+
+describe('importErrorCopy', () => {
+  it('Given a collision with a built-in character, When formatted, Then it names the id and says to rename the pack', () => {
+    expect(fail('character-import-exists-builtin', 'juno')).toBe("Couldn't add juno: juno is a built-in character. Rename your pack.")
+  })
+
+  it('Given a collision with an installed pack, When formatted, Then it points at Show characters folder', () => {
+    expect(fail('character-import-exists-installed', 'rivet-9')).toBe("Couldn't add rivet-9: rivet-9 is already installed. Rename your pack, or use Show characters folder to remove the old one.")
+  })
+
+  it('Given a collision with a folder that failed to load, When formatted, Then it says the folder could not load', () => {
+    expect(fail('character-import-exists-rejected', 'rivet-9')).toBe("Couldn't add rivet-9: A folder named rivet-9 is already in the characters folder and couldn't load.")
+  })
+
+  it('Given a collision, When a different name is passed, Then the id in the message wins', () => {
+    expect(fail('character-import-exists-installed', 'rivet-9', 'My Pack')).toMatch(/^Couldn't add rivet-9: rivet-9 is already/)
+  })
+
+  it('Given no name for the pack, When formatted, Then the copy says "that character pack"', () => {
+    expect(fail('character-import-not-a-pack')).toMatch(/^Couldn't add that character pack: /)
+  })
+
+  it('Given a name over 40 characters, When formatted, Then it is cut at 40 with an ellipsis', () => {
+    const name = 'x'.repeat(CHARACTER_PACK_LIMITS.idMaxChars + 15)
+    const copy = fail('character-import-invalid', 'the id is not valid', name)
+    expect(copy.startsWith(`Couldn't add ${'x'.repeat(CHARACTER_PACK_LIMITS.idMaxChars)}…: `)).toBe(true)
+    expect(copy).not.toContain('x'.repeat(CHARACTER_PACK_LIMITS.idMaxChars + 1))
+  })
+
+  it('Given a name of exactly 40 characters, When formatted, Then it is shown whole', () => {
+    expect(fail('character-import-invalid', 'bad', 'y'.repeat(40))).toBe(`Couldn't add ${'y'.repeat(40)}: bad`)
+  })
+
+  it('Given a long id inside a collision tag, When formatted, Then both the name and the sentence use the capped id', () => {
+    const id = 'z'.repeat(60)
+    const cut = `${'z'.repeat(40)}…`
+    expect(fail('character-import-exists-installed', id)).toBe(`Couldn't add ${cut}: ${cut} is already installed. Rename your pack, or use Show characters folder to remove the old one.`)
+  })
+
+  it('Given the pack limit, When formatted, Then the number comes from the shared limits and the copy says "character packs"', () => {
+    expect(fail('character-import-limit')).toBe(`Couldn't add that character pack: you already have ${CHARACTER_PACK_LIMITS.maxPacks} character packs. Remove one with Show characters folder, then try again.`)
+  })
+
+  it('Given a too-large pack, When formatted, Then every size comes from the shared limits', () => {
+    expect(fail('character-import-too-large')).toBe("Couldn't add that character pack: a zip can be up to 20 MiB, each picture up to 2 MiB at 512 by 512 pixels, and manifest.json up to 64 KiB.")
+  })
+
+  it('Given an unsupported archive, When formatted, Then the entry limit comes from the shared limits', () => {
+    expect(fail('character-import-unsupported')).toBe(`Couldn't add that character pack: a zip may hold at most ${CHARACTER_PACK_LIMITS.archiveMaxEntries} plain files, with no folders or encryption. Use a folder pack instead.`)
+  })
+
+  it('Given a folder that is not a pack, When formatted, Then it says what a character pack needs', () => {
+    expect(fail('character-import-not-a-pack')).toBe("Couldn't add that character pack: it needs manifest.json and the six pictures it names. Pick the folder that holds them.")
+  })
+
+  it('Given an unreadable archive, When formatted, Then it says it could not be read', () => {
+    expect(fail('character-import-unreadable')).toBe("Couldn't add that character pack: the file or folder couldn't be read.")
+  })
+
+  it('Given an invalid pack, When formatted, Then the backend rule is the reason', () => {
+    expect(fail('character-import-invalid', 'idle.png is larger than 2 MiB', 'rivet-9')).toBe("Couldn't add rivet-9: idle.png is larger than 2 MiB")
+  })
+
+  it('Given a code outside the import set, When formatted, Then the backend message follows the generic lead', () => {
+    expect(fail('internal', 'disk full')).toBe("Couldn't add that character pack: disk full")
+    expect(fail('internal')).toBe("Couldn't add that character pack: something went wrong.")
+  })
+
+  it('Given every import code, When formatted, Then each reads "Couldn\'t add" and none is empty after the colon', () => {
+    for (const code of CHARACTER_IMPORT_ERROR_CODES) {
+      const copy = fail(code, 'a', 'a')
+      expect(copy.startsWith("Couldn't add a")).toBe(true)
+      expect(copy.split(': ')[1]?.trim().length).toBeGreaterThan(0)
+    }
+  })
+})
