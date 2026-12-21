@@ -18,6 +18,8 @@ const FRAMES: [&str; 6] = [
     "concerned",
 ];
 const SECRET: &str = "SECRET-TOKEN-123";
+/// The wording shared by the folder, frame and manifest link rejections.
+const LINK_REASON: &str = "link, which Refract never follows";
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -439,46 +441,75 @@ fn a_junction_as_the_pack_folder_is_rejected() {
     let real = write_pack(&data, "real");
     let link = characters_dir(&data).join("linked");
     test_scratch::make_junction(&link, &real);
+    // The target's id equals the linked name, so only the link check can reject it.
     fs::write(real.join("manifest.json"), manifest("linked").to_string()).unwrap();
     let scan = scan(&data, &[]);
     assert_eq!(scan.packs.len(), 0, "{:?}", scan.packs);
     let row = scan.rejected.iter().find(|r| r.folder == "linked").unwrap();
     assert_eq!(row.file, None);
-    assert!(row.reason.contains("link"), "{}", row.reason);
+    assert!(row.reason.contains(LINK_REASON), "{}", row.reason);
 }
 
 #[cfg(windows)]
 #[test]
-fn a_junction_as_a_frame_or_the_manifest_is_rejected() {
-    for name in ["idle.png", "manifest.json"] {
-        let data = data_dir();
-        let dir = write_pack(&data, "rivet");
-        let target = test_scratch::path("elsewhere");
-        fs::create_dir_all(&target).unwrap();
-        fs::remove_file(dir.join(name)).unwrap();
-        test_scratch::make_junction(&dir.join(name), &target);
-        let scan = scan(&data, &[]);
-        let row = only_rejection(&scan);
-        assert_eq!(row.file.as_deref(), Some(name));
-        assert!(row.reason.contains("link"), "{}", row.reason);
-    }
+fn a_junctioned_frame_is_rejected() {
+    let data = data_dir();
+    let dir = write_pack(&data, "rivet");
+    let target = test_scratch::path("elsewhere");
+    fs::create_dir_all(&target).unwrap();
+    fs::remove_file(dir.join("idle.png")).unwrap();
+    test_scratch::make_junction(&dir.join("idle.png"), &target);
+    let scan = scan(&data, &[]);
+    let row = only_rejection(&scan);
+    assert_eq!(row.file.as_deref(), Some("idle.png"));
+    assert!(row.reason.contains(LINK_REASON), "{}", row.reason);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_junctioned_manifest_is_rejected() {
+    let data = data_dir();
+    let dir = write_pack(&data, "rivet");
+    let target = test_scratch::path("elsewhere");
+    fs::create_dir_all(&target).unwrap();
+    // A junction is a directory, so only the link check can name it before the manifest is parsed.
+    fs::remove_file(dir.join("manifest.json")).unwrap();
+    test_scratch::make_junction(&dir.join("manifest.json"), &target);
+    let scan = scan(&data, &[]);
+    let row = only_rejection(&scan);
+    assert_eq!(row.file.as_deref(), Some("manifest.json"));
+    assert!(row.reason.contains(LINK_REASON), "{}", row.reason);
 }
 
 #[cfg(unix)]
 #[test]
-fn a_symlink_as_a_frame_or_the_manifest_is_rejected() {
-    for name in ["idle.png", "manifest.json"] {
-        let data = data_dir();
-        let dir = write_pack(&data, "rivet");
-        let outside = test_scratch::path("outside");
-        fs::copy(dir.join(name), &outside).unwrap();
-        fs::remove_file(dir.join(name)).unwrap();
-        std::os::unix::fs::symlink(&outside, dir.join(name)).unwrap();
-        let scan = scan(&data, &[]);
-        let row = only_rejection(&scan);
-        assert_eq!(row.file.as_deref(), Some(name));
-        assert!(row.reason.contains("link"), "{}", row.reason);
-    }
+fn a_symlinked_frame_is_rejected() {
+    let data = data_dir();
+    let dir = write_pack(&data, "rivet");
+    let outside = test_scratch::path("outside");
+    fs::copy(dir.join("idle.png"), &outside).unwrap();
+    fs::remove_file(dir.join("idle.png")).unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("idle.png")).unwrap();
+    let scan = scan(&data, &[]);
+    let row = only_rejection(&scan);
+    assert_eq!(row.file.as_deref(), Some("idle.png"));
+    assert!(row.reason.contains(LINK_REASON), "{}", row.reason);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_manifest_is_rejected() {
+    let data = data_dir();
+    let dir = write_pack(&data, "rivet");
+    let outside = test_scratch::path("outside");
+    // The target is a valid manifest with a matching id, so only the link check can reject it.
+    fs::copy(dir.join("manifest.json"), &outside).unwrap();
+    fs::remove_file(dir.join("manifest.json")).unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("manifest.json")).unwrap();
+    let scan = scan(&data, &[]);
+    let row = only_rejection(&scan);
+    assert_eq!(row.file.as_deref(), Some("manifest.json"));
+    assert!(row.reason.contains(LINK_REASON), "{}", row.reason);
 }
 
 #[cfg(unix)]
@@ -487,9 +518,13 @@ fn a_symlink_as_the_pack_folder_is_rejected() {
     let data = data_dir();
     let real = write_pack(&data, "real");
     std::os::unix::fs::symlink(&real, characters_dir(&data).join("linked")).unwrap();
+    // The target's id equals the linked name, so only the link check can reject it.
+    fs::write(real.join("manifest.json"), manifest("linked").to_string()).unwrap();
     let scan = scan(&data, &[]);
+    assert_eq!(scan.packs.len(), 0, "{:?}", scan.packs);
     let row = scan.rejected.iter().find(|r| r.folder == "linked").unwrap();
     assert_eq!(row.file, None);
+    assert!(row.reason.contains(LINK_REASON), "{}", row.reason);
 }
 
 #[test]
@@ -549,10 +584,12 @@ fn read_frame_data_url_rejects_a_junctioned_pack_folder() {
     let data = data_dir();
     let real = write_pack(&data, "real");
     test_scratch::make_junction(&characters_dir(&data).join("linked"), &real);
-    assert!(matches!(
-        read_frame_data_url(&data, &[], "linked", AvatarFrameKey::Idle),
-        Err(FrameError::Invalid(_))
-    ));
+    // The target's id equals the linked name, so only the link check can reject it.
+    fs::write(real.join("manifest.json"), manifest("linked").to_string()).unwrap();
+    match read_frame_data_url(&data, &[], "linked", AvatarFrameKey::Idle) {
+        Err(FrameError::Invalid(reason)) => assert!(reason.contains(LINK_REASON), "{reason}"),
+        other => panic!("expected a link rejection, got {other:?}"),
+    }
 }
 
 #[test]
