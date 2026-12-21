@@ -95,7 +95,7 @@ sha2 = "0.10.8"
 bzip2 = "0.6"
 tar = "0.4"
 # Character pack import (#3009) reads a zip entry by entry; only the zlib-rs inflater, no extract.
-zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # Away Mode (#2031): folds a fullwidth or compatibility-form option label ("Ｎｏ") to plain text
 # before the safe-answer match.
