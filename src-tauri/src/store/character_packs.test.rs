@@ -246,7 +246,7 @@ fn a_frame_over_2_mib_is_rejected_and_one_at_2_mib_is_not() {
     assert_eq!(scan(&data, &[]).packs.len(), 1);
 
     at_limit.push(0);
-    fs::write(dir.join("excited.png"), &at_limit).unwrap();
+    fs::write(dir.join("excited.png"), at_limit).unwrap();
     let scan = scan(&data, &[]);
     let row = only_rejection(&scan);
     assert_eq!(row.file.as_deref(), Some("excited.png"));
@@ -412,7 +412,7 @@ fn read_frame_data_url_returns_the_frame_bytes_as_a_png_data_url() {
     let url = read_frame_data_url(&data, &[], "rivet", "excited").unwrap();
     assert_eq!(
         url,
-        format!("data:image/png;base64,{}", BASE64.encode(&bytes))
+        format!("data:image/png;base64,{}", BASE64.encode(bytes))
     );
 }
 
