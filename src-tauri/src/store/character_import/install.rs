@@ -42,8 +42,12 @@ pub(super) fn install(
         return Err(ImportError::ExistsInstalled(id.to_string()));
     }
     fs::rename(&staging.0, &target).map_err(|err| {
-        log::warn!("character import rename failed: {err}");
-        ImportError::ExistsInstalled(id.to_string())
+        // A concurrent writer outside our lock may have taken the slot; any other failure is ours.
+        if fs::symlink_metadata(&target).is_ok() {
+            ImportError::ExistsInstalled(id.to_string())
+        } else {
+            unwritable(&err)
+        }
     })
 }
 

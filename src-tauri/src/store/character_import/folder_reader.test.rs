@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use crate::store::character_fixtures::{manifest_json, png, write_pack};
 use crate::store::character_packs::{MAX_FRAME_BYTES, MAX_MANIFEST_BYTES};
 use crate::test_scratch;
 
@@ -17,61 +18,14 @@ const FRAMES: [&str; 6] = [
     "concerned",
 ];
 
-fn png() -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.extend_from_slice(&13u32.to_be_bytes());
-    bytes.extend_from_slice(b"IHDR");
-    bytes.extend_from_slice(&512u32.to_be_bytes());
-    bytes.extend_from_slice(&512u32.to_be_bytes());
-    bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
-    bytes
-}
-
 fn manifest() -> serde_json::Value {
-    json!({
-        "schemaVersion": "1.0.0",
-        "id": "rivet",
-        "name": "Rivet character",
-        "shortName": "Rivet",
-        "isTransparent": true,
-        "canvasResolution": 512,
-        "accentHex": "#59cfc0",
-        "chatCrop": { "scale": 1.32, "focusY": 0.49 },
-        "landmarks": {
-            "origin": "bottom-left-uv",
-            "leftEyeUV": [0.434, 0.582],
-            "rightEyeUV": [0.654, 0.584],
-            "eyeRadiusUV": [0.046, 0.024],
-            "mouthUV": [0.549, 0.525],
-            "mouthRadiusUV": [0.034, 0.012],
-            "lidColorLinear": [0.22, 0.24, 0.28]
-        },
-        "frames": {
-            "idle": "idle.png",
-            "working": "working.png",
-            "thinking": "thinking.png",
-            "excited": "excited.png",
-            "surprised": "surprised.png",
-            "concerned": "concerned.png"
-        },
-        "emotionToFrame": {
-            "idle": "idle", "happy": "idle", "listening": "idle", "sleepy": "idle",
-            "working": "working",
-            "thinking": "thinking", "waiting": "thinking", "smug": "thinking",
-            "excited": "excited", "amused": "excited",
-            "surprised": "surprised", "confused": "surprised",
-            "concerned": "concerned", "sad": "concerned"
-        }
-    })
+    serde_json::from_str(&manifest_json("rivet")).unwrap()
 }
 
 fn pack_dir() -> PathBuf {
     let dir = test_scratch::path("pack");
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("manifest.json"), manifest().to_string()).unwrap();
-    for frame in FRAMES {
-        fs::write(dir.join(format!("{frame}.png")), png()).unwrap();
-    }
+    write_pack(&dir, "rivet");
     dir
 }
 
@@ -96,11 +50,14 @@ fn reads_the_manifest_and_every_frame() {
     let dir = pack_dir();
     let pack = read_folder(&dir).unwrap();
     assert_eq!(pack.manifest.id, "rivet");
-    assert_eq!(pack.manifest_raw, fs::read(dir.join("manifest.json")).unwrap());
+    assert_eq!(
+        pack.manifest_raw,
+        fs::read(dir.join("manifest.json")).unwrap()
+    );
     assert_eq!(pack.frames.len(), FRAMES.len());
     for (name, bytes) in &pack.frames {
         assert!(name.ends_with(".png"), "{name}");
-        assert_eq!(bytes, &png());
+        assert_eq!(bytes, &png(512, 512));
     }
 }
 
@@ -131,7 +88,11 @@ fn an_unparseable_manifest_is_not_a_pack() {
 #[test]
 fn an_oversized_manifest_is_too_large() {
     let dir = pack_dir();
-    fs::write(dir.join("manifest.json"), vec![b' '; MAX_MANIFEST_BYTES as usize + 1]).unwrap();
+    fs::write(
+        dir.join("manifest.json"),
+        vec![b' '; MAX_MANIFEST_BYTES as usize + 1],
+    )
+    .unwrap();
     assert!(matches!(read_folder(&dir), Err(ImportError::TooLarge(_))));
 }
 
@@ -141,7 +102,7 @@ fn a_frame_not_named_by_the_fixed_rule_is_invalid() {
     let mut doc = manifest();
     doc["frames"]["idle"] = json!("my-idle.png");
     fs::write(dir.join("manifest.json"), doc.to_string()).unwrap();
-    fs::write(dir.join("my-idle.png"), png()).unwrap();
+    fs::write(dir.join("my-idle.png"), png(512, 512)).unwrap();
     assert!(matches!(read_folder(&dir), Err(ImportError::Invalid(_))));
 }
 
@@ -159,7 +120,7 @@ fn a_missing_frame_is_invalid() {
 #[test]
 fn an_oversized_frame_is_too_large_and_one_at_the_cap_is_not() {
     let dir = pack_dir();
-    let mut at_cap = png();
+    let mut at_cap = png(512, 512);
     at_cap.resize(MAX_FRAME_BYTES as usize, 0);
     fs::write(dir.join("working.png"), &at_cap).unwrap();
     assert!(read_folder(&dir).is_ok());
@@ -177,15 +138,24 @@ fn a_frame_that_is_a_directory_is_invalid() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs symlink privilege")]
 fn a_symlinked_frame_is_invalid() {
     let dir = pack_dir();
     let outside = test_scratch::path("outside.png");
-    fs::write(&outside, png()).unwrap();
+    fs::write(&outside, png(512, 512)).unwrap();
     fs::remove_file(dir.join("idle.png")).unwrap();
-    // Creating a symlink needs a privilege some Windows accounts lack; nothing to assert then.
-    if symlink_file(&outside, &dir.join("idle.png")).is_err() {
-        return;
-    }
+    symlink_file(&outside, &dir.join("idle.png")).unwrap();
+    assert!(matches!(read_folder(&dir), Err(ImportError::Invalid(_))));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_frame_that_is_a_junction_is_invalid() {
+    let dir = pack_dir();
+    let target = test_scratch::path("junction-target");
+    fs::create_dir_all(&target).unwrap();
+    fs::remove_file(dir.join("idle.png")).unwrap();
+    test_scratch::make_junction(&dir.join("idle.png"), &target);
     assert!(matches!(read_folder(&dir), Err(ImportError::Invalid(_))));
 }
 
@@ -209,8 +179,6 @@ fn a_linked_folder_is_invalid() {
     #[cfg(windows)]
     test_scratch::make_junction(&link, &dir);
     #[cfg(unix)]
-    if std::os::unix::fs::symlink(&dir, &link).is_err() {
-        return;
-    }
+    std::os::unix::fs::symlink(&dir, &link).unwrap();
     assert!(matches!(read_folder(&link), Err(ImportError::Invalid(_))));
 }

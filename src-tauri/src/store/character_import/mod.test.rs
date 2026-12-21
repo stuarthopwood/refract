@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use crate::store::character_fixtures::{manifest_json, png};
 use crate::store::character_packs::{characters_dir, scan, MANIFEST_FILE, MAX_ENTRIES, MAX_PACKS};
 use crate::test_scratch;
 
@@ -18,65 +19,19 @@ const FRAMES: [&str; 6] = [
 ];
 const BUNDLED: &[&str] = &["bot-1"];
 
-fn png(width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.extend_from_slice(&13u32.to_be_bytes());
-    bytes.extend_from_slice(b"IHDR");
-    bytes.extend_from_slice(&width.to_be_bytes());
-    bytes.extend_from_slice(&height.to_be_bytes());
-    bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
-    bytes
-}
-
-fn manifest(id: &str) -> serde_json::Value {
-    json!({
-        "schemaVersion": "1.0.0",
-        "id": id,
-        "name": "Rivet character",
-        "shortName": "Rivet",
-        "isTransparent": true,
-        "canvasResolution": 512,
-        "accentHex": "#59cfc0",
-        "chatCrop": { "scale": 1.32, "focusY": 0.49 },
-        "landmarks": {
-            "origin": "bottom-left-uv",
-            "leftEyeUV": [0.434, 0.582],
-            "rightEyeUV": [0.654, 0.584],
-            "eyeRadiusUV": [0.046, 0.024],
-            "mouthUV": [0.549, 0.525],
-            "mouthRadiusUV": [0.034, 0.012],
-            "lidColorLinear": [0.22, 0.24, 0.28]
-        },
-        "frames": {
-            "idle": "idle.png",
-            "working": "working.png",
-            "thinking": "thinking.png",
-            "excited": "excited.png",
-            "surprised": "surprised.png",
-            "concerned": "concerned.png"
-        },
-        "emotionToFrame": {
-            "idle": "idle", "happy": "idle", "listening": "idle", "sleepy": "idle",
-            "working": "working",
-            "thinking": "thinking", "waiting": "thinking", "smug": "thinking",
-            "excited": "excited", "amused": "excited",
-            "surprised": "surprised", "confused": "surprised",
-            "concerned": "concerned", "sad": "concerned"
-        }
-    })
-}
-
 fn data_dir() -> PathBuf {
     let dir = test_scratch::path("data");
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-/// A pack folder outside the data dir, as the developer would pick it.
+/// A pack folder outside the data dir, as the developer would pick it; `id` is written as given.
 fn source(id: &str, side: u32) -> ImportSource {
-    let dir = test_scratch::path(format!("src-{id}"));
+    let dir = test_scratch::path("src");
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join(MANIFEST_FILE), manifest(id).to_string()).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&manifest_json("rivet")).unwrap();
+    doc["id"] = json!(id);
+    fs::write(dir.join(MANIFEST_FILE), doc.to_string()).unwrap();
     for frame in FRAMES {
         fs::write(dir.join(format!("{frame}.png")), png(side, side)).unwrap();
     }
@@ -245,6 +200,76 @@ fn a_root_holding_the_entry_cap_is_refused_and_left_untouched() {
     assert!(staging_dirs(&data).is_empty());
 }
 
+#[test]
+fn unsafe_ids_are_invalid_and_leave_the_data_dir_untouched() {
+    let data = data_dir();
+    let too_long = "x".repeat(41);
+    for id in [
+        "../x",
+        "a/b",
+        "a\\b",
+        "Rivet",
+        "-x",
+        too_long.as_str(),
+        "c:x",
+        "rivet.",
+    ] {
+        let refused = import(&data, id);
+        assert!(
+            matches!(refused, Err(ImportError::Invalid(_))),
+            "{id:?}: {refused:?}"
+        );
+    }
+    assert!(listing(&data).is_empty(), "{:?}", listing(&data));
+}
+
+#[test]
+fn an_empty_id_is_refused_and_leaves_the_data_dir_untouched() {
+    let data = data_dir();
+    let refused = import(&data, "");
+    assert!(
+        matches!(
+            refused,
+            Err(ImportError::NotAPack(_) | ImportError::Invalid(_))
+        ),
+        "{refused:?}"
+    );
+    assert!(listing(&data).is_empty(), "{:?}", listing(&data));
+}
+
+#[test]
+fn a_forty_character_id_is_accepted() {
+    let data = data_dir();
+    let id = "x".repeat(40);
+    assert_eq!(import(&data, &id).unwrap().id, id);
+    assert_eq!(scanned_ids(&data), [id]);
+}
+
+#[test]
+fn two_imports_of_one_id_install_once_and_leave_no_staging() {
+    for _ in 0..8 {
+        let data = data_dir();
+        let sources = [source("rivet", 512), source("rivet", 512)];
+        let data = &data;
+        let mut results: Vec<Result<ImportedPack, ImportError>> = std::thread::scope(|scope| {
+            let workers: Vec<_> = sources
+                .into_iter()
+                .map(|src| scope.spawn(move || import_pack(data, BUNDLED, src)))
+                .collect();
+            workers.into_iter().map(|w| w.join().unwrap()).collect()
+        });
+        let data = data.as_path();
+        results.sort_by_key(|result| result.is_err());
+        assert!(results[0].is_ok(), "{results:?}");
+        assert_eq!(
+            results[1],
+            Err(ImportError::ExistsInstalled("rivet".into()))
+        );
+        assert!(staging_dirs(data).is_empty());
+        assert_eq!(scanned_ids(data), ["rivet"]);
+    }
+}
+
 const V4: &str = "0a1b2c3d4e5f4a6b8c7d8e9f0a1b2c3d";
 const VERSION_ONE: &str = "0a1b2c3d4e5f1a6b8c7d8e9f0a1b2c3d";
 const VARIANT_ZERO: &str = "0a1b2c3d4e5f4a6b0c7d8e9f0a1b2c3d";
@@ -294,11 +319,8 @@ fn a_linked_staging_name_is_kept_and_its_target_untouched() {
     let link = data.join(format!("character-import-{V4}"));
     #[cfg(windows)]
     test_scratch::make_junction(&link, &target);
-    // Creating a symlink may need a privilege the account lacks; nothing to assert then.
     #[cfg(unix)]
-    if std::os::unix::fs::symlink(&target, &link).is_err() {
-        return;
-    }
+    std::os::unix::fs::symlink(&target, &link).unwrap();
     import(&data, "rivet").unwrap();
     assert!(target.join(MANIFEST_FILE).exists());
     assert!(fs::symlink_metadata(&link).is_ok());

@@ -42,14 +42,17 @@ pub(super) fn read_folder(path: &Path) -> Result<PackBytes, ImportError> {
 
     let mut frames = Vec::with_capacity(manifest.frames.len());
     for file in manifest.frames.values() {
-        let bytes = read_regular(&path.join(file), MAX_FRAME_BYTES).map_err(|fault| match fault {
-            Fault::Missing => ImportError::Invalid(format!("frame {file} is missing")),
-            Fault::NotRegular => {
-                ImportError::Invalid(format!("frame {file} is not a regular file"))
-            }
-            Fault::TooLarge => ImportError::TooLarge(format!("frame {file} is larger than 2 MiB")),
-            Fault::Io => ImportError::Unreadable(format!("frame {file} cannot be read")),
-        })?;
+        let bytes =
+            read_regular(&path.join(file), MAX_FRAME_BYTES).map_err(|fault| match fault {
+                Fault::Missing => ImportError::Invalid(format!("frame {file} is missing")),
+                Fault::NotRegular => {
+                    ImportError::Invalid(format!("frame {file} is not a regular file"))
+                }
+                Fault::TooLarge => {
+                    ImportError::TooLarge(format!("frame {file} is larger than 2 MiB"))
+                }
+                Fault::Io => ImportError::Unreadable(format!("frame {file} cannot be read")),
+            })?;
         frames.push((file.to_string(), bytes));
     }
 
@@ -78,23 +81,43 @@ fn check_root(path: &Path) -> Result<(), ImportError> {
     Ok(())
 }
 
-/// A regular, non-link file read to EOF at most `cap` bytes; the opened handle is checked again
-/// so a swap between the path check and the open is not followed.
+/// A regular, non-link file read to EOF at most `cap` bytes. The path check gives a clean refusal;
+/// on Windows the open itself never follows a reparse point and the opened handle is checked, so a
+/// link swapped in after the check is refused. Elsewhere (no `libc` dependency for `O_NOFOLLOW`)
+/// only the handle's file type is re-checked, so a swap in that window is not closed.
 fn read_regular(path: &Path, cap: u64) -> Result<Vec<u8>, Fault> {
     let meta = fs::symlink_metadata(path).map_err(fault_of)?;
     if is_reparse_point(&meta) || !meta.is_file() {
         return Err(Fault::NotRegular);
     }
-    let file = File::open(path).map_err(fault_of)?;
-    if !file.metadata().map_err(fault_of)?.is_file() {
+    let file = open_without_following(path).map_err(fault_of)?;
+    let opened = file.metadata().map_err(fault_of)?;
+    if is_reparse_point(&opened) || !opened.is_file() {
         return Err(Fault::NotRegular);
     }
     let mut bytes = Vec::new();
-    file.take(cap + 1).read_to_end(&mut bytes).map_err(fault_of)?;
+    file.take(cap + 1)
+        .read_to_end(&mut bytes)
+        .map_err(fault_of)?;
     if bytes.len() as u64 > cap {
         return Err(Fault::TooLarge);
     }
     Ok(bytes)
+}
+
+#[cfg(windows)]
+fn open_without_following(path: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+}
+
+#[cfg(not(windows))]
+fn open_without_following(path: &Path) -> io::Result<File> {
+    File::open(path)
 }
 
 fn fault_of(err: io::Error) -> Fault {

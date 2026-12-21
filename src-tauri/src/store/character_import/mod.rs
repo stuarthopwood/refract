@@ -92,7 +92,7 @@ fn check_pack(pack: &PackBytes, bundled_ids: &[&str]) -> Result<(), ImportError>
     Ok(())
 }
 
-/// Windows cannot create a folder with a device name, so such a pack could never install.
+/// Windows cannot create a folder with a device name (`con`, `com1`), so such a pack never installs.
 fn is_reserved_name(id: &str) -> bool {
     matches!(id, "con" | "prn" | "aux" | "nul")
         || (id.len() == 4
