@@ -122,6 +122,16 @@ async fn entries_with_no_id_or_an_unsafe_id_are_skipped() {
 }
 
 #[tokio::test]
+async fn a_custom_voice_id_or_voice_key_in_the_catalog_is_skipped() {
+    let fake = Fake::with_pages(vec![Ok(page(
+        r#"{"voices":[{"id":"Kore"},{"id":"voice_x"},{"id":"voicekey_x"}]}"#,
+    ))]);
+    let list = voices(&fake).list_prebuilt().await.unwrap();
+    let ids: Vec<&str> = list.iter().map(|v| v.id.as_str()).collect();
+    assert_eq!(ids, ["Kore"]);
+}
+
+#[tokio::test]
 async fn paging_stops_at_the_ten_page_cap() {
     let pages = (0..12)
         .map(|n| Ok(single(&format!("Voice{n}"), Some("more"))))

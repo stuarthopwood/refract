@@ -56,9 +56,21 @@ fn is_id_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '-')
 }
 
-/// A prebuilt voice name such as `Kore`: 1 to 64 letters, digits, `_` or `-`.
-pub fn is_prebuilt_name(name: &str) -> bool {
+/// Whether `name` is 1 to 64 letters, digits, `_` or `-`: the shape of a prebuilt name, a custom
+/// voice id or a voice key alike.
+pub fn is_voice_name_shape(name: &str) -> bool {
     !name.is_empty() && name.len() <= 64 && name.chars().all(is_id_char)
+}
+
+/// A prebuilt voice name such as `Kore`: the name shape, and never a custom voice id or voice key,
+/// so the catalog, the setters and the migration share one rule.
+pub fn is_prebuilt_name(name: &str) -> bool {
+    is_voice_name_shape(name) && !is_custom_id(name)
+}
+
+/// A custom voice id (`voice_...`) or a stateless voice key (`voicekey_...`): never a prebuilt name.
+pub fn is_custom_id(id: &str) -> bool {
+    id.starts_with(CUSTOM_PREFIX) || id.starts_with(STATELESS_PREFIX)
 }
 
 #[cfg(test)]

@@ -61,3 +61,14 @@ fn prebuilt_names_are_short_and_url_safe() {
         assert!(!is_prebuilt_name(name), "{name:?}");
     }
 }
+
+#[test]
+fn a_custom_voice_id_or_voice_key_is_never_a_prebuilt_name() {
+    for name in ["voice_x", "voice_", "voicekey_x", "voicekey_"] {
+        assert!(!is_prebuilt_name(name), "{name:?}");
+        assert!(is_custom_id(name), "{name:?}");
+    }
+    assert!(is_prebuilt_name("voice"));
+    assert!(is_prebuilt_name("Voice_x"));
+    assert!(!is_custom_id("Kore"));
+}
