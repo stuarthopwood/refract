@@ -36,11 +36,7 @@ function unlisted(id: string, listLoaded: boolean): VoiceOption {
   return { id, name: id, label: listLoaded ? `${id}${NOT_AVAILABLE}` : id, stock, available: !listLoaded }
 }
 
-/**
- * The one picker's items: the fetched list (null while not loaded), then the saved custom voices, and nothing else.
- * A saved custom voice the list also carries shows once, as the saved one, which knows its check status.
- * A saved voice (unset reads as Orus) that neither holds stays selected, first, so the picker never changes it on its own.
- */
+/** The one picker's items: the fetched list (null while not loaded), then the saved custom voices; a saved voice neither holds stays selected, first. */
 export function mainVoiceOptions(list: GeminiVoice[] | null, customVoices: CustomVoice[], saved: string | undefined): VoiceOption[] {
   const savedIds = new Set(customVoices.map((voice) => voice.id))
   const options = [...(list ?? []).filter((voice) => !savedIds.has(voice.id)).map(fromListed), ...customVoices.map(fromCustom)]
@@ -48,10 +44,7 @@ export function mainVoiceOptions(list: GeminiVoice[] | null, customVoices: Custo
   return options.some((option) => option.id === selected) ? options : [unlisted(selected, list !== null), ...options]
 }
 
-/**
- * The Live fallback menu: only the stock entries of the list, no custom voice and no "any" entry.
- * With no list loaded it is the saved fallback and Orus, the two values the setter accepts then.
- */
+/** The Live fallback menu: stock entries only, no custom voice and no "any" entry; with no list it is the saved fallback and Orus, which the setter accepts then. */
 export function fallbackOptions(list: GeminiVoice[] | null, saved: string | undefined): VoiceOption[] {
   const selected = saved ?? DEFAULT_VOICE
   if (list === null) return [...(selected === DEFAULT_VOICE ? [] : [unlisted(selected, false)]), fromListed({ id: DEFAULT_VOICE, displayName: DEFAULT_VOICE, descriptor: null, stock: true })]

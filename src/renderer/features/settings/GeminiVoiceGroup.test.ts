@@ -8,7 +8,7 @@ import type { OptionSelect as OptionSelectComponent } from '@/components/OptionS
 import type { Button as ButtonComponent } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ToggleGroup as ToggleGroupComponent } from '@/components/ui/toggle-group'
-import type { IpcError } from '../../../shared/ipc'
+import type { IpcError, IpcErrorCode } from '../../../shared/ipc'
 import type { GeminiModelList } from '../../../shared/model'
 import { GeminiVoiceGroup } from './GeminiVoiceGroup'
 import { GEMINI_TERMS_URL } from './gemini-voice-text'

@@ -574,12 +574,15 @@ describe('Gemini voices (#2932, FR-V1 to FR-V6)', () => {
     it('reloadVoices_shows_loading_while_it_retries_then_settles_on_the_new_answer', async () => {
       bridge.geminiListVoices.mockResolvedValueOnce(fail('gemini_offline'))
       await store().loadVoices()
-      const gate = Promise.withResolvers<unknown>()
-      bridge.geminiListVoices.mockReturnValueOnce(gate.promise)
+      let release: (value: unknown) => void = () => {}
+      const gate = new Promise<unknown>((resolve) => {
+        release = resolve
+      })
+      bridge.geminiListVoices.mockReturnValueOnce(gate)
       const pending = store().reloadVoices()
       expect(store().loadState).toBe('loading')
       expect(store().voicesError).toBeNull()
-      gate.resolve(ok({ voices }))
+      release(ok({ voices }))
       await pending
       expect(store().loadState).toBe('ready')
     })
