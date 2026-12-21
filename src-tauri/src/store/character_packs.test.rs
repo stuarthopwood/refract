@@ -353,6 +353,20 @@ fn folders_after_the_fiftieth_are_not_read_and_get_one_nameless_row() {
 }
 
 #[test]
+fn a_single_folder_past_the_limit_gets_the_singular_row() {
+    let data = data_dir();
+    for n in 1..=51 {
+        write_pack(&data, &format!("p{n:02}"));
+    }
+    let scan = scan(&data, &[]);
+    assert_eq!(scan.rejected.len(), 1, "{:?}", scan.rejected);
+    assert_eq!(
+        scan.rejected[0].reason,
+        "1 more character folder was not read; the limit is 50"
+    );
+}
+
+#[test]
 fn exactly_fifty_folders_give_no_overflow_row() {
     let data = data_dir();
     for n in 1..=50 {

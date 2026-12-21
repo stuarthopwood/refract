@@ -97,7 +97,7 @@ An id can't match a bundled character, such as `bot-1` or `holo-1`. A pack never
 | Frame size | 512 by 512 pixels, PNG |
 | Packs | 50 |
 
-Refract reads packs in folder-name order and ignores any folders after the first 50. The list of problems then ends with a row such as "3 more character folders were not read; the limit is 50".
+Refract reads packs in folder-name order and ignores any folders after the first 50. The list of problems then ends with a row such as "3 more character folders were not read; the limit is 50" (singular for one: "1 more character folder was not read; the limit is 50").
 
 Two limits apply to the `characters` folder itself, and no packs load in either case:
 
@@ -113,7 +113,16 @@ Refract rejects a pack when:
 - A frame or the manifest is missing ("missing").
 - A frame is larger than 2 MiB or the manifest is larger than 64 KiB ("larger than 2 MiB", "larger than 64 KiB").
 - A frame isn't a PNG or isn't 512 by 512 pixels ("not a PNG image", "not 512 by 512 pixels").
-- The manifest can't be read ("cannot be read"), isn't UTF-8 text ("is not UTF-8 text"), stops too soon ("ends too early"), isn't valid JSON ("is not valid JSON (line N, column M)"), or has an unknown field or an invalid value ("has an unknown field or an invalid value (line N, column M)"). A frame that can't be read is also "cannot be read".
+- The manifest can't be read ("cannot be read"), isn't UTF-8 text ("is not UTF-8 text"), stops too soon ("ends too early (line N, column M)"), isn't valid JSON ("is not valid JSON (line N, column M)"), or has an unknown field or an invalid value ("has an unknown field or an invalid value (line N, column M)"). A frame that can't be read is also "cannot be read".
+- A manifest that parses but breaks a field rule gives a row such as ``rivet: manifest.json: manifest field `schemaVersion` must be 1.0.0``. The field and rule are one of:
+  - `schemaVersion` must be 1.0.0
+  - `id` or `shortName` must be 1 to 64 characters
+  - `canvasResolution` must be 512
+  - `accentHex` must be #rrggbb
+  - `landmarks.leftEyeUV`, `landmarks.rightEyeUV`, `landmarks.eyeRadiusUV`, `landmarks.mouthUV` or `landmarks.mouthRadiusUV` must be within 0 to 1
+  - `frames` must hold exactly the six frame keys
+  - `frames.<key>` must be a bare .png file name
+  - `emotionToFrame` must map all 14 emotions
 - The folder name isn't a valid id ("the folder name must be 1 to 40 lowercase letters, digits or dashes, starting with a letter or digit").
 - The folder name is already used by a bundled character ("the id is already used by a bundled character").
 - The manifest `id` doesn't match the folder name ("the id must equal the folder name").

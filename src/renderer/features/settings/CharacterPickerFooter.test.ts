@@ -77,8 +77,8 @@ describe('CharacterPickerFooter', () => {
   })
 
   it('Given only the overflow row, When rendered, Then the single alert is its reason', () => {
-    const markup = html({ rejected: [{ folder: '', file: null, reason: '1 more character folders were not read; the limit is 50' }] })
-    expect(alerts(markup)).toEqual(['Error: 1 more character folders were not read; the limit is 50'])
+    const markup = html({ rejected: [{ folder: '', file: null, reason: '1 more character folder was not read; the limit is 50' }] })
+    expect(alerts(markup)).toEqual(['Error: 1 more character folder was not read; the limit is 50'])
     expect(listItems(markup)).toEqual([])
   })
 

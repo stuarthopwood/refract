@@ -278,10 +278,11 @@ pub fn scan(data_dir: &Path, bundled_ids: &[&str]) -> PackScan {
     }
     let unread = folders.len().saturating_sub(MAX_PACKS);
     if unread > 0 {
+        let (noun, verb) = if unread == 1 { ("folder", "was") } else { ("folders", "were") };
         out.rejected.push(rejected(
             "",
             None,
-            format!("{unread} more character folders were not read; the limit is {MAX_PACKS}"),
+            format!("{unread} more character {noun} {verb} not read; the limit is {MAX_PACKS}"),
         ));
     }
     out
