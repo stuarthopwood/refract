@@ -46,11 +46,11 @@ describe('CharacterPickerFooter', () => {
     const markup = html({
       rejected: [
         { folder: 'a-pack', file: 'idle.png', reason: 'not a PNG image' },
-        { folder: 'b-pack', file: null, reason: 'the id must equal the folder name' }
+        { folder: 'b-pack', file: 'manifest.json', reason: 'the id must equal the folder name' }
       ]
     })
     expect(alerts(markup)).toEqual(['Error: 2 character packs could not load'])
-    expect(listItems(markup)).toEqual(['a-pack: idle.png: not a PNG image', 'b-pack: the id must equal the folder name'])
+    expect(listItems(markup)).toEqual(['a-pack: idle.png: not a PNG image', 'b-pack: manifest.json: the id must equal the folder name'])
   })
 
   it('Given one rejected pack, When rendered, Then the summary is singular', () => {

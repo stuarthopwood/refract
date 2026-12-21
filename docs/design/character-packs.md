@@ -113,12 +113,12 @@ Refract rejects a pack when:
 - A frame or the manifest is missing ("missing").
 - A frame is larger than 2 MiB or the manifest is larger than 64 KiB ("larger than 2 MiB", "larger than 64 KiB").
 - A frame isn't a PNG or isn't 512 by 512 pixels ("not a PNG image", "not 512 by 512 pixels").
-- The manifest has an unknown field or an invalid value, or isn't valid JSON.
+- The manifest can't be read ("cannot be read"), isn't UTF-8 text ("is not UTF-8 text"), stops too soon ("ends too early"), isn't valid JSON ("is not valid JSON (line N, column M)"), or has an unknown field or an invalid value ("has an unknown field or an invalid value (line N, column M)"). A frame that can't be read is also "cannot be read".
 - The folder name isn't a valid id ("the folder name must be 1 to 40 lowercase letters, digits or dashes, starting with a letter or digit").
 - The folder name is already used by a bundled character ("the id is already used by a bundled character").
 - The manifest `id` doesn't match the folder name ("the id must equal the folder name").
 - A frame in `frames` has the wrong file name ("frame `idle` must be named idle.png").
-- The pack folder, `manifest.json`, or a frame is a symlink or a Windows junction ("is a link, which Refract never follows"). Refract never follows these.
+- The pack folder is a symlink or a Windows junction ("the folder is a link, which Refract never follows"), or `manifest.json` or a frame is ("is a link, which Refract never follows"). Refract never follows these.
 - The pack folder isn't a folder ("not a folder"), or a frame isn't a regular file ("is not a regular file").
 
 Refract never reads a rejected pack's contents beyond what it needs to check these rules.
@@ -133,7 +133,8 @@ Each row names the folder, then the file when the rule is about one file, then t
 rivet: excited.png: larger than 2 MiB
 rivet: concerned.png: missing
 rivet: manifest.json: has an unknown field or an invalid value (line 3, column 9)
-rivet: the id must equal the folder name
+rivet: manifest.json: the id must equal the folder name
+rivet: manifest.json: frame `idle` must be named idle.png
 ```
 
 Rows appear in folder-name order. A row about the `characters` folder itself, or about folders beyond the 50-pack limit ("<N> more character folders were not read; the limit is 50"), has no folder name and shows only its reason. There's no dismiss button. Fix the folder, then return to the Refract window to clear the list.
