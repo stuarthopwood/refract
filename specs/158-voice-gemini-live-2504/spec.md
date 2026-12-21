@@ -97,6 +97,7 @@ Every FR names its acceptance test file(s) in [tasks.md](tasks.md). Tests are co
 - User stops Live while a tool call is pending: the Personal Agent request is not cancelled (it is a normal message); the late reply is discarded for Gemini and still appears in the chat.
 - Duplicate session on one handle closes 1008 [VERIFIED]: a reconnect never starts before the old socket reports closed.
 - Gemini speaks while the Personal Agent session is stopped or archived: Live ends with `error` and a notice.
+- **A sample stopped while another reply has audio queued.** Decided (Skippy, delegated by Stuart 2026-12-21): the stop drops the sample's later sentences, but its audio already queued in the sidecar plays out. Samples are short, and clearing the shared sidecar queue would also cut the other reply. When no other reply is queued, the sidecar is stopped and the sample is silenced at once.
 
 ## Clarifications
 
