@@ -29,7 +29,7 @@ export function rejectedPackText({ folder, file, reason }: RejectedCharacterPack
 }
 
 const ROW_CLASS = 'px-2 [overflow-wrap:anywhere]'
-const LIST_CLASS = 'flex list-disc flex-col gap-0.5 pr-2 pl-6 text-xs text-muted-foreground [overflow-wrap:anywhere]'
+const LIST_CLASS = 'flex list-disc flex-col gap-1 pr-2 pl-6 text-xs text-muted-foreground [overflow-wrap:anywhere]'
 
 /** One alert with the count, then a plain list of the first few rows; the overflow row always stays in view. */
 function RejectedPacks({ rejected }: { rejected: readonly RejectedCharacterPack[] }) {
