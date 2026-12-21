@@ -113,6 +113,8 @@ pub enum GeminiError {
     AudioTooLarge,
     #[error("Gemini answered with a reply Refract could not read.")]
     UnreadableAnswer,
+    #[error("The voice list isn't loaded yet. Open Settings > Voice with a Gemini key to load it.")]
+    VoiceListNotLoaded,
 }
 
 impl GeminiError {
@@ -126,6 +128,7 @@ impl GeminiError {
             Self::Other { .. } | Self::MalformedResponse | Self::ClientSetup => "gemini_error",
             Self::KeyStore => "keystore_unavailable",
             Self::CustomVoiceUnavailable => "gemini_custom_voice_unavailable",
+            Self::VoiceListNotLoaded => "gemini_voice_list_not_loaded",
             Self::SidecarOutdated => "gemini_sidecar_outdated",
             Self::UnreadableAudio | Self::AudioTooLarge | Self::UnreadableAnswer => "gemini_error",
         }

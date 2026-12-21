@@ -1,13 +1,10 @@
 // IPC handlers for the custom Gemini voices: the prebuilt catalog, adding, removing and checking
-// stored voice IDs, and choosing the Replies voice. No answer, error or log here ever holds the
-// key, and nothing is stored unless every validation step passed.
-use std::sync::Arc;
-
+// stored voice IDs. No answer, error or log here ever holds the key, and nothing is stored unless
+// every validation step passed.
 use serde_json::{json, Value};
 
 use crate::store::settings::voice::{validate_display_name, CustomVoice, CustomVoiceStatus};
 use crate::voice::gemini::errors::{detailed_message, log_failed_call, status_reason_fields};
-use crate::voice::gemini::key_store::KeyStore;
 use crate::voice::gemini::voice_id::CustomVoiceId;
 use crate::voice::gemini::voices::{GeminiVoices, VoiceLookup, VoiceLookupError, VoicesTransport};
 use crate::voice::gemini::voices_http::ReqwestVoicesTransport;
@@ -29,10 +26,6 @@ pub fn register(d: &mut Dispatcher) {
     d.register(
         "voice.gemini.checkCustomVoices",
         voice_gemini_check_custom_voices,
-    );
-    d.register(
-        "settings.setVoiceRepliesGeminiVoice",
-        settings_set_voice_replies_gemini_voice,
     );
 }
 
@@ -56,7 +49,7 @@ fn lookup_error(err: VoiceLookupError) -> IpcError {
 
 /// A store refusal (a rule the caller broke) is `invalid-argument`; any other failure is a write
 /// failure, exactly as for the other setting commands.
-async fn finish_store(
+pub(super) async fn finish_store(
     state: &AppState,
     saved: std::io::Result<crate::store::settings::Settings>,
 ) -> Result<Value, IpcError> {
@@ -68,16 +61,22 @@ async fn finish_store(
     }
 }
 
-/// The prebuilt catalog in API order. `make_transport` runs only once a key is stored, so no
-/// client or network object exists for a key-less request.
+/// The prebuilt catalog in API order, every entry `stock: true`; a successful fetch replaces the
+/// held list, a failed one leaves the earlier list. `make_transport` runs only once a key is
+/// stored, so no client or network object exists for a key-less request.
 pub async fn list_voices_with<T: VoicesTransport>(
-    store: &Arc<dyn KeyStore>,
+    state: &AppState,
     make_transport: impl FnOnce() -> Result<T, GeminiError>,
 ) -> Result<Value, GeminiError> {
-    let key = stored_key(store).await?.ok_or(GeminiError::MissingKey)?;
+    let key = stored_key(&state.key_store)
+        .await?
+        .ok_or(GeminiError::MissingKey)?;
     let voices = GeminiVoices::new(key, make_transport()?)
         .list_prebuilt()
         .await?;
+    state
+        .voice
+        .set_gemini_catalog(voices.iter().map(|voice| voice.id.clone()).collect());
     let voices: Vec<Value> = voices
         .into_iter()
         .map(|voice| {
@@ -85,6 +84,7 @@ pub async fn list_voices_with<T: VoicesTransport>(
                 "id": voice.id,
                 "displayName": voice.display_name,
                 "descriptor": voice.descriptor,
+                "stock": true,
             })
         })
         .collect();
@@ -179,7 +179,7 @@ pub async fn check_custom_voices_with<T: VoicesTransport>(
 /// `voice.gemini.listVoices`.
 pub fn voice_gemini_list_voices(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        list_voices_with(&state.key_store, ReqwestVoicesTransport::new)
+        list_voices_with(&state, ReqwestVoicesTransport::new)
             .await
             .map_err(gemini_error)
     })
@@ -207,30 +207,6 @@ pub fn voice_gemini_remove_custom_voice(state: AppState, args: Vec<Value>) -> Ha
 /// `voice.gemini.checkCustomVoices`.
 pub fn voice_gemini_check_custom_voices(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move { check_custom_voices_with(&state, ReqwestVoicesTransport::new).await })
-}
-
-/// `settings.setVoiceRepliesGeminiVoice`: `null` is the default voice; any other value must be a
-/// prebuilt voice name or the ID of a stored custom voice.
-pub fn settings_set_voice_replies_gemini_voice(state: AppState, args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        const CHANNEL: &str = "settings.setVoiceRepliesGeminiVoice";
-        let voice = match field(CHANNEL, &args, "voiceId")? {
-            Value::Null => None,
-            Value::String(id) => Some(id.clone()),
-            _ => {
-                return Err(invalid_argument(format!(
-                    "{CHANNEL} expects {{ voiceId: string | null }}"
-                )))
-            }
-        };
-        let saved = state
-            .settings
-            .lock()
-            .await
-            .set_voice_replies_gemini_voice(voice)
-            .await;
-        finish_store(&state, saved).await
-    })
 }
 
 #[cfg(test)]

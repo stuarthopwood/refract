@@ -223,6 +223,8 @@ pub struct VoiceService {
     download: Mutex<Option<DownloadRun>>,
     /// Set while the model folder is being deleted, so nothing starts that would reopen the files.
     removing: AtomicBool,
+    /// Voice names from the latest successful Gemini list, held in memory only (#3046).
+    gemini_catalog: Mutex<Option<Vec<String>>>,
     pub(super) tts: Tts,
 }
 
@@ -264,6 +266,7 @@ impl VoiceService {
             model,
             download: Mutex::new(None),
             removing: AtomicBool::new(false),
+            gemini_catalog: Mutex::new(None),
             tts,
         })
     }
@@ -271,6 +274,16 @@ impl VoiceService {
     /// The running speech sidecar for a Gemini Live conversation, launched if needed.
     pub fn live_port(&self) -> Result<Arc<dyn SidecarPort>, VoiceError> {
         self.manager.live_port()
+    }
+
+    /// The voice names the last successful Gemini list returned; `None` until one has loaded.
+    pub fn gemini_catalog(&self) -> Option<Vec<String>> {
+        lock(&self.gemini_catalog).clone()
+    }
+
+    /// Replaces the held list; a failed fetch never calls this, so the earlier list stays.
+    pub fn set_gemini_catalog(&self, names: Vec<String>) {
+        *lock(&self.gemini_catalog) = Some(names);
     }
 
     /// Reads the disk and manager state only; it never starts the sidecar.

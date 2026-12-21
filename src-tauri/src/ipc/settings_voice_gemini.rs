@@ -1,14 +1,19 @@
 // IPC handlers for the Gemini voice settings: `settings.setVoiceProvider`, `settings.setVoiceModel`,
-// `settings.setVoiceThinkingLevel`, `settings.setVoicePersona` and `settings.setVoiceLiveVoice`.
+// `settings.setVoiceThinkingLevel`, `settings.setVoicePersona`, `settings.setVoiceLiveVoice` and
+// `settings.setVoiceLiveFallbackVoice`.
 // Each takes one object argument and returns the full Settings, like the other voice setters.
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::store::settings::voice::{validate_live_voice, validate_model, validate_persona};
+use crate::store::settings::voice::{
+    validate_live_voice, validate_model, validate_persona, VoiceGeminiSettings,
+};
+use crate::voice::gemini::voice_id::is_custom_id;
 use crate::voice::gemini::{GeminiError, ThinkingLevel, VoiceMode, VoiceProvider};
 
 use super::settings_voice::finish;
 use super::voice_gemini::{field, gemini_error, parse_wire, stored_key};
+use super::voice_gemini_voices::finish_store;
 use super::{invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 
 pub fn register(d: &mut Dispatcher) {
@@ -17,7 +22,14 @@ pub fn register(d: &mut Dispatcher) {
     d.register("settings.setVoiceThinkingLevel", set_voice_thinking_level);
     d.register("settings.setVoicePersona", set_voice_persona);
     d.register("settings.setVoiceLiveVoice", set_voice_live_voice);
+    d.register(
+        "settings.setVoiceLiveFallbackVoice",
+        set_voice_live_fallback_voice,
+    );
 }
+
+const FALLBACK_REJECTED: &str =
+    "A fallback voice must be a prebuilt voice, not a custom voice or a voice key.";
 
 /// `null` clears; any other value must deserialise to `T`.
 fn parse_optional_wire<T: DeserializeOwned>(
@@ -108,21 +120,60 @@ pub fn set_voice_persona(state: AppState, args: Vec<Value>) -> HandlerFuture {
     })
 }
 
+/// `settings.setVoiceLiveVoice`: the one voice for every Gemini mode. The store refuses anything
+/// that is neither a prebuilt-shaped name nor a stored custom id, and the refusal names no value.
 pub fn set_voice_live_voice(state: AppState, args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         const CHANNEL: &str = "settings.setVoiceLiveVoice";
-        let voice = field(CHANNEL, &args, "voice")?
-            .as_str()
-            .ok_or_else(|| invalid_argument(format!("{CHANNEL} expects {{ voice: string }}")))?;
-        validate_live_voice(voice).map_err(|why| invalid_argument(format!("{CHANNEL}: {why}")))?;
+        let voice = voice_field(CHANNEL, &args)?;
         let saved = state
             .settings
             .lock()
             .await
             .set_voice_live_voice(voice.to_owned())
             .await;
-        finish(&state, saved).await
+        finish_store(&state, saved).await
     })
+}
+
+/// `settings.setVoiceLiveFallbackVoice`: a prebuilt name from the last fetched list. With no list
+/// loaded only the default is accepted, so a fresh install can still pick it.
+pub fn set_voice_live_fallback_voice(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "settings.setVoiceLiveFallbackVoice";
+        let voice = voice_field(CHANNEL, &args)?;
+        if is_custom_id(voice) {
+            log::warn!(
+                "voice settings: the fallback voice was refused: a custom voice or voice key"
+            );
+            return Err(IpcError::new("gemini_voice_rejected", FALLBACK_REJECTED));
+        }
+        validate_live_voice(voice).map_err(|why| invalid_argument(format!("{CHANNEL}: {why}")))?;
+        match state.voice.gemini_catalog() {
+            None if voice != VoiceGeminiSettings::default().live_fallback_voice => {
+                return Err(gemini_error(GeminiError::VoiceListNotLoaded));
+            }
+            Some(listed) if !listed.iter().any(|name| name == voice) => {
+                return Err(invalid_argument(format!(
+                    "{CHANNEL}: that voice is not in Google's voice list"
+                )));
+            }
+            _ => {}
+        }
+        let saved = state
+            .settings
+            .lock()
+            .await
+            .set_voice_live_fallback_voice(voice.to_owned())
+            .await;
+        finish_store(&state, saved).await
+    })
+}
+
+fn voice_field<'a>(channel: &str, args: &'a [Value]) -> Result<&'a str, IpcError> {
+    field(channel, args, "voice")?
+        .as_str()
+        .ok_or_else(|| invalid_argument(format!("{channel} expects {{ voice: string }}")))
 }
 
 #[cfg(test)]

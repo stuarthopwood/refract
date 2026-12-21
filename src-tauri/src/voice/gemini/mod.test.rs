@@ -54,6 +54,10 @@ fn each_error_has_its_contract_code() {
     assert_eq!(GeminiError::MalformedResponse.code(), "gemini_error");
     assert_eq!(GeminiError::ClientSetup.code(), "gemini_error");
     assert_eq!(GeminiError::KeyStore.code(), "keystore_unavailable");
+    assert_eq!(
+        GeminiError::VoiceListNotLoaded.code(),
+        "gemini_voice_list_not_loaded"
+    );
 }
 
 #[test]

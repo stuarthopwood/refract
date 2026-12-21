@@ -322,7 +322,7 @@ async fn an_error_with_no_detail_is_only_a_code_and_a_message_on_the_wire() {
 }
 
 #[tokio::test]
-async fn removing_the_selected_voice_clears_the_replies_choice_and_removal_is_idempotent() {
+async fn removing_the_selected_voice_resets_the_live_voice_and_removal_is_idempotent() {
     let state = make_state().await;
     for id in ["voice_a", "voice_b"] {
         add(&state, id, id, Fake::knowing(&[], &counter()))
@@ -330,19 +330,23 @@ async fn removing_the_selected_voice_clears_the_replies_choice_and_removal_is_id
             .0
             .unwrap();
     }
-    settings_set_voice_replies_gemini_voice(state.clone(), vec![json!({ "voiceId": "voice_a" })])
+    state
+        .settings
+        .lock()
+        .await
+        .set_voice_live_voice("voice_a".into())
         .await
         .unwrap();
 
     let kept = voice_gemini_remove_custom_voice(state.clone(), vec![json!({ "id": "voice_b" })])
         .await
         .unwrap();
-    assert_eq!(kept["voiceRepliesGeminiVoice"], json!("voice_a"));
+    assert_eq!(kept["voiceLiveVoice"], json!("voice_a"));
 
     let cleared = voice_gemini_remove_custom_voice(state.clone(), vec![json!({ "id": "voice_a" })])
         .await
         .unwrap();
-    assert!(cleared.get("voiceRepliesGeminiVoice").is_none());
+    assert_eq!(cleared["voiceLiveVoice"], json!("Orus"));
     assert_eq!(cleared["voiceGeminiCustomVoices"], json!([]));
     voice_gemini_remove_custom_voice(state, vec![json!({ "id": "voice_a" })])
         .await
@@ -429,49 +433,6 @@ async fn a_typed_failure_while_checking_leaves_every_status_unchanged() {
 }
 
 #[tokio::test]
-async fn the_replies_voice_accepts_a_prebuilt_name_a_stored_id_or_null_and_refuses_the_rest() {
-    let state = make_state().await;
-    add(&state, "voice_mine", "Mine", Fake::knowing(&[], &counter()))
-        .await
-        .0
-        .unwrap();
-    let set = |voice_id: Value| {
-        settings_set_voice_replies_gemini_voice(state.clone(), vec![json!({ "voiceId": voice_id })])
-    };
-
-    assert_eq!(
-        set(json!("Kore")).await.unwrap()["voiceRepliesGeminiVoice"],
-        json!("Kore")
-    );
-    assert_eq!(
-        set(json!("voice_mine")).await.unwrap()["voiceRepliesGeminiVoice"],
-        json!("voice_mine")
-    );
-    for bad in [
-        json!("voice_other"),
-        json!("voicekey_abc"),
-        json!("bad name"),
-        json!(7),
-    ] {
-        assert_eq!(
-            set(bad.clone()).await.unwrap_err().code,
-            "invalid-argument",
-            "{bad}"
-        );
-    }
-    assert!(set(json!(null))
-        .await
-        .unwrap()
-        .get("voiceRepliesGeminiVoice")
-        .is_none());
-    assert!(
-        settings_set_voice_replies_gemini_voice(state, vec![json!({})])
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test]
 async fn listing_with_no_key_builds_no_transport_and_with_a_key_keeps_the_api_order() {
     let state = make_state().await;
     let built = counter();
@@ -488,7 +449,7 @@ async fn listing_with_no_key_builds_no_transport_and_with_a_key_keeps_the_api_or
         },
     ];
 
-    let err = list_voices_with(&state.key_store, factory(fake, &built))
+    let err = list_voices_with(&state, factory(fake, &built))
         .await
         .unwrap_err();
     assert_eq!(err, GeminiError::MissingKey);
@@ -507,16 +468,51 @@ async fn listing_with_no_key_builds_no_transport_and_with_a_key_keeps_the_api_or
             ..RawVoice::default()
         },
     ];
-    let listed = list_voices_with(&state.key_store, factory(fake, &built))
+    let listed = list_voices_with(&state, factory(fake, &built))
         .await
         .unwrap();
     assert_eq!(
         listed,
         json!({ "voices": [
-            { "id": "Zephyr", "displayName": "Zephyr", "descriptor": "Bright" },
-            { "id": "Kore", "displayName": "Kore", "descriptor": null },
+            { "id": "Zephyr", "displayName": "Zephyr", "descriptor": "Bright", "stock": true },
+            { "id": "Kore", "displayName": "Kore", "descriptor": null, "stock": true },
         ]})
     );
+    assert_eq!(
+        state.voice.gemini_catalog(),
+        Some(vec!["Zephyr".to_owned(), "Kore".to_owned()])
+    );
+}
+
+#[tokio::test]
+async fn a_failed_fetch_keeps_the_earlier_catalog_and_a_new_success_replaces_it() {
+    let state = make_state().await;
+    store_secret(&state);
+    let built = counter();
+    let mut fake = Fake::knowing(&[], &counter());
+    fake.catalog = vec![RawVoice {
+        id: Some("Kore".into()),
+        ..RawVoice::default()
+    }];
+    list_voices_with(&state, factory(fake, &built))
+        .await
+        .unwrap();
+
+    let failing = Fake::failing(&counter());
+    list_voices_with(&state, factory(failing, &built))
+        .await
+        .unwrap_err();
+    assert_eq!(state.voice.gemini_catalog(), Some(vec!["Kore".to_owned()]));
+
+    let mut fake = Fake::knowing(&[], &counter());
+    fake.catalog = vec![RawVoice {
+        id: Some("Puck".into()),
+        ..RawVoice::default()
+    }];
+    list_voices_with(&state, factory(fake, &built))
+        .await
+        .unwrap();
+    assert_eq!(state.voice.gemini_catalog(), Some(vec!["Puck".to_owned()]));
 }
 
 #[tokio::test]
@@ -549,19 +545,11 @@ async fn every_command_is_registered_and_the_keyless_paths_answer_over_the_envel
     let removed = d
         .dispatch(
             "voice.gemini.removeCustomVoice",
-            state.clone(),
+            state,
             vec![json!({ "id": "voice_wire" })],
         )
         .await;
     assert_eq!(removed["value"]["voiceGeminiCustomVoices"], json!([]));
-    let picked = d
-        .dispatch(
-            "settings.setVoiceRepliesGeminiVoice",
-            state,
-            vec![json!({ "voiceId": "Puck" })],
-        )
-        .await;
-    assert_eq!(picked["value"]["voiceRepliesGeminiVoice"], json!("Puck"));
 }
 
 fn refuse_with_detail(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
