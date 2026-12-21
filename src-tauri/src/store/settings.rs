@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 use super::atomic_json::write_json_file;
 pub use super::chat_width::ChatWidth;
 pub use super::holiday_touches::HolidayTouches;
+
 pub use super::approval_mode::ApprovalMode;
 // `ThemeId` lives in `theme_id.rs` (#806); re-exported so callers keep their import path.
 pub use super::theme_id::ThemeId;
@@ -244,7 +245,10 @@ pub mod voice;
 #[cfg(test)]
 #[path = "log_capture.test.rs"]
 pub(crate) mod log_capture;
+#[path = "settings_known_fields.rs"]
+mod known_fields;
 use right_pane::RightPaneState;
+
 pub struct SettingsStore {
     file: PathBuf,
     data: Settings,
@@ -342,63 +346,11 @@ impl SettingsStore {
 
         let custom_theme = parse_custom_theme(&object);
 
-        const KNOWN_FIELDS: [&str; 52] = [
-            "customTheme",
-            "version",
-            "approvalMode",
-            "sessionReadout",
-            "split",
-            "theme",
-            "watermarkEnabled",
-            "chatWidth",
-            super::holiday_touches::KEY,
-            status_style::KEY,
-            chat_row_density::KEY,
-            checklist_view::KEY,
-            checklist_show_completed::KEY,
-            activity_text::KEY,
-            "transcriptDisplay",
-            "showSampleData",
-            "detectImagePathsOnPaste",
-            "showContextUsageBar",
-            agent_stopped_bar::KEY,
-            summarise_agent_cards::KEY,
-            ai_commit_message::KEY,
-            ai_credits::KEY,
-            animated_status_text::KEY,
-            code_ligatures::KEY,
-            reduce_motion::KEY,
-            scrollbar_map::KEY,
-            finished_turn_times::KEY,
-            stacked_pull_requests::KEY,
-            personal_agent_character::KEY,
-            personal_agent_character::ID_KEY,
-            personal_agent_orb::RETIRED_CHAT_KEY,
-            personal_agent_orb::COMPOSER_KEY,
-            personal_agent_orb::ROW_KEY,
-            personal_agent_messageable::KEY,
-            typography::KEY,
-            "wordPredictionEnabled",
-            "sessionListCollapse",
-            "pullRequestsListWidthPx",
-            right_pane::KEY,
-            default_clone_folder::KEY,
-            alarms::KEY,
-            notification_sounds::SESSION_KEY,
-            notification_sounds::ALARM_KEY,
-            conversation_retention::KEY,
-            session_cleanup::KEY,
-            idle_stop::KEY,
-            mcp_policy::KEY,
-            agent_personas::KEY,
-            agent_personas::TONE_KEY,
-            auto_handoff::KEY,
-            default_working_mode::KEY,
-            default_working_mode::NOTICE_KEY,
-        ];
         let extra: Map<String, Value> = object
             .iter()
-            .filter(|(key, _)| !KNOWN_FIELDS.contains(&key.as_str()) && !is_flattened_key(key))
+            .filter(|(key, _)| {
+                !known_fields::KNOWN_FIELDS.contains(&key.as_str()) && !is_flattened_key(key)
+            })
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
 
