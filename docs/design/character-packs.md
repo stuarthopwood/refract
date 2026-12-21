@@ -157,3 +157,13 @@ Refract scans the folder each time the Refract window regains focus. You don't n
 If you select a pack and then delete, rename, or break it, Refract shows the default character instead. The picker shows the note "Your character pack <id> is missing, so the default is shown." until you pick a character.
 
 Refract doesn't change your stored choice. If you restore the folder, the pack is selected again.
+
+## Motion
+
+*(Added with #3009.)* A manifest may add an optional `motion` block: `"motion": { "idle": "float", "blink": true }`. `idle` is one of `none`, `breathe`, `float` or `sway`, and `blink` is `true` or `false`. Without it, the character floats and blinks. With reduced motion on, nothing moves.
+
+## Add a pack from Settings
+
+Select **Add avatar** in the character picker, then **Import folder…** or **Import zip…**. Refract opens its own file dialog, so you never type a path. A zip holds `manifest.json` and the six frames, either at the top or inside one folder, and is at most 20 MiB. Refract adds the pack, selects it and says "Added <name>". If you cancel the dialog, nothing happens.
+
+Refract refuses a pack when its id is a built-in character, is already installed, or matches a folder already in the characters folder. Rename your pack, or use **Show characters folder** to remove the old one. It also refuses a pack when the characters folder already holds 50 folders, and the ids `con`, `prn`, `aux`, `nul`, `com0` to `com9` and `lpt0` to `lpt9`.

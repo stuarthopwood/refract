@@ -117,7 +117,8 @@ A and B touch disjoint files except the settings model (B owns the Rust field an
 4. **Art licence** (open for Stuart, clarification 6): frames are bundled in a public repo; the credit wording belongs in the About window (not in scope of lanes A or B).
 5. **Idle cost** (T330): 32 strips at 30 fps is a few hundred thousand pixel copies a second; target at most 2% of one core in a focused pane (INFERENCE). If missed, drop to 20 fps for `idle` and `sleepy` (kinematics are `dt`-based).
 6. **Vite asset URLs in vitest.** The renderer tests use the static table and never import the PNG (T302 note).
+7. **Character polish (#3009, T396 to T427).** Three file-disjoint slices share only the `avatar.importPack` contract: Rust (import, motion, `xlarge` store), TS-core (bridge, validator, idle motion, size, CSS) and Picker-UI (Add tile, feedback, collision copy). The `zip` crate (pinned, `by_index` only) is the one new dependency; `Complexity Tracking` below is amended accordingly. The import never lets the renderer name a path (FR-089).
 
 ## Complexity Tracking
 
-No constitution violation. New dependencies: none.
+No constitution violation. New dependencies: none until #3009, which adds the `zip` crate (FR-090) with no capability or CSP change.

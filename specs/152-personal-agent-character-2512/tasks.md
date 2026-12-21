@@ -209,3 +209,51 @@ Spec FR-056 to FR-077, SC-022 to SC-024, clarification 17; contract [avatar-ipc.
 ### Gate (merge lane)
 
 - [X] **T395** Full verification in the merge lane: `pnpm ci:local --full` (the Rust inputs changed), the live check at true 200% zoom through `zoom.json` with a scratch data dir holding one valid pack, one rejected pack, a vanished stored id and 51 folders (`skill://refract-tauri-live-check-isolation`), then the five-reviewer gate. Depends on: T387, T392, T393. SC-022 to SC-024.
+
+## Convergence (2026-12-21): character polish (#3009)
+
+Spec FR-084 to FR-101, SC-025 to SC-027, clarification 18; contract [avatar-ipc.md](./contracts/avatar-ipc.md#character-polish-3009-spec-fr-084-to-fr-101) (written in the amend commit; the slices share only that contract and never edit each other's files). Out of scope: replace-on-collision, an in-app pack editor, #3024. Tests first: each task adds its co-located test and runs it red before the change and green after; the renderer slices run no cargo; the Rust slice runs only the scoped `cargo test` for its modules in the merge lane's cargo slot. Written before the build, so every task is unchecked.
+
+### Slice [Rust]: files under `src-tauri/` and `resources/character/manifest.json`
+
+- [ ] **T396** [Rust] Tests first in `src-tauri/src/avatar/manifest.rs` tests: `motion` valid, absent (float and blink), unknown idle value and unknown field rejected. Depends on: none. FR-086, SC-026 (missing).
+- [ ] **T397** [Rust] `src-tauri/src/avatar/manifest.rs`: add an optional `motion` block to `AvatarManifest` and `AvatarManifestView` with the defaults, validated in `validate()`; keep the file under its line cap. Depends on: T396. FR-086 (missing).
+- [ ] **T398** [Rust] `resources/character/manifest.json`: add `shortName` where missing and `motion: { idle: "breathe" }` for Juno; Halo omits the key. Depends on: T397. FR-086, FR-088 (missing).
+- [ ] **T399** [Rust] Tests first in `src-tauri/src/store/character_packs.rs` tests: the byte-based `read_manifest` and `check_png_header` keep every existing rejection reason. Depends on: none. FR-093 (partial).
+- [ ] **T400** [Rust] `src-tauri/src/store/character_packs.rs`: refactor `read_manifest` and `check_png_header` to take in-memory bytes; the scan reads then calls them; expose what import needs (`list_folders`, `MAX_PACKS`, caps). Depends on: T399. FR-093 (missing).
+- [ ] **T401** [Rust] `src-tauri/Cargo.toml`: add `zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }`; no other dependency, CSP or capability change. Depends on: none. FR-090 (missing).
+- [ ] **T402** [Rust] Tests first in a new `src-tauri/src/store/character_import_tests.rs` (declared from `character_import.rs`): every refusal and success listed in SC-025 over a temp data dir, with generated zips (bomb, traversal, symlink, encrypted, duplicate, ninth entry, wrong names). Depends on: T400, T401. FR-090 to FR-096, SC-025 (missing).
+- [ ] **T403** [Rust] New `src-tauri/src/store/character_import.rs`: folder and zip readers (`by_index`, `take(cap + 1)`, no header-sized buffers, `symlink_metadata` checks), staging under the import mutex, stale-staging sweep, reserved ids, 50-folder limit, `sync_all` and rename. Depends on: T402. FR-090 to FR-096 (missing).
+- [ ] **T404** [Rust] Tests first in `src-tauri/src/ipc/avatar.rs` tests: `avatar.importPack` rejects another `kind`, returns the summaries, maps each import error to its code. Depends on: none. FR-089, FR-096 (missing).
+- [ ] **T405** [Rust] `src-tauri/src/ipc/avatar.rs`: the `avatar.importPack` handler opens the dialog on `spawn_blocking`, returns `null` on cancel, calls `character_import`, logs OS detail with `log::warn!`. Depends on: T403, T404. FR-089 (missing).
+- [ ] **T406** [Rust] Tests first for `xlarge` in the placement stores' tests (`personal_agent_character_placements.rs`, `settings_personal_agent_character_placements.rs`): the corner accepts it, row and footer read it as `large` without a rewrite, other values still read medium. Depends on: none. FR-084, SC-026 (missing).
+- [ ] **T407** [Rust] `personal_agent_character_placements.rs` and `settings_personal_agent_character_placements.rs`: add `xlarge` for the corner and clamp it to `large` on read for list placements. Depends on: T406. FR-084 (missing).
+
+### Slice [TS-core]: files `src/shared/`, `src/tauri-bridge/`, `src/renderer/features/character/`
+
+- [ ] **T408** [TS-core] Tests first in `src/tauri-bridge/avatar.test.ts` and `scripts` parity: `avatar.importPack` is bridged with the string-literal channel, `kind` only; `xlarge` passes through `setPersonalAgentCharacterSize`. Depends on: none. FR-089 (missing).
+- [ ] **T409** [TS-core] `src/shared/ipc-avatar.ts`, `src/tauri-bridge/avatar.ts`: add `avatar.importPack(kind)`, the import error codes and the `motion` field on `AvatarManifestView`. Depends on: T408. FR-086, FR-089 (missing).
+- [ ] **T410** [TS-core] Tests first in `validateManifest` tests: `motion` valid, absent, unknown value, and no bundled-id allow-list. Depends on: none. FR-086 (missing).
+- [ ] **T411** [TS-core] `src/renderer/features/character/validateManifest.ts`: validate `motion` with the same rules as Rust and drop the bundled-id allow-list. Depends on: T410. FR-086 (missing).
+- [ ] **T412** [TS-core] Tests first in `presets.test.ts` and `drawCharacter.test.ts`: `none`, `breathe`, `float`, `sway` offsets, `blink: false`, amplitude proportional to the canvas (float about 2% of the side, sway at most 2 degrees), reduced motion zero. Depends on: none. FR-086, SC-026 (missing).
+- [ ] **T413** [TS-core] `src/renderer/features/character/presets.ts` and `drawCharacter.ts`: idle motion from the manifest with scaled amplitude and optional blink. Depends on: T412, T411. FR-086 (missing).
+- [ ] **T414** [TS-core] Tests first in `characterSize.test.ts`, `characterRenderer.test.ts`, `characterPlacements.test.ts`: `xlarge` is 384 px, smoothing on only at 384, `characterSizeOf` accepts `xlarge`, a list placement clamps it to `large`. Depends on: none. FR-084 (missing).
+- [ ] **T415** [TS-core] `characterSize.ts`, `characterRenderer.ts`, `src/shared/model.ts:102`, `src/shared/characterPlacements.ts`: add `xlarge` (384, backing store 512, smoothing) and the list-placement clamp. Depends on: T414. FR-084 (missing).
+- [ ] **T416** [TS-core] Tests first in `character.css.test.ts`: the `xlarge` corner is hidden below 50 rem, its gutter is 25.5 rem (`calc(384px + 1.5rem)` for text below 100%), and `@media (height < 40rem)` hides it and drops the gutter. Depends on: none. FR-085 (missing).
+- [ ] **T417** [TS-core] `src/renderer/features/character/character.css`: the `xlarge` rules; check `TextSizeGroup` for the sub-100% text case. Depends on: T416. FR-085 (missing).
+
+### Slice [Picker-UI]: files `CharacterPicker.tsx`, `CharacterPickerFooter.tsx`, `CharacterPlacementRows.tsx`, `src/renderer/components/`
+
+- [ ] **T418** [Picker-UI] Tests first for the shared tile component in `src/renderer/components/` (`radio-group.tsx` tile class export, or `button` size `tile`): the Add tile has the character tile's footprint, dashed border and 56 px well. Depends on: none. FR-097 (missing).
+- [ ] **T419** [Picker-UI] `src/renderer/components/ui/radio-group.tsx` or `button.tsx`: export the shared tile class or add the `tile` size; add a `docs/design/components.md` line. Depends on: T418. FR-097 (missing).
+- [ ] **T420** [Picker-UI] Tests first in a new `importErrorCopy.test.ts` next to the helper: "Couldn't add <name>: <reason>", the 40-character cap with an ellipsis, the three collision strings, numbers from shared constants, "character pack" wording. Depends on: none. FR-099, FR-100 (missing).
+- [ ] **T421** [Picker-UI] New `src/renderer/features/settings/importErrorCopy.ts` mapping each `character-import-*` code and collision to the copy. Depends on: T420. FR-099, FR-100 (missing).
+- [ ] **T422** [Picker-UI] Tests first in `CharacterPicker.test.tsx`: the Add tile is the last grid cell outside the radiogroup, absent when loading failed, seven placeholders, menu items, success selects and announces "Added <shortName>", focus stays on the tile, cancel shows nothing, busy state, error row with `aria-describedby`, `importError` cleared on next import, tile selection and Show folder, focus rescans skipped during import, `shortName` in label, title and `aria-label`. Depends on: T419, T421. FR-088, FR-097 to FR-100, SC-027 (missing).
+- [ ] **T423** [Picker-UI] `CharacterPicker.tsx` and `CharacterPickerFooter.tsx`: wrapper grid, `RadioGroup` with `contents` (verify a11y in WebView2, else a second grid div), Add tile with `DropdownMenu`, import flow, status span, scroll and focus, `InlineStatus` row; `shortName` labels. Depends on: T422. FR-088, FR-097 to FR-100 (missing).
+- [ ] **T424** [Picker-UI] Tests first in `CharacterPlacementRows` tests: the corner offers four sizes with the label "Extra large" and `aria-label` "Extra large, 384 pixels", the row and footer offer three, and the corner `SIZE_DESCRIPTION` mentions it. Depends on: none. FR-084, FR-085 (missing).
+- [ ] **T425** [Picker-UI] `CharacterPlacementRows.tsx`: a per-placement option list and the corner description. Depends on: T424. FR-084, FR-085 (missing).
+
+### Docs and gate (merge lane)
+
+- [ ] **T426** Docs: `docs/design/character-packs.md` gains the `motion` block, the Add avatar import (folder and zip, limits, refusals, collision copy) and the Extra large size note; `docs/PLAN.md` #3009 row. Depends on: T397, T403. FR-086, FR-097 to FR-100, SC-027.
+- [ ] **T427** Full verification in the merge lane: `pnpm ci:local --full` (Rust inputs changed), scoped vitest on the touched files, `pnpm check:parity`, `check:file-size`, `check:comment-density`, the layout-rules pre-merge gate at 280 px, 200% zoom, 115% and 130% text (FR-101), a live check with a scratch data dir importing one folder pack and one zip pack (`skill://refract-tauri-live-check-isolation`), then the five-reviewer gate. Depends on: T407, T417, T425, T426. SC-025 to SC-027.
