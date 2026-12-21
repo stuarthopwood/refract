@@ -59,6 +59,13 @@ describe('mainVoiceOptions', () => {
   it('marks a saved id that is neither listed nor a saved custom voice as stock false', () => {
     expect(mainVoiceOptions(list, [], 'voice_zzz')[0]).toMatchObject({ id: 'voice_zzz', stock: false, available: false })
   })
+
+  it('shows a saved custom voice once when the fetched catalog carries it too, keeping the saved status', () => {
+    const catalog: GeminiVoice[] = [...list, { id: 'voice_bbb', displayName: 'Dad', descriptor: null, stock: false }]
+    const options = mainVoiceOptions(catalog, custom, 'Kore')
+    expect(options.map((o) => o.id)).toEqual(['Kore', 'Orus', 'Puck', 'voice_aaa', 'voice_bbb', 'voice_ccc'])
+    expect(options.find((o) => o.id === 'voice_bbb')).toMatchObject({ label: 'Dad (no longer available)', available: false })
+  })
 })
 
 describe('fallbackOptions', () => {

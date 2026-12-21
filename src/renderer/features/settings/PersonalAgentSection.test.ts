@@ -51,7 +51,6 @@ vi.mock('@/state', () => ({
     })
 }))
 vi.mock('@/state/view-store', () => ({ useViewStore: { getState: () => ({ openSettings: mocks.openSettings }) } }))
-vi.mock('./RepliesGeminiVoiceGroup', () => ({ RepliesGeminiVoiceGroup: () => null }))
 vi.mock('@/components/ui/button', async (importOriginal) => {
   const actual = await importOriginal<{ Button: (props: never) => unknown }>()
   return {
