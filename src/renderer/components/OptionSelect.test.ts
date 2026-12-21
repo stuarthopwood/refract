@@ -52,6 +52,13 @@ describe('OptionSelect groups', () => {
   })
 })
 
+describe('OptionSelect without an any item', () => {
+  test('Given no anyLabel, Then the menu holds only the real options and no sentinel item', () => {
+    const rows = items({ anyLabel: undefined, options: ['Kore'], groups: [{ label: 'Custom', options: ['Mine'] }] })
+    expect(rows.map((row) => row.value)).toEqual(['Kore', 'Mine'])
+  })
+})
+
 describe('OptionSelect descriptions', () => {
   test('Given a describer, Then an option it describes carries the text and the rest and the any item carry none', () => {
     const rows = items({ options: ['Kore', 'Puck'], optionDescription: (option) => (option === 'Kore' ? 'Firm' : undefined) })

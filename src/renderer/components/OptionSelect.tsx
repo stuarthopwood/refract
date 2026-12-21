@@ -9,8 +9,8 @@ const ANY = '__any__'
 export interface OptionSelectProps {
   /** Accessible name of the trigger. */
   label: string
-  /** Text of the item (and the trigger) when nothing is chosen, for example "All models". */
-  anyLabel: string
+  /** Text of the item (and the trigger) when nothing is chosen; omit it and the menu has no "any" item. */
+  anyLabel?: string | undefined
   value: string | null | undefined
   options: string[]
   /** Labelled sections shown after `options`; a group with no options is left out. */
@@ -53,7 +53,7 @@ export function OptionSelect({ label, anyLabel, value, options, groups, optionLa
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ANY}>{anyLabel}</SelectItem>
+        {anyLabel !== undefined && <SelectItem value={ANY}>{anyLabel}</SelectItem>}
         {options.map(renderItem)}
         {groups
           ?.filter((group) => group.options.length > 0)
