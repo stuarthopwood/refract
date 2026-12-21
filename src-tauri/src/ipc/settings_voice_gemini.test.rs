@@ -428,18 +428,17 @@ fn a_refused_main_voice_stays_unchanged_and_the_log_names_the_reason_not_the_val
         .enable_all()
         .build()
         .unwrap();
-    let mut outcome = None;
-    let lines = crate::store::settings::log_capture::capture(|| {
-        outcome = Some(runtime.block_on(async {
-            let state = make_state().await;
-            set_main(&state, "Puck").await.unwrap();
-            let err = set_main(&state, "voicekey_x").await.expect_err("voice key");
-            let unsaved = set_main(&state, "voice_x").await.expect_err("unsaved");
-            (err.code, unsaved.code, saved(&state).await.live_voice)
-        }));
+    let cursor = crate::store::settings::log_capture::cursor();
+    let outcome = runtime.block_on(async {
+        let state = make_state().await;
+        set_main(&state, "Puck").await.unwrap();
+        let err = set_main(&state, "voicekey_x").await.expect_err("voice key");
+        let unsaved = set_main(&state, "voice_x").await.expect_err("unsaved");
+        (err.code, unsaved.code, saved(&state).await.live_voice)
     });
+    let lines = cursor.lines();
 
-    let (key_code, unsaved_code, kept) = outcome.unwrap();
+    let (key_code, unsaved_code, kept) = outcome;
     assert_eq!(key_code, "invalid-argument");
     assert_eq!(unsaved_code, "invalid-argument");
     assert_eq!(kept, "Puck");

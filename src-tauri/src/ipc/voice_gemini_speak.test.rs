@@ -605,14 +605,13 @@ fn a_stored_voicekey_main_voice_speaks_orus_and_the_log_never_holds_it() {
         .enable_all()
         .build()
         .unwrap();
-    let mut spoken = String::new();
-    let lines = crate::store::settings::log_capture::capture(|| {
-        spoken = runtime.block_on(async {
-            let raw = r#"{"voiceLiveVoice":"voicekey_x"}"#;
-            let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
-            spoken_voice(&state).await
-        });
+    let cursor = crate::store::settings::log_capture::cursor();
+    let spoken = runtime.block_on(async {
+        let raw = r#"{"voiceLiveVoice":"voicekey_x"}"#;
+        let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
+        spoken_voice(&state).await
     });
+    let lines = cursor.lines();
 
     assert_eq!(spoken, "Orus");
     assert!(

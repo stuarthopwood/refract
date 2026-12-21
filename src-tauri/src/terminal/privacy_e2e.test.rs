@@ -50,34 +50,15 @@ fn the_data_dir_scan_finds_a_marker_in_either_encoding_and_in_subfolders() {
 
 #[cfg(windows)]
 mod live {
-    use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
     use serde_json::json;
 
     use super::{files_holding, MARKER};
     use crate::ipc::Dispatcher;
+    use crate::store::settings::log_capture;
     use crate::terminal::handlers::tests::{add_session, make_state};
     use crate::terminal::{handlers, manager, persist};
-
-    struct CaptureLogger(Mutex<Vec<String>>);
-
-    impl log::Log for CaptureLogger {
-        fn enabled(&self, _: &log::Metadata) -> bool {
-            true
-        }
-
-        fn log(&self, record: &log::Record) {
-            self.0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(record.args().to_string());
-        }
-
-        fn flush(&self) {}
-    }
-
-    static CAPTURED: CaptureLogger = CaptureLogger(Mutex::new(Vec::new()));
 
     fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
         let deadline = Instant::now() + Duration::from_secs(60);
@@ -92,8 +73,7 @@ mod live {
 
     #[tokio::test]
     async fn output_printed_through_a_tab_reaches_neither_the_data_dir_nor_the_log() {
-        log::set_logger(&CAPTURED).expect("no other test installs a logger");
-        log::set_max_level(log::LevelFilter::Trace);
+        let cursor = log_capture::cursor();
         let (state, dir) = make_state("privacy").await;
         let worktree = dir.join("worktree");
         std::fs::create_dir_all(&worktree).unwrap();
@@ -158,11 +138,17 @@ mod live {
         let (hits, _) = files_holding(&dir, MARKER);
         assert!(hits.is_empty(), "marker found in {hits:?}");
 
-        let logged = CAPTURED
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
+        // A refusal logs through the terminal guard; seeing it proves the capture works, so an empty
+        // log cannot pass the absence check below.
+        let refused = crate::terminal::guard::refuse_caller("terminal.input", "privacy-probe");
+        assert!(refused.is_some());
+        let logged = cursor.lines();
+        assert!(
+            logged
+                .iter()
+                .any(|line| line.contains("terminal.input refused for window privacy-probe")),
+            "the terminal's own log line was not captured: {logged:?}"
+        );
         assert!(
             logged.iter().all(|line| !line.contains(MARKER)),
             "marker found in the log: {logged:?}"

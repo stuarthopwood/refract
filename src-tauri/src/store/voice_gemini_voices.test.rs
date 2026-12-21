@@ -1,5 +1,5 @@
 use super::*;
-use crate::store::settings::log_capture::capture;
+use crate::store::settings::log_capture;
 use crate::store::settings::voice::VoiceGeminiSettings;
 use serde_json::json;
 
@@ -260,10 +260,9 @@ fn running_the_migration_twice_changes_nothing_and_drops_a_stray_replies_key() {
 
 #[test]
 fn a_replies_voice_that_is_not_usable_is_skipped_and_the_log_holds_the_reason_not_the_value() {
-    let mut map = Map::new();
-    let lines = capture(|| {
-        map = migrated(json!({ REPLIES_VOICE_KEY: "voicekey_x", VOICE_KEY: "Kore" }));
-    });
+    let cursor = log_capture::cursor();
+    let map = migrated(json!({ REPLIES_VOICE_KEY: "voicekey_x", VOICE_KEY: "Kore" }));
+    let lines = cursor.lines();
     assert_eq!(voices_of(&map), (json!("Kore"), json!("Kore")));
     let reason = VoiceGeminiSettings::default()
         .check_main_voice("voicekey_x")

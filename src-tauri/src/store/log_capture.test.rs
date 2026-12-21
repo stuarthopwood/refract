@@ -1,6 +1,6 @@
 // One capture logger for the whole test process: `log` accepts a single global logger, so every test
 // that reads log lines goes through here instead of installing its own.
-use std::sync::{Mutex, Once, PoisonError};
+use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 
 struct Capture(Mutex<Vec<String>>);
 
@@ -10,10 +10,7 @@ impl log::Log for Capture {
     }
 
     fn log(&self, record: &log::Record) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(record.args().to_string());
+        lines().push(record.args().to_string());
     }
 
     fn flush(&self) {}
@@ -22,19 +19,27 @@ impl log::Log for Capture {
 static CAPTURED: Capture = Capture(Mutex::new(Vec::new()));
 static INSTALL: Once = Once::new();
 
-/// Runs `run` and returns what the whole process logged meanwhile; parallel tests may add lines,
-/// so assert on a line you expect rather than on the exact set.
-pub(crate) fn capture(run: impl FnOnce()) -> Vec<String> {
+fn lines() -> MutexGuard<'static, Vec<String>> {
+    CAPTURED.0.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A position in the process-wide log; `lines` returns only what was logged after it was taken.
+pub(crate) struct Cursor(usize);
+
+/// Installs the logger on first use (a second logger in this process is a bug, so it panics) and
+/// returns a cursor at the current end of the log. Take it before the act under test.
+pub(crate) fn cursor() -> Cursor {
     INSTALL.call_once(|| {
-        // Another logger already installed means no capture, which the caller's assertion surfaces.
-        let _ = log::set_logger(&CAPTURED);
+        log::set_logger(&CAPTURED).expect("no other test installs a logger");
         log::set_max_level(log::LevelFilter::Trace);
     });
-    let start = CAPTURED
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .len();
-    run();
-    CAPTURED.0.lock().unwrap_or_else(PoisonError::into_inner)[start..].to_vec()
+    Cursor(lines().len())
+}
+
+impl Cursor {
+    /// Lines logged since the cursor was taken. Parallel tests may add lines, so assert on a line
+    /// you expect before asserting that a marker is absent.
+    pub(crate) fn lines(&self) -> Vec<String> {
+        lines()[self.0..].to_vec()
+    }
 }
