@@ -838,15 +838,13 @@ async fn a_text_reply_that_fails_mid_send_is_silenced_without_cutting_off_anothe
     h.logged("speak:s:0").await;
     h.hold_next_write();
 
-    let failing = h
-        .speak
-        .speak(
-            "personal".to_owned(),
-            "r".to_owned(),
-            0,
-            SENTENCE.to_owned(),
-            true,
-        );
+    let failing = h.speak.speak(
+        "personal".to_owned(),
+        "r".to_owned(),
+        0,
+        SENTENCE.to_owned(),
+        true,
+    );
     let refusal = async {
         h.write_held().await;
         h.send_to_latest(Inject::Event(Event::Error {
