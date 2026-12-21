@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.86.0 (2026-12-21)
+
+### Features
+
+- feat(subagents): working-on line and background icon on the panel row (#3012) (https://github.com/stuarthopwood/refract/pull/3079)
+
+### Fixes
+
+- fix(character): Personal Agent character polish follow-ups (https://github.com/stuarthopwood/refract/pull/3077)
+- fix(settings): wrap character picker tile names at 200% zoom (https://github.com/stuarthopwood/refract/pull/3081)
+
+### Other
+
+- docs(plan): add row for #3075 gh stack draft PRs (https://github.com/stuarthopwood/refract/pull/3076)
+- docs(plan): mark #2846 done (https://github.com/stuarthopwood/refract/pull/3078)
+- docs(plan): move #2946 Settings narrow nav to v1 (https://github.com/stuarthopwood/refract/pull/3080)
+- docs(plan): mark #2847 done (https://github.com/stuarthopwood/refract/pull/3082)
+
 ## v0.85.0 (2026-12-20)
 
 ### Features
