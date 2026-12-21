@@ -18,12 +18,13 @@ use crate::store::settings::personal_agent_character::is_valid_id;
 pub const MAX_PACKS: usize = 50;
 
 const MAX_ID_CHARS: usize = 40;
-const MAX_ENTRIES: usize = 1000;
+/// More entries than this in the characters folder and the whole catalogue is refused.
+pub(crate) const MAX_ENTRIES: usize = 1000;
 const LINKED_ROOT: &str = "the characters folder is a link and was not read";
 const TOO_MANY_ENTRIES: &str = "the characters folder has too many entries (the limit is 1000)";
-const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
-const MAX_FRAME_BYTES: u64 = 2 * 1024 * 1024;
-const MANIFEST_FILE: &str = "manifest.json";
+pub(crate) const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
+pub(crate) const MAX_FRAME_BYTES: u64 = 2 * 1024 * 1024;
+pub(crate) const MANIFEST_FILE: &str = "manifest.json";
 const FRAME_SIDE: u32 = 512;
 /// Signature (8) + IHDR length (4) + type (4) + width (4) + height (4).
 const PNG_HEADER_LEN: usize = 24;
@@ -102,7 +103,8 @@ fn check_file(path: &Path, limit: u64, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_png_header(bytes: &[u8]) -> Result<(), String> {
+/// The PNG signature and a 512 by 512 IHDR; only the first 24 bytes are read.
+pub(crate) fn check_png_header(bytes: &[u8]) -> Result<(), String> {
     let Some(h) = bytes.get(..PNG_HEADER_LEN) else {
         return Err("not a PNG image".to_string());
     };
@@ -131,17 +133,33 @@ fn read_manifest(dir: &Path) -> Result<AvatarManifest, String> {
     let path = dir.join(MANIFEST_FILE);
     check_file(&path, MAX_MANIFEST_BYTES, "64 KiB")?;
     let bytes = read_prefix(&path, MAX_MANIFEST_BYTES + 1).map_err(|_| "cannot be read")?;
+    parse_manifest(&bytes)
+}
+
+/// The manifest rules on bytes already read (at most `MAX_MANIFEST_BYTES + 1` of them).
+pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<AvatarManifest, String> {
     if bytes.len() as u64 > MAX_MANIFEST_BYTES {
         return Err("larger than 64 KiB".to_string());
     }
-    let text = std::str::from_utf8(&bytes).map_err(|_| "is not UTF-8 text")?;
+    let text = std::str::from_utf8(bytes).map_err(|_| "is not UTF-8 text")?;
     let manifest = AvatarManifest::from_json_str(text).map_err(|err| describe_json_error(&err))?;
     manifest.validate().map_err(|err| err.to_string())?;
     Ok(manifest)
 }
 
+/// Each frame file must carry its key's fixed name, so a pack never names a path of its own.
+pub(crate) fn check_frame_names(manifest: &AvatarManifest) -> Result<(), String> {
+    for (key, file) in &manifest.frames {
+        let name = key.file_name();
+        if *file != name {
+            return Err(format!("frame `{}` must be named {name}", key.as_str()));
+        }
+    }
+    Ok(())
+}
+
 /// Every rule for one folder; the first failure rejects the whole pack.
-fn validate_pack(
+pub(crate) fn validate_pack(
     root: &Path,
     folder: &str,
     bundled_ids: &[&str],
@@ -182,16 +200,7 @@ fn validate_pack(
             "the id must equal the folder name",
         ));
     }
-    for (key, file) in &manifest.frames {
-        let name = key.file_name();
-        if *file != name {
-            return Err(rejected(
-                folder,
-                Some(MANIFEST_FILE),
-                format!("frame `{}` must be named {name}", key.as_str()),
-            ));
-        }
-    }
+    check_frame_names(&manifest).map_err(|r| rejected(folder, Some(MANIFEST_FILE), r))?;
     for file in manifest.frames.values() {
         let path = dir.join(file);
         check_file(&path, MAX_FRAME_BYTES, "2 MiB").map_err(|r| rejected(folder, Some(file), r))?;
@@ -207,7 +216,7 @@ fn validate_pack(
 }
 
 /// The folders under the characters folder, links included so each earns a rejected row.
-enum Listing {
+pub(crate) enum Listing {
     Folders(Vec<String>),
     TooManyEntries,
 }
@@ -226,20 +235,28 @@ fn classify_root(root: &Path) -> Root {
     }
 }
 
+/// Every entry of `root`, or `None` past `MAX_ENTRIES`; the scan and the import count with this one rule.
+pub(crate) fn bounded_entries(root: &Path) -> io::Result<Option<Vec<io::Result<fs::DirEntry>>>> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(root)? {
+        if out.len() >= MAX_ENTRIES {
+            return Ok(None);
+        }
+        out.push(entry);
+    }
+    Ok(Some(out))
+}
+
 /// Sorted folder names. `read_dir` order is not fixed, so a partial listing would change which
 /// packs are served; more than `MAX_ENTRIES` entries of any kind is refused whole.
-fn list_folders(root: &Path) -> Listing {
-    let Ok(entries) = fs::read_dir(root) else {
-        return Listing::Folders(Vec::new());
+pub(crate) fn list_folders(root: &Path) -> Listing {
+    let entries = match bounded_entries(root) {
+        Ok(Some(entries)) => entries,
+        Ok(None) => return Listing::TooManyEntries,
+        Err(_) => return Listing::Folders(Vec::new()),
     };
     let mut folders = Vec::new();
-    for (seen, entry) in entries.enumerate() {
-        if seen >= MAX_ENTRIES {
-            return Listing::TooManyEntries;
-        }
-        let Ok(entry) = entry else {
-            continue;
-        };
+    for entry in entries.into_iter().flatten() {
         if entry
             .metadata()
             .is_ok_and(|meta| meta.is_dir() || is_reparse_point(&meta))
