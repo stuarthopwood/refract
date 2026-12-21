@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OptionSelect as OptionSelectComponent } from '@/components/OptionSelect'
 import type { RetryButton as RetryButtonComponent } from '@/components/RetryButton'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { CustomVoice, GeminiVoice } from '../../../shared/gemini-voice'
+import { AUDITION_REPLY_PREFIX, type CustomVoice, type GeminiVoice } from '../../../shared/gemini-voice'
 import type { IpcError } from '../../../shared/ipc'
 import type { AuditionButton as AuditionButtonComponent } from './AuditionButton'
 import type { CustomVoiceList as CustomVoiceListComponent } from './CustomVoiceList'
@@ -99,11 +99,12 @@ interface Scene {
   voicesError?: IpcError | null
   settingsErrors?: Record<string, IpcError>
   auditionError?: IpcError | null
-  speaking?: boolean
+  /** 'sample' is the audition's own speech; 'reply' is an ordinary spoken reply. */
+  speaking?: 'sample' | 'reply'
   liveGemini?: boolean
 }
 
-function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('Kore')], loadState = 'ready', voicesError = null, settingsErrors = {}, auditionError = null, speaking = false, liveGemini = true }: Scene = {}): string {
+function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('Kore')], loadState = 'ready', voicesError = null, settingsErrors = {}, auditionError = null, speaking, liveGemini = true }: Scene = {}): string {
   mocks.settings = settings
   mocks.gemini = {
     keySet,
@@ -118,7 +119,8 @@ function render({ settings = {}, keySet = true, voices = [stock('Orus'), stock('
     setLiveFallbackVoice: mocks.setLiveFallbackVoice,
     removeCustomVoice: mocks.removeCustomVoice
   }
-  mocks.voice = { speaking: speaking ? { id: 1 } : null, liveError: null, clearLiveError: mocks.clearLiveError, stopSpeaking: mocks.stopSpeaking }
+  const playing = speaking ? { sessionId: 's1', replyId: speaking === 'sample' ? `${AUDITION_REPLY_PREFIX}1` : 'reply-1' } : null
+  mocks.voice = { speaking: playing, liveError: null, clearLiveError: mocks.clearLiveError, stopSpeaking: mocks.stopSpeaking }
   for (const recorded of [mocks.selects, mocks.retries, mocks.auditions, mocks.lists, mocks.forms, mocks.effects, mocks.announcements]) recorded.length = 0
   return renderToStaticMarkup(createElement(TooltipProvider, null, createElement(GeminiVoiceSection, { liveGemini }) as ReactElement))
 }
@@ -161,14 +163,14 @@ describe('Live fallback menu (#3046, FR-011.4)', () => {
     const html = render(customScene)
     expect(fallbackSelect()?.disabled).toBe(false)
     expect(html).not.toContain('Available when Live conversation uses Gemini')
-    expect(fallbackSelect()?.describedBy).toBe('gemini-live-fallback-description')
+    expect(fallbackSelect()?.describedBy).toBe('gemini-live-fallback-description gemini-live-fallback-custom-note')
   })
 
   it('is_disabled_and_tied_to_its_hint_when_Live_is_not_on_Gemini', () => {
     const html = render({ ...customScene, liveGemini: false })
     expect(fallbackSelect()?.disabled).toBe(true)
     expect(html).toContain('Available when Live conversation uses Gemini')
-    expect(fallbackSelect()?.describedBy).toBe('gemini-live-fallback-description gemini-live-fallback-note')
+    expect(fallbackSelect()?.describedBy).toBe('gemini-live-fallback-description gemini-live-fallback-custom-note gemini-live-fallback-note')
     expect(html).toContain('id="gemini-live-fallback-note"')
   })
 
@@ -183,6 +185,52 @@ describe('Live fallback menu (#3046, FR-011.4)', () => {
   it('shows_a_refused_fallback_save_as_the_hosts_own_sentence', () => {
     const html = render({ ...customScene, settingsErrors: { liveFallbackVoice: { code: 'gemini_voice_rejected', message: 'Pick a stock voice.' } } })
     expect(html).toContain('Pick a stock voice.')
+  })
+})
+
+describe('A custom main voice is announced and described (#3046, FR-011.4)', () => {
+  const status = (html: string) => /<div role="status" class="sr-only">([^<]*)<\/div>/.exec(html)?.[1]
+  const textOf = (html: string, id: string) => new RegExp(`id="${id}"[^>]*>([^<]*)<`).exec(html)?.[1] ?? ''
+  const describedText = (html: string, describedBy: string | undefined) => (describedBy ?? '').split(' ').map((id) => textOf(html, id)).join(' ')
+
+  it('says_which_custom_voice_is_selected_and_what_Live_uses_instead_in_the_status_region', () => {
+    expect(status(render(customScene))).toBe('Mine is selected. Live uses Orus; custom voices don&#x27;t work in Live')
+  })
+
+  it('names_the_chosen_fallback_voice_in_that_status', () => {
+    const scene = { ...customScene, settings: { ...customScene.settings, voiceLiveFallbackVoice: 'Kore' } }
+    expect(status(render(scene))).toBe('Mine is selected. Live uses Kore; custom voices don&#x27;t work in Live')
+  })
+
+  it('keeps_the_status_region_empty_for_a_stock_voice', () => {
+    expect(status(render({ settings: { voiceLiveVoice: 'Kore', voiceGeminiCustomVoices: [mine] } }))).toBe('')
+  })
+
+  it('points_both_pickers_at_text_that_names_the_custom_voice', () => {
+    const html = render(customScene)
+    expect(describedText(html, pickerSelect()?.describedBy)).toContain('Mine')
+    expect(describedText(html, pickerSelect()?.describedBy)).toContain('Applies to the next conversation.')
+    expect(describedText(html, fallbackSelect()?.describedBy)).toContain('Mine')
+  })
+
+  it('points_the_main_picker_only_at_its_own_description_for_a_stock_voice', () => {
+    render({ settings: { voiceLiveVoice: 'Kore', voiceGeminiCustomVoices: [mine] } })
+    expect(pickerSelect()?.describedBy).toBe('gemini-voice-description')
+  })
+
+  it('choosing_a_voice_clears_a_stale_removal_announcement_and_only_saves_it', () => {
+    render({})
+    pickerSelect()?.onChange('voice_abc')
+    expect(mocks.announcements).toEqual([''])
+    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('voice_abc')
+    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
+  })
+
+  it('keeps_the_main_picker_ahead_of_the_fallback_row_so_showing_or_hiding_it_never_remounts_the_focused_picker', () => {
+    render({ settings: { voiceLiveVoice: 'Kore', voiceGeminiCustomVoices: [mine] } })
+    expect(mocks.selects.map((select) => select.label)).toEqual(['Gemini voice'])
+    render(customScene)
+    expect(mocks.selects.map((select) => select.label)).toEqual(['Gemini voice', 'Live fallback voice'])
   })
 })
 
@@ -254,16 +302,23 @@ describe('A saved voice the list lacks (#3046, FR-011.3)', () => {
 
 describe('Sample playback (#3046, FR-011.6)', () => {
   it('keeps_the_picker_enabled_while_a_sample_plays', () => {
-    render({ speaking: true })
+    render({ speaking: 'sample' })
     expect(pickerSelect()?.disabled).toBeFalsy()
   })
 
   it('changing_the_voice_while_a_sample_plays_stops_it_and_saves_the_new_voice', () => {
-    render({ speaking: true })
+    render({ speaking: 'sample' })
     pickerSelect()?.onChange('Kore')
     expect(mocks.stopSpeaking).toHaveBeenCalledOnce()
     expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Kore')
     expect(mocks.clearLiveError).toHaveBeenCalledOnce()
+  })
+
+  it('changing_the_voice_while_an_ordinary_reply_plays_leaves_the_reply_playing', () => {
+    render({ speaking: 'reply' })
+    pickerSelect()?.onChange('Kore')
+    expect(mocks.stopSpeaking).not.toHaveBeenCalled()
+    expect(mocks.setLiveVoice).toHaveBeenCalledExactlyOnceWith('Kore')
   })
 
   it('changing_the_voice_with_nothing_playing_does_not_stop_speech', () => {
@@ -274,7 +329,7 @@ describe('Sample playback (#3046, FR-011.6)', () => {
   })
 
   it('ignores_a_cleared_choice', () => {
-    render({ speaking: true })
+    render({ speaking: 'sample' })
     pickerSelect()?.onChange(null)
     expect(mocks.stopSpeaking).not.toHaveBeenCalled()
     expect(mocks.setLiveVoice).not.toHaveBeenCalled()

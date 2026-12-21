@@ -8,7 +8,7 @@ import { SettingRow } from '@/components/settings/SettingRow'
 import { useSettingsStore } from '@/state'
 import { effectiveProvider, useVoiceGeminiStore } from '@/state/voice-gemini-store'
 import { useVoiceStore } from '@/state/voice-store'
-import type { CustomVoice } from '../../../shared/gemini-voice'
+import { AUDITION_REPLY_PREFIX, type CustomVoice } from '../../../shared/gemini-voice'
 import type { IpcError } from '../../../shared/ipc'
 import { AuditionButton } from './AuditionButton'
 import { CustomVoiceForm } from './CustomVoiceForm'
@@ -20,6 +20,7 @@ const AUDITION_ERROR_ID = 'gemini-voice-audition-error'
 const NO_KEY_NOTE_ID = 'gemini-voice-no-key-note'
 const LOCAL_NOTE_ID = 'gemini-voice-local-note'
 const FALLBACK_NOTE_ID = 'gemini-live-fallback-note'
+const FALLBACK_CUSTOM_NOTE_ID = 'gemini-live-fallback-custom-note'
 const LOCAL_NOTE = 'Custom voices and the sample are available when Spoken replies uses Gemini.'
 const TIER_NOTE =
   'Replicated voices need a paid Gemini API tier (Tier 1 or higher for Spoken replies) and a recorded consent statement from the voice\u2019s owner. Live conversation cannot use them and speaks the fallback voice instead.'
@@ -27,6 +28,10 @@ const TIER_NOTE =
 /** The setter refusals carry the host's own sentence; the shared "rejected" copy blames Paid Tier 3, which is a Live failure, not a refused save. */
 function setterErrorText(error: IpcError): string {
   return error.code === 'gemini_voice_rejected' ? error.message : geminiErrorText(error)
+}
+
+function liveFallbackText(name: string): string {
+  return `Live uses ${name}; custom voices don't work in Live`
 }
 
 function optionIds(options: VoiceOption[]): string[] {
@@ -67,16 +72,21 @@ interface PickerProps {
   selected: string
   /** The reason a sample cannot play, as the id of its note. */
   auditionReason: string | undefined
+  /** The ids of the text that describes the picker. */
+  describedBy: string
+  /** Called when the user picks a voice, so a stale removal announcement does not outlive the choice. */
+  onChosen(): void
 }
 
-function VoicePickerRow({ options, selected, auditionReason }: PickerProps) {
+function VoicePickerRow({ options, selected, auditionReason, describedBy, onChosen }: PickerProps) {
   const saveError = useVoiceGeminiStore((state) => state.settingsErrors.liveVoice)
   const checkError = useVoiceGeminiStore((state) => state.settingsErrors.customVoicesCheck)
   const auditionError = useVoiceGeminiStore((state) => state.auditionError)
   const setLiveVoice = useVoiceGeminiStore((state) => state.setLiveVoice)
   const liveError = useVoiceStore((state) => state.liveError)
   const clearLiveError = useVoiceStore((state) => state.clearLiveError)
-  const sampling = useVoiceStore((state) => state.speaking !== null)
+  // A spoken reply already playing is not this picker's to stop; only the sample it started is in the old voice.
+  const sampling = useVoiceStore((state) => state.speaking?.replyId.startsWith(AUDITION_REPLY_PREFIX) === true)
   const stopSpeaking = useVoiceStore((state) => state.stopSpeaking)
   const handoff = useRef<HTMLDivElement>(null)
   const current = options.find((option) => option.id === selected)
@@ -117,11 +127,12 @@ function VoicePickerRow({ options, selected, auditionReason }: PickerProps) {
           groups={[{ label: 'Your custom voices', options: optionIds(options.filter((option) => !option.stock)) }]}
           optionLabel={(id) => options.find((option) => option.id === id)?.label ?? id}
           optionDescription={(id) => options.find((option) => option.id === id)?.description}
-          describedBy="gemini-voice-description"
+          describedBy={describedBy}
           onChange={(next) => {
             if (next === null) return
-            // A new choice answers a "voice rejected" refusal, and a sample still playing is in the old voice.
+            // A new choice answers a "voice rejected" refusal and the last removal announcement.
             clearLiveError()
+            onChosen()
             if (sampling) void stopSpeaking()
             void setLiveVoice(next)
           }}
@@ -132,21 +143,30 @@ function VoicePickerRow({ options, selected, auditionReason }: PickerProps) {
   )
 }
 
-function LiveFallbackRow({ enabled }: { enabled: boolean }) {
-  const voices = useVoiceGeminiStore((state) => state.voices)
-  const saved = useSettingsStore((state) => state.settings.voiceLiveFallbackVoice)
+interface FallbackProps {
+  enabled: boolean
+  options: VoiceOption[]
+  saved: string | undefined
+  /** The selected custom voice, named for a screen reader. */
+  customName: string
+}
+
+function LiveFallbackRow({ enabled, options, saved, customName }: FallbackProps) {
   const saveError = useVoiceGeminiStore((state) => state.settingsErrors.liveFallbackVoice)
   const setLiveFallbackVoice = useVoiceGeminiStore((state) => state.setLiveFallbackVoice)
-  const options = useMemo(() => fallbackOptions(voices, saved), [voices, saved])
+  const fallbackName = voiceName(options, saved)
   return (
     <SettingRow
       id="gemini-live-fallback"
       label="Live fallback voice"
       labelAsText
       disabled={!enabled}
-      description={`Live uses ${voiceName(options, saved)}; custom voices don't work in Live`}
+      description={liveFallbackText(fallbackName)}
       note={
         <>
+          <InlineStatus id={FALLBACK_CUSTOM_NOTE_ID} density="compact" className="sr-only">
+            {`${customName} does not work in Live; Live uses ${fallbackName} instead.`}
+          </InlineStatus>
           {!enabled && (
             <InlineStatus id={FALLBACK_NOTE_ID} tone="info" density="compact" className="px-0">
               Available when Live conversation uses Gemini
@@ -167,7 +187,7 @@ function LiveFallbackRow({ enabled }: { enabled: boolean }) {
         optionLabel={(id) => options.find((option) => option.id === id)?.label ?? id}
         optionDescription={(id) => options.find((option) => option.id === id)?.description}
         disabled={!enabled}
-        describedBy={enabled ? 'gemini-live-fallback-description' : `gemini-live-fallback-description ${FALLBACK_NOTE_ID}`}
+        describedBy={`gemini-live-fallback-description ${FALLBACK_CUSTOM_NOTE_ID}${enabled ? '' : ` ${FALLBACK_NOTE_ID}`}`}
         onChange={(next) => {
           if (next !== null) void setLiveFallbackVoice(next)
         }}
@@ -232,6 +252,11 @@ export function GeminiVoiceSection({ liveGemini }: { liveGemini: boolean }) {
   const customSelected = options.find((option) => option.id === selected)?.stock === false
   const repliesLocal = effectiveProvider(settings, keySet === true, 'replies') === 'local'
   const localReason = repliesLocal ? LOCAL_NOTE_ID : undefined
+  const fallbackSaved = settings.voiceLiveFallbackVoice
+  const fallback = useMemo(() => fallbackOptions(voices, fallbackSaved), [voices, fallbackSaved])
+  const customName = voiceName(options, selected)
+  // A persistent live region: a removal and a custom main voice are both spoken here without moving focus.
+  const status = [announcement, customSelected ? `${customName} is selected. ${liveFallbackText(voiceName(fallback, fallbackSaved))}` : ''].filter(Boolean).join(' ')
 
   // The store reloads the list on a key change; this is the first load.
   useEffect(() => {
@@ -245,11 +270,17 @@ export function GeminiVoiceSection({ liveGemini }: { liveGemini: boolean }) {
           {LOCAL_NOTE}
         </InlineStatus>
       )}
-      <VoicePickerRow options={options} selected={selected} auditionReason={localReason ?? (keySet === false ? NO_KEY_NOTE_ID : undefined)} />
-      {customSelected && <LiveFallbackRow enabled={liveGemini} />}
+      <VoicePickerRow
+        options={options}
+        selected={selected}
+        auditionReason={localReason ?? (keySet === false ? NO_KEY_NOTE_ID : undefined)}
+        describedBy={customSelected ? `gemini-voice-description ${FALLBACK_CUSTOM_NOTE_ID}` : 'gemini-voice-description'}
+        onChosen={() => setAnnouncement('')}
+      />
+      {customSelected && <LiveFallbackRow enabled={liveGemini} options={fallback} saved={fallbackSaved} customName={customName} />}
       <CustomVoicesRow custom={custom} selected={selected} keySet={keySet} localReason={localReason} onAnnounce={setAnnouncement} />
       <div role="status" className="sr-only">
-        {announcement}
+        {status}
       </div>
     </>
   )
