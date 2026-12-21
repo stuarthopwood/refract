@@ -39,6 +39,8 @@ const stand = vi.hoisted(() => {
 vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof import('react')>()), useState: stand.useState, useEffect: stand.useEffect, useRef: stand.useRef }))
 const loadCharacterFrameUrl = vi.hoisted(() => vi.fn(async (id: string) => `/frames/${id}/idle.png`))
 vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl }))
+const forgetUserCharacterImages = vi.hoisted(() => vi.fn())
+vi.mock('../character/frameImages', () => ({ forgetUserCharacterImages }))
 vi.mock('@/state', () => ({
   useSettingsStore: vi.fn((select: (state: unknown) => unknown) => select({ settings: {}, setPersonalAgentCharacterId: vi.fn() }))
 }))
@@ -48,8 +50,17 @@ import type { Mock } from 'vitest'
 import { CharacterPicker } from './CharacterPicker'
 import type { CharacterPickerRowProps } from './CharacterPicker'
 
-const CATALOGUE = { defaultCharacterId: 'bot-1', characters: [{ id: 'bot-1', name: 'Bolt the Bot', shortName: 'Bolt' }, { id: 'bot-2', name: 'Cog the Bot', shortName: 'Cog' }] }
+const CATALOGUE = {
+  defaultCharacterId: 'bot-1',
+  characters: [
+    { id: 'bot-1', name: 'Bolt the Bot', shortName: 'Bolt', source: 'bundled' },
+    { id: 'bot-2', name: 'Cog the Bot', shortName: 'Cog', source: 'bundled' }
+  ],
+  rejected: []
+}
 const getCharacters = vi.fn()
+const addEventListener = vi.fn()
+const removeEventListener = vi.fn()
 
 function render(): CharacterPickerRowProps {
   stand.state.cursor = 0
@@ -72,7 +83,10 @@ beforeEach(() => {
   stand.state.effects.length = 0
   getCharacters.mockReset()
   loadCharacterFrameUrl.mockClear()
-  vi.stubGlobal('window', { refract: { avatar: { getCharacters } } })
+  forgetUserCharacterImages.mockClear()
+  addEventListener.mockClear()
+  removeEventListener.mockClear()
+  vi.stubGlobal('window', { refract: { avatar: { getCharacters } }, addEventListener, removeEventListener })
 })
 
 afterEach(() => {
@@ -180,6 +194,54 @@ describe('CharacterPicker container', () => {
       await settle()
       render()
       expect(checked.focus).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('rescan when the window regains focus', () => {
+    const USER_PACK = { id: 'mine-1', name: 'Mine', shortName: 'Mine', source: 'user' }
+    const rescan = () => (addEventListener.mock.calls.find(([type]) => type === 'focus')![1] as () => void)()
+
+    it('Given the tiles are shown, When the window regains focus and a pack appeared, Then the tiles update without the placeholder and stale pack images are dropped', async () => {
+      getCharacters.mockResolvedValueOnce({ ok: true, value: CATALOGUE }).mockResolvedValueOnce({ ok: true, value: { ...CATALOGUE, characters: [...CATALOGUE.characters, USER_PACK] } })
+      render()
+      await settle()
+      expect(render().characters).toHaveLength(2)
+
+      rescan()
+      expect(render().loading).toBeFalsy()
+      await settle()
+      const after = render()
+      expect(after.characters.map((character) => character.id)).toEqual(['bot-1', 'bot-2', 'mine-1'])
+      expect(after.frameUrls['mine-1']).toBe('/frames/mine-1/idle.png')
+      expect(forgetUserCharacterImages).toHaveBeenCalledWith(['mine-1'])
+    })
+
+    it('Given the tiles are shown, When a rescan fails, Then the old tiles stay', async () => {
+      getCharacters.mockResolvedValueOnce({ ok: true, value: CATALOGUE }).mockResolvedValueOnce({ ok: false, error: { code: 'internal' } })
+      render()
+      await settle()
+      render()
+      rescan()
+      await settle()
+      const after = render()
+      expect(after.loadFailed).toBeFalsy()
+      expect(after.characters.map((character) => character.id)).toEqual(['bot-1', 'bot-2'])
+      expect(forgetUserCharacterImages).not.toHaveBeenCalled()
+    })
+
+    it('Given the catalogue has not loaded, When the window regains focus, Then nothing is read again', () => {
+      getCharacters.mockReturnValue(new Promise(() => undefined))
+      render()
+      rescan()
+      expect(getCharacters).toHaveBeenCalledOnce()
+    })
+
+    it('Given the view closes, Then the focus listener is removed with the one that was added', () => {
+      getCharacters.mockReturnValue(new Promise(() => undefined))
+      render()
+      unmount()
+      const added = addEventListener.mock.calls.find(([type]) => type === 'focus')![1]
+      expect(removeEventListener).toHaveBeenCalledWith('focus', added)
     })
   })
 })
