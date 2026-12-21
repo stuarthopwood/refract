@@ -140,13 +140,14 @@ mod live {
 
         // A refusal logs through the terminal guard; seeing it proves the capture works, so an empty
         // log cannot pass the absence check below.
-        let refused = crate::terminal::guard::refuse_caller("terminal.input", "privacy-probe");
+        // The shared logger's cursor cannot separate parallel tests, so the probe id is unique to this run.
+        let probe = format!("privacy-probe-{}", uuid::Uuid::new_v4());
+        let refused = crate::terminal::guard::refuse_caller("terminal.input", &probe);
         assert!(refused.is_some());
+        let expected = format!("terminal.input refused for window {probe}");
         let logged = cursor.lines();
         assert!(
-            logged
-                .iter()
-                .any(|line| line.contains("terminal.input refused for window privacy-probe")),
+            logged.iter().any(|line| line.contains(&expected)),
             "the terminal's own log line was not captured: {logged:?}"
         );
         assert!(
