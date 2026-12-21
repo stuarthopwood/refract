@@ -140,6 +140,19 @@ describe('agentElapsedText', () => {
     expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 74_000 }, 99_000)).toBe('1m 14s')
     expect(agentElapsedText({ status: 'exited', startedAt: 1_000 }, 99_000)).toBeUndefined()
   })
+
+  it('writes the compact form when asked, and only shortens a label of a minute or more', () => {
+    expect(agentElapsedText({ status: 'running', startedAt: 1_000 }, 5_000, 'compact')).toBe('4s')
+    expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 3_599_000 }, 99_000, 'compact')).toBe('59m')
+    expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 7_380_000 }, 99_000, 'compact')).toBe('2h')
+    expect(agentElapsedText({ status: 'exited', startedAt: 1_000 }, 99_000, 'compact')).toBeUndefined()
+  })
+
+  it('writes the wide form, which keeps minutes until 10 hours and drops them from then', () => {
+    expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 35_940_000 }, 99_000, 'wide')).toBe('9h 59m')
+    expect(agentElapsedText({ status: 'failed', startedAt: 1_000, durationMs: 445_140_000 }, 99_000, 'wide')).toBe('123h')
+    expect(agentElapsedText({ status: 'exited', startedAt: 1_000 }, 99_000, 'wide')).toBeUndefined()
+  })
 })
 
 describe('selection', () => {
