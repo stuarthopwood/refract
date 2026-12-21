@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::emotion::{AvatarEmotion, AvatarFrameKey};
 use super::motion::AvatarMotion;
+use super::text::has_hidden_char;
 
 /// The bundled character catalog: six characters, each a full manifest, plus the default id.
 pub const BUNDLED_MANIFEST_JSON: &str = include_str!("../../resources/character/manifest.json");
@@ -145,6 +146,14 @@ impl AvatarManifest {
         for (field, value) in [("id", &self.id), ("shortName", &self.short_name)] {
             if value.is_empty() || value.chars().count() > 64 {
                 return Err(ManifestError::new(field, "must be 1 to 64 characters"));
+            }
+        }
+        for (field, value) in [("name", &self.name), ("shortName", &self.short_name)] {
+            if has_hidden_char(value) {
+                return Err(ManifestError::new(
+                    field,
+                    "must not contain control or invisible characters",
+                ));
             }
         }
         if self.canvas_resolution != 512 {

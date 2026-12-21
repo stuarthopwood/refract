@@ -6,6 +6,7 @@ pub mod event;
 pub mod manifest;
 pub mod motion;
 pub mod state_machine;
+mod text;
 #[cfg(test)]
 pub(crate) mod test_support;
 
