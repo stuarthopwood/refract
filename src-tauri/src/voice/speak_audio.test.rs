@@ -9,11 +9,19 @@ fn clip(samples: usize) -> AudioClip {
 }
 
 impl Harness {
-    async fn say_audio(&self, reply: &str, index: u32, clip: &AudioClip) -> Result<(), VoiceError> {
-        let result = self
-            .speak
+    async fn send_audio(
+        &self,
+        reply: &str,
+        index: u32,
+        clip: &AudioClip,
+    ) -> Result<(), VoiceError> {
+        self.speak
             .speak_audio("personal".to_owned(), reply.to_owned(), index, clip, true)
-            .await;
+            .await
+    }
+
+    async fn say_audio(&self, reply: &str, index: u32, clip: &AudioClip) -> Result<(), VoiceError> {
+        let result = self.send_audio(reply, index, clip).await;
         settle().await;
         result
     }
@@ -127,33 +135,33 @@ async fn gemini_audio_for_a_project_session_is_refused() {
 }
 
 /// A reply that fails while its sentence is still being written dies alone; the late-stop cleanup
-/// that follows must not drop another reply's queued audio. A full chunk overfills the fake pipe,
-/// so the send stays pending long enough for the refusal to land first.
+/// that follows must not drop another reply's queued audio. The write is held so the refusal
+/// lands while it is in flight.
 #[tokio::test(start_paused = true)]
 async fn a_reply_that_fails_mid_send_is_silenced_without_cutting_off_another() {
     let h = harness();
-    h.say_audio("s", 0, &clip(10)).await.unwrap();
+    h.send_audio("s", 0, &clip(10)).await.unwrap();
+    h.logged("play:s:0:0").await;
+    h.hold_next_write();
 
-    let failing = h.speak.speak_audio(
-        "personal".to_owned(),
-        "r".to_owned(),
-        0,
-        &clip(CHUNK_SAMPLES),
-        true,
-    );
+    let audio = clip(10);
+    let failing = h.send_audio("r", 0, &audio);
     let refusal = async {
-        tokio::task::yield_now().await;
+        h.write_held().await;
         h.send_to_latest(Inject::Event(Event::Error {
             id: Some(9_999),
             code: ErrorCode::Internal,
             message: "refused".to_owned(),
         }));
+        h.error_reported().await;
+        h.release_write();
     };
     let (sent, ()) = tokio::join!(failing, refusal);
     sent.unwrap();
-    settle().await;
-    h.say_audio("s", 1, &clip(10)).await.unwrap();
-
     assert_eq!(h.count("speakStop"), 0);
+
+    h.send_audio("s", 1, &clip(10)).await.unwrap();
+    h.logged("play:s:1:0").await;
+
     assert_eq!(h.count("play:s:1:0"), 1);
 }

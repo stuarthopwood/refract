@@ -1,8 +1,10 @@
+use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 use std::sync::Mutex;
+use std::task::{Context, Poll, Waker};
 
 use refract_voice::protocol::{decode_line, encode_line, Command, ErrorCode, Event};
-use tokio::io::{duplex, AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::io::{duplex, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::time::Instant;
 
@@ -33,16 +35,24 @@ struct FakeSpawner {
     injectors: Mutex<Vec<UnboundedSender<Inject>>>,
     /// The (reply, index) the sidecar refuses with an error naming its command.
     refuse: Arc<Mutex<Option<(String, u32)>>>,
+    /// Signalled each time the fake logs a command, so a test waits for it instead of polling.
+    logged: Arc<tokio::sync::Notify>,
+    /// Holds one write of the command pipe while a test decides when it completes.
+    hold: Arc<Hold>,
 }
 
 impl Spawner for Arc<FakeSpawner> {
-    type Writer = DuplexStream;
+    type Writer = GatedWriter;
 
-    fn spawn(&self) -> Result<Launched<DuplexStream>, VoiceError> {
+    fn spawn(&self) -> Result<Launched<GatedWriter>, VoiceError> {
         let index = self.spawns.fetch_add(1, AtomicOrdering::SeqCst);
         let (client_writes, fake_reads) = duplex(4096);
         let (fake_writes, client_reads) = duplex(4096);
-        let (client, events) = SidecarClient::new(client_reads, client_writes);
+        let writer = GatedWriter {
+            pipe: client_writes,
+            hold: Arc::clone(&self.hold),
+        };
+        let (client, events) = SidecarClient::new(client_reads, writer);
         let (inject, injected) = unbounded_channel();
         self.injectors.lock().unwrap().push(inject);
         tokio::spawn(run_fake(
@@ -50,6 +60,7 @@ impl Spawner for Arc<FakeSpawner> {
             fake_reads,
             fake_writes,
             Arc::clone(&self.log),
+            Arc::clone(&self.logged),
             Arc::clone(&self.refuse),
             injected,
         ));
@@ -58,6 +69,72 @@ impl Spawner for Arc<FakeSpawner> {
             events,
             guard: Box::new(()),
         })
+    }
+}
+
+/// Holds the next write on the command pipe until a test releases it. The write stays mid-flight
+/// however much the pipe buffers, so a test can act while a sentence is half sent.
+#[derive(Default)]
+struct Hold {
+    state: Mutex<HoldState>,
+    reached: tokio::sync::Notify,
+}
+
+#[derive(Default)]
+struct HoldState {
+    armed: bool,
+    released: bool,
+    waker: Option<Waker>,
+}
+
+impl Hold {
+    fn arm(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.armed = true;
+        state.released = false;
+    }
+
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.released = true;
+        if let Some(waker) = state.waker.take() {
+            waker.wake();
+        }
+    }
+}
+
+struct GatedWriter {
+    pipe: DuplexStream,
+    hold: Arc<Hold>,
+}
+
+impl AsyncWrite for GatedWriter {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        {
+            let mut state = this.hold.state.lock().unwrap();
+            if state.armed {
+                if !state.released {
+                    state.waker = Some(cx.waker().clone());
+                    this.hold.reached.notify_one();
+                    return Poll::Pending;
+                }
+                state.armed = false;
+            }
+        }
+        Pin::new(&mut this.pipe).poll_write(cx, buf)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().pipe).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().pipe).poll_shutdown(cx)
     }
 }
 
@@ -76,6 +153,7 @@ async fn run_fake(
     reads: DuplexStream,
     mut out: DuplexStream,
     log: Log,
+    logged: Arc<tokio::sync::Notify>,
     refuse: Arc<Mutex<Option<(String, u32)>>>,
     mut injected: UnboundedReceiver<Inject>,
 ) {
@@ -117,6 +195,7 @@ async fn run_fake(
             _ => "other".to_owned(),
         };
         log.lock().unwrap().push((index, Instant::now(), name));
+        logged.notify_one();
         match command {
             Command::Load { id, .. } => send(&mut out, &Event::Ready { id, load_ms: 5 }).await,
             Command::LoadTts { id, .. } => {
@@ -166,11 +245,15 @@ impl EventSink for Muted {
 }
 
 #[derive(Default)]
-struct Spoken(Mutex<Vec<SpeakEvent>>);
+struct Spoken {
+    events: Mutex<Vec<SpeakEvent>>,
+    emitted: tokio::sync::Notify,
+}
 
 impl SpeakSink for Arc<Spoken> {
     fn emit(&self, event: SpeakEvent) {
-        self.0.lock().unwrap().push(event);
+        self.events.lock().unwrap().push(event);
+        self.emitted.notify_one();
     }
 }
 
@@ -217,6 +300,8 @@ fn harness_with(dir: PathBuf, manifest: Manifest, clip: PathBuf) -> Harness {
         log: Log::default(),
         injectors: Mutex::new(Vec::new()),
         refuse: Arc::default(),
+        logged: Arc::default(),
+        hold: Arc::default(),
     });
     let usage = Arc::new(FakeUsage::default());
     let voice = VoiceManager::new(
@@ -317,7 +402,7 @@ impl Harness {
     }
 
     fn events(&self) -> Vec<SpeakEvent> {
-        self.spoken.0.lock().unwrap().clone()
+        self.spoken.events.lock().unwrap().clone()
     }
 
     fn errors(&self) -> Vec<SpeakEvent> {
@@ -325,6 +410,38 @@ impl Harness {
             .into_iter()
             .filter(|event| matches!(event, SpeakEvent::Error { .. }))
             .collect()
+    }
+
+    /// Resolves once the fake sidecar has logged `name`. The clock is paused, so the bound is
+    /// virtual time and only trips when the command never arrives.
+    async fn logged(&self, name: &str) {
+        let seen = async {
+            while self.count(name) == 0 {
+                self.spawner.logged.notified().await;
+            }
+        };
+        let arrived = tokio::time::timeout(Duration::from_secs(5), seen).await;
+        assert!(arrived.is_ok(), "the fake sidecar never received {name}");
+    }
+
+    /// Arms the pipe so the next write stops mid-flight until `release_write`.
+    fn hold_next_write(&self) {
+        self.spawner.hold.arm();
+    }
+
+    async fn write_held(&self) {
+        self.spawner.hold.reached.notified().await;
+    }
+
+    fn release_write(&self) {
+        self.spawner.hold.release();
+    }
+
+    /// Resolves once the manager has reported an error to the sink.
+    async fn error_reported(&self) {
+        while self.errors().is_empty() {
+            self.spoken.emitted.notified().await;
+        }
     }
 }
 
