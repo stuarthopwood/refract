@@ -8,7 +8,6 @@ use serde_json::{json, Map, Value};
 use super::atomic_json::write_json_file;
 pub use super::chat_width::ChatWidth;
 pub use super::holiday_touches::HolidayTouches;
-
 pub use super::approval_mode::ApprovalMode;
 // `ThemeId` lives in `theme_id.rs` (#806); re-exported so callers keep their import path.
 pub use super::theme_id::ThemeId;
@@ -246,7 +245,6 @@ pub mod voice;
 #[path = "log_capture.test.rs"]
 pub(crate) mod log_capture;
 use right_pane::RightPaneState;
-
 pub struct SettingsStore {
     file: PathBuf,
     data: Settings,
