@@ -21,6 +21,9 @@ export function voiceReadiness(settings: Settings, keySet: boolean | null, mode:
   return mode === 'replies' ? 'tts_model_missing' : 'model_missing'
 }
 
+/** Where the voice list stands, for the one picker. */
+export type VoiceListLoadState = 'loading' | 'no-key' | 'failed' | 'ready'
+
 /** Renderer-only Gemini state; the key itself is never held here after `setKey` resolves. */
 interface VoiceGeminiState {
   /** `null` until the first status read. */
@@ -39,6 +42,8 @@ interface VoiceGeminiState {
   /** Last known good prebuilt voices, in API order; `null` until loaded and after a key change. */
   voices: GeminiVoice[] | null
   voicesError: IpcError | null
+  /** `no-key` when no Gemini key is saved, `failed` with `voicesError` after a failed fetch, `ready` once listed; `loading` between a key change or Retry and the answer. */
+  loadState: VoiceListLoadState
   /** The last failed audition; kept apart from the saved voice, which an audition never changes. */
   auditionError: IpcError | null
   /** The "Use local this time" flag; the next request for that mode consumes it. */
@@ -51,13 +56,16 @@ interface VoiceGeminiState {
   setModel(mode: VoiceMode, model: string | null): Promise<boolean>
   setThinkingLevel(level: GeminiThinkingLevel): Promise<boolean>
   setLiveVoice(voice: string): Promise<boolean>
+  /** The prebuilt voice Live uses while the main voice is custom. */
+  setLiveFallbackVoice(voice: string): Promise<boolean>
   setPersona(persona: string): Promise<boolean>
+  /** Fetches the list; a known-missing key reads `no-key` without a request. */
   loadVoices(): Promise<void>
+  /** The Retry: clears the error, shows `loading`, then fetches. */
+  reloadVoices(): Promise<void>
   addCustomVoice(id: string, displayName: string): Promise<boolean>
   removeCustomVoice(id: string): Promise<boolean>
   checkCustomVoices(): Promise<boolean>
-  /** `null` clears the choice (the default voice). */
-  setRepliesVoice(voiceId: string | null): Promise<boolean>
   /** Plays the fixed sample in `voiceId` (`null` is the default voice); true once playback started. */
   auditionVoice(voiceId: string | null): Promise<boolean>
   /** Records a sample whose synthesis failed after the audition started; the call's own result cannot carry it. */
@@ -71,7 +79,7 @@ interface VoiceGeminiState {
 }
 
 /** Where a failed settings save shows inline: a mode row (provider or model), the thinking level, the Live voice or the persona. */
-export type GeminiSettingsErrorKey = VoiceMode | 'thinking' | 'liveVoice' | 'persona' | 'customVoices' | 'customVoicesCheck' | 'repliesVoice'
+export type GeminiSettingsErrorKey = VoiceMode | 'thinking' | 'liveVoice' | 'liveFallbackVoice' | 'persona' | 'customVoices' | 'customVoicesCheck'
 
 type SettingsErrors = Partial<Record<GeminiSettingsErrorKey, IpcError>>
 
@@ -114,6 +122,7 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   settingsErrors: {},
   voices: null,
   voicesError: null,
+  loadState: 'loading',
   auditionError: null,
   localOnce: {},
 
@@ -128,15 +137,17 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   saveKey: async (key) => {
     const result = await voiceApi()?.geminiSetKey(key)
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: true, keyError: null, keyStatusError: null, errors: {}, voices: null, voicesError: null, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
-    else set({ keyError: result.error })
+    if (result.ok) {
+      set((state) => ({ keySet: true, keyError: null, keyStatusError: null, errors: {}, voices: null, voicesError: null, loadState: 'loading', settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
+      void get().loadVoices()
+    } else set({ keyError: result.error })
     return result.ok
   },
 
   clearKey: async () => {
     const result = await voiceApi()?.geminiClearKey()
     if (!result) return false
-    if (result.ok) set((state) => ({ keySet: false, keyError: null, keyStatusError: null, models: {}, errors: {}, voices: null, voicesError: null, settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
+    if (result.ok) set((state) => ({ keySet: false, keyError: null, keyStatusError: null, models: {}, errors: {}, voices: null, voicesError: null, loadState: 'no-key', settingsErrors: withoutModeErrors(state.settingsErrors), keyEpoch: state.keyEpoch + 1 }))
     else set({ keyError: result.error })
     return result.ok
   },
@@ -166,20 +177,30 @@ export const useVoiceGeminiStore = create<VoiceGeminiState>((set, get) => ({
   setModel: async (mode, model) => commitSettings(mode, await voiceApi()?.setModel(mode, model), set),
   setThinkingLevel: async (level) => commitSettings('thinking', await voiceApi()?.setThinkingLevel(level), set),
   setLiveVoice: async (voice) => commitSettings('liveVoice', await voiceApi()?.setVoiceLiveVoice(voice), set),
+  setLiveFallbackVoice: async (voice) => commitSettings('liveFallbackVoice', await voiceApi()?.setVoiceLiveFallbackVoice(voice), set),
   setPersona: async (persona) => commitSettings('persona', await voiceApi()?.setPersona(persona), set),
 
   loadVoices: async () => {
     const epoch = get().keyEpoch
+    if (get().keySet === false) {
+      set({ voices: null, voicesError: null, loadState: 'no-key' })
+      return
+    }
     const result = await voiceApi()?.geminiListVoices()
     if (!result || get().keyEpoch !== epoch) return
-    if (result.ok) set({ voices: result.value.voices, voicesError: null })
-    else set({ voicesError: result.error })
+    if (result.ok) set({ voices: result.value.voices, voicesError: null, loadState: 'ready' })
+    else if (result.error.code === 'gemini_missing_key') set({ voices: null, voicesError: null, loadState: 'no-key' })
+    else set({ voicesError: result.error, loadState: 'failed' })
+  },
+
+  reloadVoices: async () => {
+    set({ voicesError: null, loadState: 'loading' })
+    await get().loadVoices()
   },
 
   addCustomVoice: async (id, displayName) => commitSettings('customVoices', await voiceApi()?.geminiAddCustomVoice(id, displayName), set),
   removeCustomVoice: async (id) => commitSettings('customVoices', await voiceApi()?.geminiRemoveCustomVoice(id), set),
   checkCustomVoices: async () => commitSettings('customVoicesCheck', await voiceApi()?.geminiCheckCustomVoices(), set),
-  setRepliesVoice: async (voiceId) => commitSettings('repliesVoice', await voiceApi()?.setRepliesGeminiVoice(voiceId), set),
 
   // The previous failure is cleared on press, not on the result, so a failure event that lands while the call is pending is not wiped.
   auditionVoice: async (voiceId) => {
