@@ -75,6 +75,7 @@ function Button({
   size = "default",
   asChild = false,
   loading = false,
+  spinnerPlacement = "inline",
   children,
   disabled,
   ...props
@@ -83,6 +84,8 @@ function Button({
     asChild?: boolean
     /** Shows a spinner before the label, sets aria-busy and aria-disabled (not `disabled`, so focus stays) and blocks clicks. Ignored with `asChild`. */
     loading?: boolean
+    /** Where the busy spinner sits: `inline` before the label, or `corner` pinned to the top-left so the button never grows (a `tile` takes the radio mark's corner). */
+    spinnerPlacement?: "inline" | "corner"
   }) {
   const Comp = asChild ? Slot.Root : "button"
 
@@ -91,14 +94,14 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }), loading && !asChild && "opacity-50 focus-visible:opacity-100")}
+      className={cn(buttonVariants({ variant, size, className }), loading && !asChild && "opacity-50 focus-visible:opacity-100", loading && !asChild && spinnerPlacement === "corner" && "relative")}
       {...(loading && !asChild ? { "aria-busy": true, "aria-disabled": true, disabled } : { disabled })}
       {...props}
       onClick={loading && !asChild ? (e) => e.preventDefault() : props.onClick}
     >
       {loading && !asChild ? (
         <>
-          <Spinner />
+          <Spinner className={spinnerPlacement === "corner" ? "absolute top-1 left-1" : undefined} />
           {children}
         </>
       ) : (

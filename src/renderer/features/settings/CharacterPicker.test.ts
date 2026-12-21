@@ -102,7 +102,7 @@ describe('CharacterPickerRow', () => {
     }
     expect(markup).toContain('src="/frames/holo-1/idle.png"')
     expect(markup).toContain('>Juno</span>')
-    expect(markup).not.toContain('>Juno Starling</span>')
+    expect(markup).not.toMatch(/<span class="min-h-8[^"]*">Juno Starling<\/span>/)
   })
 
   it('keeps_the_tile_well_and_omits_the_image_until_its_frame_has_loaded', () => {
@@ -153,7 +153,7 @@ describe('CharacterPickerRow', () => {
   it('keeps_one_status_element_mounted_and_swaps_its_text_across_load_states', () => {
     const statusText = (overrides: Partial<CharacterPickerRowProps>) => html(overrides).match(/<span id="personal-agent-character-status" role="status"[^>]*>([^<]*)<\/span>/)?.[1]
     expect(statusText({})).toBe('')
-    expect(statusText({ loading: true, characters: [] })).toBe('')
+    expect(statusText({ loading: true, characters: [] })).toBe('Loading characters…')
     expect(statusText({ loadFailed: true })).toBe('Characters couldn&#x27;t load.')
     expect(statusText({ loadFailed: true, retrying: true })).toBe('Loading characters…')
     expect(statusText({ loadFailed: true, failedAgain: true })).toBe('Still couldn&#x27;t load.')
@@ -187,10 +187,16 @@ describe('CharacterPickerRow', () => {
     expect(findButton(CharacterPickerRow(props({ loadFailed: true, onRetry: vi.fn() })))!.props.loading).toBeFalsy()
   })
 
-  it('renders_the_short_name_clamped_to_two_lines_without_truncating', () => {
-    const markup = html()
-    expect(markup).toMatch(/<span class="[^"]*line-clamp-2[^"]*">Bolt<\/span>/)
+  it('wraps_the_short_name_anywhere_instead_of_clamping_or_truncating_it', () => {
+    // Mutation: put `line-clamp-2` back; a 40-character short name would lose its tail with no way to read it.
+    const markup = html({ characters: [{ id: 'long-1', name: 'Long', shortName: 'x'.repeat(40) }] })
+    expect(markup).toMatch(new RegExp(`<span class="[^"]*\\[overflow-wrap:anywhere\\][^"]*">${'x'.repeat(40)}</span>`))
+    expect(markup).not.toContain('line-clamp-2')
     expect(markup).not.toMatch(/<span class="[^"]*\btruncate\b/)
+  })
+
+  it('keeps_the_first_load_status_off_screen_so_the_placeholder_row_does_not_grow', () => {
+    expect(html({ loading: true, characters: [] })).toMatch(/<span id="personal-agent-character-status" role="status" class="sr-only">Loading characters…<\/span>/)
   })
 
   it('names_a_tile_by_its_visible_short_name_so_the_label_in_the_accessible_name_matches', () => {
@@ -201,10 +207,19 @@ describe('CharacterPickerRow', () => {
     expect(markup).toContain('>Gizmo</span>')
   })
 
-  it('puts_the_short_name_in_the_tile_title_and_not_the_full_name', () => {
+  it('gives_a_tile_no_title_and_describes_it_by_an_off_screen_full_name', () => {
+    // Mutation: bring `title` back; a hover tooltip would repeat the visible short name and never reach the full one.
     const markup = html()
-    expect(radios(markup).map((t) => t.match(/\stitle="([^"]*)"/)?.[1])).toEqual(CHARACTERS.map((c) => c.shortName))
-    expect(markup.match(/\stitle=/g)).toHaveLength(CHARACTERS.length)
+    expect(markup).not.toMatch(/<button[^>]*role="radio"[^>]*\stitle=/)
+    const bolt = radios(markup)[0]!
+    const describedBy = bolt.match(/aria-describedby="([^"]*)"/)?.[1]
+    expect(describedBy).toBeDefined()
+    expect(markup).toContain(`<span id="${describedBy}" class="sr-only">${CHARACTERS[0]!.name}</span>`)
+  })
+
+  it('skips_the_description_when_the_full_name_adds_nothing_to_the_short_one', () => {
+    const markup = html({ characters: [{ id: 'same-1', name: 'Gizmo', shortName: 'Gizmo' }] })
+    expect(radios(markup)[0]).not.toContain('aria-describedby')
   })
 
   it('backs_the_ring_with_the_hover_and_disabled_tile_surface', () => {
@@ -297,7 +312,7 @@ describe('CharacterPickerRow', () => {
 
   it('Given no user packs and nothing rejected, When rendered, Then there is no extra empty state', () => {
     const markup = html()
-    expect(markup).not.toMatch(/no (character|user)/i)
+    expect(markup).not.toMatch(/\bno (character|user)/i)
     expect(markup).not.toContain('data-slot="inline-status"')
   })
 })

@@ -32,4 +32,8 @@ describe('CharacterPlacementRows sizes', () => {
     expect(descriptionOf('row')).not.toContain('Extra large')
     expect(descriptionOf('footer')).not.toContain('Extra large')
   })
+
+  it('says_the_corner_character_is_hidden_when_the_pane_is_narrow_or_the_window_is_short', () => {
+    expect(descriptionOf('corner')).toContain('Hidden when the chat pane is narrow or the window is short.')
+  })
 })

@@ -48,7 +48,7 @@ function sizeList(placement: CharacterSizePlacement): string {
 }
 
 const SIZE_DESCRIPTION: Record<CharacterSizePlacement, string> = {
-  corner: `${sizeList('corner')}. Hidden when the chat pane is narrow.`,
+  corner: `${sizeList('corner')}. Hidden when the chat pane is narrow or the window is short.`,
   row: `${sizeList('row')}. Shrinks to fit, and is hidden when there's no room.`,
   footer: `${sizeList('footer')}. Shrinks to fit, and is hidden when there's no room.`
 }

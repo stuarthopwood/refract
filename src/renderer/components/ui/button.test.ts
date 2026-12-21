@@ -169,6 +169,18 @@ describe('Button loading', () => {
     // The spinner carries no size class of its own, so the button's size rule is what sizes it.
     expect(svgClass).not.toMatch(/(^|\s)size-/)
   })
+
+  it('a_corner_spinner_is_pinned_to_the_top_left_of_a_relative_button_and_an_inline_one_is_not', () => {
+    // Mutation: drop `relative` (the spinner escapes to the page) or apply the classes to an inline spinner (it leaves the label's flow).
+    const render = (spinnerPlacement?: 'inline' | 'corner') => renderToStaticMarkup(createElement(Button, { loading: true, spinnerPlacement }, 'Add'))
+    const corner = render('corner')
+    expect(/<button[^>]*class="([^"]*)"/.exec(corner)?.[1]?.split(' ')).toContain('relative')
+    expect(/<svg[^>]*class="([^"]*)"/.exec(corner)?.[1]).toMatch(/\babsolute\b.*\btop-1\b.*\bleft-1\b/)
+    for (const inline of [render(), render('inline')]) {
+      expect(/<button[^>]*class="([^"]*)"/.exec(inline)?.[1]?.split(' ')).not.toContain('relative')
+      expect(/<svg[^>]*class="([^"]*)"/.exec(inline)?.[1]).not.toContain('absolute')
+    }
+  })
 })
 
 describe('buttonVariants tile size', () => {

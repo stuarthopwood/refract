@@ -1,6 +1,7 @@
 // Settings > Personal Agent > Character: the picker for which figure shows in the chat corner.
 import { useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
+import { CHARACTER_TILE_WELL_CLASS, CharacterTileWell } from '@/components/character-tile-well'
 import { SettingRow } from '@/components/settings/SettingRow'
 import { Button } from '@/components/ui/button'
 import { RADIO_RING_CLASS, RadioGroup, RadioGroupIndicator, RadioGroupItem } from '@/components/ui/radio-group'
@@ -86,7 +87,6 @@ export function tileAccessibleName(shortName: string): string {
 const GRID_CLASS = 'grid grid-cols-3 gap-2 @xl:grid-cols-6'
 // 24 px of top padding keeps the 16 px ring (4 px inset) clear of the well's corner at six columns.
 const TILE_PADDING_CLASS = 'p-2 pt-6'
-const WELL_CLASS = 'aspect-square h-auto w-14 max-w-full'
 // The bundled catalogue holds six characters, and the Add avatar tile is the seventh cell.
 const PLACEHOLDER_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const
 
@@ -103,8 +103,9 @@ export function revealAddedTile(grid: ParentNode | null, group: ParentNode | nul
   grid?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
 }
 
-function statusText(loadFailed: boolean, retrying: boolean, failedAgain: boolean): string {
-  if (retrying) return 'Loading characters…'
+// The first load reads the same words as a Retry, kept off screen (the placeholder tiles already say it) so nothing shifts when the tiles arrive.
+function statusText(loading: boolean, loadFailed: boolean, retrying: boolean, failedAgain: boolean): string {
+  if (retrying || loading) return 'Loading characters…'
   if (!loadFailed) return ''
   return failedAgain ? "Still couldn't load." : "Characters couldn't load."
 }
@@ -115,12 +116,12 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
   const missingId = storedCharacterMissingId(characters, storedId)
   const describedBy = [`${ROW_ID}-description`, showDisabledNote ? NOTE_ID : undefined, missingId !== undefined ? MISSING_NOTE_ID : undefined].filter(Boolean).join(' ')
   const noteText = 'text-xs text-muted-foreground'
-  const status = statusText(loadFailed, retrying, failedAgain)
+  const status = statusText(loading, loadFailed, retrying, failedAgain)
   // One live region stays mounted so each text change is announced; empty, it leaves the layout and the visual flow.
   const note = (
     <>
       <div className={loadFailed ? 'flex min-h-8 flex-wrap items-center gap-2' : 'contents'}>
-        <span id={STATUS_ID} role="status" className={status ? noteText : 'sr-only'}>
+        <span id={STATUS_ID} role="status" className={status && !loading ? noteText : 'sr-only'}>
           {status || announcement}
         </span>
         {loadFailed && (
@@ -152,7 +153,7 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
             <div aria-hidden className={`${GRID_CLASS} ${disabled ? 'opacity-50' : ''}`}>
               {PLACEHOLDER_KEYS.map((key) => (
                 <div key={key} data-testid="character-picker-placeholder" className={`flex flex-col items-center gap-1 rounded-lg border border-transparent ${TILE_PADDING_CLASS}`}>
-                  <Skeleton className={WELL_CLASS} />
+                  <Skeleton className={CHARACTER_TILE_WELL_CLASS} />
                   <Skeleton className="h-8 w-3/4" />
                 </div>
               ))}
@@ -170,27 +171,35 @@ export function CharacterPickerRow({ characters, defaultCharacterId, storedId, f
                 aria-labelledby={`${ROW_ID}-label`}
                 aria-describedby={describedBy}
               >
-                {characters.map((character) => (
-                  <RadioGroupItem
-                    key={character.id}
-                    value={character.id}
-                    variant="tile"
-                    className={TILE_PADDING_CLASS}
-                    aria-label={character.source === 'user' ? `${tileAccessibleName(character.shortName)}, Yours` : tileAccessibleName(character.shortName)}
-                    title={tileAccessibleName(character.shortName)}
-                  >
-                    <span className={`${RADIO_RING_CLASS} absolute top-1 left-1 bg-background group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background`} aria-hidden>
-                      <RadioGroupIndicator />
-                    </span>
-                    <span className={`flex items-center justify-center rounded-md bg-muted ${WELL_CLASS}`}>
-                      {frameUrls[character.id] && <img src={frameUrls[character.id]} alt="" aria-hidden draggable={false} className="size-full object-contain" />}
-                    </span>
-                    <span className="line-clamp-2 min-h-8 w-full [overflow-wrap:anywhere]">{character.shortName}</span>
-                  </RadioGroupItem>
-                ))}
+                {characters.map((character) => {
+                  const nameId = `${ROW_ID}-name-${character.id}`
+                  const hasLongName = character.name.trim() !== '' && tileAccessibleName(character.name) !== tileAccessibleName(character.shortName)
+                  return (
+                    <RadioGroupItem
+                      key={character.id}
+                      value={character.id}
+                      variant="tile"
+                      className={TILE_PADDING_CLASS}
+                      aria-label={character.source === 'user' ? `${tileAccessibleName(character.shortName)}, Yours` : tileAccessibleName(character.shortName)}
+                      aria-describedby={hasLongName ? nameId : undefined}
+                    >
+                      <span className={`${RADIO_RING_CLASS} absolute top-1 left-1 bg-background group-hover/radio-item:bg-muted group-disabled/radio-item:bg-background`} aria-hidden>
+                        <RadioGroupIndicator />
+                      </span>
+                      <CharacterTileWell>{frameUrls[character.id] && <img src={frameUrls[character.id]} alt="" aria-hidden draggable={false} className="size-full object-contain" />}</CharacterTileWell>
+                      {/* No clamp: a 40-character short name stays fully visible; the full name is the screen-reader description. */}
+                      <span className="min-h-8 w-full [overflow-wrap:anywhere]">{character.shortName}</span>
+                      {hasLongName && (
+                        <span id={nameId} className="sr-only">
+                          {character.name}
+                        </span>
+                      )}
+                    </RadioGroupItem>
+                  )
+                })}
               </RadioGroup>
               {/* Importing needs no placement, so the tile stays enabled while the radios are off. */}
-              <CharacterAddTile loading={importing} disabled={false} describedBy={importError !== undefined ? CHARACTER_IMPORT_ERROR_ID : undefined} onImport={onImport} />
+              <CharacterAddTile loading={importing} describedBy={importError !== undefined ? CHARACTER_IMPORT_ERROR_ID : undefined} onImport={onImport} />
             </div>
           )}
           <CharacterPickerFooter rejected={rejected} missingId={missingId} missingNoteId={MISSING_NOTE_ID} folderError={folderError} importError={importError} showingFolder={showingFolder} loading={loading} onShowFolder={onShowFolder} />
