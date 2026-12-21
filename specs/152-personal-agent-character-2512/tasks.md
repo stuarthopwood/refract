@@ -203,7 +203,7 @@ Spec FR-056 to FR-077, SC-022 to SC-024, clarification 17; contract [avatar-ipc.
 
 ### Slice D (docs): files `docs/design/character-packs.md`, `docs/PLAN.md`
 
-- [ ] **T393** [US-packs] `docs/design/character-packs.md` (new): the folder (`<data dir>/characters/<id>/`), the six frame names and `manifest.json` (a worked example from a bundled entry), the id rule, the limits (2 MiB frame, 64 KiB manifest, 512 by 512 PNG, 50 packs), what is refused (symlinks and junctions, a bad frame rejects the whole pack) with example rejection rows, where the **Show characters folder** button is, and that a missing pack falls back to the default; plain language, no implementation names. Depends on: none. FR-072, SC-024.
+- [x] **T393** [US-packs] `docs/design/character-packs.md` (new): the folder (`<data dir>/characters/<id>/`), the six frame names and `manifest.json` (a worked example from a bundled entry), the id rule, the limits (2 MiB frame, 64 KiB manifest, 512 by 512 PNG, 50 packs), what is refused (symlinks and junctions, a bad frame rejects the whole pack) with example rejection rows, where the **Show characters folder** button is, and that a missing pack falls back to the default; plain language, no implementation names. Depends on: none. FR-072, SC-024.
 - [ ] **T394** `docs/PLAN.md` #2514 row: status and a note of the three slices; `docs/design/components.md` only if T391 adds a shared component. Depends on: T393.
 
 ### Gate (merge lane)
