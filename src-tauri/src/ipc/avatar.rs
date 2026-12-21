@@ -1,16 +1,18 @@
 // `avatar.getCharacters`, `avatar.getManifest`, `avatar.getFrame`, `avatar.showCharactersFolder`,
-// `avatar.getState` and `avatar.userActive` (contract avatar-ipc.md).
+// `avatar.importPack`, `avatar.getState` and `avatar.userActive` (contract avatar-ipc.md).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use serde_json::{json, Value};
+use tauri_plugin_dialog::DialogExt;
 
 use super::{arg_str, invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 use crate::avatar::driver::AvatarSignal;
 use crate::avatar::emotion::AvatarFrameKey;
 use crate::avatar::manifest::{bundled_catalog, AvatarManifest, CharacterSource};
 use crate::scratch::is_reparse_point;
+use crate::store::character_import::{import_pack, ImportError, ImportSource, ImportedPack};
 use crate::store::character_packs::{self, FrameError, PackScan, UserPack};
 use crate::store::settings::personal_agent_character::is_valid_id;
 
@@ -22,6 +24,7 @@ pub fn register(d: &mut Dispatcher) {
     d.register("avatar.userActive", avatar_user_active);
     d.register("avatar.getFrame", avatar_get_frame);
     d.register("avatar.showCharactersFolder", avatar_show_characters_folder);
+    d.register("avatar.importPack", avatar_import_pack);
 }
 
 fn session_id_arg<'a>(args: &'a [Value], channel: &str) -> Result<&'a str, IpcError> {
@@ -58,10 +61,14 @@ async fn load_pack(data_dir: &Path, id: &str) -> Result<Result<UserPack, FrameEr
 }
 
 fn summary(manifest: &AvatarManifest, source: CharacterSource) -> Value {
+    summary_of(&manifest.id, &manifest.name, &manifest.short_name, source)
+}
+
+fn summary_of(id: &str, name: &str, short_name: &str, source: CharacterSource) -> Value {
     json!({
-        "id": manifest.id,
-        "name": manifest.name,
-        "shortName": manifest.short_name,
+        "id": id,
+        "name": name,
+        "shortName": short_name,
         "source": source,
     })
 }
@@ -153,6 +160,84 @@ pub fn avatar_show_characters_folder(state: AppState, _args: Vec<Value>) -> Hand
         })
         .await?;
         Ok(Value::Null)
+    })
+}
+
+/// What the renderer asks the picker to open: a folder or a zip.
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum ImportKind {
+    Folder,
+    Zip,
+}
+
+fn import_kind_arg(args: &[Value]) -> Result<ImportKind, IpcError> {
+    match arg_str(args, 0) {
+        Some("folder") => Ok(ImportKind::Folder),
+        Some("zip") => Ok(ImportKind::Zip),
+        _ => Err(invalid_argument(
+            "avatar.importPack expects the kind \"folder\" or \"zip\"",
+        )),
+    }
+}
+
+/// The IPC code and message of a refused import; the message is the rule text, never OS detail.
+fn import_error(err: ImportError) -> IpcError {
+    let (code, message) = match err {
+        ImportError::Invalid(m) => ("character-import-invalid", m),
+        ImportError::ExistsBuiltin(m) => ("character-import-exists-builtin", m),
+        ImportError::ExistsInstalled(m) => ("character-import-exists-installed", m),
+        ImportError::ExistsRejected(m) => ("character-import-exists-rejected", m),
+        ImportError::Limit(m) => ("character-import-limit", m),
+        ImportError::TooLarge(m) => ("character-import-too-large", m),
+        ImportError::Unsupported(m) => ("character-import-unsupported", m),
+        ImportError::NotAPack(m) => ("character-import-not-a-pack", m),
+        ImportError::Unreadable(m) => ("character-import-unreadable", m),
+    };
+    IpcError::new(code, message)
+}
+
+fn imported_summary(pack: &ImportedPack) -> Value {
+    summary_of(&pack.id, &pack.name, &pack.short_name, CharacterSource::User)
+}
+
+/// Asks which zip or folder to import, validates it and installs it; null when the user cancels.
+pub fn avatar_import_pack(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let kind = import_kind_arg(&args)?;
+        let handle = state
+            .app_handle
+            .lock()
+            .expect("app_handle mutex poisoned")
+            .clone()
+            .ok_or_else(|| IpcError::new("unsupported", "No window yet"))?;
+        let picked = tokio::task::spawn_blocking(move || {
+            let dialog = handle.dialog().file();
+            match kind {
+                ImportKind::Folder => dialog.blocking_pick_folder(),
+                ImportKind::Zip => dialog
+                    .add_filter("Character pack", &["zip"])
+                    .blocking_pick_file(),
+            }
+        })
+        .await
+        .map_err(|err| IpcError::new("unsupported", err.to_string()))?;
+        let Some(picked) = picked else {
+            return Ok(Value::Null);
+        };
+        let path = picked.into_path().map_err(|_| {
+            IpcError::new("unsupported", "the chosen location is not a file path")
+        })?;
+        let source = match kind {
+            ImportKind::Folder => ImportSource::Folder(path),
+            ImportKind::Zip => ImportSource::Zip(path),
+        };
+        let data_dir = state.data_dir.clone();
+        let imported =
+            tokio::task::spawn_blocking(move || import_pack(&data_dir, &bundled_ids(), source))
+                .await
+                .map_err(|err| IpcError::new("internal", err.to_string()))?
+                .map_err(import_error)?;
+        Ok(imported_summary(&imported))
     })
 }
 

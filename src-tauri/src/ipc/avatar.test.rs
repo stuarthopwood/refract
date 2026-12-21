@@ -376,3 +376,59 @@ async fn a_character_is_selectable_when_bundled_or_a_pack_that_scans_valid_now()
         .await
         .unwrap());
 }
+
+#[test]
+fn import_kind_is_exactly_folder_or_zip() {
+    assert_eq!(import_kind_arg(&[json!("folder")]).unwrap(), ImportKind::Folder);
+    assert_eq!(import_kind_arg(&[json!("zip")]).unwrap(), ImportKind::Zip);
+    for bad in [json!("Zip"), json!(""), json!("tar"), json!(3), Value::Null] {
+        let err = import_kind_arg(&[bad.clone()]).unwrap_err();
+        assert_eq!(err.code, "invalid-argument", "{bad}");
+    }
+    assert_eq!(
+        import_kind_arg(&[]).unwrap_err().code,
+        "invalid-argument"
+    );
+}
+
+#[test]
+fn every_import_refusal_maps_to_its_ruled_code_carrying_the_payload() {
+    let cases = [
+        (ImportError::Invalid("p".into()), "character-import-invalid"),
+        (ImportError::ExistsBuiltin("p".into()), "character-import-exists-builtin"),
+        (ImportError::ExistsInstalled("p".into()), "character-import-exists-installed"),
+        (ImportError::ExistsRejected("p".into()), "character-import-exists-rejected"),
+        (ImportError::Limit("p".into()), "character-import-limit"),
+        (ImportError::TooLarge("p".into()), "character-import-too-large"),
+        (ImportError::Unsupported("p".into()), "character-import-unsupported"),
+        (ImportError::NotAPack("p".into()), "character-import-not-a-pack"),
+        (ImportError::Unreadable("p".into()), "character-import-unreadable"),
+    ];
+    for (err, code) in cases {
+        let mapped = import_error(err);
+        assert_eq!(mapped.code, code);
+        assert_eq!(mapped.message, "p");
+    }
+}
+
+#[test]
+fn an_imported_pack_serialises_like_a_get_characters_entry() {
+    let pack = ImportedPack {
+        id: "my-pack".into(),
+        name: "My Pack".into(),
+        short_name: "Mine".into(),
+    };
+    assert_eq!(
+        imported_summary(&pack),
+        json!({ "id": "my-pack", "name": "My Pack", "shortName": "Mine", "source": "user" })
+    );
+}
+
+#[tokio::test]
+async fn import_pack_refuses_a_bad_kind_before_opening_any_dialog() {
+    let state = make_state().await;
+    let err = avatar_import_pack(state, vec![json!("rar")])
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "invalid-argument");
+}
