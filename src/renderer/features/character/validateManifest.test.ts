@@ -79,6 +79,9 @@ describe('manifestProblem for display names', () => {
     ['just before the arabic letter mark', '\u061b'],
     ['just after the arabic letter mark', '\u061d'],
     ['just after the deprecated format characters', '\u2070'],
+    ['just after the deprecated invisible operators', '\u2065'],
+    ['just before the zero-width space', '\u200a'],
+    ['just after the right-to-left override', '\u202f'],
     ['just after the tag characters', '\u{e0080}']
   ])('Given a name with a visible character %s, When validated, Then it is accepted', (_label, ok) => {
     expect(manifestProblem(validManifest({ source: 'user', id: 'rivet-9', name: `Riv${ok}et`, shortName: 'Rivet' }))).toBeNull()

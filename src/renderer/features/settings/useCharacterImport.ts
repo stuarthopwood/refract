@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import type { CharacterImportKind } from '../../../shared/ipc-avatar'
-import { importErrorCopy, importRefreshFailedCopy } from './importErrorCopy'
+import { cappedName, importErrorCopy, importRefreshFailedCopy } from './importErrorCopy'
 
 export interface CharacterImportOptions {
   /** The window-focus rescan that the native dialog would otherwise trigger; it stops when an import starts. */
@@ -70,7 +70,7 @@ export function useCharacterImport({ rescan, refresh, select, storedId }: Charac
       await select(added.id)
       if (!alive.current) return
       setReveal(storedId() === added.id)
-      setAnnouncement(`Added ${added.shortName}`)
+      setAnnouncement(`Added ${cappedName(added.shortName)}`)
       announcementTimer.current = window.setTimeout(() => setAnnouncement(''), ANNOUNCEMENT_MS)
     } catch {
       if (alive.current) fail()

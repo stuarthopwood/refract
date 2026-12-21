@@ -81,4 +81,75 @@ mod tests {
             assert!(!has_hidden_char(&c.to_string()), "{code:#X}");
         }
     }
+
+    /// The renderer's copy of the hidden set; Rust is the authority it must match.
+    const TS_MANIFEST: &str =
+        include_str!("../../../src/renderer/features/character/validateManifest.ts");
+
+    fn escape_code_point(chars: &[char], at: &mut usize) -> u32 {
+        assert_eq!(chars[*at], '\\', "expected an escape at {at}");
+        assert_eq!(chars[*at + 1], 'u', "only \\u escapes are supported");
+        *at += 2;
+        let (digits, next) = if chars[*at] == '{' {
+            let close = chars[*at..].iter().position(|&c| c == '}').unwrap() + *at;
+            (chars[*at + 1..close].iter().collect::<String>(), close + 1)
+        } else {
+            (chars[*at..*at + 4].iter().collect::<String>(), *at + 4)
+        };
+        *at = next;
+        u32::from_str_radix(&digits, 16).unwrap_or_else(|_| panic!("bad code point `{digits}`"))
+    }
+
+    /// Reads one class member: `\p{Cc}` (the C0 and C1 controls) or a code point with an optional `-` range.
+    fn class_member(chars: &[char], at: &mut usize) -> Vec<(u32, u32)> {
+        let control: Vec<char> = "\\p{Cc}".chars().collect();
+        if chars[*at..].starts_with(&control) {
+            *at += control.len();
+            return vec![(0x00, 0x1F), (0x7F, 0x9F)];
+        }
+        let low = escape_code_point(chars, at);
+        if chars.get(*at) == Some(&'-') {
+            *at += 1;
+            return vec![(low, escape_code_point(chars, at))];
+        }
+        vec![(low, low)]
+    }
+
+    fn ts_hidden_ranges() -> Vec<(u32, u32)> {
+        let marker = "const HIDDEN_CHARS = /[";
+        let start = TS_MANIFEST
+            .find(marker)
+            .unwrap_or_else(|| panic!("HIDDEN_CHARS is missing from validateManifest.ts"))
+            + marker.len();
+        let end = start
+            + TS_MANIFEST[start..]
+                .find("]/u")
+                .unwrap_or_else(|| panic!("HIDDEN_CHARS class has no closing `]/u`"));
+        let chars: Vec<char> = TS_MANIFEST[start..end].chars().collect();
+        let mut ranges = Vec::new();
+        let mut at = 0;
+        while at < chars.len() {
+            ranges.extend(class_member(&chars, &mut at));
+        }
+        assert!(ranges.len() > 10, "parsed too few ranges: {ranges:?}");
+        ranges
+    }
+
+    #[test]
+    fn the_typescript_hidden_set_matches_the_rust_one_for_every_code_point() {
+        let ranges = ts_hidden_ranges();
+        for code in 0..=0x10FFFF_u32 {
+            let Some(c) = char::from_u32(code) else {
+                continue;
+            };
+            let in_ts = ranges
+                .iter()
+                .any(|&(low, high)| (low..=high).contains(&code));
+            assert_eq!(
+                has_hidden_char(c.encode_utf8(&mut [0; 4])),
+                in_ts,
+                "{code:#X}: Rust and validateManifest.ts disagree"
+            );
+        }
+    }
 }

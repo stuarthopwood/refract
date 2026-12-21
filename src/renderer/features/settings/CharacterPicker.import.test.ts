@@ -55,6 +55,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import manifest from '../../../../src-tauri/resources/character/manifest.json'
 import { CharacterPicker, CharacterPickerRow, revealAddedTile } from './CharacterPicker'
 import type { CharacterPickerRowProps } from './CharacterPicker'
+import { CHARACTER_PACK_LIMITS } from '../../../shared/character-pack-limits'
 import { CharacterPickerFooter } from './CharacterPickerFooter'
 
 const BUNDLED = manifest.characters.map(({ id, name, shortName }) => ({ id, name, shortName, source: 'bundled' as const }))
@@ -288,6 +289,16 @@ describe('CharacterPicker import flow', () => {
     await settle()
     expect(order).toEqual(['importPack', 'getCharacters', 'select (announcement "Adding avatar…")'])
     expect(render().announcement).toBe('Added Mine')
+  })
+
+  it('Given a long short name, When the import succeeds, Then the announcement caps it like the error copy', async () => {
+    const view = await loadedPicker()
+    const longPack = { ...PIXEL_PACK, shortName: 'x'.repeat(CHARACTER_PACK_LIMITS.idMaxChars + 20) }
+    importPack.mockResolvedValue({ ok: true, value: longPack })
+    getCharacters.mockResolvedValueOnce(catalogue([...BUNDLED, longPack]))
+    view.onImport('folder')
+    await settle()
+    expect(render().announcement).toBe(`Added ${'x'.repeat(CHARACTER_PACK_LIMITS.idMaxChars)}…`)
   })
 
   it('Given the reload fails, When the import succeeds, Then nothing is chosen or announced and the error says the pack was added but the list could not refresh', async () => {

@@ -14,7 +14,7 @@ export interface ImportFailure {
 }
 
 /** A name cut at the id limit so a hostile or long one cannot break the layout. */
-function cappedName(name: string): string {
+export function cappedName(name: string): string {
   const chars = [...name]
   return chars.length > LIMITS.idMaxChars ? `${chars.slice(0, LIMITS.idMaxChars).join('')}…` : name
 }
