@@ -64,7 +64,7 @@ pub(super) fn list_request(
     let mut url = Url::parse(VOICES_URL).map_err(|_| TransportFailure::Network)?;
     {
         let mut query = url.query_pairs_mut();
-        query.append_pair("filter", "type=prebuilt");
+        query.append_pair("type", "prebuilt");
         query.append_pair("pageSize", PAGE_SIZE);
         if let Some(token) = page_token {
             query.append_pair("pageToken", token);
