@@ -173,6 +173,18 @@ fn a_manifest_over_64_kib_is_rejected_by_size_alone() {
 }
 
 #[test]
+fn a_manifest_of_exactly_64_kib_passes_the_size_rule() {
+    let data = data_dir();
+    let dir = write_pack(&data, "rivet");
+    let mut text = manifest("rivet").to_string();
+    text.push_str(&" ".repeat(64 * 1024 - text.len()));
+    fs::write(dir.join("manifest.json"), text).unwrap();
+    let scan = scan(&data, &[]);
+    assert!(scan.rejected.is_empty(), "{:?}", scan.rejected);
+    assert_eq!(scan.packs.len(), 1);
+}
+
+#[test]
 fn invalid_json_is_rejected_without_echoing_the_file() {
     let data = data_dir();
     let dir = write_pack(&data, "rivet");
@@ -254,6 +266,17 @@ fn a_frame_over_2_mib_is_rejected_and_one_at_2_mib_is_not() {
 }
 
 #[test]
+fn the_frame_size_is_judged_before_the_header() {
+    let data = data_dir();
+    let dir = write_pack(&data, "rivet");
+    fs::write(dir.join("excited.png"), vec![0u8; 2 * 1024 * 1024 + 1]).unwrap();
+    let scan = scan(&data, &[]);
+    let row = only_rejection(&scan);
+    assert_eq!(row.file.as_deref(), Some("excited.png"));
+    assert!(row.reason.contains("2 MiB"), "{}", row.reason);
+}
+
+#[test]
 fn a_frame_without_a_png_header_is_rejected_without_echoing_it() {
     let secret_text = format!("{SECRET} padded out to be longer than a PNG header needs");
     let wrong_chunk = {
@@ -261,11 +284,17 @@ fn a_frame_without_a_png_header_is_rejected_without_echoing_it() {
         bytes[12..16].copy_from_slice(b"IDAT");
         bytes
     };
-    let cases: [Vec<u8>; 4] = [
+    let wrong_ihdr_length = {
+        let mut bytes = png(512, 512);
+        bytes[8..12].copy_from_slice(&12u32.to_be_bytes());
+        bytes
+    };
+    let cases: [Vec<u8>; 5] = [
         secret_text.into_bytes(),
         b"\x89PNG\r\n\x1a\n".to_vec(),
         Vec::new(),
         wrong_chunk,
+        wrong_ihdr_length,
     ];
     for bytes in cases {
         let data = data_dir();
@@ -306,18 +335,21 @@ fn one_bad_frame_rejects_the_whole_pack_but_not_its_neighbours() {
 }
 
 #[test]
-fn folders_after_the_fiftieth_are_not_read_and_get_one_row() {
+fn folders_after_the_fiftieth_are_not_read_and_get_one_nameless_row() {
     let data = data_dir();
-    for n in 1..=52 {
+    for n in 1..=53 {
         write_pack(&data, &format!("p{n:02}"));
     }
     let scan = scan(&data, &[]);
     assert_eq!(scan.packs.len(), MAX_PACKS);
     assert_eq!(scan.packs.last().unwrap().id, "p50");
     assert_eq!(scan.rejected.len(), 1, "{:?}", scan.rejected);
-    assert_eq!(scan.rejected[0].folder, "p51");
+    assert_eq!(scan.rejected[0].folder, "");
     assert_eq!(scan.rejected[0].file, None);
-    assert!(scan.rejected[0].reason.contains("50"));
+    assert_eq!(
+        scan.rejected[0].reason,
+        "3 more character folders were not read; the limit is 50"
+    );
 }
 
 #[test]
@@ -340,6 +372,24 @@ fn entries_that_are_not_folders_are_ignored() {
     let scan = scan(&data, &[]);
     assert_eq!(scan.packs.len(), 1);
     assert!(scan.rejected.is_empty(), "{:?}", scan.rejected);
+}
+
+#[test]
+fn enumeration_stops_after_1000_entries_with_one_row() {
+    let data = data_dir();
+    let root = characters_dir(&data);
+    fs::create_dir_all(&root).unwrap();
+    for n in 0..MAX_ENTRIES {
+        fs::write(root.join(format!("f{n:04}")), "").unwrap();
+    }
+    assert!(scan(&data, &[]).rejected.is_empty(), "1000 entries are read");
+
+    fs::write(root.join("one-too-many"), "").unwrap();
+    let scan = scan(&data, &[]);
+    let row = only_rejection(&scan);
+    assert_eq!(row.folder, "");
+    assert_eq!(row.file, None);
+    assert!(row.reason.contains("1000 entries"), "{}", row.reason);
 }
 
 #[cfg(windows)]
@@ -409,7 +459,7 @@ fn read_frame_data_url_returns_the_frame_bytes_as_a_png_data_url() {
     let mut bytes = png(512, 512);
     bytes.extend_from_slice(b"payload");
     fs::write(dir.join("excited.png"), &bytes).unwrap();
-    let url = read_frame_data_url(&data, &[], "rivet", "excited").unwrap();
+    let url = read_frame_data_url(&data, &[], "rivet", AvatarFrameKey::Excited).unwrap();
     assert_eq!(
         url,
         format!("data:image/png;base64,{}", BASE64.encode(bytes))
@@ -417,19 +467,14 @@ fn read_frame_data_url_returns_the_frame_bytes_as_a_png_data_url() {
 }
 
 #[test]
-fn read_frame_data_url_is_not_found_for_an_unknown_id_or_frame_key() {
+fn read_frame_data_url_is_not_found_for_an_unknown_or_malformed_id() {
     let data = data_dir();
     write_pack(&data, "rivet");
-    for (id, key) in [
-        ("nobody", "idle"),
-        ("rivet", "sparkle"),
-        ("../rivet", "idle"),
-        ("rivet", "../idle"),
-    ] {
+    for id in ["nobody", "../rivet", ""] {
         assert_eq!(
-            read_frame_data_url(&data, &[], id, key),
+            read_frame_data_url(&data, &[], id, AvatarFrameKey::Idle),
             Err(FrameError::NotFound),
-            "{id} {key}"
+            "{id}"
         );
     }
 }
@@ -438,9 +483,9 @@ fn read_frame_data_url_is_not_found_for_an_unknown_id_or_frame_key() {
 fn read_frame_data_url_revalidates_a_pack_that_has_since_become_bad() {
     let data = data_dir();
     let dir = write_pack(&data, "rivet");
-    assert!(read_frame_data_url(&data, &[], "rivet", "working").is_ok());
+    assert!(read_frame_data_url(&data, &[], "rivet", AvatarFrameKey::Working).is_ok());
     fs::remove_file(dir.join("idle.png")).unwrap();
-    match read_frame_data_url(&data, &[], "rivet", "working") {
+    match read_frame_data_url(&data, &[], "rivet", AvatarFrameKey::Working) {
         Err(FrameError::Invalid(reason)) => {
             assert!(reason.contains("idle.png"), "{reason}");
         }
@@ -453,7 +498,65 @@ fn read_frame_data_url_rejects_a_pack_whose_id_became_bundled() {
     let data = data_dir();
     write_pack(&data, "rivet");
     assert!(matches!(
-        read_frame_data_url(&data, &["rivet"], "rivet", "idle"),
+        read_frame_data_url(&data, &["rivet"], "rivet", AvatarFrameKey::Idle),
+        Err(FrameError::Invalid(_))
+    ));
+}
+
+#[cfg(windows)]
+#[test]
+fn read_frame_data_url_rejects_a_junctioned_pack_folder() {
+    let data = data_dir();
+    let real = write_pack(&data, "real");
+    test_scratch::make_junction(&characters_dir(&data).join("linked"), &real);
+    assert!(matches!(
+        read_frame_data_url(&data, &[], "linked", AvatarFrameKey::Idle),
+        Err(FrameError::Invalid(_))
+    ));
+}
+
+#[test]
+fn load_validates_only_the_one_folder_asked_for() {
+    let data = data_dir();
+    write_pack(&data, "good");
+    let bad = write_pack(&data, "bad");
+    fs::write(bad.join("idle.png"), png(8, 8)).unwrap();
+    assert_eq!(load(&data, &[], "good").unwrap().id, "good");
+    assert!(matches!(load(&data, &[], "bad"), Err(FrameError::Invalid(_))));
+    assert!(matches!(load(&data, &[], "absent"), Err(FrameError::NotFound)));
+}
+
+#[test]
+fn the_fifty_first_pack_is_not_found_by_load_and_by_get_frame() {
+    let data = data_dir();
+    for n in 1..=51 {
+        write_pack(&data, &format!("p{n:02}"));
+    }
+    assert!(load(&data, &[], "p50").is_ok());
+    assert!(matches!(load(&data, &[], "p51"), Err(FrameError::NotFound)));
+    assert_eq!(
+        read_frame_data_url(&data, &[], "p51", AvatarFrameKey::Idle),
+        Err(FrameError::NotFound)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_junctioned_characters_folder_is_refused_by_scan_load_and_get_frame() {
+    let data = data_dir();
+    let elsewhere = test_scratch::path("elsewhere-data");
+    fs::create_dir_all(&elsewhere).unwrap();
+    write_pack(&elsewhere, "rivet");
+    test_scratch::make_junction(&characters_dir(&data), &characters_dir(&elsewhere));
+
+    let scan = scan(&data, &[]);
+    let row = only_rejection(&scan);
+    assert_eq!(row.folder, "");
+    assert_eq!(row.file, None);
+    assert_eq!(row.reason, "the characters folder is a link and was not read");
+    assert!(matches!(load(&data, &[], "rivet"), Err(FrameError::Invalid(_))));
+    assert!(matches!(
+        read_frame_data_url(&data, &[], "rivet", AvatarFrameKey::Idle),
         Err(FrameError::Invalid(_))
     ));
 }

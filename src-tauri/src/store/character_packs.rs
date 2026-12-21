@@ -1,4 +1,4 @@
-// User character packs (#2514, spec 152): untrusted folders in `<data dir>/characters/`, validated before the renderer sees them.
+// User character packs: untrusted folders in `<data dir>/characters/`, validated before the renderer sees them.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -12,11 +12,14 @@ use serde_json::error::Category;
 use crate::avatar::emotion::AvatarFrameKey;
 use crate::avatar::manifest::AvatarManifest;
 use crate::scratch::is_reparse_point;
+use crate::store::settings::personal_agent_character::is_valid_id;
 
 /// Folders after this many are not read.
 pub const MAX_PACKS: usize = 50;
 
 const MAX_ID_CHARS: usize = 40;
+const MAX_ENTRIES: usize = 1000;
+const LINKED_ROOT: &str = "the characters folder is a link and was not read";
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_FRAME_BYTES: u64 = 2 * 1024 * 1024;
 const MANIFEST_FILE: &str = "manifest.json";
@@ -68,15 +71,9 @@ fn rejected(folder: &str, file: Option<&str>, reason: impl Into<String>) -> Reje
     }
 }
 
-fn is_valid_id(id: &str) -> bool {
-    matches!(id.chars().next(), Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit())
-        && id.len() <= MAX_ID_CHARS
-        && id
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-}
-
 /// At most `limit` bytes from the start; the caller compares the length to its own cap.
+/// The swap between a caller's `check_file` and this open is an accepted risk: the path is fixed,
+/// the read is capped and the header is judged again.
 fn read_prefix(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
     File::open(path)?.take(limit).read_to_end(&mut out)?;
@@ -142,13 +139,6 @@ fn read_manifest(dir: &Path) -> Result<AvatarManifest, String> {
     Ok(manifest)
 }
 
-fn frame_key_name(key: AvatarFrameKey) -> String {
-    serde_json::to_value(key)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
 /// Every rule for one folder; the first failure rejects the whole pack.
 fn validate_pack(
     root: &Path,
@@ -164,7 +154,7 @@ fn validate_pack(
             ),
         ));
     }
-    if bundled_ids.iter().any(|bundled| *bundled == folder) {
+    if bundled_ids.contains(&folder) {
         return Err(rejected(
             folder,
             None,
@@ -192,12 +182,12 @@ fn validate_pack(
         ));
     }
     for (key, file) in &manifest.frames {
-        let name = frame_key_name(*key);
-        if *file != format!("{name}.png") {
+        let name = key.file_name();
+        if *file != name {
             return Err(rejected(
                 folder,
                 Some(MANIFEST_FILE),
-                format!("frame `{name}` must be named {name}.png"),
+                format!("frame `{}` must be named {name}", key.as_str()),
             ));
         }
     }
@@ -215,62 +205,127 @@ fn validate_pack(
     })
 }
 
+/// The folders under the characters folder, links included so each earns a rejected row.
+struct Listing {
+    folders: Vec<String>,
+    truncated: bool,
+}
+
+enum Root {
+    Absent,
+    Linked,
+    Folder,
+}
+
+fn classify_root(root: &Path) -> Root {
+    match fs::symlink_metadata(root) {
+        Ok(meta) if is_reparse_point(&meta) => Root::Linked,
+        Ok(meta) if meta.is_dir() => Root::Folder,
+        _ => Root::Absent,
+    }
+}
+
+/// Sorted folder names; enumeration stops after `MAX_ENTRIES` entries of any kind.
+fn list_folders(root: &Path) -> Listing {
+    let mut listing = Listing {
+        folders: Vec::new(),
+        truncated: false,
+    };
+    let Ok(entries) = fs::read_dir(root) else {
+        return listing;
+    };
+    for (seen, entry) in entries.enumerate() {
+        if seen >= MAX_ENTRIES {
+            listing.truncated = true;
+            break;
+        }
+        let Ok(entry) = entry else {
+            continue;
+        };
+        if entry
+            .metadata()
+            .is_ok_and(|meta| meta.is_dir() || is_reparse_point(&meta))
+        {
+            listing
+                .folders
+                .push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    listing.folders.sort();
+    listing
+}
+
 /// Scans the characters folder on every call; a missing folder is an empty scan.
 pub fn scan(data_dir: &Path, bundled_ids: &[&str]) -> PackScan {
     let mut out = PackScan::default();
     let root = characters_dir(data_dir);
-    let Ok(entries) = fs::read_dir(&root) else {
-        return out;
-    };
-    // A link counts as a folder so it earns a rejected row instead of vanishing.
-    let mut folders: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .metadata()
-                .is_ok_and(|meta| meta.is_dir() || is_reparse_point(&meta))
-        })
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect();
-    folders.sort();
-    for folder in folders.iter().take(MAX_PACKS) {
+    match classify_root(&root) {
+        Root::Absent => return out,
+        Root::Linked => {
+            out.rejected.push(rejected("", None, LINKED_ROOT));
+            return out;
+        }
+        Root::Folder => {}
+    }
+    let listing = list_folders(&root);
+    for folder in listing.folders.iter().take(MAX_PACKS) {
         match validate_pack(&root, folder, bundled_ids) {
             Ok(pack) => out.packs.push(pack),
             Err(row) => out.rejected.push(row),
         }
     }
-    if let Some(first_unread) = folders.get(MAX_PACKS) {
+    let unread = listing.folders.len().saturating_sub(MAX_PACKS);
+    if unread > 0 {
         out.rejected.push(rejected(
-            first_unread,
+            "",
             None,
-            format!("only the first {MAX_PACKS} character folders are read"),
+            format!("{unread} more character folders were not read; the limit is {MAX_PACKS}"),
+        ));
+    }
+    if listing.truncated {
+        out.rejected.push(rejected(
+            "",
+            None,
+            format!(
+                "the characters folder has more than {MAX_ENTRIES} entries; the rest were not read"
+            ),
         ));
     }
     out
 }
 
-/// Re-validates one pack and returns frame `frame_key` as a `data:image/png;base64,` URL.
-pub fn read_frame_data_url(
-    data_dir: &Path,
-    bundled_ids: &[&str],
-    id: &str,
-    frame_key: &str,
-) -> Result<String, FrameError> {
+/// Validates the one folder `id`; it is `NotFound` unless it is among the first `MAX_PACKS`
+/// folder names, so it agrees with `scan`.
+pub fn load(data_dir: &Path, bundled_ids: &[&str], id: &str) -> Result<UserPack, FrameError> {
     if !is_valid_id(id) {
         return Err(FrameError::NotFound);
     }
-    let key: AvatarFrameKey = serde_json::from_value(serde_json::Value::String(frame_key.into()))
-        .map_err(|_| FrameError::NotFound)?;
     let root = characters_dir(data_dir);
-    if fs::symlink_metadata(root.join(id)).is_err() {
+    match classify_root(&root) {
+        Root::Absent => return Err(FrameError::NotFound),
+        Root::Linked => return Err(FrameError::Invalid(LINKED_ROOT.to_string())),
+        Root::Folder => {}
+    }
+    let listing = list_folders(&root);
+    if !listing.folders.iter().take(MAX_PACKS).any(|folder| folder == id) {
         return Err(FrameError::NotFound);
     }
-    let pack = validate_pack(&root, id, bundled_ids).map_err(|row| {
+    validate_pack(&root, id, bundled_ids).map_err(|row| {
         FrameError::Invalid(match row.file {
             Some(file) => format!("{file}: {}", row.reason),
             None => row.reason,
         })
-    })?;
+    })
+}
+
+/// Re-validates one pack and returns frame `key` as a `data:image/png;base64,` URL.
+pub fn read_frame_data_url(
+    data_dir: &Path,
+    bundled_ids: &[&str],
+    id: &str,
+    key: AvatarFrameKey,
+) -> Result<String, FrameError> {
+    let pack = load(data_dir, bundled_ids, id)?;
     let Some(file) = pack.manifest.frames.get(&key) else {
         return Err(FrameError::NotFound);
     };

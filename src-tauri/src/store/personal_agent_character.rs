@@ -1,4 +1,4 @@
-// Personal Agent corner-character switch (#2512); split out for the file-size cap (#806).
+// Personal Agent corner-character switch; split out for the file-size cap.
 use serde_json::{json, Map, Value};
 
 use super::{Settings, SettingsStore};
@@ -26,8 +26,8 @@ pub(crate) fn is_valid_id(id: &str) -> bool {
 }
 
 /// An absent, non-string or malformed stored id reads as the default character. A well-formed
-/// id is kept even when no such character exists now, so a returning user pack is not lost
-/// (FR-065); only `avatar.getManifest` resolves it.
+/// id is kept even when no such character exists now, so a returning user pack is not lost;
+/// only `avatar.getManifest` resolves it.
 pub(super) fn parse_id(object: &Map<String, Value>) -> String {
     object
         .get(ID_KEY)
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn parse_id_keeps_a_well_formed_user_pack_id_so_a_returning_pack_is_not_lost() {
-        // FR-065: the store cannot see the packs, so it keeps anything that passes the id rule.
+        // The store cannot see the packs, so it keeps anything that passes the id rule.
         let longest = "a".repeat(40);
         for kept in ["my-pack", "9-lives", longest.as_str()] {
             let object = json!({ ID_KEY: kept });

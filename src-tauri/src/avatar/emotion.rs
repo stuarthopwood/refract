@@ -13,7 +13,7 @@ pub enum RestEmotion {
     Sleepy,
 }
 
-/// Short expressions that decay back to the rest pose. Nothing raises one in v1 (#2513 does).
+/// Short expressions that decay back to the rest pose. Nothing raises one yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReactionEmotion {
@@ -56,6 +56,38 @@ pub enum AvatarFrameKey {
     Excited,
     Surprised,
     Concerned,
+}
+
+impl AvatarFrameKey {
+    pub const ALL: [Self; 6] = [
+        Self::Idle,
+        Self::Working,
+        Self::Thinking,
+        Self::Excited,
+        Self::Surprised,
+        Self::Concerned,
+    ];
+
+    /// The wire name, which is also the stem of the frame's file name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Working => "working",
+            Self::Thinking => "thinking",
+            Self::Excited => "excited",
+            Self::Surprised => "surprised",
+            Self::Concerned => "concerned",
+        }
+    }
+
+    /// The bare file name a pack must give this frame.
+    pub fn file_name(self) -> String {
+        format!("{}.png", self.as_str())
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|key| key.as_str() == name)
+    }
 }
 
 impl From<RestEmotion> for AvatarEmotion {
@@ -162,6 +194,19 @@ mod tests {
             serde_json::to_string(&AvatarFrameKey::Concerned).unwrap(),
             "\"concerned\""
         );
+    }
+
+    #[test]
+    fn frame_key_names_match_the_wire_and_parse_back() {
+        for key in AvatarFrameKey::ALL {
+            let wire = serde_json::to_string(&key).unwrap();
+            assert_eq!(wire, format!("\"{}\"", key.as_str()));
+            assert_eq!(AvatarFrameKey::from_name(key.as_str()), Some(key));
+            assert_eq!(key.file_name(), format!("{}.png", key.as_str()));
+        }
+        for bad in ["", "Idle", "sleepy", "../idle", "idle.png"] {
+            assert_eq!(AvatarFrameKey::from_name(bad), None, "{bad}");
+        }
     }
 
     #[test]

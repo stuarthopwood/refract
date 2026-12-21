@@ -68,14 +68,21 @@ pub struct AvatarManifestView {
     pub landmarks: AvatarLandmarks,
     pub frames: BTreeMap<AvatarFrameKey, String>,
     pub emotion_to_frame: BTreeMap<AvatarEmotion, AvatarFrameKey>,
-    /// `"bundled"` here; the pack IPC sets `"user"` for a pack's manifest.
-    pub source: &'static str,
+    pub source: CharacterSource,
+}
+
+/// Where a character came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterSource {
+    Bundled,
+    User,
 }
 
 /// The six bundled base frames (`AvatarFrameKey` has exactly this many variants).
 const FRAME_KEY_COUNT: usize = 6;
 
-/// A violated manifest rule, naming the offending field (FR-009).
+/// A violated manifest rule, naming the offending field.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("manifest field `{field}` {reason}")]
 pub struct ManifestError {
@@ -100,19 +107,16 @@ fn is_bare_png_name(name: &str) -> bool {
         && !name.contains("..")
 }
 
-fn frame_key_name(key: AvatarFrameKey) -> String {
-    serde_json::to_value(key)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
 impl AvatarManifest {
     pub fn from_json_str(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
     }
 
     pub fn view(&self) -> AvatarManifestView {
+        self.view_from(CharacterSource::Bundled)
+    }
+
+    pub fn view_from(&self, source: CharacterSource) -> AvatarManifestView {
         AvatarManifestView {
             schema_version: self.schema_version.clone(),
             id: self.id.clone(),
@@ -124,11 +128,11 @@ impl AvatarManifest {
             landmarks: self.landmarks.clone(),
             frames: self.frames.clone(),
             emotion_to_frame: self.emotion_to_frame.clone(),
-            source: "bundled",
+            source,
         }
     }
 
-    /// Checks every FR-009 rule; the first violation names its field.
+    /// Checks every manifest rule; the first violation names its field.
     pub fn validate(&self) -> Result<(), ManifestError> {
         if self.schema_version != "1.0.0" {
             return Err(ManifestError::new("schemaVersion", "must be 1.0.0"));
@@ -167,7 +171,7 @@ impl AvatarManifest {
         for (key, name) in &self.frames {
             if !is_bare_png_name(name) {
                 return Err(ManifestError::new(
-                    format!("frames.{}", frame_key_name(*key)),
+                    format!("frames.{}", key.as_str()),
                     "must be a bare .png file name",
                 ));
             }

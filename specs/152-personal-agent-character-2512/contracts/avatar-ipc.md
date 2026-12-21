@@ -82,7 +82,7 @@ interface RejectedCharacterPack { folder: string; file: string | null; reason: s
 interface AvatarCharactersView {
   defaultCharacterId: string
   characters: AvatarCharacterSummary[]      // bundled in catalogue order, then user packs by folder name
-  rejected: RejectedCharacterPack[]         // folder order; at most one extra row for "only the first 50 packs are shown"
+  rejected: RejectedCharacterPack[]         // folder order; at most one extra row for the folders after the 50th (folder "", file null, reason "<N> more character folders were not read; the limit is 50")
 }
 // AvatarManifestView gains: source: CharacterSource
 ```
@@ -92,9 +92,11 @@ interface AvatarCharactersView {
 | `avatar.getCharacters` | none | `Result<AvatarCharactersView>` | none expected (a bad pack is a `rejected` row, not an error) |
 | `avatar.getManifest` | none | `Result<AvatarManifestView>` of the stored character; a stored id that is not bundled and not a valid pack resolves to the default, the stored value is untouched (FR-065) | none expected |
 | `avatar.getFrame` | `characterId: string, frameKey: FrameKey` | `Result<{ dataUrl: string }>`: `data:image/png;base64,...` of that frame of a user pack | `invalid-argument` (non-string argument, frame key outside the six, id failing the id rule, or a bundled id); `character-not-found`; `character-invalid` (the message is the rejection reason) |
-| `avatar.showCharactersFolder` | none | `Result<null>`; creates `<data dir>/characters` when missing, then opens it | `unsupported` (could not create or open) |
+| `avatar.showCharactersFolder` | none | `Result<null>`; creates `<data dir>/characters` when missing, then opens it; refuses a characters folder that is a link | `unsupported` (fixed message "could not open the characters folder"; the OS detail is logged, not returned) |
 | `settings.setPersonalAgentCharacterId` | `id: string` | `Result<Settings>`; accepts a bundled id or the id of a pack that scans valid now | `invalid-argument` for anything else |
 
 Errors keep the existing wire shape `{ code: string, message: string }`. The stored id read keeps any string that passes the id rule (1 to 40 of `a-z`, `0-9`, `-`, starting with a letter or digit); only `avatar.getManifest` resolves it.
 
-Pack rules (limits measured on 2026-12-21, see clarification 17): manifest at most 64 KiB, frame at most 2 MiB and a PNG header of 512 by 512; `manifest.id` equals the folder name and is not a bundled id; the manifest has the bundled schema and `frames` names the bundled six files; no symlink or junction at the folder, manifest or a frame; at most 50 packs read; one bad file rejects the whole pack and the `rejected` row names that file.
+Pack rules (limits measured on 2026-12-21, see clarification 17): manifest at most 64 KiB, frame at most 2 MiB and a PNG header of 512 by 512; `manifest.id` equals the folder name and is not a bundled id; the manifest has the bundled schema and `frames` names the bundled six files; no symlink or junction at the characters folder, the pack folder, the manifest or a frame (a linked characters folder gives no packs and one row with folder "" and the reason "the characters folder is a link and was not read"); at most 50 packs read and at most 1000 directory entries enumerated (past that, one row with folder "" says there are too many entries); one bad file rejects the whole pack and the `rejected` row names that file.
+
+A row's text is `folder: file: reason` when `file` is set and `folder: reason` otherwise; a row with an empty `folder` is its reason alone. Rust reasons never contain the file name. Internally `load(data_dir, bundled_ids, id)` validates only that one folder and answers not-found for an id outside the first 50 sorted folder names; `avatar.getManifest`, `settings.setPersonalAgentCharacterId` and `avatar.getFrame` use it, so a 51st pack is not selectable or servable. `AvatarManifestView.source` is the two-value enum `"bundled" | "user"`.

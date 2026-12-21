@@ -132,7 +132,7 @@ fn rewrite_manifest(dir: &std::path::Path, edit: impl FnOnce(&mut serde_json::Va
 
 #[tokio::test]
 async fn get_characters_lists_user_packs_after_the_bundled_ones_and_rejects_bad_ones() {
-    // FR-056, FR-060, FR-061: bundled first, then packs by folder name; a bad pack is a row.
+    // Bundled first, then packs by folder name; a bad pack is a row.
     let state = make_state().await;
     write_user_pack(&state.data_dir, "zeta-pack");
     write_user_pack(&state.data_dir, "alpha-pack");
@@ -191,7 +191,7 @@ async fn get_manifest_marks_a_bundled_character_as_bundled() {
 
 #[tokio::test]
 async fn get_manifest_falls_back_for_a_vanished_or_invalid_pack_and_keeps_the_stored_id() {
-    // FR-065: resolve at read time; never rewrite the store.
+    // Resolved at read time; the store is never rewritten.
     let state = make_state().await;
     let dir = write_user_pack(&state.data_dir, "fading-pack");
     state
@@ -293,7 +293,7 @@ async fn ensure_characters_dir_creates_the_folder_and_is_idempotent() {
 }
 
 #[tokio::test]
-async fn show_characters_folder_reports_unsupported_when_the_folder_cannot_be_created() {
+async fn show_characters_folder_reports_a_fixed_message_when_the_folder_cannot_be_created() {
     // A file where the folder belongs makes creation fail before anything is opened.
     let state = make_state().await;
     std::fs::write(state.data_dir.join("characters"), b"in the way").unwrap();
@@ -301,6 +301,52 @@ async fn show_characters_folder_reports_unsupported_when_the_folder_cannot_be_cr
         .await
         .unwrap_err();
     assert_eq!(err.code, "unsupported");
+    assert_eq!(err.message, "could not open the characters folder");
+}
+
+#[tokio::test]
+async fn show_characters_folder_creates_the_folder_and_opens_that_path() {
+    let state = make_state().await;
+    let expected = state.data_dir.join("characters");
+    let opened = std::sync::Mutex::new(None);
+    show_characters_folder(&state.data_dir, |dir| {
+        *opened.lock().unwrap() = Some(dir);
+        Ok(())
+    })
+    .await
+    .unwrap();
+    assert!(expected.is_dir());
+    assert_eq!(opened.into_inner().unwrap(), Some(expected));
+}
+
+#[tokio::test]
+async fn show_characters_folder_hides_the_os_detail_when_the_opener_fails() {
+    let state = make_state().await;
+    let err = show_characters_folder(&state.data_dir, |_| {
+        Err("C:\\secret\\path denied".to_string())
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "unsupported");
+    assert_eq!(err.message, "could not open the characters folder");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn show_characters_folder_refuses_a_linked_characters_folder() {
+    let state = make_state().await;
+    let elsewhere = crate::test_scratch::path("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    crate::test_scratch::make_junction(&state.data_dir.join("characters"), &elsewhere);
+    let opened = std::sync::atomic::AtomicBool::new(false);
+    let err = show_characters_folder(&state.data_dir, |_| {
+        opened.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "unsupported");
+    assert!(!opened.load(std::sync::atomic::Ordering::SeqCst));
 }
 
 #[tokio::test]
