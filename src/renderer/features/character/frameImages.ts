@@ -33,6 +33,11 @@ export function loadCharacterImages(characterId: string): Promise<FrameImages> {
   return pending
 }
 
+/** Drops cached images for these characters so a rescan that changed a pack loads fresh frames. */
+export function forgetUserCharacterImages(characterIds: readonly string[]): void {
+  for (const id of characterIds) cache.delete(id)
+}
+
 /** The character's images, or the catalogue default's when its own cannot load (logged, never with the error text). */
 export async function loadCharacterImagesOrDefault(characterId: string, resolveDefaultId: () => Promise<string>): Promise<FrameImages> {
   try {

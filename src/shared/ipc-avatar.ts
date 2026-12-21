@@ -6,8 +6,10 @@ import type { CharacterSize, Settings } from './model'
 
 export const IPC_AVATAR_REQUESTS = {
   AVATAR_GET_CHARACTERS: 'avatar.getCharacters',
+  AVATAR_GET_FRAME: 'avatar.getFrame',
   AVATAR_GET_MANIFEST: 'avatar.getManifest',
   AVATAR_GET_STATE: 'avatar.getState',
+  AVATAR_SHOW_CHARACTERS_FOLDER: 'avatar.showCharactersFolder',
   AVATAR_USER_ACTIVE: 'avatar.userActive',
   SETTINGS_SET_PERSONAL_AGENT_CHARACTER: 'settings.setPersonalAgentCharacter',
   SETTINGS_SET_PERSONAL_AGENT_CHARACTER_ID: 'settings.setPersonalAgentCharacterId',
@@ -45,12 +47,15 @@ export interface AvatarStateEvent {
   reason?: string
 }
 
+export type CharacterSource = 'bundled' | 'user'
+
 /** The validated manifest Rust hands the renderer. `frames` holds bare file names. */
 export interface AvatarManifestView {
   schemaVersion: '1.0.0'
   id: string
   name: string
   shortName: string
+  source: CharacterSource
   canvasResolution: 512
   accentHex: string
   chatCrop: { scale: number; focusY: number }
@@ -59,10 +64,26 @@ export interface AvatarManifestView {
   emotionToFrame: Record<AvatarEmotion, AvatarFrameKey>
 }
 
-/** The bundled catalog in picker order; `defaultCharacterId` is what an unknown stored id resolves to. */
+/** What the picker needs of one character; the full manifest is read only for the stored one. */
+export interface AvatarCharacterSummary {
+  id: string
+  name: string
+  shortName: string
+  source: CharacterSource
+}
+
+/** A pack Rust refused; `reason` names a rule, never file contents. `file` is null when the folder itself is at fault. */
+export interface RejectedCharacterPack {
+  folder: string
+  file: string | null
+  reason: string
+}
+
+/** Bundled characters in catalogue order, then user packs by folder name; `defaultCharacterId` is what an unknown stored id resolves to. */
 export interface AvatarCharactersView {
   defaultCharacterId: string
-  characters: AvatarManifestView[]
+  characters: AvatarCharacterSummary[]
+  rejected: RejectedCharacterPack[]
 }
 
 export type CharacterPlacement = 'row' | 'footer'
@@ -80,8 +101,12 @@ export interface AvatarSettingsApi {
 
 export interface AvatarApi {
   getManifest(): Promise<Result<AvatarManifestView>>
-  /** Every bundled character, for the Settings picker. */
+  /** Every bundled character and valid user pack, plus the packs refused; Rust rescans on each call. */
   getCharacters(): Promise<Result<AvatarCharactersView>>
+  /** One frame of a user pack as a PNG data URL. Rejects with `character-not-found` or `character-invalid`. */
+  getFrame(characterId: string, frameKey: AvatarFrameKey): Promise<Result<{ dataUrl: string }>>
+  /** Creates the user characters folder when missing, then opens it; `unsupported` when it cannot. */
+  showCharactersFolder(): Promise<Result<null>>
   /** The last snapshot, or `null` for a Project Session or an unknown id. */
   getState(sessionId: string): Promise<Result<AvatarStateEvent | null>>
   /** Reports only that the composer became active or inactive, never its text. */

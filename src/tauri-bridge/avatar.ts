@@ -11,6 +11,8 @@ export function avatarBridge(
     getManifest: () => request<AvatarManifestView>(IPC_AVATAR_REQUESTS.AVATAR_GET_MANIFEST),
     getCharacters: () => request<AvatarCharactersView>(IPC_AVATAR_REQUESTS.AVATAR_GET_CHARACTERS),
     getState: (sessionId) => request<AvatarStateEvent | null>(IPC_AVATAR_REQUESTS.AVATAR_GET_STATE, sessionId),
+    getFrame: (characterId, frameKey) => request<{ dataUrl: string }>(IPC_AVATAR_REQUESTS.AVATAR_GET_FRAME, characterId, frameKey),
+    showCharactersFolder: () => request<null>(IPC_AVATAR_REQUESTS.AVATAR_SHOW_CHARACTERS_FOLDER),
     userActive: (sessionId, active) => request<null>(IPC_AVATAR_REQUESTS.AVATAR_USER_ACTIVE, sessionId, active),
     onState: (handler) => on<AvatarStateEvent>(IPC_AVATAR_EVENTS.AVATAR_STATE, handler)
   }
