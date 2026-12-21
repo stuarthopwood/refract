@@ -534,7 +534,15 @@ async fn spoken_voice(state: &AppState) -> String {
 }
 
 async fn saved_voice(state: &AppState) -> String {
-    state.settings.lock().await.get().voice.gemini.live_voice.clone()
+    state
+        .settings
+        .lock()
+        .await
+        .get()
+        .voice
+        .gemini
+        .live_voice
+        .clone()
 }
 
 #[tokio::test]
@@ -618,7 +626,10 @@ fn a_stored_voicekey_main_voice_speaks_orus_and_the_log_never_holds_it() {
         lines.iter().any(|line| line.contains("not usable")),
         "{lines:?}"
     );
-    assert!(lines.iter().all(|line| !line.contains("voicekey_x")), "{lines:?}");
+    assert!(
+        lines.iter().all(|line| !line.contains("voicekey_x")),
+        "{lines:?}"
+    );
 }
 
 #[tokio::test]
