@@ -23,6 +23,7 @@ export function manifestProblem(value: unknown): string | null {
   const manifest = record(value)
   if (!manifest) return 'manifest is not an object'
   if (manifest.schemaVersion !== '1.0.0') return 'unknown schemaVersion'
+  if (manifest.source !== 'bundled' && manifest.source !== 'user') return 'source is not bundled or user'
   if (manifest.canvasResolution !== 512) return 'canvasResolution is not 512'
   if (typeof manifest.accentHex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(manifest.accentHex)) return 'accentHex is not #rrggbb'
 

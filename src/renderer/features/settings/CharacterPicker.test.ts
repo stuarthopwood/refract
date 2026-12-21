@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { Button } from '@/components/ui/button'
 import { RadioGroup } from '@/components/ui/radio-group'
-import { CharacterPickerRow, loadPickerCatalogue, resolveSelectedCharacterId, tileAccessibleName } from './CharacterPicker'
+import { CharacterPickerRow, loadPickerCatalogue, resolveSelectedCharacterId, storedCharacterMissingId, tileAccessibleName } from './CharacterPicker'
+import { CharacterPickerFooter } from './CharacterPickerFooter'
 import type { CharacterPickerRowProps } from './CharacterPicker'
 
 vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl: vi.fn(async () => '') }))
@@ -14,13 +15,14 @@ vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl: vi.fn(as
 vi.mock('@/state', () => ({ useSettingsStore: vi.fn() }))
 
 const CHARACTERS = [
-  { id: 'bot-1', name: 'Bolt the Bot', shortName: 'Bolt' },
-  { id: 'bot-2', name: 'Cog the Bot', shortName: 'Cog' },
-  { id: 'bot-3', name: 'Pixel the Bot', shortName: 'Pixel' },
-  { id: 'bot-4', name: 'Rivet the Bot', shortName: 'Rivet' },
-  { id: 'girl-1', name: 'Juno Starling', shortName: 'Juno' },
-  { id: 'holo-1', name: 'Halo Hologram', shortName: 'Halo' }
+  { id: 'bot-1', name: 'Bolt the Bot', shortName: 'Bolt', source: 'bundled' as const },
+  { id: 'bot-2', name: 'Cog the Bot', shortName: 'Cog', source: 'bundled' as const },
+  { id: 'bot-3', name: 'Pixel the Bot', shortName: 'Pixel', source: 'bundled' as const },
+  { id: 'bot-4', name: 'Rivet the Bot', shortName: 'Rivet', source: 'bundled' as const },
+  { id: 'girl-1', name: 'Juno Starling', shortName: 'Juno', source: 'bundled' as const },
+  { id: 'holo-1', name: 'Halo Hologram', shortName: 'Halo', source: 'bundled' as const }
 ]
+const USER_PACK = { id: 'mine-1', name: 'Mine the Magnificent', shortName: 'Mine', source: 'user' as const }
 
 function props(overrides: Partial<CharacterPickerRowProps> = {}): CharacterPickerRowProps {
   return {
@@ -29,6 +31,7 @@ function props(overrides: Partial<CharacterPickerRowProps> = {}): CharacterPicke
     storedId: undefined,
     frameUrls: Object.fromEntries(CHARACTERS.map((c) => [c.id, `/frames/${c.id}/idle.png`])),
     disabled: false,
+    onShowFolder: vi.fn(),
     onSelect: vi.fn(),
     ...overrides
   }
@@ -49,12 +52,25 @@ function findGroup(node: ReactNode): GroupElement | undefined {
   return undefined
 }
 
-function findButton(node: ReactNode): ReactElement<ComponentProps<typeof Button>> | undefined {
+type AnyElement = ReactElement<{ children?: ReactNode; note?: ReactNode }>
+
+function findButton(node: ReactNode, label?: string): ReactElement<ComponentProps<typeof Button>> | undefined {
   if (!isValidElement(node)) return undefined
-  if (node.type === Button) return node as ReactElement<ComponentProps<typeof Button>>
-  const { props } = node as ReactElement<{ children?: ReactNode; note?: ReactNode }>
+  if (node.type === Button && (label === undefined || (node.props as { children?: ReactNode }).children === label)) return node as ReactElement<ComponentProps<typeof Button>>
+  const { props } = node as AnyElement
   for (const child of [props.note, ...(Array.isArray(props.children) ? props.children : [props.children])]) {
-    const found = findButton(child)
+    const found = findButton(child, label)
+    if (found) return found
+  }
+  return undefined
+}
+
+function findFooter(node: ReactNode): ReactElement<ComponentProps<typeof CharacterPickerFooter>> | undefined {
+  if (!isValidElement(node)) return undefined
+  if (node.type === CharacterPickerFooter) return node as ReactElement<ComponentProps<typeof CharacterPickerFooter>>
+  const { props } = node as AnyElement
+  for (const child of Array.isArray(props.children) ? props.children : [props.children]) {
+    const found = findFooter(child)
     if (found) return found
   }
   return undefined
@@ -65,7 +81,7 @@ const valueOf = (tag: string) => tag.match(/value="([^"]*)"/)?.[1]
 const checkedValues = (markup: string) => radios(markup).filter((t) => t.includes('aria-checked="true"')).map(valueOf)
 const isDisabled = (tag: string) => /\sdisabled(=|\s|>)/.test(tag)
 
-describe('CharacterPickerRow (#2512, FR-021)', () => {
+describe('CharacterPickerRow', () => {
   it('renders_one_radio_per_character_named_by_aria_label_in_catalog_order', () => {
     const tags = radios(html())
     expect(tags).toHaveLength(6)
@@ -167,7 +183,7 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     expect(retry.props.children).toBe('Retry')
     retry.props.onClick!({} as never)
     expect(onRetry).toHaveBeenCalledOnce()
-    expect(findButton(CharacterPickerRow(props()))).toBeUndefined()
+    expect(findButton(CharacterPickerRow(props()), 'Retry')).toBeUndefined()
   })
 
   it('marks_the_retry_button_busy_while_the_retry_is_in_flight', () => {
@@ -228,9 +244,68 @@ describe('CharacterPickerRow (#2512, FR-021)', () => {
     expect(group.props['aria-describedby']).toBe('personal-agent-character-description')
     expect(html()).toContain('The figure every placement shows. Applies at once.')
   })
+
+  it('Given a user pack, When rendered, Then its tile follows the bundled ones and is named with "Yours" for a screen reader only', () => {
+    const markup = html({ characters: [...CHARACTERS, USER_PACK], frameUrls: { 'mine-1': 'data:image/png;base64,AAAA' } })
+    const tiles = radios(markup)
+    expect(tiles).toHaveLength(7)
+    expect(tiles.map((t) => t.match(/aria-label="([^"]*)"/)?.[1]).slice(5)).toEqual(['Halo Hologram', 'Mine the Magnificent, Yours'])
+    expect(markup).not.toContain('>Yours<')
+    expect(markup).toContain('src="data:image/png;base64,AAAA"')
+    expect(markup).toContain('>Mine</span>')
+  })
+
+  it('Given a user pack whose short name is not in its name, When rendered, Then the accessible name leads with the short name and ends with "Yours"', () => {
+    const pack = { id: 'rv-1', name: 'Rivet the Rascal', shortName: 'Scamp', source: 'user' as const }
+    expect(radios(html({ characters: [pack], storedId: 'rv-1' }))[0]).toContain('aria-label="Scamp, Rivet the Rascal, Yours"')
+  })
+
+  it('Given many user packs, When rendered, Then every tile is in the one wrapping grid with no virtualisation', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ id: `p-${i}`, name: `Pack ${i}`, shortName: `P${i}`, source: 'user' as const }))
+    const markup = html({ characters: [...CHARACTERS, ...many] })
+    expect(radios(markup)).toHaveLength(26)
+    expect(markup.match(/grid grid-cols-3 gap-2/g)).toHaveLength(1)
+  })
+
+  it('Given rejected packs and a folder error, When rendered, Then the footer receives them and the folder handler', () => {
+    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'missing' }]
+    const onShowFolder = vi.fn()
+    const footer = findFooter(CharacterPickerRow(props({ rejected, folderError: 'nope', showingFolder: true, onShowFolder })))!
+    expect(footer.props).toMatchObject({ rejected, folderError: 'nope', showingFolder: true, onShowFolder, loading: false })
+  })
+
+  it('Given a stored id that is not in the list, When rendered, Then the footer is told which pack is missing', () => {
+    expect(findFooter(CharacterPickerRow(props({ storedId: 'gone-1' })))!.props.missingId).toBe('gone-1')
+    expect(findFooter(CharacterPickerRow(props({ storedId: 'bot-2' })))!.props.missingId).toBeUndefined()
+    expect(findFooter(CharacterPickerRow(props()))!.props.missingId).toBeUndefined()
+  })
+
+  it('Given a missing pack note, When rendered, Then the tile group is described by the note too', () => {
+    const describedBy = (overrides: Partial<CharacterPickerRowProps>) => findGroup(CharacterPickerRow(props(overrides)))!.props['aria-describedby']
+    expect(describedBy({ storedId: 'gone-1' })).toBe('personal-agent-character-description personal-agent-character-missing')
+    expect(describedBy({ storedId: 'gone-1', disabled: true })).toBe('personal-agent-character-description personal-agent-character-note personal-agent-character-missing')
+    expect(describedBy({ storedId: 'bot-2' })).toBe('personal-agent-character-description')
+    expect(findFooter(CharacterPickerRow(props({ storedId: 'gone-1' })))!.props.missingNoteId).toBe('personal-agent-character-missing')
+  })
+
+  it('Given the catalogue is loading, When rendered, Then the footer is there with its button disabled so nothing shifts', () => {
+    const footer = findFooter(CharacterPickerRow(props({ loading: true, characters: [] })))!
+    expect(footer.props.loading).toBe(true)
+    expect(html({ loading: true, characters: [] })).toContain('How to make a character pack')
+  })
+
+  it('Given the catalogue failed to load, When rendered, Then there is no footer', () => {
+    expect(findFooter(CharacterPickerRow(props({ loadFailed: true, characters: [] })))).toBeUndefined()
+  })
+
+  it('Given no user packs and nothing rejected, When rendered, Then there is no extra empty state', () => {
+    const markup = html()
+    expect(markup).not.toMatch(/no (character|user)/i)
+    expect(markup).not.toContain('data-slot="inline-status"')
+  })
 })
 
-describe('tileAccessibleName (#2847)', () => {
+describe('tileAccessibleName', () => {
   it('returns_the_name_when_it_already_contains_the_short_name_ignoring_case', () => {
     expect(tileAccessibleName('Bolt the Bot', 'Bolt')).toBe('Bolt the Bot')
     expect(tileAccessibleName('Bolt the Bot', 'bot')).toBe('Bolt the Bot')
@@ -260,14 +335,31 @@ describe('resolveSelectedCharacterId', () => {
   })
 })
 
+describe('storedCharacterMissingId', () => {
+  it.each([
+    [undefined, undefined],
+    ['bot-2', undefined],
+    ['mine-1', undefined],
+    ['gone-1', 'gone-1']
+  ])('Given the stored id %s with one user pack, When checked, Then the missing id is %s', (stored, expected) => {
+    expect(storedCharacterMissingId([...CHARACTERS, USER_PACK], stored)).toBe(expected)
+  })
+})
+
 describe('loadPickerCatalogue', () => {
-  const view = { defaultCharacterId: 'bot-1', characters: CHARACTERS.slice(0, 3) }
+  const view = { defaultCharacterId: 'bot-1', characters: CHARACTERS.slice(0, 3), rejected: [] }
   const apiWith = (getCharacters: () => Promise<unknown>) => ({ getCharacters }) as never
   const urlFor = async (id: string) => `/frames/${id}/idle.png`
 
+  it('Given a rejected pack, When the catalogue reads, Then the rejected rows travel with it', async () => {
+    const rejected = [{ folder: 'bad', file: 'idle.png', reason: 'not a PNG image' }]
+    const loaded = await loadPickerCatalogue(apiWith(async () => ({ ok: true, value: { ...view, characters: [...view.characters, USER_PACK], rejected } })), urlFor)
+    expect(loaded?.catalogue.rejected).toEqual(rejected)
+    expect(loaded?.frameUrls['mine-1']).toBe('/frames/mine-1/idle.png')
+  })
   it('Given the catalogue reads, When every frame loads, Then it returns the characters and every idle URL', async () => {
     const loaded = await loadPickerCatalogue(apiWith(async () => ({ ok: true, value: view })), urlFor)
-    expect(loaded?.catalogue).toEqual({ defaultCharacterId: 'bot-1', characters: view.characters })
+    expect(loaded?.catalogue).toEqual({ defaultCharacterId: 'bot-1', characters: view.characters, rejected: [] })
     expect(loaded?.frameUrls).toEqual({ 'bot-1': '/frames/bot-1/idle.png', 'bot-2': '/frames/bot-2/idle.png', 'bot-3': '/frames/bot-3/idle.png' })
   })
 
@@ -303,5 +395,17 @@ describe('loadPickerCatalogue', () => {
       return urlFor(id)
     }, controller.signal)
     expect(await loaded).toBeNull()
+  })
+
+  it('Given some ids are already held, When loading, Then only the others are fetched and the held URLs are kept', async () => {
+    const loadUrl = vi.fn(urlFor)
+    const loaded = await loadPickerCatalogue(apiWith(async () => ({ ok: true, value: { ...view, characters: [...view.characters, USER_PACK] } })), loadUrl, undefined, { 'bot-1': '/held/bot-1.png', 'bot-2': '/held/bot-2.png', 'bot-3': '/held/bot-3.png' })
+    expect(loadUrl.mock.calls.map(([id]) => id)).toEqual(['mine-1'])
+    expect(loaded?.frameUrls).toEqual({ 'bot-1': '/held/bot-1.png', 'bot-2': '/held/bot-2.png', 'bot-3': '/held/bot-3.png', 'mine-1': '/frames/mine-1/idle.png' })
+  })
+
+  it('Given a held URL belongs to a pack that has gone, When loading, Then it is not carried over', async () => {
+    const loaded = await loadPickerCatalogue(apiWith(async () => ({ ok: true, value: view })), urlFor, undefined, { 'gone-1': '/held/gone-1.png' })
+    expect(Object.keys(loaded!.frameUrls)).not.toContain('gone-1')
   })
 })

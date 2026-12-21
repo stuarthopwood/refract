@@ -2,9 +2,9 @@
 // `settings.setPersonalAgentCharacterId(id)` (#2512).
 use serde_json::Value;
 
+use super::avatar::is_selectable_character;
 use super::settings::require_bool;
 use super::{arg_str, invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
-use crate::avatar::manifest::is_known_character_id;
 
 pub fn register(d: &mut Dispatcher) {
     // A string literal, so scripts/check-parity.mjs can see the registration.
@@ -39,13 +39,14 @@ pub fn settings_set_personal_agent_character_id(
     args: Vec<Value>,
 ) -> HandlerFuture {
     Box::pin(async move {
-        let id =
-            match arg_str(&args, 0) {
-                Some(id) if is_known_character_id(id) => id.to_string(),
-                _ => return Err(invalid_argument(
-                    "settings.setPersonalAgentCharacterId expects the id of a bundled character",
-                )),
-            };
+        let id = match arg_str(&args, 0) {
+            Some(id) if is_selectable_character(&state.data_dir, id).await? => id.to_string(),
+            _ => {
+                return Err(invalid_argument(
+                    "settings.setPersonalAgentCharacterId expects the id of a bundled character or a valid user pack",
+                ))
+            }
+        };
         let value = state
             .settings
             .lock()
@@ -62,6 +63,7 @@ pub fn settings_set_personal_agent_character_id(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::avatar::test_support::write_user_pack;
     use crate::events::EventSink;
     use crate::session::SessionManager;
     use crate::store::registry::RegistryStore;
@@ -211,5 +213,41 @@ mod tests {
         let emitted = emitted.lock().unwrap();
         assert_eq!(emitted.len(), 1, "exactly one settings:changed per call");
         assert_eq!(emitted[0], result);
+    }
+
+    #[tokio::test]
+    async fn a_pack_that_scans_valid_is_accepted_and_one_that_does_not_is_refused() {
+        let (state, events) = make_state().await;
+        let emitted: Arc<StdMutex<Vec<Value>>> = Arc::default();
+        let sink = emitted.clone();
+        events.set_settings_probe(move |value| sink.lock().unwrap().push(value.clone()));
+        let dir = write_user_pack(&state.data_dir, "my-pack");
+        std::fs::write(dir.join("manifest.json"), "{ not json").unwrap();
+        write_user_pack(&state.data_dir, "good-pack");
+
+        for id in ["my-pack", "missing-pack"] {
+            let err = settings_set_personal_agent_character_id(state.clone(), vec![json!(id)])
+                .await
+                .expect_err("an invalid or absent pack is refused");
+            assert_eq!(err.code, "invalid-argument", "{id}");
+        }
+        assert!(emitted.lock().unwrap().is_empty());
+
+        let result =
+            settings_set_personal_agent_character_id(state.clone(), vec![json!("good-pack")])
+                .await
+                .expect("a valid pack is accepted");
+
+        assert_eq!(result["personalAgentCharacterId"], json!("good-pack"));
+        assert_eq!(
+            state
+                .settings
+                .lock()
+                .await
+                .get()
+                .personal_agent_character_id,
+            "good-pack"
+        );
+        assert_eq!(emitted.lock().unwrap().len(), 1);
     }
 }

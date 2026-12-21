@@ -1,8 +1,8 @@
-// Personal Agent corner-character switch (#2512); split out for the file-size cap (#806).
+// Personal Agent corner-character switch; split out for the file-size cap.
 use serde_json::{json, Map, Value};
 
 use super::{Settings, SettingsStore};
-use crate::avatar::manifest::{is_known_character_id, DEFAULT_CHARACTER_ID};
+use crate::avatar::manifest::DEFAULT_CHARACTER_ID;
 
 // Nested here so `settings.rs` stays under the size cap.
 #[path = "personal_agent_character_placements.rs"]
@@ -16,13 +16,23 @@ pub(super) fn parse(object: &Map<String, Value>) -> bool {
     object.get(KEY).and_then(Value::as_bool).unwrap_or(true)
 }
 
-/// An absent, non-string or unknown stored id reads as the default character, so a stale value
-/// (a retired character, a hand edit) never reaches the renderer.
+/// The character id rule: 1 to 40 of `a-z`, `0-9` and `-`, starting with a letter or digit.
+pub(crate) fn is_valid_id(id: &str) -> bool {
+    (1..=40).contains(&id.len())
+        && id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// An absent, non-string or malformed stored id reads as the default character. A well-formed
+/// id is kept even when no such character exists now, so a returning user pack is not lost;
+/// only `avatar.getManifest` resolves it.
 pub(super) fn parse_id(object: &Map<String, Value>) -> String {
     object
         .get(ID_KEY)
         .and_then(Value::as_str)
-        .filter(|id| is_known_character_id(id))
+        .filter(|id| is_valid_id(id))
         .unwrap_or(DEFAULT_CHARACTER_ID)
         .to_string()
 }
@@ -128,11 +138,14 @@ mod tests {
     }
 
     #[test]
-    fn parse_id_defaults_to_bolt_and_maps_unknown_or_malformed_values_to_it() {
+    fn parse_id_defaults_to_bolt_and_maps_malformed_values_to_it() {
         assert_eq!(parse_id(&Map::new()), "bot-1");
         for bad in [
-            json!("skippy"),
-            json!("default"),
+            json!("Skippy"),
+            json!("has space"),
+            json!("../escape"),
+            json!("-leading-dash"),
+            json!("a".repeat(41)),
             json!(""),
             json!(3),
             json!(null),
@@ -142,6 +155,16 @@ mod tests {
         }
         let object = json!({ ID_KEY: "girl-1" });
         assert_eq!(parse_id(object.as_object().unwrap()), "girl-1");
+    }
+
+    #[test]
+    fn parse_id_keeps_a_well_formed_user_pack_id_so_a_returning_pack_is_not_lost() {
+        // The store cannot see the packs, so it keeps anything that passes the id rule.
+        let longest = "a".repeat(40);
+        for kept in ["my-pack", "9-lives", longest.as_str()] {
+            let object = json!({ ID_KEY: kept });
+            assert_eq!(parse_id(object.as_object().unwrap()), kept);
+        }
     }
 
     #[tokio::test]
@@ -172,29 +195,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_stored_unknown_id_reads_as_bolt() {
+    async fn a_stored_malformed_id_reads_as_bolt() {
         let dir = scratch_dir().await;
         tokio::fs::write(
             dir.join("settings.json"),
-            json!({ ID_KEY: "skippy" }).to_string(),
+            json!({ ID_KEY: "Not An Id" }).to_string(),
         )
         .await
         .unwrap();
         let store = SettingsStore::open(&dir).await.unwrap();
         assert_eq!(store.get().personal_agent_character_id, "bot-1");
-        assert_eq!(store.personal_agent_character_id(), "bot-1");
+        assert!(store.get().personal_agent_character);
     }
 
     #[tokio::test]
-    async fn opening_with_an_unknown_id_does_not_rewrite_the_file() {
+    async fn a_stored_user_pack_id_survives_open_and_is_not_rewritten() {
         let dir = scratch_dir().await;
         let file = dir.join("settings.json");
-        let stored = json!({ ID_KEY: "skippy" }).to_string();
+        let stored = json!({ ID_KEY: "my-pack" }).to_string();
         tokio::fs::write(&file, &stored).await.unwrap();
 
         let store = SettingsStore::open(&dir).await.unwrap();
 
-        assert_eq!(store.personal_agent_character_id(), "bot-1");
+        assert_eq!(store.get().personal_agent_character_id, "my-pack");
         assert_eq!(tokio::fs::read_to_string(&file).await.unwrap(), stored);
     }
 }

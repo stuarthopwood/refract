@@ -7,8 +7,14 @@ const loaders = import.meta.glob<string>('./assets/*/*.png', { query: '?url', im
 
 const loaderFor = (characterId: string, frame: CharacterFrame): (() => Promise<string>) | undefined => loaders[`./assets/${characterId}/${frame}.png`]
 
-/** The bundled URL of one frame; an id outside the bundle rejects, and the caller falls back to the catalogue's default. */
-export function loadCharacterFrameUrl(characterId: string, frame: CharacterFrame): Promise<string> {
+/**
+ * The URL of one frame: the bundled asset, else the user pack's data URL from the backend. A failure rejects with only the
+ * backend's error code, so a pack's rejection text never reaches a log.
+ */
+export async function loadCharacterFrameUrl(characterId: string, frame: CharacterFrame): Promise<string> {
   const load = loaderFor(characterId, frame)
-  return load ? load() : Promise.reject(new Error(`no bundled frame ${characterId}/${frame}`))
+  if (load) return load()
+  const result = await window.refract.avatar.getFrame(characterId, frame)
+  if (!result.ok) throw new Error(result.error.code)
+  return result.value.dataUrl
 }

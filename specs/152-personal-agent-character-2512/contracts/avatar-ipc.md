@@ -70,3 +70,33 @@ The renderer calls it on transitions only: the Session's draft goes empty to non
 ## Session-derived rest emotion (Rust)
 
 See [../plan.md](../plan.md#state-mapping). Priority, highest first: `listening` (user active and Session not working), then the status mapping, then `sleepy` after 300 s of silence.
+
+## User character packs (#2514, spec FR-056 to FR-077)
+
+A user pack is `<data dir>/characters/<id>/manifest.json` plus the six frames. Rust scans on every call and keeps no cache (FR-062). Added and changed requests:
+
+```ts
+type CharacterSource = 'bundled' | 'user'
+interface AvatarCharacterSummary { id: string; name: string; shortName: string; source: CharacterSource }
+interface RejectedCharacterPack { folder: string; file: string | null; reason: string }   // reason names a rule, never file contents
+interface AvatarCharactersView {
+  defaultCharacterId: string
+  characters: AvatarCharacterSummary[]      // bundled in catalogue order, then user packs by folder name
+  rejected: RejectedCharacterPack[]         // folder order; at most one extra row for the folders after the 50th (folder "", file null, reason "<N> more character folders were not read; the limit is 50"); it names no folder
+}
+// AvatarManifestView gains: source: CharacterSource
+```
+
+| Request | Arguments | Returns | Errors |
+| --- | --- | --- | --- |
+| `avatar.getCharacters` | none | `Result<AvatarCharactersView>` | none expected (a bad pack is a `rejected` row, not an error) |
+| `avatar.getManifest` | none | `Result<AvatarManifestView>` of the stored character; a stored id that is not bundled and not a valid pack resolves to the default, the stored value is untouched (FR-065) | none expected |
+| `avatar.getFrame` | `characterId: string, frameKey: FrameKey` | `Result<{ dataUrl: string }>`: `data:image/png;base64,...` of that frame of a user pack | `invalid-argument` (non-string argument, frame key outside the six, id failing the id rule, or a bundled id); `character-not-found`; `character-invalid` (the message is the rejection reason) |
+| `avatar.showCharactersFolder` | none | `Result<null>`; creates `<data dir>/characters` when missing, then opens it; refuses a characters folder that is a link | `unsupported` (fixed message "could not open the characters folder"; the OS detail is logged, not returned) |
+| `settings.setPersonalAgentCharacterId` | `id: string` | `Result<Settings>`; accepts a bundled id or the id of a pack that scans valid now | `invalid-argument` for anything else |
+
+Errors keep the existing wire shape `{ code: string, message: string }`. The stored id read keeps any string that passes the id rule (1 to 40 of `a-z`, `0-9`, `-`, starting with a letter or digit); only `avatar.getManifest` resolves it.
+
+Pack rules (limits measured on 2026-12-21, see clarification 17): manifest at most 64 KiB, frame at most 2 MiB and a PNG header of 512 by 512; `manifest.id` equals the folder name and is not a bundled id; the manifest has the bundled schema and `frames` names the bundled six files; no symlink or junction at the characters folder, the pack folder, the manifest or a frame (a linked characters folder gives no packs and one row with folder "" and the reason "the characters folder is a link and was not read"); at most 50 packs read; more than 1000 directory entries gives no packs and one row with folder "" and the reason "the characters folder has too many entries (the limit is 1000)", never a partial catalogue, because directory order is not fixed (`load` and `avatar.getFrame` refuse it with `character-invalid`); one bad file rejects the whole pack and the `rejected` row names that file.
+
+A row's text is `folder: file: reason` when `file` is set and `folder: reason` otherwise; a row with an empty `folder` is its reason alone. Rust reasons never contain the file name. Internally `load(data_dir, bundled_ids, id)` validates only that one folder and answers not-found for an id outside the first 50 sorted folder names; `avatar.getManifest`, `settings.setPersonalAgentCharacterId` and `avatar.getFrame` use it, so a 51st pack is not selectable or servable. `AvatarManifestView.source` is the two-value enum `"bundled" | "user"`.

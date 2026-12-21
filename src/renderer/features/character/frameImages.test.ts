@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AvatarFrameKey } from '../../../shared/ipc-avatar'
 import { loadCharacterFrameUrl } from './characterAssets'
-import { loadCharacterImages, loadCharacterImagesOrDefault, whenFramesSettle } from './frameImages'
+import { forgetUserCharacterImages, loadCharacterImages, loadCharacterImagesOrDefault, whenFramesSettle } from './frameImages'
 import { AVATAR_FRAME_KEYS } from './types'
 
 vi.mock('./characterAssets', () => ({ loadCharacterFrameUrl: vi.fn() }))
@@ -105,6 +105,36 @@ describe('loadCharacterImages', () => {
     loadUrl.mockImplementation((id, frame) => Promise.resolve(`/${id}/${frame}.png`))
     await expect(loadCharacterImages('bot-4')).rejects.toThrow('chunk failed')
     expect((await loadCharacterImages('bot-4')).idle.src).toBe('/bot-4/idle.png')
+  })
+})
+
+describe('forgetUserCharacterImages', () => {
+  class FakeImage {
+    decoding = ''
+    src = ''
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    loadUrl.mockReset()
+  })
+
+  it('Given a loaded user pack, When it is forgotten, Then the next load fetches fresh frames and returns new images', async () => {
+    vi.stubGlobal('Image', FakeImage)
+    loadUrl.mockImplementation((id, frame) => Promise.resolve(`/${id}/${frame}.png`))
+    const first = await loadCharacterImages('rivet-1')
+    forgetUserCharacterImages(['rivet-1'])
+    const second = await loadCharacterImages('rivet-1')
+    expect(second).not.toBe(first)
+    expect(loadUrl).toHaveBeenCalledTimes(AVATAR_FRAME_KEYS.length * 2)
+  })
+
+  it('Given a loaded pack that is not named, When others are forgotten, Then its cached images stay', async () => {
+    vi.stubGlobal('Image', FakeImage)
+    loadUrl.mockImplementation((id, frame) => Promise.resolve(`/${id}/${frame}.png`))
+    const kept = await loadCharacterImages('rivet-2')
+    forgetUserCharacterImages(['rivet-3'])
+    expect(await loadCharacterImages('rivet-2')).toBe(kept)
   })
 })
 

@@ -1,6 +1,7 @@
 // Shared fixtures for the avatar IPC and tap tests: an `AppState` over a scratch dir, with one
 // Personal Agent and, on request, one Project Session.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 
 use serde_json::json;
@@ -74,4 +75,37 @@ pub(crate) async fn project_id(state: &AppState, personal: &str) -> String {
         .await
         .expect("add Project Session");
     "project-session".into()
+}
+
+/// A real 512x512 one-bit PNG, the smallest file that passes a pack's header check.
+pub(crate) fn png_512() -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, 512, 512);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::One);
+    let mut writer = encoder.write_header().expect("png header");
+    writer.write_image_data(&[0u8; 64 * 512]).expect("png data");
+    writer.finish().expect("png end");
+    out
+}
+
+/// Writes `<data_dir>/characters/<id>/` with the first bundled manifest re-keyed to `id` and its
+/// six frames; returns the pack folder.
+pub(crate) fn write_user_pack(data_dir: &Path, id: &str) -> PathBuf {
+    let mut manifest = crate::avatar::manifest::bundled_catalog().characters[0].clone();
+    manifest.id = id.to_owned();
+    manifest.name = format!("Pack {id}");
+    manifest.short_name = format!("Pk {id}");
+    let dir = data_dir.join("characters").join(id);
+    std::fs::create_dir_all(&dir).expect("create pack folder");
+    std::fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_string(&manifest).expect("manifest serialises"),
+    )
+    .expect("write manifest");
+    let png = png_512();
+    for name in manifest.frames.values() {
+        std::fs::write(dir.join(name), &png).expect("write frame");
+    }
+    dir
 }
