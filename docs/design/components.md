@@ -88,6 +88,7 @@ Open:
 | `sm` | 24px | Cards, dialogs, and panes. |
 | `xs` | 24px | Dense rows. |
 | `xs-compact` | 24px | `xs` with 4px side padding, for text buttons packed into a dense rail (the checklist row rail). |
+| `tile` | auto | A picture-over-label grid tile with the footprint of a `RadioGroupItem` `variant="tile"` (8 px padding, 24 px on top) and a dashed border; the Add avatar tile in the Character picker is a `ghost-muted` `tile` button. |
 | `row` | 28px | A full-width list row with a 2px left marker edge (`border-l-2`), 8px padding and no radius; the History popover's actions and `CompactConversationRow` share it so every line starts on one edge. |
 | `icon` | 32px | Icon-only buttons outside a dense context. |
 | `icon-sm` | 24px | Icon-only buttons (standard). |

@@ -58,6 +58,8 @@ const buttonVariants = cva(
           "size-6 rounded-md in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
         "icon-xl": "size-10 rounded-lg [&_svg:not([class*='size-'])]:size-6",
+        // A picture-over-label grid tile with the footprint of a `RadioGroupItem` `tile` (24px top padding clears its radio mark) and a dashed edge, for an action that sits among the choices (the character picker's Add avatar).
+        tile: "h-auto w-full min-w-0 flex-col items-center justify-start gap-1 rounded-lg border-dashed border-border p-2 pt-6 text-center text-xs whitespace-normal",
       },
     },
     defaultVariants: {

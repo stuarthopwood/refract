@@ -170,3 +170,25 @@ describe('Button loading', () => {
     expect(svgClass).not.toMatch(/(^|\s)size-/)
   })
 })
+
+describe('buttonVariants tile size', () => {
+  // The character picker's Add avatar tile: same footprint as a RadioGroupItem tile, but dashed.
+  const merged = tokens(cn(buttonVariants({ variant: 'ghost-muted', size: 'tile' })))
+
+  it('has_the_picture_over_label_tile_footprint_of_a_radio_tile', () => {
+    // Mutation: drop `pt-6`; the Add tile's well would sit higher than its neighbours'.
+    for (const token of ['h-auto', 'w-full', 'flex-col', 'items-center', 'p-2', 'pt-6', 'text-xs', 'rounded-lg']) expect(merged).toContain(token)
+  })
+
+  it('draws_a_dashed_border_in_the_border_colour_not_a_transparent_one', () => {
+    // Mutation: drop `border-border`; the base `border-transparent` would hide the dashes.
+    expect(merged).toContain('border-dashed')
+    expect(merged).toContain('border-border')
+    expect(merged).not.toContain('border-transparent')
+  })
+
+  it('lets_a_two_word_label_wrap_instead_of_overflowing_the_tile', () => {
+    expect(merged).toContain('whitespace-normal')
+    expect(merged).not.toContain('whitespace-nowrap')
+  })
+})
