@@ -113,7 +113,9 @@ pub enum GeminiError {
     AudioTooLarge,
     #[error("Gemini answered with a reply Refract could not read.")]
     UnreadableAnswer,
-    #[error("The voice list isn't loaded yet. Open Settings > Voice with a Gemini key to load it.")]
+    #[error(
+        "The voice list isn't loaded yet. Open Settings > Voice with a Gemini key to load it."
+    )]
     VoiceListNotLoaded,
 }
 

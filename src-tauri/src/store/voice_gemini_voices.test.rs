@@ -214,7 +214,11 @@ fn custom_voices_json(id: &str) -> Value {
 #[test]
 fn the_migration_makes_the_replies_voice_main_and_the_old_live_voice_the_fallback() {
     let cases = [
-        (json!({ REPLIES_VOICE_KEY: "Puck", VOICE_KEY: "Kore" }), "Puck", "Kore"),
+        (
+            json!({ REPLIES_VOICE_KEY: "Puck", VOICE_KEY: "Kore" }),
+            "Puck",
+            "Kore",
+        ),
         (json!({ REPLIES_VOICE_KEY: "Puck" }), "Puck", "Orus"),
         (json!({ VOICE_KEY: "Kore" }), "Kore", "Kore"),
         (json!({}), "Orus", "Orus"),
@@ -268,7 +272,10 @@ fn a_replies_voice_that_is_not_usable_is_skipped_and_the_log_holds_the_reason_no
         .check_main_voice("voicekey_x")
         .unwrap_err();
     assert!(lines.iter().any(|line| line.contains(reason)), "{lines:?}");
-    assert!(lines.iter().all(|line| !line.contains("voicekey_x")), "{lines:?}");
+    assert!(
+        lines.iter().all(|line| !line.contains("voicekey_x")),
+        "{lines:?}"
+    );
 
     let unsaved = migrated(json!({ REPLIES_VOICE_KEY: "voice_x", VOICE_KEY: "Kore" }));
     assert_eq!(voices_of(&unsaved), (json!("Kore"), json!("Kore")));

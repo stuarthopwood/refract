@@ -430,11 +430,9 @@ impl Harness {
     }
 
     async fn write_held(&self) {
-        let reached = tokio::time::timeout(
-            Duration::from_secs(5),
-            self.spawner.hold.reached.notified(),
-        )
-        .await;
+        let reached =
+            tokio::time::timeout(Duration::from_secs(5), self.spawner.hold.reached.notified())
+                .await;
         assert!(reached.is_ok(), "the write never reached the hold");
     }
 

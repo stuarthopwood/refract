@@ -539,7 +539,7 @@ async fn saved_voice(state: &AppState) -> String {
 
 #[tokio::test]
 async fn a_stored_voice_key_is_spoken_as_orus_and_the_saved_voice_is_untouched() {
-    let raw = r#"{"voiceLiveVoice":"voicekey_x"}"#;
+    let raw = r#"{"voiceLiveVoice":"voicekey_x","voiceLiveFallbackVoice":"Orus"}"#;
     let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
     assert_eq!(saved_voice(&state).await, "voicekey_x");
 
@@ -550,7 +550,7 @@ async fn a_stored_voice_key_is_spoken_as_orus_and_the_saved_voice_is_untouched()
 
 #[tokio::test]
 async fn an_unsaved_custom_id_is_spoken_as_orus_and_a_saved_one_as_saved() {
-    let raw = r#"{"voiceLiveVoice":"voice_gone"}"#;
+    let raw = r#"{"voiceLiveVoice":"voice_gone","voiceLiveFallbackVoice":"Orus"}"#;
     let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
     assert_eq!(spoken_voice(&state).await, "Orus");
     assert_eq!(saved_voice(&state).await, "voice_gone");
@@ -607,7 +607,7 @@ fn a_stored_voicekey_main_voice_speaks_orus_and_the_log_never_holds_it() {
         .unwrap();
     let cursor = crate::store::settings::log_capture::cursor();
     let spoken = runtime.block_on(async {
-        let raw = r#"{"voiceLiveVoice":"voicekey_x"}"#;
+        let raw = r#"{"voiceLiveVoice":"voicekey_x","voiceLiveFallbackVoice":"Orus"}"#;
         let state = make_state_in(crate::voice::test_support::memory_keys(), Some(raw)).await;
         spoken_voice(&state).await
     });

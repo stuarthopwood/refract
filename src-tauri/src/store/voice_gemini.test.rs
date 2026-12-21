@@ -301,7 +301,13 @@ async fn with_no_voice_list_a_saved_custom_main_voice_and_fallback_read_back_as_
 
 #[test]
 fn startup_reads_return_stored_voices_unchanged_even_a_hand_edited_voice_key() {
-    for stored in ["Kore", "SomeFutureVoice", "voice_abc", "voice_not_saved", "voicekey_x"] {
+    for stored in [
+        "Kore",
+        "SomeFutureVoice",
+        "voice_abc",
+        "voice_not_saved",
+        "voicekey_x",
+    ] {
         let read = parse(&object(json!({ VOICE_KEY: stored, FALLBACK_KEY: "Puck" })));
         assert_eq!(read.live_voice, stored);
         assert_eq!(read.live_fallback_voice, "Puck");
@@ -310,7 +316,12 @@ fn startup_reads_return_stored_voices_unchanged_even_a_hand_edited_voice_key() {
 
 #[test]
 fn a_malformed_stored_voice_reads_as_orus() {
-    for bad in [json!("Not a name"), json!(4), json!(""), json!("x".repeat(65))] {
+    for bad in [
+        json!("Not a name"),
+        json!(4),
+        json!(""),
+        json!("x".repeat(65)),
+    ] {
         let read = parse(&object(json!({ VOICE_KEY: bad, FALLBACK_KEY: bad })));
         assert_eq!(read.live_voice, "Orus", "{bad}");
         assert_eq!(read.live_fallback_voice, "Orus", "{bad}");

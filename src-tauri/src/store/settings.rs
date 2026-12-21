@@ -240,13 +240,13 @@ mod settings_setters;
 use settings_setters::personal_agent_messageable;
 #[path = "auto_handoff.rs"]
 mod auto_handoff;
-#[path = "voice.rs"]
-pub mod voice;
+#[path = "settings_known_fields.rs"]
+mod known_fields;
 #[cfg(test)]
 #[path = "log_capture.test.rs"]
 pub(crate) mod log_capture;
-#[path = "settings_known_fields.rs"]
-mod known_fields;
+#[path = "voice.rs"]
+pub mod voice;
 use right_pane::RightPaneState;
 
 pub struct SettingsStore {
