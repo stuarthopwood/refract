@@ -365,3 +365,7 @@ mod tests;
 #[cfg(test)]
 #[path = "character_packs_bytes.test.rs"]
 mod bytes_tests;
+
+#[cfg(test)]
+#[path = "character_limits.test.rs"]
+mod limits_tests;
