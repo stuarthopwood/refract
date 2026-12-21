@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
+import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks, AvatarMotion } from '../../../shared/ipc-avatar'
 import './character.css'
 import { fetchDefaultCharacterId } from './defaultCharacterId'
 import { createCharacterRenderer } from './characterRenderer'
@@ -19,6 +19,8 @@ export interface CharacterCanvasProps {
   landmarks: AvatarLandmarks
   /** The manifest's `#rrggbb` accent for the eye glow. */
   accentHex: string
+  /** The manifest's idle motion and blink switch; absent reads as float and blinking. */
+  motion?: AvatarMotion
   /** False while another pane has focus; the loop then stops. */
   paneFocused: boolean
   /** The placement's size in CSS pixels; the backing store is a whole divisor of the 512 px art at the display's ratio. */
@@ -36,7 +38,7 @@ export function framesForPick(loaded: { characterId: string; images: FrameImages
 }
 
 /** The Personal Agent character, drawn on a canvas and animated only while the loop gate allows. */
-export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, paneFocused, sizePx }: CharacterCanvasProps) {
+export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, landmarks, accentHex, motion, paneFocused, sizePx }: CharacterCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<CharacterRenderer | null>(null)
   // The images carry their character id so the view is never drawn with another character's frames or landmarks.
@@ -90,8 +92,8 @@ export function CharacterCanvas({ characterId, emotion, frameKey, idleFrameKey, 
   useEffect(() => {
     const images = framesForPick(loaded, characterId)
     if (!images) return
-    rendererRef.current?.update({ images, cssSize: sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, mode: gate.mode, animate: gate.animate })
-  }, [loaded, characterId, sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, gate.mode, gate.animate])
+    rendererRef.current?.update({ images, cssSize: sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, motion, mode: gate.mode, animate: gate.animate })
+  }, [loaded, characterId, sizePx, emotion, frameKey, idleFrameKey, landmarks, accentHex, motion, gate.mode, gate.animate])
 
   return <canvas ref={canvasRef} className="character-canvas" style={{ width: sizePx, height: sizePx }} role="img" aria-label={characterLabel(emotion)} />
 }

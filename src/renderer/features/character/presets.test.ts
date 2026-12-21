@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { AvatarEmotion } from '../../../shared/ipc-avatar'
+import type { AvatarEmotion, AvatarMotion } from '../../../shared/ipc-avatar'
 import { EMOTION_TO_FRAME_KEY, sampleEmotionKinematics } from './presets'
 import type { EmotionKinematicTargets } from './presets'
 import { ALL_AVATAR_EMOTIONS, AVATAR_FRAME_KEYS, isAvatarEmotion, isAvatarFrameKey, isRestEmotion, REACTION_EMOTIONS, REST_EMOTIONS } from './types'
@@ -172,5 +172,60 @@ describe('sampleEmotionKinematics with reduced motion', () => {
 
   it('Given sleepy, When motion is reduced, Then the dimming that tells it apart from idle remains', () => {
     expect(sample('sleepy', 1, true).dimFactor).toBeLessThan(sample('idle', 1, true).dimFactor)
+  })
+})
+
+describe('sampleEmotionKinematics idle motion (FR-086)', () => {
+  const motion = (idle: AvatarMotion['idle'], blink = true): AvatarMotion => ({ idle, blink })
+  const times = Array.from({ length: 200 }, (_, i) => i * 0.05)
+  const peak = (pick: (k: EmotionKinematicTargets) => number, m: AvatarMotion): number =>
+    Math.max(...times.map((t) => Math.abs(pick(sampleEmotionKinematics('idle', t, false, m)))))
+  // The character is drawn into 83% of the canvas, so a draw-area fraction scales by this to a canvas fraction.
+  const DRAW_AREA = 0.83
+
+  it('Given no manifest motion, When sampled, Then it floats and blinks as it always did', () => {
+    expect(sampleEmotionKinematics('idle', 1.3, false)).toEqual(sampleEmotionKinematics('idle', 1.3, false, motion('float')))
+    expect(sampleEmotionKinematics('idle', 3.3, false).blinkL).toBe(1)
+  })
+
+  it('Given float, When sampled over time, Then it bobs about 2% of the canvas side', () => {
+    const side = peak((k) => k.bobY, motion('float')) * DRAW_AREA
+    expect(side).toBeGreaterThan(0.015)
+    expect(side).toBeLessThan(0.025)
+  })
+
+  it('Given none, When sampled over time, Then idle has no offset, lean or squash', () => {
+    for (const t of times) {
+      const k = sampleEmotionKinematics('idle', t, false, motion('none'))
+      expect([k.bobY, k.topBendX, k.tilt]).toEqual([0, 0, 0])
+      expect([k.squashX, k.squashY]).toEqual([1, 1])
+    }
+  })
+
+  it('Given sway, When sampled over time, Then it leans both ways by no more than 2 degrees and does not bob', () => {
+    expect(peak((k) => k.tilt, motion('sway'))).toBeGreaterThan(0.02)
+    expect(peak((k) => k.tilt, motion('sway'))).toBeLessThanOrEqual((2 * Math.PI) / 180)
+    expect(times.some((t) => sampleEmotionKinematics('idle', t, false, motion('sway')).tilt < 0)).toBe(true)
+    expect(peak((k) => k.bobY, motion('sway'))).toBe(0)
+  })
+
+  it('Given breathe, When sampled over time, Then the height pulses a little and nothing else moves', () => {
+    const heights = times.map((t) => sampleEmotionKinematics('idle', t, false, motion('breathe')).squashY)
+    expect(Math.max(...heights)).toBeGreaterThan(1.01)
+    expect(Math.min(...heights)).toBeLessThan(0.99)
+    expect(Math.max(...heights)).toBeLessThanOrEqual(1.03)
+    expect(peak((k) => k.bobY + k.tilt, motion('breathe'))).toBe(0)
+  })
+
+  it('Given blink off, When the blink window passes, Then the lids stay open', () => {
+    expect(sampleEmotionKinematics('idle', 3.3, false, motion('float', false)).blinkL).toBe(0)
+    expect(sampleEmotionKinematics('idle', 3.3, false, motion('float', false)).blinkR).toBe(0)
+    expect(sampleEmotionKinematics('idle', 3.3, false, motion('float', true)).blinkL).toBe(1)
+  })
+
+  it.each(['none', 'breathe', 'float', 'sway'] as const)('Given %s and reduced motion, When sampled at two moments, Then the pose is the same and still', (idle) => {
+    const a = sampleEmotionKinematics('idle', 0.7, true, motion(idle))
+    expect(a).toEqual(sampleEmotionKinematics('idle', 1.4, true, motion(idle)))
+    expect([a.bobY, a.tilt, a.topBendX, a.squashY]).toEqual([0, 0, 0, 1])
   })
 })

@@ -33,4 +33,16 @@ describe('character placement selectors', () => {
     for (const bad of ['huge', 'Large', 128, null, undefined, {}]) expect(characterSizeOf(bad)).toBe('medium')
     expect(characterSizeIn({ personalAgentCharacterRowSize: 'huge' } as unknown as Settings, 'row')).toBe('medium')
   })
+
+  it('keeps_xlarge_for_the_corner_and_reads_it_as_large_in_a_list_placement', () => {
+    const settings = {
+      personalAgentCharacterCornerSize: 'xlarge',
+      personalAgentCharacterRowSize: 'xlarge',
+      personalAgentCharacterFooterSize: 'xlarge'
+    } as Settings
+    expect(characterSizeOf('xlarge')).toBe('xlarge')
+    expect(characterSizeIn(settings, 'corner')).toBe('xlarge')
+    expect(characterSizeIn(settings, 'row')).toBe('large')
+    expect(characterSizeIn(settings, 'footer')).toBe('large')
+  })
 })

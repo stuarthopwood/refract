@@ -98,8 +98,8 @@ export const MAX_ALARMS = 20; export const MAX_ALARM_LABEL_CHARS = 80
 
 /** Where the Personal Agent orb can show; each has its own Settings switch (#2061). */
 export type PersonalAgentOrbPlacement = 'composer' | 'row';
-/** Size of the Personal Agent character in one placement (64, 128 or 256 CSS px). */
-export type CharacterSize = 'small' | 'medium' | 'large';
+/** Size of the Personal Agent character in one placement (64, 128, 256 or, in the corner only, 384 CSS px). */
+export type CharacterSize = 'small' | 'medium' | 'large' | 'xlarge';
 
 export interface Settings {
   version: 1;

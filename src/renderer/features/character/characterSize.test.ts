@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { backingSize, fitSize, sizeToPx, slotHeightBudget, slotSizePx } from './characterSize'
 
 describe('sizeToPx', () => {
-  it('maps_small_medium_and_large_to_64_128_and_256', () => {
-    expect([sizeToPx('small'), sizeToPx('medium'), sizeToPx('large')]).toEqual([64, 128, 256])
+  it('maps_small_medium_large_and_xlarge_to_64_128_256_and_384', () => {
+    expect([sizeToPx('small'), sizeToPx('medium'), sizeToPx('large'), sizeToPx('xlarge')]).toEqual([64, 128, 256, 384])
   })
 })
 
@@ -11,7 +11,8 @@ describe('backingSize', () => {
   it.each([
     ['small', 64, [64, 128, 128, 128]],
     ['medium', 128, [128, 256, 256, 256]],
-    ['large', 256, [256, 512, 512, 512]]
+    ['large', 256, [256, 512, 512, 512]],
+    ['xlarge', 384, [512, 512, 512, 512]]
   ] as const)('covers_%s_at_dpr_1_1.25_1.5_and_2', (_name, cssPx, expected) => {
     expect([1, 1.25, 1.5, 2].map((dpr) => backingSize(cssPx, dpr))).toEqual(expected)
   })

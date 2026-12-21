@@ -1,4 +1,4 @@
-import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
+import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks, AvatarMotion } from '../../../shared/ipc-avatar'
 import { sampleEmotionKinematics } from './presets'
 
 /** Frames are drawn into a buffer of this many pixels before being sliced onto the visible canvas. */
@@ -68,6 +68,8 @@ export interface DrawInput {
    */
   reduced: boolean
   images: Readonly<Record<AvatarFrameKey, FrameImage>>
+  /** The manifest's idle motion and blink switch; absent reads as float and blinking. */
+  motion?: AvatarMotion
 }
 
 export interface ComposedBuffer {
@@ -82,6 +84,8 @@ export interface AnimationState {
   squashX: number
   squashY: number
   topBendX: number
+  /** Lean about the bottom centre in radians, drawn as a sideways shear that grows with height. */
+  tilt: number
   breathBulge: number
   jitterX: number
   blinkL: number
@@ -113,6 +117,7 @@ export function initialAnimationState(emotion: AvatarEmotion, frameKey: AvatarFr
     squashX: 1,
     squashY: 1,
     topBendX: 0,
+    tilt: 0,
     breathBulge: 0,
     jitterX: 0,
     blinkL: 0,
@@ -255,7 +260,7 @@ function advance(state: AnimationState, input: DrawInput, dt: number): Animation
   }
   if (next.blend < 1) next.blend = Math.min(1, next.blend + dt * CROSSFADE_RATE)
 
-  const targets = sampleEmotionKinematics(emotion, input.elapsed, reduced)
+  const targets = sampleEmotionKinematics(emotion, input.elapsed, reduced, input.motion)
   const targetZoom = 1
   const targetZoomCenterY = 0.5
 
@@ -267,6 +272,7 @@ function advance(state: AnimationState, input: DrawInput, dt: number): Animation
       squashX: 1,
       squashY: 1,
       topBendX: 0,
+      tilt: 0,
       breathBulge: 0,
       jitterX: 0,
       blinkL: 0,
@@ -292,6 +298,7 @@ function advance(state: AnimationState, input: DrawInput, dt: number): Animation
   next.squashX = clamp(damp(next.squashX, springSquashX, 14, dt), 0.8, 1.25)
   next.squashY = clamp(damp(next.squashY, springSquashY, 14, dt), 0.8, 1.25)
   next.topBendX = damp(next.topBendX, targets.topBendX, 10, dt)
+  next.tilt = damp(next.tilt, targets.tilt, 10, dt)
   next.breathBulge = Math.sin(input.elapsed * 2.2)
   next.jitterX = targets.jitterX
   next.blinkL = damp(next.blinkL, targets.blinkL, 22, dt)
@@ -370,7 +377,7 @@ export function drawCharacter(surfaces: DrawSurfaces, input: DrawInput, state: A
 
     const bendPx = next.topBendX * drawArea * hNorm * hNorm
     const dstW = drawArea * next.squashX * (1 + next.breathBulge * midBell * 0.026)
-    const dx = centerX - dstW * 0.5 + bendPx + jitterPx
+    const dx = centerX - dstW * 0.5 + bendPx + jitterPx + next.tilt * hNorm * dstBaseH
     const dy = bottomAnchorY - dstBaseH + i * dstStep + bobPx
 
     // Adjacent strips overlap by a pixel so scaling leaves no seams.
@@ -387,7 +394,7 @@ function shownKey(bufferKey: string, pxSize: number, s: AnimationState, drawArea
   const px = (v: number): number => Math.round(v)
   const hat = s.topBendX * drawArea
   const bulge = s.breathBulge * 0.026 * drawArea * s.squashX
-  return `${bufferKey}|${pxSize}|${px(s.squashY * drawArea)}|${px(s.squashX * drawArea)}|${px(s.bobY * drawArea)}|${px(s.jitterX * drawArea)}|${px(hat)}|${px(bulge)}|${Math.round(s.zoom * 100)}/${Math.round(s.zoomCenterY * 100)}`
+  return `${bufferKey}|${pxSize}|${px(s.squashY * drawArea)}|${px(s.squashX * drawArea)}|${px(s.bobY * drawArea)}|${px(s.jitterX * drawArea)}|${px(hat)}|${px(bulge)}|${px(s.tilt * drawArea)}|${Math.round(s.zoom * 100)}/${Math.round(s.zoomCenterY * 100)}`
 }
 
 const quantize = (value: number, steps: number): number => Math.round(value * steps)

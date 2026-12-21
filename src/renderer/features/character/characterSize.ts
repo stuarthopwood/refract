@@ -1,6 +1,6 @@
 import type { CharacterSize } from '../../../shared/model'
 
-const SIZE_PX: Record<CharacterSize, number> = { small: 64, medium: 128, large: 256 }
+const SIZE_PX: Record<CharacterSize, number> = { small: 64, medium: 128, large: 256, xlarge: 384 }
 // Every step divides 512, so the 512 px sprite downscales by a whole factor and stays crisp.
 const BACKING_SIZES = [64, 128, 256, 512] as const
 const FIT_SIZES = [256, 128, 64, 32] as const

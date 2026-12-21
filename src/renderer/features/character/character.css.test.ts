@@ -19,10 +19,16 @@ describe('character.css container thresholds', () => {
   it.each([
     ['small', 40],
     ['medium', 40],
-    ['large', 42]
+    ['large', 42],
+    ['xlarge', 50]
   ])('Given the %s corner, When the pane is narrower than %i rem, Then the character is hidden rather than reserving a gutter', (size, rem) => {
     const { gutter, hide } = thresholds(size)
     expect(hide).toEqual([rem])
     expect(gutter).toEqual([rem])
+  })
+
+  it('Given a window shorter than 40 rem, When the Extra large corner is set, Then it is hidden and reserves no gutter', () => {
+    expect(css).toMatch(/@media \(height < 40rem\) \{\s*\.character-corner\[data-character-size='xlarge'\] \{\s*display: none;/)
+    expect(css).toMatch(/@media \(height >= 40rem\) \{\s*:has\(> \.character-corner\[data-character-size='xlarge'\]\)[^{]*\{\s*padding-inline-end: 25\.5rem;/)
   })
 })

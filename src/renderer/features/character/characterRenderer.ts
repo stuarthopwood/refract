@@ -1,9 +1,9 @@
-import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks } from '../../../shared/ipc-avatar'
+import type { AvatarEmotion, AvatarFrameKey, AvatarLandmarks, AvatarMotion } from '../../../shared/ipc-avatar'
 import { accentRgb, drawCharacter, initialAnimationState } from './drawCharacter'
 import type { AnimationState, CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
 import { CALM_FRAME_INTERVAL_MS, createFrameLoop, MIN_FRAME_INTERVAL_MS } from './useCharacterLoopGate'
 import type { LoopMode } from './useCharacterLoopGate'
-import { backingSize } from './characterSize'
+import { backingSize, sizeToPx } from './characterSize'
 
 /** The drawing surfaces the renderer needs; the component supplies the real canvases. */
 export interface RenderTarget {
@@ -27,6 +27,8 @@ export interface CharacterView {
   landmarks: AvatarLandmarks
   /** The manifest's `#rrggbb` accent, used for the eye glow. */
   accentHex: string
+  /** The manifest's idle motion and blink switch; absent reads as float and blinking. */
+  motion?: AvatarMotion
   mode: LoopMode
   /** True only while the animated loop should run; anything else draws a single frame. */
   animate: boolean
@@ -97,7 +99,8 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
       glowRgb,
       landmarks: current.landmarks,
       reduced,
-      images: current.images
+      images: current.images,
+      motion: current.motion
     }
   }
   const draw = (current: CharacterView, reduced: boolean, elapsed: number, dt: number): void => {
@@ -116,13 +119,20 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
     () => (view ? frameIntervalMs(view.emotion) : MIN_FRAME_INTERVAL_MS)
   )
 
-  // Resizing clears the canvas and its context state, so smoothing is switched off again; the next frame must repaint even if the pose has not moved.
+  // Resizing clears the canvas and its context state, so smoothing is set again; the next frame must repaint even if the pose has not moved.
+  // Only the 384 px size scales the 512 sprite by a fraction, so only it smooths; the other sizes stay pixel-crisp.
+  const applySmoothing = (): boolean => {
+    const smooth = cssSize === sizeToPx('xlarge')
+    const changed = target.ctx.imageSmoothingEnabled !== smooth
+    target.ctx.imageSmoothingEnabled = smooth
+    return changed
+  }
   const resizeBacking = (): boolean => {
     const next = backingSize(cssSize, deps.devicePixelRatio())
     if (next === pxSize) return false
     pxSize = next
     target.resize(next)
-    target.ctx.imageSmoothingEnabled = false
+    applySmoothing()
     if (state) state = { ...state, shown: null }
     return true
   }
@@ -139,7 +149,7 @@ export function createCharacterRenderer(deps: RendererDeps): CharacterRenderer {
       view = next
       if (next.cssSize !== cssSize) {
         cssSize = next.cssSize
-        resizeBacking()
+        if (!resizeBacking() && applySmoothing() && state) state = { ...state, shown: null }
       }
       glowRgb = accentRgb(next.accentHex)
       loop.setRunning(next.animate)

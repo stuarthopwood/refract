@@ -1,4 +1,4 @@
-import type { AvatarEmotion, AvatarFrameKey } from '../../../shared/ipc-avatar'
+import type { AvatarEmotion, AvatarFrameKey, AvatarMotion } from '../../../shared/ipc-avatar'
 
 // The one table; specs/152-personal-agent-character-2512/contracts/emotion-to-frame.json mirrors it for Rust.
 export const EMOTION_TO_FRAME_KEY: Record<AvatarEmotion, AvatarFrameKey> = {
@@ -31,6 +31,8 @@ export interface EmotionKinematicTargets {
   mouthBounce: number
   mouthSmile: number
   glowPulse: number
+  /** Whole-body lean about the bottom centre, in radians; only the `sway` idle motion sets it. */
+  tilt: number
   dimFactor: number
 }
 
@@ -40,18 +42,27 @@ const BLINK_PERIOD_S = 3.4
 const BLINK_START_S = 3.24
 const BLINK_END_S = 3.38
 
+const FLOAT_MOTION: AvatarMotion = { idle: 'float', blink: true }
+// Amplitudes are fractions of the draw area (83% of the canvas side), so they scale with the canvas:
+// float is about 1.8% of the side, sway stays under 2 degrees, breathe is a 2% height pulse.
+const FLOAT_BOB = 0.022
+const SWAY_MAX_RAD = 0.03
+const BREATHE_SQUASH = 0.02
+
 /**
  * Emotion-distinct organic distortion targets at `elapsed` seconds; `reducedMotion` freezes the
- * oscillators and keeps only the pose.
+ * oscillators and keeps only the pose. `motion` is the manifest's idle motion and blink switch: it
+ * shapes the ambient movement, while an emotion's own bounce and pose still play.
  */
-export function sampleEmotionKinematics(emotion: AvatarEmotion, elapsed: number, reducedMotion = false): EmotionKinematicTargets {
+export function sampleEmotionKinematics(emotion: AvatarEmotion, elapsed: number, reducedMotion = false, motion: AvatarMotion = FLOAT_MOTION): EmotionKinematicTargets {
   const t = reducedMotion ? 0 : elapsed
+  const floats = motion.idle === 'float'
   const blinkCycle = elapsed % BLINK_PERIOD_S
-  const autoBlink = blinkCycle > BLINK_START_S && blinkCycle < BLINK_END_S ? 1.0 : 0.0
+  const autoBlink = motion.blink && blinkCycle > BLINK_START_S && blinkCycle < BLINK_END_S ? 1.0 : 0.0
 
   const out: EmotionKinematicTargets = {
-    bobY: Math.sin(t * 2.2) * 0.022,
-    topBendX: Math.sin(t * 1.4) * 0.032,
+    bobY: floats ? Math.sin(t * 2.2) * FLOAT_BOB : 0,
+    topBendX: floats ? Math.sin(t * 1.4) * 0.032 : 0,
     squashX: 1.0,
     squashY: 1.0,
     jitterX: 0.0,
@@ -62,7 +73,8 @@ export function sampleEmotionKinematics(emotion: AvatarEmotion, elapsed: number,
     mouthBounce: 0.0,
     mouthSmile: 0.0,
     glowPulse: 0.25 + 0.15 * Math.sin(t * 3.0),
-    dimFactor: 1.0
+    dimFactor: 1.0,
+    tilt: motion.idle === 'sway' ? Math.sin(t * 1.1) * SWAY_MAX_RAD : 0
   }
 
   switch (emotion) {
@@ -177,6 +189,8 @@ export function sampleEmotionKinematics(emotion: AvatarEmotion, elapsed: number,
       out.glowPulse = 0.04
       break
   }
+
+  if (motion.idle === 'breathe') out.squashY *= 1 + Math.sin(t * 2.2) * BREATHE_SQUASH
 
   return out
 }

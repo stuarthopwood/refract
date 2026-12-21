@@ -130,6 +130,30 @@ describe('createCharacterRenderer', () => {
     expect(lastInput().cssSize).toBe(256)
   })
 
+  it('Given the 384 px size, When shown, Then the visible context smooths and every other size does not', () => {
+    const renderer = make()
+    renderer.update(view({ cssSize: 384, mode: 'static', animate: false }))
+    expect(resizes).toEqual([512])
+    expect(target.ctx.imageSmoothingEnabled).toBe(true)
+    renderer.update(view({ cssSize: 256, mode: 'static', animate: false }))
+    expect(target.ctx.imageSmoothingEnabled).toBe(false)
+  })
+
+  it('Given DPR 2 where 256 and 384 px share a backing store, When the size changes, Then smoothing still follows it', () => {
+    dpr = 2
+    const renderer = make()
+    renderer.update(view({ cssSize: 256, mode: 'static', animate: false }))
+    renderer.update(view({ cssSize: 384, mode: 'static', animate: false }))
+    expect(resizes).toEqual([512])
+    expect(target.ctx.imageSmoothingEnabled).toBe(true)
+  })
+
+  it('Given a manifest motion, When shown, Then the draw input carries it', () => {
+    const renderer = make()
+    renderer.update(view({ motion: { idle: 'sway', blink: false }, mode: 'static', animate: false }))
+    expect(lastInput().motion).toEqual({ idle: 'sway', blink: false })
+  })
+
   it('Given an animated view, When frames tick, Then it draws moving frames on the loop, sleeping between them', () => {
     const renderer = make()
     renderer.update(view())

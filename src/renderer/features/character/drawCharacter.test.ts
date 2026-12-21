@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AvatarEmotion, AvatarFrameKey } from '../../../shared/ipc-avatar'
+import type { AvatarEmotion, AvatarFrameKey, AvatarMotion } from '../../../shared/ipc-avatar'
 import { BUFFER_SIZE, damp, drawCharacter, initialAnimationState, stripCount } from './drawCharacter'
 import type { CharacterCtx, DrawInput, FrameImage } from './drawCharacter'
 import { EMOTION_TO_FRAME_KEY } from './presets'
@@ -215,5 +215,42 @@ describe('drawCharacter', () => {
     const moved = { ...BOT_1_LANDMARKS, mouthUV: [0.5, 0.3] as [number, number] }
     drawCharacter(run.surfaces, { ...run.input, landmarks: moved }, first, 0)
     expect(run.buffer.drawImage.mock.calls.length).toBe(2)
+  })
+})
+
+describe('drawCharacter idle motion (FR-086)', () => {
+  // Large dt settles the damped offsets onto the sampled targets.
+  const settle = (motion: AvatarMotion, elapsed: number, reduced = false) => {
+    const run = setup({ motion, elapsed, reduced })
+    return drawCharacter(run.surfaces, run.input, emotionState('idle'), 100)
+  }
+
+  it('Given sway at its peak, When drawn, Then the body leans by under 2 degrees', () => {
+    const state = settle({ idle: 'sway', blink: true }, 1.43)
+    expect(state.tilt).toBeGreaterThan(0.02)
+    expect(state.tilt).toBeLessThanOrEqual((2 * Math.PI) / 180)
+  })
+
+  it('Given none, When drawn at any moment, Then idle holds still', () => {
+    const state = settle({ idle: 'none', blink: true }, 0.71)
+    expect([state.bobY, state.tilt, state.topBendX]).toEqual([0, 0, 0])
+  })
+
+  it('Given float and reduced motion, When drawn, Then every ambient offset is zero', () => {
+    const state = settle({ idle: 'float', blink: true }, 0.71, true)
+    expect([state.bobY, state.tilt, state.topBendX]).toEqual([0, 0, 0])
+  })
+
+  it('Given blink off, When drawn inside the blink window, Then the lids stay open', () => {
+    const state = settle({ idle: 'float', blink: false }, 3.3)
+    expect([state.blinkL, state.blinkR]).toEqual([0, 0])
+  })
+
+  it('Given a lean that moves the pose, When drawn again, Then the shown pose repaints', () => {
+    const run = setup({ motion: { idle: 'sway', blink: true }, elapsed: 1.43 })
+    const first = drawCharacter(run.surfaces, run.input, emotionState('idle'), 100)
+    const base = run.ctx.drawImage.mock.calls.length
+    drawCharacter(run.surfaces, { ...run.input, elapsed: 0 }, first, 100)
+    expect(run.ctx.drawImage.mock.calls.length).toBe(base * 2)
   })
 })

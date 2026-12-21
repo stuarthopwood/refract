@@ -41,6 +41,7 @@ export function AgentCharacter({ sessionId, placement, sizePx, paneFocused = tru
         idleFrameKey={manifest.emotionToFrame.idle}
         landmarks={manifest.landmarks}
         accentHex={manifest.accentHex}
+        motion={manifest.motion}
         paneFocused={paneFocused}
         sizePx={sizePx ?? sizeToPx(size)}
       />

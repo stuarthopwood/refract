@@ -57,3 +57,27 @@
     display: none;
   }
 }
+
+/*
+ * The 384 px character needs a tall pane as well as a wide one, so a short window hides it and drops its gutter.
+ * The gutter is 384 px plus 1.5 rem; the root font size does not follow the Text size setting, so rem stays 16 px.
+ */
+@container (width >= 50rem) {
+  @media (height >= 40rem) {
+    :has(> .character-corner[data-character-size='xlarge']) [data-slot='message-scroller-content'] {
+      padding-inline-end: 25.5rem;
+    }
+  }
+}
+
+@container (width < 50rem) {
+  .character-corner[data-character-size='xlarge'] {
+    display: none;
+  }
+}
+
+@media (height < 40rem) {
+  .character-corner[data-character-size='xlarge'] {
+    display: none;
+  }
+}
