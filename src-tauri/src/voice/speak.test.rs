@@ -430,7 +430,12 @@ impl Harness {
     }
 
     async fn write_held(&self) {
-        self.spawner.hold.reached.notified().await;
+        let reached = tokio::time::timeout(
+            Duration::from_secs(5),
+            self.spawner.hold.reached.notified(),
+        )
+        .await;
+        assert!(reached.is_ok(), "the write never reached the hold");
     }
 
     fn release_write(&self) {
@@ -439,9 +444,13 @@ impl Harness {
 
     /// Resolves once the manager has reported an error to the sink.
     async fn error_reported(&self) {
-        while self.errors().is_empty() {
-            self.spoken.emitted.notified().await;
-        }
+        let seen = async {
+            while self.errors().is_empty() {
+                self.spoken.emitted.notified().await;
+            }
+        };
+        let reported = tokio::time::timeout(Duration::from_secs(5), seen).await;
+        assert!(reported.is_ok(), "the refusal's error was never reported");
     }
 }
 

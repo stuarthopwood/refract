@@ -156,7 +156,11 @@ async fn a_reply_that_fails_mid_send_is_silenced_without_cutting_off_another() {
         h.error_reported().await;
         h.release_write();
     };
-    let (sent, ()) = tokio::join!(failing, refusal);
+    let bound = std::time::Duration::from_secs(5);
+    let joined = tokio::time::timeout(bound, async { tokio::join!(failing, refusal) });
+    let (sent, ()) = joined
+        .await
+        .expect("r's send never finished after the refusal");
     sent.unwrap();
     assert_eq!(h.count("speakStop"), 0);
 
