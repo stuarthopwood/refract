@@ -15,7 +15,7 @@ Failures that happen after the call returns (upload, synthesis) arrive as the `v
 
 | Command | Request | Response |
 | --- | --- | --- |
-| `voice.gemini.listVoices` | `{}` | `{ "voices": [{ "id", "displayName", "descriptor": string \| null, "stock": boolean }] }` (prebuilt, API order; `stock` is true when the host's Live allow-list holds the id, spec 158 FR-011; the renderer keeps no list of its own) |
+| `voice.gemini.listVoices` | `{}` | `{ "voices": [{ "id", "displayName", "descriptor": string \| null, "stock": boolean }] }` (prebuilt, API order; `stock` is set by the host from the fetched prebuilt list, so it is true for every entry returned here, and saved custom voices come from the local store; there is no hard-coded list, spec 158 FR-011; the renderer keeps no list of its own) |
 | `voice.gemini.addCustomVoice` | `{ "id": string, "displayName": string }` | full `Settings` |
 | `voice.gemini.removeCustomVoice` | `{ "id": string }` | full `Settings` (idempotent) |
 | `voice.gemini.checkCustomVoices` | `{}` | full `Settings`; with a key, verifies each `notChecked` custom voice with `voices.get` (found: `checked`, not found: `unavailable`, kept); a typed failure leaves every status unchanged and returns that error; `gemini_missing_key` with no key |

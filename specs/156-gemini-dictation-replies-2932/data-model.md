@@ -5,7 +5,7 @@
 | Key | Type | Default | Validation |
 | --- | --- | --- | --- |
 | `voiceGeminiCustomVoices` | array of `{ id, displayName, status }` | `[]` | at most 20; `id` matches `^voice_[A-Za-z0-9]{1,64}$`; `displayName` trimmed, 1 to 40 chars, no control characters, unique case-insensitively; ids unique; `status` is `checked`, `notChecked` (added with no key) or `unavailable` (`voices.get` found no such voice on a later check) |
-| `voiceRepliesGeminiVoice` | removed 2026-12-21 (#3046) | n/a | Migrated into `voiceLiveVoice` and dropped; spec 158 FR-011 owns the one voice setting (a prebuilt name or the `id` of a saved custom voice, default `Orus`) |
+| `voiceRepliesGeminiVoice` | removed 2026-12-21 (#3046) | n/a | Moved into `voiceLiveVoice` and dropped; the old Live voice moves into `voiceLiveFallbackVoice` (trusted on migrate, no catalog check). Spec 158 FR-011 owns the one voice setting (a prebuilt name or the `id` of a saved custom voice, default `Orus`) |
 
 The shipped defaults hold neither key's data (an empty list, no voice). No example ID is anywhere in the defaults, fixtures or source (FR-V6). Removing the selected custom voice clears `voiceLiveVoice` in the same write. #2931's provider and model keys are reused unchanged.
 

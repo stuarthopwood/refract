@@ -50,7 +50,7 @@ Files under `src-tauri/src/voice/gemini/live/` (all new, each under 600 lines, e
 
 Wiring (additive): `voice/gemini/mod.rs` gains `pub mod live;` and `GeminiError::VoiceRejected`; `ipc/voice_live_gemini.rs` (new) handles `voice.liveStart` routing for the Gemini path and the `voice:liveState`/`voice:liveNotice` events; `store/voice_turns.rs` (new) persists voice turns; `store/voice_gemini.rs` (spec 155) gains `voiceLiveVoice`; `store/settings.rs` known keys gain one key (additive).
 
-**Amended 2026-12-21 (#3046):** `voiceLiveVoice` becomes the one voice for every Gemini mode and `store/voice_gemini.rs` gains `voiceLiveFallbackVoice` (stock only, guarded by `validate_live_voice`); `voiceRepliesGeminiVoice` and its channel are removed after a one-shot migration in `store/voice_gemini_voices.rs`; `voice.gemini.listVoices` carries `stock`. Detail: FR-011 and tasks.md Phase 7.
+**Amended 2026-12-21 (#3046):** `voiceLiveVoice` becomes the one voice for every Gemini mode and `store/voice_gemini.rs` gains `voiceLiveFallbackVoice` (a prebuilt name; the setter accepts only a name in the last fetched `list_prebuilt` result, held in memory, guarded by `validate_live_voice`); `STOCK_LIVE_VOICES` is deleted and nothing replaces it; `voiceRepliesGeminiVoice` and its channel are removed after a one-shot migration in `store/voice_gemini_voices.rs` (Replies voice to the main voice, old Live voice to the fallback); `voice.gemini.listVoices` carries `stock`. Detail: FR-011 and tasks.md Phase 7.
 
 ### Lanes
 
