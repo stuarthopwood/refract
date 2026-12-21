@@ -10,7 +10,20 @@ import type { CharacterPickerFooterProps } from './CharacterPickerFooter'
 
 const props = (overrides: Partial<CharacterPickerFooterProps> = {}): CharacterPickerFooterProps => ({ rejected: [], onShowFolder: vi.fn(), ...overrides })
 const html = (overrides: Partial<CharacterPickerFooterProps> = {}) => renderToStaticMarkup(createElement(CharacterPickerFooter, props(overrides)))
-const alerts = (markup: string) => [...markup.matchAll(/<p[^>]*role="alert"[^>]*>(.*?)<\/p>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ''))
+// Text nodes only: a character scan drops every <...> span, so no tag fragment can survive a pass.
+const textOf = (fragment: string) => {
+  let out = ''
+  let inTag = false
+  for (const ch of fragment) {
+    if (ch === '<') inTag = true
+    else if (ch === '>') inTag = false
+    else if (!inTag) out += ch
+  }
+  return out
+}
+const innerOf = (markup: string, open: RegExp, close: string) =>
+  [...markup.matchAll(open)].map((m) => textOf(markup.slice(m.index + m[0].length, markup.indexOf(close, m.index + m[0].length))))
+const alerts = (markup: string) => innerOf(markup, /<p[^>]*role="alert"[^>]*>/g, '</p>')
 
 function findButton(node: ReactNode): ReactElement<ComponentProps<typeof Button>> | undefined {
   if (!isValidElement(node)) return undefined
@@ -39,7 +52,7 @@ describe('rejectedPackText', () => {
 })
 
 const pack = (n: number): CharacterPickerFooterProps['rejected'][number] => ({ folder: `pack-${n}`, file: 'idle.png', reason: 'missing' })
-const listItems = (markup: string) => [...markup.matchAll(/<li(?:\s[^>]*)?>(.*?)<\/li>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ''))
+const listItems = (markup: string) => innerOf(markup, /<li(?:\s[^>]*)?>/g, '</li>')
 
 describe('CharacterPickerFooter', () => {
   it('Given two rejected packs, When rendered, Then one alert gives the count and a plain list gives each row in order', () => {
