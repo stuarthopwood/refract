@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::emotion::{AvatarEmotion, AvatarFrameKey};
+use super::motion::AvatarMotion;
 
 /// The bundled character catalog: six characters, each a full manifest, plus the default id.
 pub const BUNDLED_MANIFEST_JSON: &str = include_str!("../../resources/character/manifest.json");
@@ -51,6 +52,8 @@ pub struct AvatarManifest {
     pub landmarks: AvatarLandmarks,
     pub frames: BTreeMap<AvatarFrameKey, String>,
     pub emotion_to_frame: BTreeMap<AvatarEmotion, AvatarFrameKey>,
+    #[serde(default)]
+    pub motion: AvatarMotion,
 }
 
 /// What `avatar.getManifest` returns: the manifest minus `isTransparent`, which the renderer
@@ -68,6 +71,7 @@ pub struct AvatarManifestView {
     pub landmarks: AvatarLandmarks,
     pub frames: BTreeMap<AvatarFrameKey, String>,
     pub emotion_to_frame: BTreeMap<AvatarEmotion, AvatarFrameKey>,
+    pub motion: AvatarMotion,
     pub source: CharacterSource,
 }
 
@@ -128,6 +132,7 @@ impl AvatarManifest {
             landmarks: self.landmarks.clone(),
             frames: self.frames.clone(),
             emotion_to_frame: self.emotion_to_frame.clone(),
+            motion: self.motion,
             source,
         }
     }
@@ -271,6 +276,7 @@ pub fn is_known_character_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::avatar::motion::IdleMotion;
     use serde_json::{json, Value};
 
     fn bundled() -> AvatarManifest {
@@ -415,6 +421,7 @@ mod tests {
                 "frames",
                 "id",
                 "landmarks",
+                "motion",
                 "name",
                 "schemaVersion",
                 "shortName",
@@ -537,5 +544,43 @@ mod tests {
         let mut doc = bundled_doc();
         doc["emotionToFrame"]["gleeful"] = json!("idle");
         assert!(AvatarManifest::from_json_str(&doc.to_string()).is_err());
+    }
+
+    #[test]
+    fn motion_is_read_from_a_manifest_and_defaults_to_float_and_blink_when_absent() {
+        let mut doc = bundled_doc();
+        doc.as_object_mut().unwrap().remove("motion");
+        let absent = AvatarManifest::from_json_str(&doc.to_string()).unwrap();
+        assert_eq!(absent.motion, AvatarMotion::default());
+        assert_eq!(absent.view().motion, AvatarMotion::default());
+
+        doc["motion"] = json!({ "idle": "sway", "blink": false });
+        let set = AvatarManifest::from_json_str(&doc.to_string()).unwrap();
+        assert_eq!(set.motion.idle, IdleMotion::Sway);
+        assert!(!set.motion.blink);
+        let wire = serde_json::to_value(set.view()).unwrap();
+        assert_eq!(wire["motion"], json!({ "idle": "sway", "blink": false }));
+    }
+
+    #[test]
+    fn an_unknown_idle_value_or_motion_field_fails_parsing() {
+        for bad in [json!({ "idle": "spin" }), json!({ "wobble": true })] {
+            let mut doc = bundled_doc();
+            doc["motion"] = bad;
+            assert!(AvatarManifest::from_json_str(&doc.to_string()).is_err());
+        }
+    }
+
+    #[test]
+    fn juno_breathes_and_halo_keeps_the_default_float() {
+        let catalog = bundled_catalog();
+        assert_eq!(
+            catalog.find("girl-1").unwrap().motion.idle,
+            IdleMotion::Breathe
+        );
+        assert_eq!(
+            catalog.find("holo-1").unwrap().motion,
+            AvatarMotion::default()
+        );
     }
 }
