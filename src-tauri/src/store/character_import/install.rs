@@ -15,8 +15,6 @@ use crate::store::character_packs::{
 };
 
 const STAGING_PREFIX: &str = "character-import-";
-/// A simple-form UUID; the sweep removes no other suffix.
-const SUFFIX_LEN: usize = 32;
 
 /// Held from the sweep through the rename, so two imports never pass the limits for one slot.
 static IMPORT_LOCK: Mutex<()> = Mutex::new(());
@@ -83,12 +81,15 @@ fn sweep_stale_staging(data_dir: &Path) {
     }
 }
 
-fn is_staging_name(name: &str) -> bool {
+/// True only for the name `install` itself generates (`Uuid::new_v4().simple()`): the sweep
+/// recursively deletes whatever this accepts, so lookalike hex, case and hyphenated forms are kept.
+pub(super) fn is_staging_name(name: &str) -> bool {
     name.strip_prefix(STAGING_PREFIX).is_some_and(|suffix| {
-        suffix.len() == SUFFIX_LEN
-            && suffix
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        Uuid::try_parse(suffix).is_ok_and(|id| {
+            id.get_version_num() == 4
+                && id.get_variant() == uuid::Variant::RFC4122
+                && id.simple().to_string() == suffix
+        })
     })
 }
 

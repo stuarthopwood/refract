@@ -245,20 +245,86 @@ fn a_root_holding_the_entry_cap_is_refused_and_left_untouched() {
     assert!(staging_dirs(&data).is_empty());
 }
 
+const V4: &str = "0a1b2c3d4e5f4a6b8c7d8e9f0a1b2c3d";
+const VERSION_ONE: &str = "0a1b2c3d4e5f1a6b8c7d8e9f0a1b2c3d";
+const VARIANT_ZERO: &str = "0a1b2c3d4e5f4a6b0c7d8e9f0a1b2c3d";
+
+fn staging_named(data: &Path, suffix: &str) -> PathBuf {
+    let dir = data.join(format!("character-import-{suffix}"));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(MANIFEST_FILE), b"{}").unwrap();
+    dir
+}
+
 #[test]
-fn stale_staging_dirs_are_swept_and_look_alikes_kept() {
+fn a_real_staging_dir_is_swept_with_its_contents() {
     let data = data_dir();
-    let stale = data.join(format!("character-import-{}", "0a".repeat(16)));
-    fs::create_dir_all(&stale).unwrap();
-    fs::write(stale.join(MANIFEST_FILE), b"{}").unwrap();
-    let look_alike = data.join("character-import-keep");
-    fs::create_dir_all(&look_alike).unwrap();
-    let upper = data.join(format!("character-import-{}", "AB".repeat(16)));
-    fs::create_dir_all(&upper).unwrap();
-
+    let stale = staging_named(&data, &uuid::Uuid::new_v4().simple().to_string());
     import(&data, "rivet").unwrap();
-
     assert!(!stale.exists());
-    assert!(look_alike.exists());
-    assert!(upper.exists());
+}
+
+#[test]
+fn staging_lookalikes_are_kept_with_their_contents() {
+    let data = data_dir();
+    let hyphenated = uuid::Uuid::new_v4().hyphenated().to_string();
+    let kept = [
+        staging_named(&data, VERSION_ONE),
+        staging_named(&data, VARIANT_ZERO),
+        staging_named(&data, &V4.to_uppercase()),
+        staging_named(&data, &hyphenated),
+        staging_named(&data, "keep"),
+    ];
+    import(&data, "rivet").unwrap();
+    for dir in kept {
+        assert!(
+            dir.join(MANIFEST_FILE).exists(),
+            "{} was swept",
+            dir.display()
+        );
+    }
+}
+
+#[test]
+fn a_linked_staging_name_is_kept_and_its_target_untouched() {
+    let data = data_dir();
+    let target = test_scratch::path("link-target");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join(MANIFEST_FILE), b"{}").unwrap();
+    let link = data.join(format!("character-import-{V4}"));
+    #[cfg(windows)]
+    test_scratch::make_junction(&link, &target);
+    // Creating a symlink may need a privilege the account lacks; nothing to assert then.
+    #[cfg(unix)]
+    if std::os::unix::fs::symlink(&target, &link).is_err() {
+        return;
+    }
+    import(&data, "rivet").unwrap();
+    assert!(target.join(MANIFEST_FILE).exists());
+    assert!(fs::symlink_metadata(&link).is_ok());
+}
+
+#[test]
+fn only_canonical_v4_simple_names_are_staging() {
+    use super::install::is_staging_name;
+    assert!(is_staging_name(&format!("character-import-{V4}")));
+    assert!(is_staging_name(&format!(
+        "character-import-{}",
+        uuid::Uuid::new_v4().simple()
+    )));
+    for suffix in [VERSION_ONE, VARIANT_ZERO, "", "keep"] {
+        assert!(
+            !is_staging_name(&format!("character-import-{suffix}")),
+            "{suffix}"
+        );
+    }
+    assert!(!is_staging_name(&format!(
+        "character-import-{}",
+        V4.to_uppercase()
+    )));
+    assert!(!is_staging_name(&format!(
+        "character-import-{}",
+        uuid::Uuid::try_parse(V4).unwrap().hyphenated()
+    )));
+    assert!(!is_staging_name(V4));
 }
