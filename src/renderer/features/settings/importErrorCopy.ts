@@ -49,3 +49,8 @@ export function importErrorCopy({ code, message }: ImportFailure, name?: string)
   const fixed = known && FIXED_REASON[known]
   return `${lead}: ${fixed ? fixed() : message || 'something went wrong.'}`
 }
+
+/** The pack is installed but the catalogue reload failed, so no tile shows it yet. */
+export function importRefreshFailedCopy(shortName: string): string {
+  return `Added ${cappedName(shortName)}, but the list couldn't refresh. Reopen Settings.`
+}

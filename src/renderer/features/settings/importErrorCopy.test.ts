@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CHARACTER_PACK_LIMITS } from '../../../shared/character-pack-limits'
 import { CHARACTER_IMPORT_ERROR_CODES } from '../../../shared/ipc-avatar'
-import { importErrorCopy } from './importErrorCopy'
+import { importErrorCopy, importRefreshFailedCopy } from './importErrorCopy'
 
 const fail = (code: string, message = '', name?: string) => importErrorCopy({ code, message }, name)
 
@@ -87,5 +87,16 @@ describe('importErrorCopy', () => {
   it('Given a code that is a lookalike of an import code, When formatted, Then it is not treated as one and the raw message follows', () => {
     expect(fail('toString', 'raw message')).toBe("Couldn't add that character pack: raw message")
     expect(fail('character-import-exists-builtin ', 'x')).toBe("Couldn't add that character pack: x")
+  })
+})
+
+describe('importRefreshFailedCopy', () => {
+  it('Given an installed pack whose list reload failed, When formatted, Then it says the pack was added and to reopen Settings', () => {
+    expect(importRefreshFailedCopy('Mine')).toBe("Added Mine, but the list couldn't refresh. Reopen Settings.")
+  })
+
+  it('Given a very long short name, When formatted, Then the name is cut at the id limit', () => {
+    const copy = importRefreshFailedCopy('x'.repeat(CHARACTER_PACK_LIMITS.idMaxChars + 20))
+    expect(copy).toBe(`Added ${'x'.repeat(CHARACTER_PACK_LIMITS.idMaxChars)}…, but the list couldn't refresh. Reopen Settings.`)
   })
 })

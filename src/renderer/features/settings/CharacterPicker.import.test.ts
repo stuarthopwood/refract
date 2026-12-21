@@ -39,10 +39,15 @@ vi.mock('react', async (importOriginal) => ({ ...(await importOriginal<typeof im
 const loadCharacterFrameUrl = vi.hoisted(() => vi.fn(async (id: string) => `/frames/${id}/idle.png`))
 vi.mock('../character/characterAssets', () => ({ loadCharacterFrameUrl }))
 vi.mock('../character/frameImages', () => ({ forgetUserCharacterImages: vi.fn() }))
-const setPersonalAgentCharacterId = vi.hoisted(() => vi.fn(async (_id: string) => undefined))
-vi.mock('@/state', () => ({
-  useSettingsStore: vi.fn((select: (state: unknown) => unknown) => select({ settings: {}, setPersonalAgentCharacterId }))
-}))
+const store = vi.hoisted(() => ({ storedId: undefined as string | undefined }))
+const setPersonalAgentCharacterId = vi.hoisted(() => vi.fn(async (_id: string): Promise<void> => undefined))
+vi.mock('@/state', () => {
+  const useSettingsStore = Object.assign(
+    vi.fn((select: (state: unknown) => unknown) => select({ settings: {}, setPersonalAgentCharacterId })),
+    { getState: () => ({ settings: { personalAgentCharacterId: store.storedId } }) }
+  )
+  return { useSettingsStore }
+})
 
 import { createElement, isValidElement } from 'react'
 import type { ReactElement } from 'react'
@@ -170,14 +175,33 @@ describe('CharacterPickerFooter import error', () => {
 })
 
 describe('revealAddedTile', () => {
-  it('Given a grid, When called, Then the checked tile scrolls nearest and focus returns to the Add avatar tile', () => {
+  function reveal(activeElement: unknown, containsActive = false) {
     const scrollIntoView = vi.fn()
     const focus = vi.fn()
+    const body = { tag: 'body' }
+    vi.stubGlobal('document', { body, activeElement: activeElement === 'body' ? body : activeElement })
     const group = { querySelector: vi.fn((selector: string) => (selector === '[role="radio"][aria-checked="true"]' ? { scrollIntoView } : null)) }
-    const grid = { querySelector: vi.fn((selector: string) => (selector === '[aria-haspopup="menu"]' ? { focus } : null)) }
-    revealAddedTile(grid as unknown as ParentNode, group as unknown as ParentNode)
+    const grid = { contains: vi.fn(() => containsActive), querySelector: vi.fn((selector: string) => (selector === '[aria-haspopup="menu"]' ? { focus } : null)) }
+    revealAddedTile(grid as unknown as ParentNode & Node, group as unknown as ParentNode)
+    return { scrollIntoView, focus }
+  }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('Given focus is on the page body, When called, Then the checked tile scrolls nearest and the Add avatar tile takes focus without scrolling', () => {
+    const { scrollIntoView, focus } = reveal('body')
     expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
-    expect(focus).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
+  })
+
+  it('Given focus is inside the picker grid, When called, Then the Add avatar tile takes focus', () => {
+    expect(reveal({ tag: 'tile' }, true).focus).toHaveBeenCalledOnce()
+  })
+
+  it('Given focus moved elsewhere during the import, When called, Then focus is not stolen but the tile still scrolls into view', () => {
+    const { scrollIntoView, focus } = reveal({ tag: 'other-input' }, false)
+    expect(scrollIntoView).toHaveBeenCalledOnce()
+    expect(focus).not.toHaveBeenCalled()
   })
 })
 
@@ -207,15 +231,27 @@ async function loadedPicker(): Promise<CharacterPickerRowProps> {
   return render()
 }
 
+const reveals = { count: 0 }
 beforeEach(() => {
   vi.useFakeTimers()
   stand.state.slots.length = 0
   stand.state.pending.length = 0
   stand.state.effects.length = 0
   for (const mock of [getCharacters, importPack, showCharactersFolder, addEventListener, removeEventListener, setPersonalAgentCharacterId]) mock.mockClear()
+  store.storedId = undefined
+  setPersonalAgentCharacterId.mockImplementation(async (id: string) => void (store.storedId = id))
   getCharacters.mockReset()
   importPack.mockReset()
   vi.stubGlobal('window', { refract: { avatar: { getCharacters, importPack, showCharactersFolder } }, addEventListener, removeEventListener, setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args) })
+  // revealAddedTile reads the active element first, so a read counts one reveal.
+  reveals.count = 0
+  vi.stubGlobal('document', {
+    body: {},
+    get activeElement() {
+      reveals.count++
+      return null
+    }
+  })
 })
 
 afterEach(() => {
@@ -250,11 +286,11 @@ describe('CharacterPicker import flow', () => {
     })
     view.onImport('folder')
     await settle()
-    expect(order).toEqual(['importPack', 'getCharacters', 'select (announcement "")'])
+    expect(order).toEqual(['importPack', 'getCharacters', 'select (announcement "Adding avatar…")'])
     expect(render().announcement).toBe('Added Mine')
   })
 
-  it('Given the reload fails, When the import succeeds, Then nothing is chosen or announced and the error shows', async () => {
+  it('Given the reload fails, When the import succeeds, Then nothing is chosen or announced and the error says the pack was added but the list could not refresh', async () => {
     const view = await loadedPicker()
     importPack.mockResolvedValue({ ok: true, value: PIXEL_PACK })
     getCharacters.mockResolvedValueOnce({ ok: false, error: { code: 'internal', message: 'down' } })
@@ -263,7 +299,59 @@ describe('CharacterPicker import flow', () => {
     const after = render()
     expect(setPersonalAgentCharacterId).not.toHaveBeenCalled()
     expect(after).toMatchObject({ importing: false, announcement: '' })
-    expect(after.importError).toBe("Couldn't add that character pack: something went wrong.")
+    expect(after.importError).toBe("Added Mine, but the list couldn't refresh. Reopen Settings.")
+  })
+
+  it('Given an import is running, When it is in flight, Then the status region reads "Adding avatar…" and it clears when the import is cancelled', async () => {
+    const view = await loadedPicker()
+    let finish!: (value: unknown) => void
+    importPack.mockReturnValue(new Promise((done) => (finish = done)))
+    view.onImport('folder')
+    expect(render().announcement).toBe('Adding avatar…')
+    finish({ ok: true, value: null })
+    await settle()
+    expect(render().announcement).toBe('')
+  })
+
+  it('Given an import is running, When it succeeds, Then "Added <short name>" replaces the busy text', async () => {
+    const view = await loadedPicker()
+    importPack.mockResolvedValue({ ok: true, value: PIXEL_PACK })
+    getCharacters.mockResolvedValueOnce(catalogue([...BUNDLED, PIXEL_PACK]))
+    view.onImport('folder')
+    expect(render().announcement).toBe('Adding avatar…')
+    await settle()
+    expect(render().announcement).toBe('Added Mine')
+  })
+
+  it('Given an import is running, When it fails, Then the busy text is cleared', async () => {
+    const view = await loadedPicker()
+    importPack.mockResolvedValue({ ok: false, error: { code: 'character-import-not-a-pack', message: 'x' } })
+    view.onImport('folder')
+    await settle()
+    expect(render().announcement).toBe('')
+  })
+
+  it('Given the new pack is chosen, When the import succeeds, Then the picker reveals its tile', async () => {
+    const view = await loadedPicker()
+    importPack.mockResolvedValue({ ok: true, value: PIXEL_PACK })
+    getCharacters.mockResolvedValueOnce(catalogue([...BUNDLED, PIXEL_PACK]))
+    view.onImport('folder')
+    await settle()
+    render()
+    expect(reveals.count).toBe(1)
+  })
+
+  it('Given the store did not take the new pack, When the import succeeds, Then "Added <short name>" is announced but the tile is not revealed', async () => {
+    const view = await loadedPicker()
+    importPack.mockResolvedValue({ ok: true, value: PIXEL_PACK })
+    getCharacters.mockResolvedValueOnce(catalogue([...BUNDLED, PIXEL_PACK]))
+    setPersonalAgentCharacterId.mockImplementationOnce(async () => undefined)
+    view.onImport('folder')
+    await settle()
+    const after = render()
+    expect(after.announcement).toBe('Added Mine')
+    expect(reveals.count).toBe(0)
+    expect(after.importError).toBeUndefined()
   })
 
   it('Given choosing the new pack fails, When the import succeeds, Then nothing is announced and the error shows', async () => {

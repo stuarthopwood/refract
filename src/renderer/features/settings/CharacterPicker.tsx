@@ -97,10 +97,13 @@ export function focusCheckedTile(group: ParentNode | null): void {
   target?.focus()
 }
 
-/** After an import: the chosen new tile scrolls into view without a jump, and focus returns to the Add avatar tile that opened the dialog. */
-export function revealAddedTile(grid: ParentNode | null, group: ParentNode | null): void {
+/** After an import: the chosen new tile scrolls into view without a jump; focus returns to the Add avatar tile only when it was on the page or the grid, never pulled from elsewhere. */
+export function revealAddedTile(grid: (ParentNode & Node) | null, group: ParentNode | null): void {
   group?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.scrollIntoView({ block: 'nearest' })
-  grid?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
+  const active = document.activeElement
+  if (active && active !== document.body && !grid?.contains(active)) return
+  // preventScroll keeps the scroll above from being undone by the Add tile's own position.
+  grid?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus({ preventScroll: true })
 }
 
 // The first load reads the same words as a Retry, kept off screen (the placeholder tiles already say it) so nothing shifts when the tiles arrive.
@@ -277,7 +280,8 @@ export function CharacterPicker() {
       adopt(result)
       return true
     },
-    select: setPersonalAgentCharacterId
+    select: setPersonalAgentCharacterId,
+    storedId: () => useSettingsStore.getState().settings.personalAgentCharacterId
   })
   const importRunning = importer.running
 
@@ -320,10 +324,10 @@ export function CharacterPicker() {
     focusCheckedTile(groupRef.current)
   }, [loaded])
 
-  // The announcement lands only once the new tile is chosen, so it is also the cue to reveal it.
+  // The reveal flag is set only once the new tile is really chosen, so it is also the cue to reveal it.
   useEffect(() => {
-    if (importer.announcement) revealAddedTile(gridRef.current, groupRef.current)
-  }, [importer.announcement])
+    if (importer.reveal) revealAddedTile(gridRef.current, groupRef.current)
+  }, [importer.reveal])
 
   const showFolder = () => {
     setShowingFolder(true)
