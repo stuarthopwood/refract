@@ -68,6 +68,8 @@ pub struct AvatarManifestView {
     pub landmarks: AvatarLandmarks,
     pub frames: BTreeMap<AvatarFrameKey, String>,
     pub emotion_to_frame: BTreeMap<AvatarEmotion, AvatarFrameKey>,
+    /// `"bundled"` here; the pack IPC sets `"user"` for a pack's manifest.
+    pub source: &'static str,
 }
 
 /// The six bundled base frames (`AvatarFrameKey` has exactly this many variants).
@@ -122,6 +124,7 @@ impl AvatarManifest {
             landmarks: self.landmarks.clone(),
             frames: self.frames.clone(),
             emotion_to_frame: self.emotion_to_frame.clone(),
+            source: "bundled",
         }
     }
 
@@ -410,7 +413,8 @@ mod tests {
                 "landmarks",
                 "name",
                 "schemaVersion",
-                "shortName"
+                "shortName",
+                "source"
             ]
         );
         assert_eq!(wire["landmarks"]["leftEyeUV"], json!([0.434, 0.582]));

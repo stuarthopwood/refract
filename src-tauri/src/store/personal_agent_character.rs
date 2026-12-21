@@ -2,7 +2,7 @@
 use serde_json::{json, Map, Value};
 
 use super::{Settings, SettingsStore};
-use crate::avatar::manifest::{is_known_character_id, DEFAULT_CHARACTER_ID};
+use crate::avatar::manifest::DEFAULT_CHARACTER_ID;
 
 // Nested here so `settings.rs` stays under the size cap.
 #[path = "personal_agent_character_placements.rs"]
@@ -16,13 +16,23 @@ pub(super) fn parse(object: &Map<String, Value>) -> bool {
     object.get(KEY).and_then(Value::as_bool).unwrap_or(true)
 }
 
-/// An absent, non-string or unknown stored id reads as the default character, so a stale value
-/// (a retired character, a hand edit) never reaches the renderer.
+/// The character id rule: 1 to 40 of `a-z`, `0-9` and `-`, starting with a letter or digit.
+pub(crate) fn is_valid_id(id: &str) -> bool {
+    (1..=40).contains(&id.len())
+        && id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// An absent, non-string or malformed stored id reads as the default character. A well-formed
+/// id is kept even when no such character exists now, so a returning user pack is not lost
+/// (FR-065); only `avatar.getManifest` resolves it.
 pub(super) fn parse_id(object: &Map<String, Value>) -> String {
     object
         .get(ID_KEY)
         .and_then(Value::as_str)
-        .filter(|id| is_known_character_id(id))
+        .filter(|id| is_valid_id(id))
         .unwrap_or(DEFAULT_CHARACTER_ID)
         .to_string()
 }

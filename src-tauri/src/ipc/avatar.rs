@@ -1,14 +1,17 @@
-// `avatar.getCharacters`, `avatar.getManifest`, `avatar.getState` and `avatar.userActive` (spec 152,
-// contract avatar-ipc.md).
+// `avatar.getCharacters`, `avatar.getManifest`, `avatar.getFrame`, `avatar.showCharactersFolder`,
+// `avatar.getState` and `avatar.userActive` (spec 152, contract avatar-ipc.md).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::{arg_str, invalid_argument, AppState, Dispatcher, HandlerFuture, IpcError};
 use crate::avatar::driver::AvatarSignal;
-use crate::avatar::manifest::bundled_catalog;
+use crate::avatar::emotion::AvatarFrameKey;
+use crate::avatar::manifest::{bundled_catalog, AvatarManifest, AvatarManifestView};
+use crate::store::character_packs::{self, FrameError, PackScan};
+use crate::store::settings::personal_agent_character::is_valid_id;
 
 pub fn register(d: &mut Dispatcher) {
     // String literals, so scripts/check-parity.mjs can see the registrations.
@@ -29,15 +32,52 @@ fn session_id_arg<'a>(args: &'a [Value], channel: &str) -> Result<&'a str, IpcEr
     }
 }
 
-/// Every bundled character plus the default id, for the Settings picker.
-pub fn avatar_get_characters(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move {
-        Ok(serde_json::to_value(bundled_catalog().view())
-            .expect("the view is always JSON-serialisable"))
+/// The pack scan on a blocking thread: it reads the disk synchronously.
+async fn scan_packs(data_dir: &Path) -> Result<PackScan, IpcError> {
+    let data_dir = data_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || character_packs::scan(&data_dir, &bundled_ids()))
+        .await
+        .map_err(|err| IpcError::new("internal", err.to_string()))
+}
+
+fn bundled_ids() -> Vec<&'static str> {
+    bundled_catalog()
+        .characters
+        .iter()
+        .map(|c| c.id.as_str())
+        .collect()
+}
+
+fn summary(manifest: &AvatarManifest, source: &str) -> Value {
+    json!({
+        "id": manifest.id,
+        "name": manifest.name,
+        "shortName": manifest.short_name,
+        "source": source,
     })
 }
 
-/// The manifest of the selected character; the catalog is validated once at first use.
+/// Bundled characters in catalogue order, then user packs by folder name, and the packs refused.
+pub fn avatar_get_characters(state: AppState, _args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let catalog = bundled_catalog();
+        let scan = scan_packs(&state.data_dir).await?;
+        let characters: Vec<Value> = catalog
+            .characters
+            .iter()
+            .map(|c| summary(c, "bundled"))
+            .chain(scan.packs.iter().map(|p| summary(&p.manifest, "user")))
+            .collect();
+        Ok(json!({
+            "defaultCharacterId": catalog.default_character_id,
+            "characters": characters,
+            "rejected": scan.rejected,
+        }))
+    })
+}
+
+/// The manifest of the stored character; a vanished or invalid pack reads as the default, and
+/// the stored id is left alone so the pack returns when it is fixed (FR-065).
 pub fn avatar_get_manifest(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
         let id = state
@@ -46,31 +86,90 @@ pub fn avatar_get_manifest(state: AppState, _args: Vec<Value>) -> HandlerFuture 
             .await
             .personal_agent_character_id()
             .to_owned();
-        Ok(serde_json::to_value(bundled_catalog().resolve(&id).view())
-            .expect("the view is always JSON-serialisable"))
+        let catalog = bundled_catalog();
+        let user_pack = if catalog.find(&id).is_none() && is_valid_id(&id) {
+            scan_packs(&state.data_dir)
+                .await?
+                .packs
+                .into_iter()
+                .find(|pack| pack.id == id)
+        } else {
+            None
+        };
+        let view = match user_pack {
+            Some(pack) => AvatarManifestView {
+                source: "user",
+                ..pack.manifest.view()
+            },
+            None => catalog.resolve(&id).view(),
+        };
+        Ok(serde_json::to_value(view).expect("the view is always JSON-serialisable"))
     })
 }
 
 /// One frame of a user pack as a PNG data URL.
-pub fn avatar_get_frame(_state: AppState, _args: Vec<Value>) -> HandlerFuture {
-    Box::pin(async move { Err(invalid_argument("avatar.getFrame is not implemented yet")) })
+pub fn avatar_get_frame(state: AppState, args: Vec<Value>) -> HandlerFuture {
+    Box::pin(async move {
+        let (Some(id), Some(frame_key)) = (arg_str(&args, 0), arg_str(&args, 1)) else {
+            return Err(invalid_argument(
+                "avatar.getFrame expects a characterId and a frameKey",
+            ));
+        };
+        let known_key = serde_json::from_value::<AvatarFrameKey>(json!(frame_key)).is_ok();
+        if !known_key || !is_valid_id(id) || bundled_catalog().find(id).is_some() {
+            return Err(invalid_argument(
+                "avatar.getFrame expects a user pack id and one of the six frame keys",
+            ));
+        }
+        let data_dir = state.data_dir.clone();
+        let (id, frame_key) = (id.to_owned(), frame_key.to_owned());
+        let result = tokio::task::spawn_blocking(move || {
+            character_packs::read_frame_data_url(&data_dir, &bundled_ids(), &id, &frame_key)
+        })
+        .await
+        .map_err(|err| IpcError::new("internal", err.to_string()))?;
+        match result {
+            Ok(data_url) => Ok(json!({ "dataUrl": data_url })),
+            Err(FrameError::NotFound) => Err(IpcError::new(
+                "character-not-found",
+                "no character pack with that id and frame",
+            )),
+            Err(FrameError::Invalid(reason)) => Err(IpcError::new("character-invalid", reason)),
+        }
+    })
 }
 
 /// Creates the user characters folder when missing, then opens it.
 pub fn avatar_show_characters_folder(state: AppState, _args: Vec<Value>) -> HandlerFuture {
     Box::pin(async move {
-        ensure_characters_dir(&state.data_dir).await?;
+        let dir = ensure_characters_dir(&state.data_dir).await?;
+        tauri_plugin_opener::open_path(dir, None::<&str>)
+            .map_err(|err| IpcError::new("unsupported", err.to_string()))?;
         Ok(Value::Null)
     })
 }
 
 async fn ensure_characters_dir(data_dir: &Path) -> Result<PathBuf, IpcError> {
-    Ok(data_dir.join("characters"))
+    let dir = character_packs::characters_dir(data_dir);
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|err| IpcError::new("unsupported", err.to_string()))?;
+    Ok(dir)
 }
 
 /// True for a bundled id or the id of a user pack that scans valid now.
-pub(super) async fn is_selectable_character(_data_dir: &Path, id: &str) -> Result<bool, IpcError> {
-    Ok(bundled_catalog().find(id).is_some())
+pub(super) async fn is_selectable_character(data_dir: &Path, id: &str) -> Result<bool, IpcError> {
+    if bundled_catalog().find(id).is_some() {
+        return Ok(true);
+    }
+    if !is_valid_id(id) {
+        return Ok(false);
+    }
+    Ok(scan_packs(data_dir)
+        .await?
+        .packs
+        .iter()
+        .any(|pack| pack.id == id))
 }
 
 pub fn avatar_get_state(state: AppState, args: Vec<Value>) -> HandlerFuture {
