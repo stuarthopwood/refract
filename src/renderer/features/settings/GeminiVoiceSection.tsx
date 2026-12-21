@@ -107,7 +107,7 @@ function VoicePickerRow({ options, selected, auditionReason, describedBy, onChos
         <div ref={handoff} tabIndex={-1} className="flex flex-col items-start gap-1 outline-none">
           <VoiceListNote handoffTo={handoff} />
           {current?.available === false && (
-            <InlineStatus tone="warning" density="compact" className="px-0">
+            <InlineStatus tone="notice" density="compact" className="px-0">
               {current.name} is not available. It stays selected until you pick another voice.
             </InlineStatus>
           )}

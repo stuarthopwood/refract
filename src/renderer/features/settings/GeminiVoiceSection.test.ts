@@ -283,7 +283,7 @@ describe('A saved voice the list lacks (#3046, FR-011.3)', () => {
     expect(picker?.value).toBe('Ghost')
     expect(picker?.options[0]).toBe('Ghost')
     expect(picker?.optionLabel?.('Ghost')).toBe('Ghost (not available)')
-    expect(html).toMatch(/<p[^>]*data-tone="warning"[^>]*>.*Ghost is not available\. It stays selected until you pick another voice\.<\/p>/)
+    expect(html).toMatch(/<p[^>]*data-tone="notice"[^>]*>Ghost is not available\. It stays selected until you pick another voice\.<\/p>/)
     expect(mocks.setLiveVoice).not.toHaveBeenCalled()
   })
 

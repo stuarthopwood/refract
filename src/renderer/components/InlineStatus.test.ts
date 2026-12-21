@@ -12,7 +12,6 @@ describe('InlineStatus', () => {
     { tone: 'error', role: 'alert' },
     { tone: 'loading', role: 'status' },
     { tone: 'notice', role: 'status' },
-    { tone: 'warning', role: 'status' },
     { tone: 'info', role: undefined }
   ] as const)('Given tone $tone, Then the role is $role', ({ tone, role }) => {
     const html = render({ tone })
@@ -26,14 +25,6 @@ describe('InlineStatus', () => {
     expect(html).toContain('<svg')
     expect(html).toContain('<span class="sr-only">Error: </span>')
     expect(html).toContain('text-destructive')
-  })
-
-  test('Given a warning, Then it carries the icon, the screen-reader prefix and the warning colour, not the error one', () => {
-    const html = render({ tone: 'warning' })
-    expect(html).toContain('<svg')
-    expect(html).toContain('<span class="sr-only">Warning: </span>')
-    expect(html).toContain('text-notice-warning-fg')
-    expect(html).not.toContain('text-destructive')
   })
 
   test.each(['info', 'loading', 'notice'] as const)('Given tone %s, Then there is no icon or Error prefix', (tone) => {
