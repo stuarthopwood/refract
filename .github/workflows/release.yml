@@ -123,7 +123,7 @@ jobs:
       # later tag can read, and rust-cache joins its target path onto the workspace root so it
       # cannot reach the `runner.temp` target dir anyway.
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
 
@@ -166,7 +166,7 @@ jobs:
 
       # Cache off for the same reason as in `test`.
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
           cache: false
 
